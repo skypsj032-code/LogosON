@@ -5,7 +5,8 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.108. 색은 `ThemePalette`만 바꾼다.
+- 최신 수정: `logosbox/android` 5.26.109. 색은 `ThemePalette`만 바꾼다.
+- 5.26.109 폰 APK만 12월 9일 시험 키에서 워치 키로 서명을 잇는다. 그 업데이트가 깔린 뒤에는 워치와 같은 키만 쓴다. 워치 앱은 지우지 않는다.
 - 버전 파일: `church-tv-mod/logosbox_version.properties`
 - `versionCode`와 `versionName`은 같이 올린다. 자바에 버전을 하드코딩하지 않는다. `patch.py`가 이 파일을 읽어 매니페스트와 `apktool.yml`에 넣는다.
 
