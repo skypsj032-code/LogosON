@@ -20,6 +20,7 @@ final class LogosWordmark {
         Bitmap source = BitmapFactory.decodeResource(activity.getResources(), intro, options);
         if (source == null) return;
         Bitmap work = source;
+        Bitmap displayed = null;
         try {
             boolean dark = AppleStyle.usesDarkMode(activity);
             if (!dark) {
@@ -32,11 +33,13 @@ final class LogosWordmark {
             int h = bounds.height();
             if (w <= 0 || h <= 0) return;
             Bitmap cropped = Bitmap.createBitmap(work, bounds.left, bounds.top, w, h);
-            view.setImageBitmap(cropped);
-            view.setScaleType(ImageView.ScaleType.FIT_START);
+            displayed = dark ? clearBackdrop(cropped) : cropped;
+            view.setImageBitmap(displayed);
+            view.setBackgroundColor(Color.TRANSPARENT);
+            view.setScaleType(ImageView.ScaleType.FIT_CENTER);
             view.setAdjustViewBounds(true);
         } finally {
-            if (work != null) work.recycle();
+            if (work != null && work != displayed && !work.isRecycled()) work.recycle();
         }
     }
 
@@ -50,6 +53,22 @@ final class LogosWordmark {
             output.setPixels(row, 0, width, 0, y, width, 1);
         }
         return output;
+    }
+
+    /** The source art sits on black. Drop that rectangle so the header canvas shows through. */
+    private static Bitmap clearBackdrop(Bitmap bitmap) {
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        int[] pixels = new int[w * h];
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+        for (int i = 0; i < pixels.length; i++) {
+            int p = pixels[i];
+            int r = (p >>> 16) & 255, g = (p >>> 8) & 255, b = p & 255;
+            if (Math.max(r, Math.max(g, b)) < 42) pixels[i] = 0;
+        }
+        Bitmap clear = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        clear.setPixels(pixels, 0, w, 0, 0, w, h);
+        if (clear != bitmap) bitmap.recycle();
+        return clear;
     }
 
     private static Rect contentBounds(Bitmap bitmap) {

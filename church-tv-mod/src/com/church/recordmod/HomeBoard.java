@@ -650,32 +650,49 @@ final class HomeBoard {
             try{
                 java.util.List<ChurchGuideData.Entry> articles=ChurchGuideData.recentNewspaper(3);
                 TextView[] excerpts=new TextView[articles.size()];
+                java.util.concurrent.CountDownLatch rowsReady=new java.util.concurrent.CountDownLatch(1);
                 home.uiHandler().post(()->{
-                    if(home.isFinishing()||job!=home.pageGeneration())return;
-                    if(articles.isEmpty()){
-                        if(status[0]!=null)status[0].setText("아직 올라온 기사가 없어요.");
+                    try{
+                        if(home.isFinishing()||job!=home.pageGeneration())return;
+                        if(articles.isEmpty()){
+                            if(status[0]!=null)status[0].setText("아직 올라온 기사가 없어요.");
+                            list.setMinimumHeight(0);
+                            return;
+                        }
+                        list.removeAllViews();
                         list.setMinimumHeight(0);
-                        return;
-                    }
-                    list.removeAllViews();
-                    list.setMinimumHeight(0);
-                    for(int i=0;i<articles.size();i++){
-                        ChurchGuideData.Entry entry=articles.get(i);
-                        LinearLayout item=ChurchGuideActivity.addArticleRow(home,list,entry,()->{
-                            home.prepareInternalNavigation();
-                            ChurchGuideActivity.openNewspaper(home,entry);
-                        });
-                        excerpts[i]=addHomeExcerpt(item,3);
+                        for(int i=0;i<articles.size();i++){
+                            ChurchGuideData.Entry entry=articles.get(i);
+                            LinearLayout item=ChurchGuideActivity.addArticleRow(home,list,entry,()->{
+                                home.prepareInternalNavigation();
+                                ChurchGuideActivity.openNewspaper(home,entry);
+                            });
+                            excerpts[i]=addHomeExcerpt(item,3);
+                        }
+                    }finally{
+                        rowsReady.countDown();
                     }
                 });
+                try{
+                    if(!rowsReady.await(5,java.util.concurrent.TimeUnit.SECONDS))return;
+                }catch(InterruptedException interrupted){
+                    Thread.currentThread().interrupt();
+                    return;
+                }
                 for(int i=0;i<articles.size()&&job==home.pageGeneration();i++){
-                    try{
-                        String excerpt=ChurchGuideData.newspaperExcerpt(articles.get(i));
-                        int index=i;
-                        home.uiHandler().post(()->{
-                            if(job==home.pageGeneration()&&excerpts[index]!=null)showHomeExcerpt(excerpts[index],excerpt);
-                        });
-                    }catch(java.io.IOException ignored){}
+                    if(excerpts[i]==null)continue;
+                    final int index=i;
+                    final ChurchGuideData.Entry article=articles.get(i);
+                    ChurchGuideData.fetches().execute(()->{
+                        if(job!=home.pageGeneration())return;
+                        try{
+                            String excerpt=ChurchGuideData.newspaperExcerpt(article);
+                            home.uiHandler().post(()->{
+                                if(job==home.pageGeneration()&&excerpts[index]!=null)
+                                    showHomeExcerpt(excerpts[index],excerpt);
+                            });
+                        }catch(java.io.IOException ignored){}
+                    });
                 }
             }catch(java.io.IOException unavailable){
                 home.uiHandler().post(()->{
@@ -752,15 +769,43 @@ final class HomeBoard {
                     incomplete=true;
                     break;
                 }
-                for(ChurchGuideData.Entry entry:batch.entries){
+                java.util.List<ChurchGuideData.Entry> pageEntries=batch.entries;
+                int pageSize=pageEntries.size();
+                HomeNewsSummary[] ready=new HomeNewsSummary[pageSize];
+                boolean[] failed=new boolean[pageSize];
+                java.util.concurrent.CountDownLatch[] gates=new java.util.concurrent.CountDownLatch[pageSize];
+                int started=0;
+                for(int i=0;i<pageSize;i++){
                     if(job!=home.pageGeneration())return;
-                    HomeNewsSummary summary;
+                    while(started<pageSize&&started<i+4){
+                        final int index=started++;
+                        gates[index]=new java.util.concurrent.CountDownLatch(1);
+                        ChurchGuideData.fetches().execute(()->{
+                            try{
+                                if(job==home.pageGeneration())
+                                    ready[index]=homeNewsSummary(pageEntries.get(index));
+                            }catch(java.io.IOException unavailable){
+                                failed[index]=true;
+                            }finally{
+                                gates[index].countDown();
+                            }
+                        });
+                    }
                     try{
-                        summary=homeNewsSummary(entry);
-                    }catch(java.io.IOException unavailable){
+                        if(!gates[i].await(25,java.util.concurrent.TimeUnit.SECONDS)){
+                            incomplete=true;
+                            continue;
+                        }
+                    }catch(InterruptedException interrupted){
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    if(failed[i]||ready[i]==null){
                         incomplete=true;
                         continue;
                     }
+                    HomeNewsSummary summary=ready[i];
+                    ChurchGuideData.Entry entry=pageEntries.get(i);
                     LinearLayout panel=panels.get(summary.topic);
                     int count=found.containsKey(summary.topic)?found.get(summary.topic):0;
                     if(panel==null||count>=3)continue;
@@ -801,40 +846,55 @@ final class HomeBoard {
                     recent=archive.read(0,count);
                 }
                 TextView[] excerpts=new TextView[recent.entries.size()];
+                java.util.concurrent.CountDownLatch rowsReady=new java.util.concurrent.CountDownLatch(1);
                 home.uiHandler().post(()->{
-                    if(home.isFinishing()||job!=home.pageGeneration()||!preview.isAttachedToWindow())return;
-                    if(status[0]==null||!status[0].isAttachedToWindow())return;
-                    if(recent.entries.isEmpty()){
-                        status[0].setText("아직 올라온 교우소식이 없어요.");
-                        preview.setMinimumHeight(0);
-                        return;
-                    }
-                    preview.removeAllViews();
-                    preview.setMinimumHeight(0);
-                    View separator=new View(home);
-                    separator.setBackgroundColor(AppleStyle.SEPARATOR);
-                    LinearLayout.LayoutParams inset=new LinearLayout.LayoutParams(-1,1);
-                    inset.setMarginStart(home.dp(15));
-                    preview.addView(separator,inset);
-                    LinearLayout list=home.column();
-                    preview.addView(list,new LinearLayout.LayoutParams(-1,-2));
-                    for(int i=0;i<recent.entries.size();i++)
-                        excerpts[i]=addHomeNewsPreview(list,recent.entries.get(i));
-                });
-                for(int i=0;i<excerpts.length&&job==home.pageGeneration()&&request==homeNewsRequest;i++){
-                    ChurchGuideData.Entry entry=recent.entries.get(i);
                     try{
-                        String excerptText=homeNewsSummary(entry).excerpt;
-                        if(excerptText.isEmpty())continue;
-                        final int index=i;
-                        home.uiHandler().post(()->{
-                            TextView excerpt=excerpts[index];
-                            if(job!=home.pageGeneration()||request!=homeNewsRequest||excerpt==null||!excerpt.isAttachedToWindow())return;
-                            showHomeExcerpt(excerpt,excerptText);
-                        });
-                    }catch(java.io.IOException unavailable){
-                        // The title and date still link to the published post.
+                        if(home.isFinishing()||job!=home.pageGeneration()||!preview.isAttachedToWindow())return;
+                        if(status[0]==null||!status[0].isAttachedToWindow())return;
+                        if(recent.entries.isEmpty()){
+                            status[0].setText("아직 올라온 교우소식이 없어요.");
+                            preview.setMinimumHeight(0);
+                            return;
+                        }
+                        preview.removeAllViews();
+                        preview.setMinimumHeight(0);
+                        View separator=new View(home);
+                        separator.setBackgroundColor(AppleStyle.SEPARATOR);
+                        LinearLayout.LayoutParams inset=new LinearLayout.LayoutParams(-1,1);
+                        inset.setMarginStart(home.dp(15));
+                        preview.addView(separator,inset);
+                        LinearLayout list=home.column();
+                        preview.addView(list,new LinearLayout.LayoutParams(-1,-2));
+                        for(int i=0;i<recent.entries.size();i++)
+                            excerpts[i]=addHomeNewsPreview(list,recent.entries.get(i));
+                    }finally{
+                        rowsReady.countDown();
                     }
+                });
+                try{
+                    if(!rowsReady.await(5,java.util.concurrent.TimeUnit.SECONDS))return;
+                }catch(InterruptedException interrupted){
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                for(int i=0;i<excerpts.length&&job==home.pageGeneration()&&request==homeNewsRequest;i++){
+                    if(excerpts[i]==null)continue;
+                    final int index=i;
+                    final ChurchGuideData.Entry entry=recent.entries.get(i);
+                    ChurchGuideData.fetches().execute(()->{
+                        if(job!=home.pageGeneration()||request!=homeNewsRequest)return;
+                        try{
+                            String excerptText=homeNewsSummary(entry).excerpt;
+                            if(excerptText.isEmpty())return;
+                            home.uiHandler().post(()->{
+                                TextView excerpt=excerpts[index];
+                                if(job!=home.pageGeneration()||request!=homeNewsRequest||excerpt==null||!excerpt.isAttachedToWindow())return;
+                                showHomeExcerpt(excerpt,excerptText);
+                            });
+                        }catch(java.io.IOException unavailable){
+                            // The title and date still link to the published post.
+                        }
+                    });
                 }
             }catch(java.io.IOException error){
                 home.uiHandler().post(()->{

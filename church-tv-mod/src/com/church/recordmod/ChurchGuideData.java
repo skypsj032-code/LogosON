@@ -9,10 +9,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,6 +30,18 @@ final class ChurchGuideData {
     static final String NEWS = WEBSITE + "/mc/page/subp.html?cd=YNO02";
     private static final String NEWSPAPER = "https://news.yonsei.or.kr/mc/page/subp.html?cd=";
     private static final int HTML_LIMIT = 1024 * 1024;
+    private static final int HTML_CACHE_MAX = 24;
+    private static final Map<String, String> HTML_CACHE = Collections.synchronizedMap(
+        new LinkedHashMap<String, String>(32, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                return size() > HTML_CACHE_MAX;
+            }
+        });
+    private static final ExecutorService FETCHES = Executors.newFixedThreadPool(4, runnable -> {
+        Thread thread = new Thread(runnable, "ChurchHtml");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final int HTML = Pattern.CASE_INSENSITIVE | Pattern.DOTALL;
     // ponytail: These patterns only cover the official church templates.
     private static final Pattern BULLETIN_LINK = Pattern.compile(
@@ -461,35 +478,64 @@ final class ChurchGuideData {
         return BULLETINS + "&mo=_view&seq=" + id;
     }
 
+    static ExecutorService fetches() {
+        return FETCHES;
+    }
+
     private static String readHtml(String address) throws IOException {
+        String cached = HTML_CACHE.get(address);
+        if (cached != null) return cached;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         fetch(address, bytes);
-        return new String(bytes.toByteArray(), StandardCharsets.UTF_8)
+        String html = new String(bytes.toByteArray(), StandardCharsets.UTF_8)
             .replaceAll("(?s)<!--.*?-->", "");
+        HTML_CACHE.put(address, html);
+        return html;
     }
 
     private static void fetch(String address, OutputStream output) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
-        connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(7000);
-        connection.setReadTimeout(10000);
-        try {
-            int response = connection.getResponseCode();
-            if (response != HttpURLConnection.HTTP_OK)
-                throw new IOException("Church server HTTP " + response);
-            if (connection.getContentLength() > HTML_LIMIT) throw new IOException("Church document is too large");
-            try (InputStream input = connection.getInputStream()) {
-                byte[] buffer = new byte[8192];
-                int total = 0;
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if ((total += count) > HTML_LIMIT) throw new IOException("Church document is too large");
-                    output.write(buffer, 0, count);
+        String current = address;
+        for (int hop = 0; hop < 4; hop++) {
+            HttpURLConnection connection = (HttpURLConnection) new URL(current).openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(7000);
+            connection.setReadTimeout(10000);
+            connection.setRequestProperty("User-Agent", "YonseiChurchMobile/1.0 Android");
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml");
+            try {
+                int response = connection.getResponseCode();
+                if (response == HttpURLConnection.HTTP_MOVED_PERM
+                    || response == HttpURLConnection.HTTP_MOVED_TEMP
+                    || response == HttpURLConnection.HTTP_SEE_OTHER
+                    || response == 307 || response == 308) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || location.isEmpty())
+                        throw new IOException("Church server HTTP " + response);
+                    URL next = new URL(new URL(current), location);
+                    String host = next.getHost() == null ? "" : next.getHost().toLowerCase(Locale.ROOT);
+                    if (!"https".equalsIgnoreCase(next.getProtocol()) || !host.endsWith("yonsei.or.kr"))
+                        throw new IOException("Church server HTTP " + response);
+                    current = next.toString();
+                    continue;
                 }
+                if (response != HttpURLConnection.HTTP_OK)
+                    throw new IOException("Church server HTTP " + response);
+                if (connection.getContentLength() > HTML_LIMIT) throw new IOException("Church document is too large");
+                try (InputStream input = connection.getInputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int total = 0;
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        if ((total += count) > HTML_LIMIT) throw new IOException("Church document is too large");
+                        output.write(buffer, 0, count);
+                    }
+                }
+                return;
+            } finally {
+                connection.disconnect();
             }
-        } finally {
-            connection.disconnect();
         }
+        throw new IOException("Church server HTTP 302");
     }
 
     private static Pattern tagged(String tag, String className) {

@@ -44,7 +44,6 @@ public final class ChurchGuideActivity extends Activity {
     private static final int READER_DEFAULT = 1;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final ExecutorService newsBodyWorker = Executors.newSingleThreadExecutor();
     private final List<TextView> newsBodies = new ArrayList<>();
     private LinearLayout content;
     private LinearLayout newsModeBar, newsList;
@@ -65,7 +64,7 @@ public final class ChurchGuideActivity extends Activity {
     private TextView bulletinText;
     private View readingSettings;
     private boolean news, showNewsBody;
-    private boolean newsLoading, newsBodyLoading, newsHasMore = true;
+    private boolean newsLoading, newsHasMore = true;
     private int newsPageIndex, nextNewsBody;
     private int pageRequest;
     private int worshipIndex, pageIndex;
@@ -203,7 +202,6 @@ public final class ChurchGuideActivity extends Activity {
     @Override protected void onDestroy() {
         pageRequest++;
         worker.shutdown();
-        newsBodyWorker.shutdownNow();
         super.onDestroy();
     }
 
@@ -335,27 +333,25 @@ public final class ChurchGuideActivity extends Activity {
     }
 
     private void loadNewsBodies() {
-        if (!showNewsBody || newsBodyLoading || nextNewsBody >= newsBodies.size()) return;
-        // Body requests run separately so a slow announcement cannot delay older titles.
-        newsBodyLoading = true;
-        TextView view = newsBodies.get(nextNewsBody++);
-        String id = (String) view.getTag();
-        newsBodyWorker.execute(() -> {
-            String body;
-            try {
-                body = ChurchGuideData.newsBody(id);
-            } catch (IOException unavailable) {
-                body = "";
-            }
-            String text = body;
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                view.setText(text.isEmpty() ? "제목을 눌러 원문을 확인해 주세요." : text);
-                if (!text.isEmpty()) view.setTextColor(AppleStyle.INK);
-                newsBodyLoading = false;
-                loadNewsBodies();
+        if (!showNewsBody) return;
+        while (nextNewsBody < newsBodies.size()) {
+            TextView view = newsBodies.get(nextNewsBody++);
+            String id = (String) view.getTag();
+            ChurchGuideData.fetches().execute(() -> {
+                String body;
+                try {
+                    body = ChurchGuideData.newsBody(id);
+                } catch (IOException unavailable) {
+                    body = "";
+                }
+                String text = body;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    view.setText(text.isEmpty() ? "제목을 눌러 원문을 확인해 주세요." : text);
+                    if (!text.isEmpty()) view.setTextColor(AppleStyle.INK);
+                });
             });
-        });
+        }
     }
 
     private void showNewspaper(ChurchGuideData.NewspaperSection section) {

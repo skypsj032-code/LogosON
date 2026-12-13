@@ -106,6 +106,7 @@ public final class MobileHomeActivity extends Activity {
     private Button homeEdit;
     private TextView appTitle;
     private android.widget.ImageView appLogo;
+    private View headerSpace;
     private boolean homeContentReady;
     private ScrollView cachedHomeScroll;
     private LinearLayout cachedHomePage;
@@ -585,12 +586,15 @@ public final class MobileHomeActivity extends Activity {
                 return super.performAccessibilityAction(view,action,args);
             }
         });
-        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(0,-2,1);
-        logoParams.height=dp(40);
+        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(-2,dp(34));
+        logo.setMaxWidth(dp(230));
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         head.addView(logo,logoParams);
         appTitle=text("홈 편집",24,AppleStyle.INK,true);
         appTitle.setVisibility(View.GONE);
         head.addView(appTitle,new LinearLayout.LayoutParams(0,-2,1));
+        headerSpace=new View(this);
+        head.addView(headerSpace,new LinearLayout.LayoutParams(0,1,1));
         homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
         homeEdit.setMinimumHeight(dp(48));
@@ -1111,6 +1115,7 @@ public final class MobileHomeActivity extends Activity {
             appTitle.setVisibility(board.editing()?View.VISIBLE:View.GONE);
             if(board.editing())appTitle.setText("홈 편집");
         }
+        if(headerSpace!=null)headerSpace.setVisibility(board.editing()?View.GONE:View.VISIBLE);
         homeEdit.setVisibility(board.editing()?View.VISIBLE:View.GONE);
         addHomeCard.setVisibility(board.editing()?View.VISIBLE:View.GONE);
         addHomeCard.setEnabled(board.cards().size()<HomeLayout.Card.values().length);
