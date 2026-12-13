@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -75,6 +76,18 @@ public final class PlaybackSessionService extends Service {
     private int videoRecoveryAttempts;
     private boolean videoRecoveryPending;
     private long lastPersist;
+    private long lastSurfaceChangeUptimeMs;
+    private SurfaceHolder pendingDetachHolder;
+    private final Runnable pendingDetach=new Runnable(){
+        @Override public void run(){
+            SurfaceHolder lost=pendingDetachHolder;
+            pendingDetachHolder=null;
+            // Detach only if no replacement surface took over in the meantime.
+            if(destroyed||lost==null||surface!=lost)return;
+            playerLog("SURFACE_DETACH delayed holder="+lost);
+            attach(null);
+        }
+    };
     private final Runnable heartbeat=new Runnable(){
         @Override public void run(){
             if(destroyed || media==null)return;
@@ -109,8 +122,13 @@ public final class PlaybackSessionService extends Service {
             srv.attach(keeper.getHolder());
             return;
         }
-        playerLog("SURFACE_DETACH view="+view);
-        srv.attach(null);
+        // Activity switches (full player <-> mini player) usually attach the next
+        // surface within a few frames. Detaching at once makes old -> null -> new
+        // and cuts the audio, so wait briefly and detach only if nobody took over.
+        playerLog("SURFACE_DETACH_SCHEDULED view="+view);
+        srv.main.removeCallbacks(srv.pendingDetach);
+        srv.pendingDetachHolder=lost;
+        srv.main.postDelayed(srv.pendingDetach,500L);
     }
     public static void start(Context context,String url,String title,boolean live){
         start(context,url,title,live,null);
@@ -350,6 +368,13 @@ public final class PlaybackSessionService extends Service {
                     videoRecoveryAttempts=0;
                     videoRecoveryPending=false;
                 }else if(what==MediaPlayer.MEDIA_INFO_VIDEO_NOT_PLAYING &&
+                        recentSurfaceSwitch()){
+                    // Right after a player <-> mini player switch the decoder may report
+                    // this briefly. Rebuilding MediaPlayer would cut the audio; just re-bind.
+                    playerLog("VIDEO_NOT_PLAYING ignored after surface switch");
+                    try{if(surface!=null&&surface.getSurface()!=null&&surface.getSurface().isValid())
+                        p.setDisplay(surface);}catch(Exception ignored){}
+                }else if(what==MediaPlayer.MEDIA_INFO_VIDEO_NOT_PLAYING &&
                         !manuallyPaused && !listeningMode && surface!=null &&
                         surface.getSurface()!=null && surface.getSurface().isValid() &&
                         !videoRecoveryPending && videoRecoveryAttempts<2){
@@ -362,6 +387,7 @@ public final class PlaybackSessionService extends Service {
                     main.postDelayed(()->{
                         if(media!=p||!videoRecoveryPending)return;
                         videoRecoveryPending=false;
+                        if(recentSurfaceSwitch())return;
                         if(!destroyed&&!manuallyPaused&&!listeningMode&&
                                 surface!=null&&surface.getSurface()!=null&&surface.getSurface().isValid())
                             prepareMedia();
@@ -402,10 +428,17 @@ public final class PlaybackSessionService extends Service {
 
     public void attach(SurfaceHolder newSurface){
         if(destroyed)return;
+        if(newSurface!=null){
+            main.removeCallbacks(pendingDetach);
+            pendingDetachHolder=null;
+        }
         if(surface==newSurface){
             playerLog("SURFACE_ATTACH_NOOP same="+(newSurface!=null));
             return;
         }
+        main.removeCallbacks(pendingDetach);
+        pendingDetachHolder=null;
+        lastSurfaceChangeUptimeMs=SystemClock.uptimeMillis();
         SurfaceHolder previous=surface;
         surface=newSurface;
         playerLog("SURFACE_ATTACH from="+previous+" to="+newSurface
@@ -417,6 +450,10 @@ public final class PlaybackSessionService extends Service {
                 Log.w(TAG,"Video surface attachment failed",error);
             }
         }
+    }
+    private boolean recentSurfaceSwitch(){
+        return lastSurfaceChangeUptimeMs>0 &&
+            SystemClock.uptimeMillis()-lastSurfaceChangeUptimeMs<2500L;
     }
     private static void playerLog(String message){
         Log.i("LogosboxPlayer",message);
@@ -485,6 +522,8 @@ public final class PlaybackSessionService extends Service {
         main.postDelayed(()->pipListeningExitInProgress=false,5000);
         Log.i(TAG,"PIP_LISTEN preserving playback");
         setListeningMode(true);
+        main.removeCallbacks(pendingDetach);
+        pendingDetachHolder=null;
         attach(null);
         MobilePlayerActivity.listenFromPip();
         MobileHomeActivity.listenFromPip();
@@ -689,6 +728,8 @@ public final class PlaybackSessionService extends Service {
         stopSelf();
     }
     private void releaseMedia(){
+        main.removeCallbacks(pendingDetach);
+        pendingDetachHolder=null;
         if(media!=null){
             try{media.reset();}catch(Exception ignored){}
             try{media.release();}catch(Exception ignored){}
