@@ -654,9 +654,12 @@ public final class MobileHomeActivity extends Activity {
         rebuildTabs();
         wideRoot=FoldableLayout.attach(this,all);
         setContentView(wideRoot);
+        // Targeting API 36 draws edge-to-edge: pad below the bars before the first frame and
+        // keep an opaque canvas behind them, so no stale pixels remain under the status bar.
+        AppleStyle.edgeToEdge(this,false);
         if(Build.VERSION.SDK_INT>=31){
             handler.post(()->{
-                getWindow().setBackgroundDrawable(null);
+                getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(AppleStyle.CANVAS));
                 if(wideRoot!=null)wideRoot.setBackgroundColor(AppleStyle.CANVAS);
             });
         }
