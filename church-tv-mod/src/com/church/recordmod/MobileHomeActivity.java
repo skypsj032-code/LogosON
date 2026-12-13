@@ -303,6 +303,7 @@ public final class MobileHomeActivity extends Activity {
     }
     @Override public void onResume(){
         super.onResume();
+        PlaybackSessionService.trace("HOME_SCREEN_RESUME","cause=lifecycle mode="+current);
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         refreshHeaderLogo();
         if(miniPlayer!=null)miniPlayer.resetAfterOpen();
@@ -327,6 +328,7 @@ public final class MobileHomeActivity extends Activity {
         if(foreground&&"home".equals(current))handler.post(recordingStatusPoll);
     }
     @Override public void onPause(){
+        PlaybackSessionService.trace("HOME_SCREEN_PAUSE","cause=lifecycle mode="+current);
         board.cancelDrag();
         foreground=false;
         if(libraryScreen!=null)libraryScreen.pause();
@@ -926,6 +928,8 @@ public final class MobileHomeActivity extends Activity {
     }
     void choose(String mode,boolean backward,boolean bottomTab){
         if(bottomTab&&mode.equals(current))return;
+        AppLog.i("LogosboxHome","TAB_CHOOSE from="+current+" to="+mode+" bottomTab="+bottomTab
+            +PlaybackSessionService.stateSummary());
         board.cancelDrag();
         if("home".equals(current)&&!"home".equals(mode))board.pauseHomeLive();
         board.stopEditingQuietly();

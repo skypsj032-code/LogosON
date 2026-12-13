@@ -483,6 +483,8 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                     .setWillPauseWhenDucked(false)
                     .setOnAudioFocusChangeListener(change->{
+                        AppLog.i("LogosboxRecordPlayer","AUDIO_FOCUS change="+AppLog.focusName(change)
+                            +" userPaused="+userPaused+" preparing="+preparing+" live=false");
                         if(audio==null)return;
                         if(change==AudioManager.AUDIOFOCUS_LOSS||
                            change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT){
@@ -495,6 +497,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     }).build();
                 hasAudioFocus=audioManager.requestAudioFocus(focusRequest)==
                     AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+                AppLog.i("LogosboxRecordPlayer","AUDIO_FOCUS_REQUEST granted="+hasAudioFocus+" live=false");
             }else{
                 hasAudioFocus=audioManager.requestAudioFocus(null,
                     AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)==

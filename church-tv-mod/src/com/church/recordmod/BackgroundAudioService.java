@@ -35,6 +35,7 @@ public class BackgroundAudioService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         if(intent==null)return START_NOT_STICKY;
         if(ACTION_STOP.equals(intent.getAction())){
+            AppLog.i("LogosboxBgAudio","BG_AUDIO_STOP cause=stop action (MediaPlayer, legacy)");
             release();stopForeground(true);stopSelf();return START_NOT_STICKY;
         }
         final String url=intent.getStringExtra(EXTRA_URL);
@@ -47,26 +48,29 @@ public class BackgroundAudioService extends Service {
         release();
         try {
             final int position=Math.max(0,intent.getIntExtra(EXTRA_POSITION,0));
+            AppLog.i("LogosboxBgAudio","BG_AUDIO_START positionMs="+position+" (MediaPlayer, legacy) url="+url);
             player=new MediaPlayer();
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             player.setWakeMode(getApplicationContext(),PowerManager.PARTIAL_WAKE_LOCK);
             player.setDataSource(this,Uri.parse(url));
             player.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 @Override public void onPrepared(MediaPlayer p) {
+                    AppLog.i("LogosboxBgAudio","BG_AUDIO_PREPARED positionMs="+position);
                     try {if(position>0)p.seekTo(position);p.start();}
-                    catch(Exception ex){stopSelf();}
+                    catch(Exception ex){AppLog.e("LogosboxBgAudio","BG_AUDIO_START_FAILED",ex);stopSelf();}
                 }
             });
             player.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 @Override public boolean onError(MediaPlayer p,int what,int extra) {
+                    AppLog.e("LogosboxBgAudio","BG_AUDIO_ERROR what="+what+" extra="+extra+"; stopping");
                     stopSelf();return true;
                 }
             });
             player.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-                @Override public void onCompletion(MediaPlayer p){stopSelf();}
+                @Override public void onCompletion(MediaPlayer p){AppLog.i("LogosboxBgAudio","BG_AUDIO_COMPLETED");stopSelf();}
             });
             player.prepareAsync();
-        }catch(Exception e){release();stopSelf();}
+        }catch(Exception e){AppLog.e("LogosboxBgAudio","BG_AUDIO_PREPARE_FAILED",e);release();stopSelf();}
         return START_NOT_STICKY;
     }
 
@@ -94,6 +98,7 @@ public class BackgroundAudioService extends Service {
         }
     }
     @Override public void onTaskRemoved(Intent rootIntent){
+        AppLog.i("LogosboxBgAudio","BG_AUDIO_STOP cause=task removed");
         release();stopForeground(true);stopSelf();
         super.onTaskRemoved(rootIntent);
     }

@@ -70,6 +70,7 @@ final class MiniPlaybackBar extends LinearLayout {
         AppleStyle.quietAction(toggle,false);
         toggle.setOnClickListener(v->{
             PlaybackSessionService s=PlaybackSessionService.get();
+            PlaybackSessionService.trace("MINI_TOGGLE","cause=mini play/pause button");
             if(s!=null){if(s.isPlaying())s.userPause();else s.userResume();}
             refresh();refreshPip();
         });
@@ -77,6 +78,7 @@ final class MiniPlaybackBar extends LinearLayout {
         close=LogosIcons.button(activity, LogosIcons.Icon.CLOSE, "미니 플레이어 닫고 재생 종료");
         AppleStyle.quietAction(close,false);
         close.setOnClickListener(v->{
+            PlaybackSessionService.trace("MINI_CLOSE","cause=mini close button (stops playback)");
             PlaybackSessionService.command(activity,PlaybackSessionService.ACTION_STOP);
             clearPausedFrame();resetAfterOpen();
             MiniPlaybackThumbnail.clear();
@@ -109,6 +111,7 @@ final class MiniPlaybackBar extends LinearLayout {
     }
     private void openPlayer(){
         if(opening)return;
+        PlaybackSessionService.trace("MINI_TO_PLAYER","cause=mini tap from="+activity.getClass().getSimpleName());
         opening=true;
         int request=++openRequest;
         String sourceUrl=PlaybackSessionService.sessionUrl();

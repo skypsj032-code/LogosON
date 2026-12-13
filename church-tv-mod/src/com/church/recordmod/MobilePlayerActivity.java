@@ -302,7 +302,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
 
         android.widget.ImageButton menu=LogosIcons.button(this, LogosIcons.Icon.MORE, "영상 재생 더보기");
         menu.setOnClickListener(v->showPlayerMenu());
-        View bar=AppleStyle.screenHeader(this,live?"라이브 방송":"영상 재생",menu,this::returnToCatalog);
+        View bar=AppleStyle.screenHeader(this,live?"라이브 방송":"영상 재생",menu,()->returnToCatalog("‹ button"));
         topBar=bar;
         FrameLayout headerFrame=(FrameLayout)bar;
         for(int i=0;i<headerFrame.getChildCount();i++){
@@ -496,8 +496,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         video.setOnTouchListener(new PlaybackSizeGesture(sizeMotion,()->{
             enterFullscreen();
             if(fullscreen.isActive())sizeMotion.arrive(-1);
-        },this::returnToCatalog));
-        PlaybackSizeGesture listenGesture=new PlaybackSizeGesture(sizeMotion,null,this::returnToCatalog);
+        },()->returnToCatalog("gesture drag-down")));
+        PlaybackSizeGesture listenGesture=new PlaybackSizeGesture(sizeMotion,null,()->returnToCatalog("gesture drag-down (listening title)"));
         playbackTitle.setOnTouchListener((v,event)->audioOnly&&listenGesture.onTouch(v,event));
 
         if("off".equals(AppSettings.autoRecord(this))==false && live && !isCtsLive() && uri.startsWith("http")){
@@ -875,6 +875,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             toast("설정에서 화면 꺼짐 음성 재생이 꺼져 있어요");return;
         }
         audioOnly=!audioOnly;
+        PlaybackSessionService.trace(audioOnly?"LISTEN_ENTER_REQUEST":"LISTEN_EXIT_REQUEST","cause=button/toggle");
         applyListeningMode();
     }
     private void applyListeningMode(){
@@ -919,6 +920,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(player==null)return;
         player.runOnUiThread(()->{
             if(!(player.inPip || (Build.VERSION.SDK_INT>=26&&player.isInPictureInPictureMode())))return;
+            PlaybackSessionService.trace("LISTEN_ENTER_REQUEST","cause=PiP listen action");
             player.keepAudioFromPip=true;
             player.pipExitPending=false;
             player.audioOnly=true;
@@ -1046,7 +1048,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         try{LogosMotion.start(this,target);}
         catch(Exception error){toast("화면을 열지 못했어요.");}
     }
-    private void returnToCatalog(){
+    private void returnToCatalog(String cause){
+        PlaybackSessionService.trace("PLAYER_TO_MINI_OR_CATALOG","cause="+cause+" inPip="+inPip+" audioOnly="+audioOnly);
         // Back must remain within Logosbox. Do not automatically enter PiP.
         openingSettings=true;
         if(Build.VERSION.SDK_INT>=31)
@@ -1071,8 +1074,11 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
 
     @Override public void onBackPressed(){
-        if(fullscreen!=null&&fullscreen.isActive()){fullscreen.exit();return;}
-        returnToCatalog();
+        if(fullscreen!=null&&fullscreen.isActive()){
+            PlaybackSessionService.trace("FULLSCREEN_EXIT","cause=system back");
+            fullscreen.exit();return;
+        }
+        returnToCatalog("system back");
     }
 
     @Override protected void onNewIntent(Intent intent){
@@ -1113,6 +1119,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(audioOnly){toast("듣기 모드에서는 작은 화면이 필요하지 않아요");return;}
         if(inPip)return;
         cancelAutoplay();
+        PlaybackSessionService.trace("PIP_ENTER_REQUEST","cause=PiP button");
         try{
             boolean success=enterPictureInPictureMode(pipParams(false));
             if(!success)toast("작은 화면을 열지 못했어요");
@@ -1128,12 +1135,14 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(Build.VERSION.SDK_INT>=31)refreshPipParams();
         if(Build.VERSION.SDK_INT>=26&&prepared&&video!=null&&video.isPlaying()&&
             AppSettings.enabled(this,AppSettings.PIP_HOME)){
+            PlaybackSessionService.trace("PIP_ENTER_REQUEST","cause=user-leave-hint (home)");
             try{pipTransition=enterPictureInPictureMode(pipParams(false));}
             catch(Exception ignored){pipTransition=false;}
         }
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,Configuration conf){
         super.onPictureInPictureModeChanged(pip,conf);
+        PlaybackSessionService.trace(pip?"PIP_ENTERED":"PIP_EXITED","cause=system callback live="+live);
         if(pip)clearMiniHandoff();
         if(inPip && !pip && !keepAudioFromPip)pipExitPending=true;
         inPip=pip;
@@ -1173,6 +1182,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
 
     @Override public void onResume(){
         super.onResume();
+        PlaybackSessionService.trace("PLAYER_SCREEN_RESUME","cause=lifecycle");
         if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         pipExitPending=false;
         appPaused=false;
@@ -1190,6 +1200,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(session!=null)userPaused=session.isPausedByUser();
     }
     @Override public void onPause(){
+        PlaybackSessionService.trace("PLAYER_SCREEN_PAUSE","cause=lifecycle finishing="+isFinishing()+" inPip="+inPip);
         clearMiniHandoff();
         if(!RecordingService.activeNow)handler.removeCallbacks(recorderUi);
         appPaused=true;

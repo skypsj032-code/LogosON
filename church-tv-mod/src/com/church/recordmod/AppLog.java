@@ -60,6 +60,19 @@ public final class AppLog {
     public static void w(String tag,String message){Log.w(tag,String.valueOf(message));enqueue('W',tag,message,null);}
     public static void w(String tag,String message,Throwable error){Log.w(tag,String.valueOf(message),error);enqueue('W',tag,message,error);}
     public static void w(String tag,Throwable error){Log.w(tag,error);enqueue('W',tag,"",error);}
+    public static String focusName(int change){
+        switch(change){
+            case 1:return "GAIN";
+            case 2:return "GAIN_TRANSIENT";
+            case 3:return "GAIN_TRANSIENT_MAY_DUCK";
+            case 4:return "GAIN_TRANSIENT_EXCLUSIVE";
+            case 0:return "REQUEST_FAILED";
+            case -1:return "LOSS";
+            case -2:return "LOSS_TRANSIENT";
+            case -3:return "LOSS_TRANSIENT_CAN_DUCK";
+            default:return String.valueOf(change);
+        }
+    }
     public static void i(String tag,String message){Log.i(tag,String.valueOf(message));enqueue('I',tag,message,null);}
 
     private static void enqueue(char level,String tag,String message,Throwable error){

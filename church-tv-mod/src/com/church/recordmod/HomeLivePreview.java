@@ -28,6 +28,8 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
     private final Button sound, stop;
     private final AudioManager audioManager;
     private final AudioManager.OnAudioFocusChangeListener audioFocus = change -> {
+        AppLog.i("LogosboxPreview", "AUDIO_FOCUS change=" + AppLog.focusName(change) + " audible=" + this.audible
+            + " live=true" + PlaybackSessionService.stateSummary());
         if (change < 0) post(() -> setSound(false));
     };
     private final int touchSlop;
@@ -123,7 +125,7 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
         else {
             endHold();
             setSound(false);
-            release();
+            release("viewport-hidden (tab/scroll)");
         }
     }
 
@@ -163,28 +165,34 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
         touching = false;
         if (!held) return;
         held = false;
-        if (!continuing) release();
+        if (!continuing) release("hold-ended");
     }
 
     private void stopPreview() {
         endHold();
         continuing = false;
         setSound(false);
-        release();
+        release("preview-stopped/stream-changed");
         updateControls();
     }
 
     private boolean setSound(boolean enabled) {
         if (enabled != audible) {
             if (enabled) {
-                if (stream == null || !inViewport || audioManager == null ||
-                    audioManager.requestAudioFocus(audioFocus, AudioManager.STREAM_MUSIC,
-                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-                    return false;
+                if (stream == null || !inViewport || audioManager == null) return false;
+                int granted = audioManager.requestAudioFocus(audioFocus, AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+                AppLog.i("LogosboxPreview", "SOUND_ON focusRequest="
+                    + (granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ? "GRANTED" : "DENIED") + " live=true");
+                if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false;
                 PlaybackSessionService other = PlaybackSessionService.get();
-                if (other != null && other.isPlaying()) other.userPause();
+                if (other != null && other.isPlaying()) {
+                    AppLog.i("LogosboxPreview", "PAUSING_SESSION_FOR_PREVIEW_SOUND" + PlaybackSessionService.stateSummary());
+                    other.userPause();
+                }
             } else if (audioManager != null) {
                 audioManager.abandonAudioFocus(audioFocus);
+                AppLog.i("LogosboxPreview", "SOUND_OFF focus abandoned live=true");
             }
             audible = enabled;
             if (player != null) player.setVolume(enabled ? 1f : 0f, enabled ? 1f : 0f);
@@ -202,6 +210,8 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
         if (stream == null || !inViewport || (!held && !continuing) ||
             player != null || !video.isAvailable()) return;
         try {
+            AppLog.i("LogosboxPreview", "PREVIEW_START live=true audible=" + audible
+                + " held=" + held + " continuing=" + continuing);
             player = new MediaPlayer();
             Surface surface = new Surface(video.getSurfaceTexture());
             try {
@@ -213,6 +223,7 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
             player.setDataSource(stream);
             player.setVolume(audible ? 1f : 0f, audible ? 1f : 0f);
             player.setOnPreparedListener(ready -> {
+                AppLog.i("LogosboxPreview", "PREVIEW_PREPARED live=true audible=" + audible);
                 if (ready == player) ready.start();
             });
             player.setOnVideoSizeChangedListener((source, width, height) -> {
@@ -231,28 +242,32 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
                 return false;
             });
             player.setOnErrorListener((source, what, extra) -> {
+                AppLog.w("LogosboxPreview", "PREVIEW_ERROR what=" + what + " extra=" + extra + " current=" + (source == player));
                 if (source == player) showUnavailable();
                 return true;
             });
             player.setOnCompletionListener(source -> {
+                AppLog.i("LogosboxPreview", "PREVIEW_COMPLETED current=" + (source == player));
                 if (source == player) showUnavailable();
             });
             player.prepareAsync();
+            AppLog.i("LogosboxPreview", "PREVIEW_PREPARE_ASYNC live=true");
         } catch (java.io.IOException | RuntimeException unavailable) {
             showUnavailable();
         }
     }
 
-    private void release() {
+    private void release(String reason) {
         MediaPlayer previous = player;
         player = null;
+        if (previous != null) AppLog.i("LogosboxPreview", "PREVIEW_RELEASE reason=" + reason + " audible=" + audible + " live=true");
         if (previous != null) previous.release();
         status.setVisibility(View.VISIBLE);
         status.setText(IDLE);
     }
 
     private void showUnavailable() {
-        release();
+        release("unavailable");
         setSound(false);
         status.setText("미리보기를 연결하지 못했어요\n탭해서 라이브 화면 열기");
     }
@@ -268,7 +283,7 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
         endHold();
         setSound(false);
-        release();
+        release("texture-destroyed");
         return true;
     }
 }
