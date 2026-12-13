@@ -239,14 +239,14 @@ public final class OfflineDownloadService extends Service {
                         " rateHz="+adts.sampleRateHz+" ms="+adts.durationMs+
                         " extractorMs="+savedTracks.durationMs);
                 }catch(IOException adtsError){
-                    android.util.Log.w("LogosboxOffline","ADTS_DURATION_FAILED",adtsError);
+                    AppLog.w("LogosboxOffline","ADTS_DURATION_FAILED",adtsError);
                 }
             }
             final long toleranceDenom=10L;
             final long slackMs=5000L;
             if(expectedDuration>0&&savedDurationMs>0&&!ext.equals(".m2ts")&&
                savedDurationMs+slackMs<expectedDuration*9/toleranceDenom){
-                android.util.Log.e("LogosboxOffline","LENGTH_MISMATCH expectedMs="+expectedDuration+
+                AppLog.e("LogosboxOffline","LENGTH_MISMATCH expectedMs="+expectedDuration+
                     " savedMs="+savedDurationMs+" extractorMs="+savedTracks.durationMs+
                     " slackMs="+slackMs+" tolerance=0.9 ext="+ext);
                 throw new IOException("저장한 파일 길이가 원본과 달라 완료하지 않았습니다");
@@ -267,7 +267,7 @@ public final class OfflineDownloadService extends Service {
                 reason="잠시 후 다시 시도해 주세요.";
             result=cancelled&&!shuttingDown?"다운로드를 취소했어요":shuttingDown?
                 "다운로드가 중단됐어요. 다시 시도해 주세요.":"다운로드 실패 · "+reason;
-            android.util.Log.e("LogosboxOffline","DOWNLOAD_FAILED id="+job.id+" audioOnly="+job.audioOnly()+
+            AppLog.e("LogosboxOffline","DOWNLOAD_FAILED id="+job.id+" audioOnly="+job.audioOnly()+
                 " title="+job.title+" kind="+transferKind+" reason="+reason,error);
         }finally{
             if(raw!=null)raw.delete();if(converted!=null)converted.delete();

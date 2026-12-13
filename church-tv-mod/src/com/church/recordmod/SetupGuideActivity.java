@@ -163,7 +163,7 @@ public final class SetupGuideActivity extends Activity {
             appInfo.setData(Uri.parse("package:" + getPackageName()));
             startActivity(appInfo);
         } catch (Exception error) {
-            android.util.Log.w("LogosboxSetup", "Battery settings unavailable", error);
+            AppLog.w("LogosboxSetup", "Battery settings unavailable", error);
         }
     }
 

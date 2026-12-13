@@ -249,7 +249,7 @@ final class HomeVideoCards {
                     }
                     labels.add(label);
                 }
-            }catch(Exception error){android.util.Log.w("LogosboxOffline","Cannot refresh download states",error);}
+            }catch(Exception error){AppLog.w("LogosboxOffline","Cannot refresh download states",error);}
             home.uiHandler().post(()->{
                 downloadRefreshPending=false;
                 if(pageGeneration!=home.pageGeneration()||home.isFinishing())return;

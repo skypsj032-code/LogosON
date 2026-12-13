@@ -311,7 +311,7 @@ final class SermonBrowser {
         home.pageWorkers().execute(()->{
             SermonCatalog.Snapshot result=null;
             try{result=sync.catalog().snapshot(query,category,year,topic,titles);}
-            catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot read catalog",error);}
+            catch(Exception error){AppLog.w("LogosboxSermons","Cannot read catalog",error);}
             final SermonCatalog.Snapshot snapshot=result;
             final java.util.List<MergedSermons.Entry> stable=keepPosition&&snapshot!=null?
                 SermonResults.keepVisiblePrefix(previous,previousVisible,snapshot.entries):null;

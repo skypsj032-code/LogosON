@@ -54,7 +54,7 @@ public final class RecordingRecovery {
                     (n.startsWith("capture_video_")||n.startsWith("capture_audio_"))&&
                     !RecordingService.isActiveCapture(f))found.add(f);
             }
-        }catch(IOException error){android.util.Log.w("LogosboxRecovery","Cannot list captures",error);}
+        }catch(IOException error){AppLog.w("LogosboxRecovery","Cannot list captures",error);}
         Collections.sort(found,new Comparator<File>(){
             public int compare(File a,File b){return Long.compare(b.lastModified(),a.lastModified());}
         });
@@ -104,7 +104,7 @@ public final class RecordingRecovery {
                     mime=wantedAudio?"audio/mp4":"video/mp4";
                     rawFallback=false;
                 }catch(Exception unavailable){
-                    android.util.Log.w("LogosboxRecovery","Saving original capture; conversion unavailable",unavailable);
+                    AppLog.w("LogosboxRecovery","Saving original capture; conversion unavailable",unavailable);
                 }
             }
             String name=RecordingNames.generatedName(wantedAudio,extension,startedAt(raw),raw.lastModified());
@@ -141,7 +141,7 @@ public final class RecordingRecovery {
             if(resolver.update(saved,ready,null,null)<1)throw new IOException("복구 파일 공개 처리에 실패했습니다");
             published=true;
             RecordingNames.enqueue(context,saved,name,mime);
-            if(!raw.delete())android.util.Log.w("LogosboxRecovery","Saved recovery copy; original retained");
+            if(!raw.delete())AppLog.w("LogosboxRecovery","Saved recovery copy; original retained");
             return new Result(saved,name,rawFallback);
         }catch(Exception error){
             if(saved!=null&&!published)try{resolver.delete(saved,null,null);}catch(Exception ignored){}

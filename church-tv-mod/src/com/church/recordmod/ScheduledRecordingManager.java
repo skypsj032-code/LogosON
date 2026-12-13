@@ -213,7 +213,7 @@ public final class ScheduledRecordingManager {
         i.putExtra(RecordingService.EXTRA_WAIT_UNTIL,stopAt);
         i.putExtra(RecordingService.EXTRA_SCHEDULE_ID,j.id);
         if(!ForegroundServiceStarts.launch(context,i)){
-            android.util.Log.e("ChurchSchedule","Scheduled foreground recording start denied");
+            AppLog.e("ChurchSchedule","Scheduled foreground recording start denied");
             reportSkipped(context,id,"휴대폰에서 예약 녹화를 시작하지 못했어요");
             ChurchQuickWidget.updateAll(context);
         }
@@ -251,7 +251,7 @@ public final class ScheduledRecordingManager {
                 .setContentTitle("예약 녹화를 시작하지 못했어요").setContentText(reason)
                 .setStyle(new Notification.BigTextStyle().bigText(message))
                 .setContentIntent(tap).setAutoCancel(true).build());
-        }catch(Exception error){android.util.Log.w("ChurchSchedule","Cannot show failure notification",error);}
+        }catch(Exception error){AppLog.w("ChurchSchedule","Cannot show failure notification",error);}
     }
     /** A separate low-priority notification summarizes the NEXT alarm. */
     public static void notifyNext(Context context){
@@ -302,7 +302,7 @@ public final class ScheduledRecordingManager {
                 .build();
             manager.notify(NOTIFICATION_ID,notice);
         }catch(Exception ex){
-            android.util.Log.w("ChurchSchedule","Schedule notification update failed",ex);
+            AppLog.w("ChurchSchedule","Schedule notification update failed",ex);
         }
     }
     public static void stop(Context context,int scheduleId){
@@ -310,6 +310,6 @@ public final class ScheduledRecordingManager {
         stop.setAction(RecordingService.ACTION_STOP_SCHEDULE);
         stop.putExtra(RecordingService.EXTRA_SCHEDULE_ID,scheduleId);
         try{context.startService(stop);}
-        catch(Exception e){android.util.Log.w("ChurchSchedule","Stop action refused",e);}
+        catch(Exception e){AppLog.w("ChurchSchedule","Stop action refused",e);}
     }
 }

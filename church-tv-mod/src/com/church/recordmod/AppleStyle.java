@@ -131,7 +131,7 @@ public final class AppleStyle {
         int id=activity.getResources().getIdentifier(style,"style",activity.getPackageName());
         if(id==0)return;
         try{activity.getSplashScreen().setSplashScreenTheme(id);}
-        catch(RuntimeException error){android.util.Log.w("LogosboxSplash","Could not update starting theme",error);}
+        catch(RuntimeException error){AppLog.w("LogosboxSplash","Could not update starting theme",error);}
     }
     public static TextView label(Context c,String title,int sp,int color,boolean bold){
         TextView text=new TextView(c);

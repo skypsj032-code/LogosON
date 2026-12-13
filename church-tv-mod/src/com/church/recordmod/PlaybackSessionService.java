@@ -340,7 +340,7 @@ public final class PlaybackSessionService extends Service {
                 try{resumePosition=Math.max(0,p.getCurrentPosition());}
                 catch(Exception ignored){}
                 ready=false;
-                Log.w(TAG,"SESSION_ERROR "+what+"; scheduling retry, userPaused="+manuallyPaused);
+                AppLog.w(TAG,"SESSION_ERROR "+what+"; scheduling retry, userPaused="+manuallyPaused);
                 dispatchError(p,what,extra);
                 // Do not silently abandon a live stream on a transient error.
                 if(!manuallyPaused && currentUrl!=null && retries<UiPolling.MAX_PLAYBACK_ERROR_RETRIES){
@@ -378,7 +378,7 @@ public final class PlaybackSessionService extends Service {
                     videoRecoveryPending=true;
                     videoRecoveryAttempts++;
                     try{resumePosition=Math.max(0,p.getCurrentPosition());}catch(Exception ignored){}
-                    Log.w(TAG,"VIDEO_NOT_PLAYING; retry="+videoRecoveryAttempts);
+                    AppLog.w(TAG,"VIDEO_NOT_PLAYING; retry="+videoRecoveryAttempts);
                     main.postDelayed(()->{
                         if(media!=p||!videoRecoveryPending)return;
                         videoRecoveryPending=false;
@@ -438,7 +438,7 @@ public final class PlaybackSessionService extends Service {
                 else media.setDisplay(newSurface);
             }catch(Exception error){
                 playerLog("SURFACE_ATTACH_FAIL "+error.getMessage());
-                Log.w(TAG,"Video surface attachment failed",error);
+                AppLog.w(TAG,"Video surface attachment failed",error);
             }
         }
     }
@@ -470,7 +470,7 @@ public final class PlaybackSessionService extends Service {
             parkingReader=reader;
             parkingSurface=reader.getSurface();
         }catch(Exception error){
-            Log.w(TAG,"Parking surface unavailable",error);
+            AppLog.w(TAG,"Parking surface unavailable",error);
             parkingReader=null;parkingSurface=null;
         }
         return parkingSurface;
@@ -573,13 +573,13 @@ public final class PlaybackSessionService extends Service {
                 .putExtra(RecordingService.EXTRA_IS_LIVE,live)
                 .putExtra(RecordingService.EXTRA_MODE,audio?RecordingService.MODE_AUDIO:"video");
             if(!ForegroundServiceStarts.launch(this,start)){
-                Log.e(TAG,"Recording start from notification denied");
+                AppLog.e(TAG,"Recording start from notification denied");
                 Toast.makeText(this,"녹화·녹음을 시작하지 못했어요. 앱에서 다시 시도해 주세요",Toast.LENGTH_LONG).show();
             }
         }else if(decision==RecordingShortcutPolicy.Decision.STOP){
             try{startService(new Intent(this,RecordingService.class).setAction(RecordingService.ACTION_STOP));}
             catch(Exception error){
-                Log.e(TAG,"Recording stop from notification failed",error);
+                AppLog.e(TAG,"Recording stop from notification failed",error);
                 Toast.makeText(this,"녹화·녹음 중지를 요청하지 못했어요",Toast.LENGTH_LONG).show();
             }
         }else{

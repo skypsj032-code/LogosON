@@ -1091,7 +1091,7 @@ public final class MobileHomeActivity extends Activity {
                 else ybs.openYbsVideo(website,true,entry.identity(),entry.alternateTitle,true);
             }:null;
             addVideo(item,"B139",play,save,saveAudio);
-        }catch(Exception error){android.util.Log.w("LogosboxSermons","Cannot render sermon",error);}
+        }catch(Exception error){AppLog.w("LogosboxSermons","Cannot render sermon",error);}
     }
     LinearLayout menuGroup(){
         return menuGroup(page);
@@ -1418,7 +1418,7 @@ public final class MobileHomeActivity extends Activity {
             if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
                 PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){
-            android.util.Log.e("LogosboxHome","Video did not open",e);
+            AppLog.e("LogosboxHome","Video did not open",e);
             Toast.makeText(this,"영상을 열지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
         }
     }

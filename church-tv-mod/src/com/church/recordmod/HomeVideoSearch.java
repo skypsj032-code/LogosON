@@ -321,7 +321,7 @@ final class HomeVideoSearch {
         home.pageWorkers().execute(()->{
             MergedSermons.Batch found=null;
             try{found=feed.next(20,null,()->job!=home.pageGeneration()||home.isFinishing(),retry);}
-            catch(Exception error){android.util.Log.w("LogosboxSearch","Cannot search videos",error);}
+            catch(Exception error){AppLog.w("LogosboxSearch","Cannot search videos",error);}
             final MergedSermons.Batch batch=found;
             home.uiHandler().post(()->{
                 if(job!=home.pageGeneration()||feed!=globalFeed||home.isFinishing()||!"search".equals(home.screenMode()))return;

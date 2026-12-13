@@ -1,0 +1,214 @@
+package com.church.recordmod;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.Charset;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
+
+/**
+ * App-wide error log (5.26.114). Writes errors, crashes and key playback events to
+ * files/logs/app.log (1 MB, plus one previous file) on a single background thread,
+ * and builds one shareable text file for "오류 로그 보내기".
+ * Only technical details are written: URL query strings/fragments are removed and
+ * no account, cookie or token values are logged on purpose.
+ */
+public final class AppLog {
+    private static final String TAG="LogosAppLog";
+    private static final long MAX_BYTES=1024L*1024L;
+    private static final int MAX_LINE=4000;
+    private static final Charset UTF8=Charset.forName("UTF-8");
+    private static final Object FILE_LOCK=new Object();
+    private static final Pattern URL_QUERY=Pattern.compile("((?:https?|rtmp|rtsp|content|file)://[^\\s?#\"'<>]+)[?#][^\\s\"'<>]*");
+    private static final ExecutorService IO=Executors.newSingleThreadExecutor(r->{
+        Thread t=new Thread(r,"LogosAppLog");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile Context app;
+
+    private AppLog(){}
+
+    /** Call once, as early as possible (LogosApp.onCreate). */
+    public static void init(Context context){
+        if(context==null)return;
+        app=context.getApplicationContext();
+        Thread.UncaughtExceptionHandler previous=Thread.getDefaultUncaughtExceptionHandler();
+        if(!(previous instanceof CrashHandler))
+            Thread.setDefaultUncaughtExceptionHandler(new CrashHandler(previous));
+        i(TAG,"APP_START pid="+android.os.Process.myPid());
+    }
+
+    public static void e(String tag,String message){Log.e(tag,String.valueOf(message));enqueue('E',tag,message,null);}
+    public static void e(String tag,String message,Throwable error){Log.e(tag,String.valueOf(message),error);enqueue('E',tag,message,error);}
+    public static void w(String tag,String message){Log.w(tag,String.valueOf(message));enqueue('W',tag,message,null);}
+    public static void w(String tag,String message,Throwable error){Log.w(tag,String.valueOf(message),error);enqueue('W',tag,message,error);}
+    public static void w(String tag,Throwable error){Log.w(tag,error);enqueue('W',tag,"",error);}
+    public static void i(String tag,String message){Log.i(tag,String.valueOf(message));enqueue('I',tag,message,null);}
+
+    private static void enqueue(char level,String tag,String message,Throwable error){
+        if(app==null)return;
+        final long time=System.currentTimeMillis();
+        final String thread=Thread.currentThread().getName();
+        try{IO.execute(()->append(format(time,level,tag,thread,message,error)));}
+        catch(Exception ignored){}
+    }
+
+    private static String format(long time,char level,String tag,String thread,String message,Throwable error){
+        SimpleDateFormat stamp=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ",Locale.US);
+        stamp.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
+        StringBuilder line=new StringBuilder(160);
+        line.append(stamp.format(new Date(time))).append(' ').append(level).append('/')
+            .append(tag).append(" [").append(thread).append("] ");
+        String text=sanitize(message);
+        if(text.length()>MAX_LINE)text=text.substring(0,MAX_LINE)+"…";
+        line.append(text).append('\n');
+        if(error!=null){
+            StringWriter trace=new StringWriter();
+            try{error.printStackTrace(new PrintWriter(trace));}catch(Exception ignored){}
+            String stack=sanitize(trace.toString());
+            if(stack.length()>MAX_LINE*4)stack=stack.substring(0,MAX_LINE*4)+"…\n";
+            line.append(stack);
+            if(!stack.endsWith("\n"))line.append('\n');
+        }
+        return line.toString();
+    }
+
+    /** Removes URL query strings/fragments (they may carry tokens). */
+    static String sanitize(String message){
+        if(message==null)return "";
+        return URL_QUERY.matcher(message).replaceAll("$1?…");
+    }
+
+    private static File dir(Context context){return new File(context.getFilesDir(),"logs");}
+    private static File current(Context context){return new File(dir(context),"app.log");}
+    private static File previous(Context context){return new File(dir(context),"app.log.1");}
+
+    private static void append(String text){
+        Context context=app;
+        if(context==null)return;
+        synchronized(FILE_LOCK){
+            try{
+                File folder=dir(context);
+                if(!folder.isDirectory()&&!folder.mkdirs())return;
+                File file=current(context);
+                if(file.length()>MAX_BYTES){
+                    File old=previous(context);
+                    if(old.exists())old.delete();
+                    file.renameTo(old);
+                }
+                OutputStream out=new FileOutputStream(file,true);
+                try{out.write(text.getBytes(UTF8));}finally{out.close();}
+            }catch(Exception error){
+                Log.w(TAG,"log write failed",error);
+            }
+        }
+    }
+
+    private static final class CrashHandler implements Thread.UncaughtExceptionHandler{
+        private final Thread.UncaughtExceptionHandler previous;
+        CrashHandler(Thread.UncaughtExceptionHandler previous){this.previous=previous;}
+        @Override public void uncaughtException(Thread thread,Throwable error){
+            try{
+                // The process is about to die: write synchronously.
+                append(format(System.currentTimeMillis(),'F',"CRASH",thread.getName(),
+                    "Uncaught exception on thread "+thread.getName(),error));
+            }catch(Throwable ignored){}
+            if(previous!=null)previous.uncaughtException(thread,error);
+            else{
+                android.os.Process.killProcess(android.os.Process.myPid());
+                System.exit(10);
+            }
+        }
+    }
+
+    public interface ExportCallback{void onExport(File file,String error);}
+
+    /** Builds cache/shared_logs/logosbox-error-log.txt off the UI thread; callback on main. */
+    public static void export(Context context,ExportCallback callback){
+        final Context appContext=context.getApplicationContext();
+        if(app==null)app=appContext;
+        final Handler main=new Handler(Looper.getMainLooper());
+        IO.execute(()->{
+            File result=null;String problem=null;
+            synchronized(FILE_LOCK){
+                try{
+                    File folder=AppLogProvider.exportDir(appContext);
+                    if(!folder.isDirectory()&&!folder.mkdirs())throw new java.io.IOException("export folder");
+                    File out=AppLogProvider.exportFile(appContext);
+                    OutputStream stream=new FileOutputStream(out,false);
+                    try{
+                        stream.write(header(appContext).getBytes(UTF8));
+                        boolean any=copy(previous(appContext),stream);
+                        any|=copy(current(appContext),stream);
+                        if(!any)stream.write("(기록된 오류가 없어요)\n".getBytes(UTF8));
+                    }finally{stream.close();}
+                    result=out;
+                }catch(Exception error){
+                    problem=error.getClass().getSimpleName();
+                    Log.w(TAG,"log export failed",error);
+                }
+            }
+            final File done=result;final String failed=problem;
+            main.post(()->callback.onExport(done,failed));
+        });
+    }
+
+    public static void clear(Context context,Runnable done){
+        final Context appContext=context.getApplicationContext();
+        final Handler main=new Handler(Looper.getMainLooper());
+        IO.execute(()->{
+            synchronized(FILE_LOCK){
+                current(appContext).delete();
+                previous(appContext).delete();
+                AppLogProvider.exportFile(appContext).delete();
+            }
+            if(done!=null)main.post(done);
+        });
+    }
+
+    private static boolean copy(File file,OutputStream out)throws java.io.IOException{
+        if(!file.isFile()||file.length()==0)return false;
+        InputStream in=new FileInputStream(file);
+        try{
+            byte[] buffer=new byte[16384];
+            int n;
+            while((n=in.read(buffer))>0)out.write(buffer,0,n);
+        }finally{in.close();}
+        return true;
+    }
+
+    static String header(Context context){
+        String version="?";long code=0;
+        try{
+            PackageInfo info=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
+            version=info.versionName;
+            code=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+        }catch(Exception ignored){}
+        SimpleDateFormat stamp=new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z",Locale.US);
+        stamp.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
+        return "=== 로고스박스 오류 로그 ===\n"
+            +"앱 버전: "+version+" ("+code+")\n"
+            +"패키지: "+context.getPackageName()+"\n"
+            +"기기: "+Build.MANUFACTURER+" "+Build.MODEL+"\n"
+            +"Android: "+Build.VERSION.RELEASE+" (SDK "+Build.VERSION.SDK_INT+")\n"
+            +"생성 시각: "+stamp.format(new Date())+" (Asia/Seoul)\n"
+            +"==========================\n\n";
+    }
+}

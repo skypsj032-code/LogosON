@@ -78,7 +78,7 @@ public class ChurchQuickWidget extends AppWidgetProvider {
                     System.currentTimeMillis()+(wait==0?30000L:wait*60000L));
                 if(ForegroundServiceStarts.launch(context,start))accepted=true;
                 else{
-                    android.util.Log.e("ChurchWidget","Quick record start denied");
+                    AppLog.e("ChurchWidget","Quick record start denied");
                     RecordingService.showQuickCheck(context,"녹화 시작 실패: 백그라운드 제한");
                 }
             }

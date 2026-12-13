@@ -8,6 +8,7 @@ import android.os.Bundle;
 public final class LogosApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        AppLog.init(this);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle saved) {
                 activity.getWindow().getDecorView().post(() -> {

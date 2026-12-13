@@ -756,7 +756,7 @@ public final class ChurchGuideActivity extends Activity {
                 T value = task.run();
                 runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) loaded.show(value); });
             } catch (Exception error) {
-                Log.w("LogosboxChurch", "Could not read church guide", error);
+                AppLog.w("LogosboxChurch", "Could not read church guide", error);
                 runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) failed.run(); });
             }
         });

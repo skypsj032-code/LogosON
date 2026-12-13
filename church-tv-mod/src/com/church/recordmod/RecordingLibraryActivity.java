@@ -269,7 +269,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
                     mime==null?"video/mp4":mime,Math.max(0,c.getLong(3)),
                     c.getLong(4)*1000,Math.max(0,c.getLong(5))));
             }
-        }catch(Exception ex){android.util.Log.w("Logosbox","Recordings query failed",ex);}
+        }catch(Exception ex){AppLog.w("Logosbox","Recordings query failed",ex);}
     }
     void show(){
         int previousScroll=listScroll.getScrollY();
@@ -485,7 +485,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         new Thread(()->{
             RecordingRecovery.Result value=null;
             try{value=RecordingRecovery.restore(app,file);}
-            catch(Exception error){android.util.Log.w("LogosboxRecovery","Could not save the recording again",error);}
+            catch(Exception error){AppLog.w("LogosboxRecovery","Could not save the recording again",error);}
             final RecordingRecovery.Result saved=value;
             activity.runOnUiThread(()->{
                 dismissRecoveryWaiting();

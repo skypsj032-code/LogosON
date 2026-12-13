@@ -81,7 +81,7 @@ final class OfflineStore {
                 Item item=read(context,f);
                 if(item!=null)result.add(item);
             }
-        }catch(IOException error){android.util.Log.w("LogosboxOffline","Cannot list downloads",error);}
+        }catch(IOException error){AppLog.w("LogosboxOffline","Cannot list downloads",error);}
         return result;
     }
     static synchronized Item find(Context context,Uri uri){
@@ -156,7 +156,7 @@ final class OfflineStore {
         if(!data.delete())throw new IOException("다운로드 파일을 삭제하지 못했습니다");
         thumbnail(context,item).delete();
         File meta=new File(directory(context),item.filename+".json");
-        if(!meta.delete())android.util.Log.w("LogosboxOffline","Removed data but metadata remained");
+        if(!meta.delete())AppLog.w("LogosboxOffline","Removed data but metadata remained");
         return true;
     }
     private static boolean safeName(String value){

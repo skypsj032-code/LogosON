@@ -418,7 +418,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         try{LogosMotion.start(this,target);}
         catch(Exception ex){
             navigatingInsideApp=false;
-            android.util.Log.e("LogosboxRecordPlayer","Could not open screen",ex);
+            AppLog.e("LogosboxRecordPlayer","Could not open screen",ex);
             Toast.makeText(this,"화면을 열지 못했어요. 다시 시도해 주세요.",
                 Toast.LENGTH_LONG).show();
         }
@@ -501,7 +501,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             }
         }catch(Exception ex){
-            android.util.Log.w("LogosboxRecordPlayer","Audio focus request failed",ex);
+            AppLog.w("LogosboxRecordPlayer","Audio focus request failed",ex);
         }
     }
     private void releaseAudioFocus(){
@@ -597,7 +597,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                         updateAudioButton();
                         ui.post(ticker);
                     }catch(Exception ex){
-                        android.util.Log.e("LogosboxRecordPlayer",
+                        AppLog.e("LogosboxRecordPlayer",
                             "Audio start failed",ex);
                         showStatus("재생할 수 없어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     }
@@ -610,7 +610,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 });
                 audio.setOnErrorListener((p,what,extra)->{
                     preparing=false;
-                    android.util.Log.e("LogosboxRecordPlayer",
+                    AppLog.e("LogosboxRecordPlayer",
                         "M4A playback failure what="+what+" extra="+extra);
                     showStatus("음성을 재생할 수 없어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     return true;
@@ -618,7 +618,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 audio.prepareAsync();
             }catch(Exception e){
                 preparing=false;
-                android.util.Log.e("LogosboxRecordPlayer","M4A open error",e);
+                AppLog.e("LogosboxRecordPlayer","M4A open error",e);
                 showStatus("파일을 열 수 없어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
             }
         }else{
@@ -636,7 +636,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                         try{currentVideo.start();updateVideoButton();refreshAutomaticPip();
                             currentVideo.setContentDescription("영상 정상 재생 중. 저장 영상 재생 중");}
                         catch(Exception startError){
-                            android.util.Log.e("LogosboxRecordPlayer",
+                            AppLog.e("LogosboxRecordPlayer",
                                 "Saved video start failure",startError);
                             if(!retryingSavedVideo)retrySavedVideo(-20,-20);
                             return;
@@ -657,7 +657,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                                     status.setText("");
                                     status.setVisibility(View.GONE);
                                 }else if(!retryingSavedVideo && (duration<=0||duration>4000)){
-                                    android.util.Log.w("LogosboxRecordPlayer",
+                                    AppLog.w("LogosboxRecordPlayer",
                                         "Video start stuck; retrying remux position="+position+
                                         " start="+begin+" duration="+duration);
                                     retrySavedVideo(-30,-30);
@@ -680,7 +680,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                     if(!retryingSavedVideo){
                         retrySavedVideo(what,extra);
                     }else{
-                        android.util.Log.e("LogosboxRecordPlayer","Saved video failed what="+what+" extra="+extra);
+                        AppLog.e("LogosboxRecordPlayer","Saved video failed what="+what+" extra="+extra);
                         showStatus("이 휴대폰에서 영상을 재생하지 못했어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     }
                     return true;
@@ -698,13 +698,13 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                         int end=currentVideo.getDuration();
                         int at=currentVideo.getCurrentPosition();
                         if(currentVideo.isPlaying() || end>0&&at>=end-700)return;
-                        android.util.Log.w("LogosboxRecordPlayer",
+                        AppLog.w("LogosboxRecordPlayer",
                             "Saved playback start timed out; attempting repair");
                         retrySavedVideo(-32,-32);
                     }catch(Exception stall){retrySavedVideo(-33,-33);}
                 },12500);
             }catch(Exception e){
-                android.util.Log.e("LogosboxRecordPlayer","Video URI failed",e);
+                AppLog.e("LogosboxRecordPlayer","Video URI failed",e);
                 retrySavedVideo(-1,-1);
             }
         }
@@ -716,7 +716,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         final int generation=mediaGeneration;
         final Uri original=saved;
         final String originalMime=mime,originalName=name;
-        android.util.Log.w("LogosboxRecordPlayer","Retrying saved video what="+what+" extra="+extra);
+        AppLog.w("LogosboxRecordPlayer","Retrying saved video what="+what+" extra="+extra);
         if(status!=null)showStatus("영상을 다시 열고 있어요. 원본 파일은 그대로 있어요.");
         Thread repair=new Thread(()->{
             SavedPlaybackRecovery.Result result=null;
@@ -738,12 +738,12 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                         video.setVideoURI(ready.playbackUri);
                         video.requestFocus();
                     }catch(Exception error){
-                        android.util.Log.e("LogosboxRecordPlayer","Recovered video failed to open",error);
+                        AppLog.e("LogosboxRecordPlayer","Recovered video failed to open",error);
                         showStatus("영상을 열지 못했어요. 파일 옵션에서 다른 앱으로 재생해 보세요.");
                     }
                 });
             }catch(Exception error){
-                android.util.Log.e("LogosboxRecordPlayer","Saved video recovery failed",error);
+                AppLog.e("LogosboxRecordPlayer","Saved video recovery failed",error);
                 if(result!=null)result.deleteTemporary();
                 ui.post(()->{
                     if(generation==mediaGeneration&&status!=null&&!isFinishing())

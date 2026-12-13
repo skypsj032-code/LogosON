@@ -437,7 +437,7 @@ public final class AudioEditorActivity extends Activity {
             }catch(Exception e){
                 handler.post(()->{
                     if(!isCurrentSource(revision,uri))return;
-                    android.util.Log.w("LogosboxAudioEditor","Could not load the waveform",e);
+                    AppLog.w("LogosboxAudioEditor","Could not load the waveform",e);
                     waveformStatus.setText("파형 분석 실패 · 소리 모양을 표시할 수 없어요.");
                     if(!metadataReady){
                         filename.setText("파일을 열지 못했어요. 다른 음성 파일을 선택해 주세요.");
@@ -501,7 +501,7 @@ public final class AudioEditorActivity extends Activity {
                 }catch(Exception error){handler.post(()->{
                     if(!isCurrentSource(revision,uri)||request!=previewRevision)return;
                     previewTask=null;labelPreview("재생");
-                    android.util.Log.e("LogosboxAudioEditor","Preview preparation failed",error);
+                    AppLog.e("LogosboxAudioEditor","Preview preparation failed",error);
                     status.setText("미리 듣기를 준비하지 못했어요. 파일을 다시 열어 주세요.");
                 });}
             });
@@ -643,7 +643,7 @@ public final class AudioEditorActivity extends Activity {
                     if(!isCurrentSource(revision,uri))return;
                     busy=false;exportButton.setEnabled(true);shareButton.setEnabled(true);
                     updateHistoryControls();
-                    android.util.Log.e("LogosboxAudioEditor","Saving edit failed",error);
+                    AppLog.e("LogosboxAudioEditor","Saving edit failed",error);
                     status.setText("저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.");
                 });
             }

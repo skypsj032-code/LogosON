@@ -80,7 +80,7 @@ public final class SavedPlaybackRecovery {
                     return new Result(SavedPlaybackProvider.uriFor(mp4),input,mp4,
                         "영상을 다시 열고 있어요. 원본은 그대로 있어요.");
                 }catch(Exception remuxError){
-                    android.util.Log.w("LogosboxSavedPlayback",
+                    AppLog.w("LogosboxSavedPlayback",
                         "Remux was not possible; retrying local copy",remuxError);
                     mp4.delete();
                     mp4=null;

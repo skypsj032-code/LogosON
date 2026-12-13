@@ -65,7 +65,7 @@ public final class LauncherIconManager {
                 .putString(AppSettings.ICON_STYLE,value).apply();
             return true;
         }catch(Exception error){
-            android.util.Log.e("ChurchIcon","Cannot change launcher icon",error);
+            AppLog.e("ChurchIcon","Cannot change launcher icon",error);
             return false;
         }
     }

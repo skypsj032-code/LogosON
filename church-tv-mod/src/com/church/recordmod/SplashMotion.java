@@ -192,7 +192,7 @@ public final class SplashMotion {
                         // of trapping the user on a failed reveal transition.
                         try{Method method=a.getClass().getDeclaredMethod("goMainActivity");
                             method.setAccessible(true);method.invoke(a);}
-                        catch(Exception again){android.util.Log.e("LogosboxSplash","Home launch failed",again);}
+                        catch(Exception again){AppLog.e("LogosboxSplash","Home launch failed",again);}
                     }
                 },wait+20);
             }

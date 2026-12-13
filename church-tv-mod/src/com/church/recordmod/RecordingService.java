@@ -384,7 +384,7 @@ public class RecordingService extends Service {
                     mime=audio?"audio/mp4":"video/mp4";
                 }catch(Exception error){
                     conversionError=error.getMessage();
-                    android.util.Log.w("ChurchRecorder",
+                    AppLog.w("ChurchRecorder",
                         "MP4/M4A remux unavailable; preserving audio via fallback",error);
                     if(audio){
                         // Do not delete the user's full recording when the
@@ -399,7 +399,7 @@ public class RecordingService extends Service {
                             finished=converted;
                             fallbackAac=true;
                         }catch(Exception audioError){
-                            android.util.Log.w("ChurchRecorder",
+                            AppLog.w("ChurchRecorder",
                                 "AAC recovery failed; preserving original capture",audioError);
                             // Even when audio extraction fails, don't erase a
                             // long stream. Preserve the original readable media.
@@ -423,12 +423,12 @@ public class RecordingService extends Service {
                 boolean expectedAudio=false;
                 if(!audio){
                     try{expectedAudio=StreamFinalizer.hasTrack(captured,"audio/");}
-                    catch(IOException unknown){android.util.Log.w("ChurchRecorder","Source audio track unknown",unknown);}
+                    catch(IOException unknown){AppLog.w("ChurchRecorder","Source audio track unknown",unknown);}
                 }
                 StreamFinalizer.verifyPlayable(finished,
                     audio && mime.startsWith("audio/"),expectedAudio);
             }catch(Exception verifyError){
-                android.util.Log.w("ChurchRecorder",
+                AppLog.w("ChurchRecorder",
                     "Playable media verification failed; preserving capture",verifyError);
                 if(captured==null || captured.length()<512)
                     throw new IOException("녹화 원본 파일이 비어 있습니다",verifyError);
@@ -489,7 +489,7 @@ public class RecordingService extends Service {
                 outcome="파일을 저장하지 않고 취소했어요.";
                 return;
             }
-            android.util.Log.e("ChurchRecorder","Recording could not be saved",ex);
+            AppLog.e("ChurchRecorder","Recording could not be saved",ex);
             String why=ex.getMessage();
             outcome=why!=null&&why.contains("지원하지")?
                 "이 방송은 녹화·녹음할 수 없어요.":
@@ -512,7 +512,7 @@ public class RecordingService extends Service {
             if(captured!=null){
                 if(ending.isDiscarding()||published||captured.length()<512){
                     if(!captured.delete()&&captured.exists()){
-                        android.util.Log.w("ChurchRecorder","Could not remove completed temporary capture");
+                        AppLog.w("ChurchRecorder","Could not remove completed temporary capture");
                         if(ending.isDiscarding()){
                             recoveryPending=captured.length()>=512;
                             outcome=recoveryPending?"임시 파일을 지우지 못했어요. 보관함에서 확인해 주세요.":
@@ -598,7 +598,7 @@ public class RecordingService extends Service {
             }else alarm.setExact(clock,trigger,pending);
             logRecLimit("ALARM_ARM","clock="+(scheduled?"wall":"elapsed")+" exact="+exact);
         }catch(Exception error){
-            android.util.Log.w("ChurchRecorder","REC_LIMIT alarm arm failed",error);
+            AppLog.w("ChurchRecorder","REC_LIMIT alarm arm failed",error);
         }
     }
     private void cancelCaptureLimitAlarm(){
@@ -695,7 +695,7 @@ public class RecordingService extends Service {
         if(Build.VERSION.SDK_INT<29 || destination==null)return;
         if(!keep){
             try{getContentResolver().delete(destination,null,null);}
-            catch(Exception ex){android.util.Log.e("ChurchRecorder","Cleanup failed",ex);}
+            catch(Exception ex){AppLog.e("ChurchRecorder","Cleanup failed",ex);}
             return;
         }
         // Android hides pending media from the library; failure cannot be
@@ -902,10 +902,10 @@ public class RecordingService extends Service {
                 checkStorage();
                 hadNetworkInterruption=true;
                 failures++;
-                android.util.Log.w("ChurchRecorder","REC_AV_SYNC HLS_RETRY count="+failures
+                AppLog.w("ChurchRecorder","REC_AV_SYNC HLS_RETRY count="+failures
                     +" written="+written+" remainingUs="+rawRemainingUs,network);
                 if(failures>5)throw new IOException("방송 연결 복구 실패: "+network.getMessage(),network);
-                android.util.Log.w("ChurchRecorder","REC_HLS_RETRY "+failures,network);
+                AppLog.w("ChurchRecorder","REC_HLS_RETRY "+failures,network);
                 state="방송에 다시 연결하고 있어요";
                 lastUiUpdate=0;updateStatus();
                 Thread.sleep(Math.min(10000L,2000L*failures));
@@ -949,7 +949,7 @@ public class RecordingService extends Service {
             if(!running||Thread.currentThread().isInterrupted()||deadlineReached())throw new InterruptedException();
             if(received<=0||(expected>=0&&received!=expected)){
                 long elapsed=android.os.SystemClock.elapsedRealtime()-startedAt;
-                android.util.Log.w("ChurchRecorder","HLS_SEGMENT_INCOMPLETE url="+url
+                AppLog.w("ChurchRecorder","HLS_SEGMENT_INCOMPLETE url="+url
                     +" received="+received+" expected="+expected+" headerCL="+responseLength
                     +" elapsedMs="+elapsed);
                 throw new IOException("방송 조각을 끝까지 받지 못했습니다");
@@ -965,7 +965,7 @@ public class RecordingService extends Service {
             reportCaptured(received);
         }catch(Exception error){
             long elapsed=android.os.SystemClock.elapsedRealtime()-startedAt;
-            android.util.Log.w("ChurchRecorder","HLS_SEGMENT_FAIL url="+url
+            AppLog.w("ChurchRecorder","HLS_SEGMENT_FAIL url="+url
                 +" received="+received+" expected="+expected
                 +" headerCL="+(responseLength==null?"":responseLength)
                 +" elapsedMs="+elapsed,error);

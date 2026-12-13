@@ -488,7 +488,7 @@ final class HomeBoard {
             homeLiveChecking=true;
             home.pageWorkers().execute(()->{
                 LiveBroadcastApi.LiveInfo result=null;
-                try{result=LiveBroadcastApi.current(home);}catch(Exception ignored){}
+                try{result=LiveBroadcastApi.current(home);}catch(Exception ignored){AppLog.w("LogosboxHome","live info failed",ignored);}
                 LiveBroadcastApi.LiveInfo live=result;
                 home.uiHandler().post(()->{
                     if(preview!=homeLivePreview)return;
@@ -594,7 +594,7 @@ final class HomeBoard {
                     item.setContentDescription(label+", "+issueDate);
                 });
             }catch(java.io.IOException unavailable){
-                android.util.Log.w("LogosboxChurch","Could not read the latest bulletin date",unavailable);
+                AppLog.w("LogosboxChurch","Could not read the latest bulletin date",unavailable);
             }
         });
     }
@@ -695,6 +695,7 @@ final class HomeBoard {
                     });
                 }
             }catch(java.io.IOException unavailable){
+                AppLog.w("LogosboxHome","church page load failed",unavailable);
                 home.uiHandler().post(()->{
                     if(home.isFinishing()||job!=home.pageGeneration())return;
                     if(status[0]!=null){
@@ -766,6 +767,7 @@ final class HomeBoard {
                 try{
                     synchronized(archive){batch=archive.read(pageIndex,30);}
                 }catch(java.io.IOException unavailable){
+                    AppLog.w("LogosboxHome","church archive page failed",unavailable);
                     incomplete=true;
                     break;
                 }
@@ -897,6 +899,7 @@ final class HomeBoard {
                     });
                 }
             }catch(java.io.IOException error){
+                AppLog.w("LogosboxHome","member news failed",error);
                 home.uiHandler().post(()->{
                     if(status[0]!=null)status[0].setText("최근 교우소식을 불러오지 못했어요.");
                 });
@@ -937,7 +940,7 @@ final class HomeBoard {
             LiveBroadcastApi.LiveInfo live=null;
             String error=null;
             try{live=LiveBroadcastApi.current(home);}
-            catch(Exception e){error=e.getMessage();}
+            catch(Exception e){error=e.getMessage();AppLog.w("LogosboxHome","live info failed",e);}
             final LiveBroadcastApi.LiveInfo found=live;
             final String problem=error;
             home.uiHandler().post(()->{
@@ -970,7 +973,7 @@ final class HomeBoard {
                         quickRecordStatus.setText("녹화 연결 요청 완료 · 실제 시작 여부는 상단 알림창에서 확인하세요");
                     Toast.makeText(home,audio?"라이브 녹음 연결 중":"라이브 녹화 연결 중",Toast.LENGTH_SHORT).show();
                 }else{
-                    android.util.Log.e("LogosboxHome","Recording start denied");
+                    AppLog.e("LogosboxHome","Recording start denied");
                     if(quickRecordStatus!=null)quickRecordStatus.setText(
                         audio?"녹음을 시작하지 못했어요. 다시 시도해 주세요.":"녹화를 시작하지 못했어요. 다시 시도해 주세요.");
                     Toast.makeText(home,"시작하지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
@@ -1135,7 +1138,7 @@ final class HomeBoard {
                         }
                         if(!foundWorship)addOfflineWorshipEntry();
                     }catch(Exception renderError){
-                        android.util.Log.e("LogosboxMotion","Home feed render failed",renderError);
+                        AppLog.e("LogosboxMotion","Home feed render failed",renderError);
                         TextView note=home.text("영상 목록을 표시하지 못했어요.",13,AppleStyle.SECONDARY,false);
                         feed.addView(note);
                     }finally{
@@ -1151,6 +1154,7 @@ final class HomeBoard {
                         .start();
                 });
             }catch(Exception error){
+                AppLog.w("LogosboxHome","home feed load failed",error);
                 home.uiHandler().post(()->{
                     if(home.isFinishing()||job!=home.pageGeneration()||!"home".equals(home.screenMode()))return;
                     feed.removeAllViews();

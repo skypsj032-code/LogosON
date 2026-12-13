@@ -324,8 +324,8 @@ final class RecordingNames {
             p.put("at",System.currentTimeMillis());
             a.put(p);
             if(!pref(c).edit().putString(KEY,a.toString()).commit())
-                android.util.Log.e("Logosbox","Pending filename prompt was not persisted");
-        }catch(Exception e){android.util.Log.e("Logosbox","Cannot queue recording name",e);}
+                AppLog.e("Logosbox","Pending filename prompt was not persisted");
+        }catch(Exception e){AppLog.e("Logosbox","Cannot queue recording name",e);}
     }
     static synchronized void complete(Context c,String uri){
         JSONArray before=load(c),after=new JSONArray();

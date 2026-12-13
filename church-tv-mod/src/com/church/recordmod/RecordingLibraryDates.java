@@ -16,7 +16,7 @@ final class RecordingLibraryDates {
     static synchronized void remember(Context c, String uri, long epochMillis) {
         if (uri == null || uri.isEmpty() || epochMillis <= 0) return;
         if (!pref(c).edit().putLong(uri, epochMillis).commit())
-            android.util.Log.w("Logosbox", "Library recording instant was not persisted");
+            AppLog.w("Logosbox", "Library recording instant was not persisted");
     }
 
     static synchronized Long lookup(Context c, String uri) {

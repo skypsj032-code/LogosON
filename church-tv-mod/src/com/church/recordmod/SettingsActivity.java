@@ -193,6 +193,19 @@ public class SettingsActivity extends Activity {
             LogosMotion.start(this,new android.content.Intent(this,SetupGuideActivity.class));
         });
         root.addView(setupGuide,full());
+        Button sendLog=AppleStyle.button(this,"오류 로그 보내기",false);
+        sendLog.setContentDescription("앱 오류 기록을 파일로 공유");
+        sendLog.setOnClickListener(v->shareErrorLog());
+        root.addView(sendLog,full());
+        Button clearLog=AppleStyle.button(this,"오류 로그 지우기",false);
+        clearLog.setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle("오류 로그를 지울까요?")
+            .setMessage("지금까지 기록된 앱 오류 기록만 삭제돼요.")
+            .setNegativeButton("취소",null)
+            .setPositiveButton("지우기",(dialog,which)->AppLog.clear(this,()->
+                Toast.makeText(this,"오류 로그를 지웠어요",Toast.LENGTH_SHORT).show()))
+            .show());
+        root.addView(clearLog,full());
         iconChooser();
         Button reset=AppleStyle.button(this,"설정 초기화",false);
         reset.setTextColor(AppleStyle.ACCENT);
@@ -300,6 +313,31 @@ public class SettingsActivity extends Activity {
             label.setOnClickListener(switcher);
         }
         root.addView(pair,full());
+    }
+
+    private void shareErrorLog(){
+        AppLog.export(this,(file,error)->{
+            if(isFinishing())return;
+            if(file==null){
+                Toast.makeText(this,"오류 로그를 만들지 못했어요",Toast.LENGTH_LONG).show();
+                return;
+            }
+            try{
+                android.net.Uri uri=AppLogProvider.uri();
+                android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_STREAM,uri)
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT,"로고스박스 오류 로그")
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(android.content.ClipData.newRawUri("logosbox-error-log",uri));
+                android.content.Intent chooser=android.content.Intent.createChooser(send,"오류 로그 보내기");
+                chooser.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(chooser);
+            }catch(Exception shareError){
+                AppLog.w("LogosAppLog","log share failed",shareError);
+                Toast.makeText(this,"공유할 앱을 열지 못했어요",Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private TextView makeText(String value,int size,int color){

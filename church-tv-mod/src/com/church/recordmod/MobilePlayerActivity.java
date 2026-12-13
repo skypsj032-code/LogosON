@@ -696,7 +696,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             });
             video.setVideoURI(Uri.parse(uri),live?null:sermonResumeKey);
         }catch(Exception e){
-            android.util.Log.e("LogosboxPlayer","Video failed to open",e);
+            AppLog.e("LogosboxPlayer","Video failed to open",e);
             showProblem("영상을 열지 못했어요. 인터넷 연결을 확인해 주세요.");
         }
     }
@@ -727,7 +727,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             return MobileHomeActivity.videoIntent(this,MobilePlayerActivity.class,item,
                 current.getStringExtra("play_key"),group,index);
         }catch(Exception error){
-            android.util.Log.w("LogosboxPlayer","Cannot open next replay",error);
+            AppLog.w("LogosboxPlayer","Cannot open next replay",error);
             return null;
         }
     }
@@ -842,7 +842,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(ForegroundServiceStarts.launch(this,intent))
             toast(voice?"녹음을 시작하고 있어요":"녹화를 시작하고 있어요");
         else{
-            android.util.Log.e("LogosboxPlayer","Recording start denied");
+            AppLog.e("LogosboxPlayer","Recording start denied");
             toast(voice?"녹음을 시작하지 못했어요. 다시 시도해 주세요.":"녹화를 시작하지 못했어요. 다시 시도해 주세요.");
         }
     }

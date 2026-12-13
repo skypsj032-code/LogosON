@@ -154,7 +154,7 @@ final class LiveScreen {
             if("tv".equals(AppSettings.get(home,AppSettings.PLAYBACK_ENGINE,"mobile")))
                 PlaybackSessionService.command(home,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){
-            android.util.Log.e("LogosboxHome","Live player did not open",e);
+            AppLog.e("LogosboxHome","Live player did not open",e);
             Toast.makeText(home,"방송을 열지 못했어요. 다시 시도해 주세요.",Toast.LENGTH_LONG).show();
         }
     }

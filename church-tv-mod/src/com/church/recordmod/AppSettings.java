@@ -184,7 +184,7 @@ public final class AppSettings {
                     if(activity.getClass().getName().equals(
                         "yonsei_church.yonsei.tv.view.Intro.IntroActivity") &&
                         MobileHomeActivity.hasActiveHome()){
-                        android.util.Log.w("LogosboxMotion",
+                        AppLog.w("LogosboxMotion",
                             "SUPPRESS_LEGACY_INTRO_REENTRY");
                         activity.finish();
                     }
