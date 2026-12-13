@@ -8,7 +8,10 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.ImageFormat;
 import android.media.AudioAttributes;
+import android.media.Image;
+import android.media.ImageReader;
 import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -22,6 +25,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.widget.Toast;
 import java.lang.ref.WeakReference;
@@ -77,17 +81,10 @@ public final class PlaybackSessionService extends Service {
     private boolean videoRecoveryPending;
     private long lastPersist;
     private long lastSurfaceChangeUptimeMs;
-    private SurfaceHolder pendingDetachHolder;
-    private final Runnable pendingDetach=new Runnable(){
-        @Override public void run(){
-            SurfaceHolder lost=pendingDetachHolder;
-            pendingDetachHolder=null;
-            // Detach only if no replacement surface took over in the meantime.
-            if(destroyed||lost==null||surface!=lost)return;
-            playerLog("SURFACE_DETACH delayed holder="+lost);
-            attach(null);
-        }
-    };
+    // Off-screen sink so MediaPlayer is never switched to setDisplay(null)
+    // (which flushes audio) while no visible SurfaceView exists.
+    private ImageReader parkingReader;
+    private Surface parkingSurface;
     private final Runnable heartbeat=new Runnable(){
         @Override public void run(){
             if(destroyed || media==null)return;
@@ -122,13 +119,11 @@ public final class PlaybackSessionService extends Service {
             srv.attach(keeper.getHolder());
             return;
         }
-        // Activity switches (full player <-> mini player) usually attach the next
-        // surface within a few frames. Detaching at once makes old -> null -> new
-        // and cuts the audio, so wait briefly and detach only if nobody took over.
-        playerLog("SURFACE_DETACH_SCHEDULED view="+view);
-        srv.main.removeCallbacks(srv.pendingDetach);
-        srv.pendingDetachHolder=lost;
-        srv.main.postDelayed(srv.pendingDetach,500L);
+        // No replacement yet: park the player on an off-screen surface right now,
+        // before this SurfaceView's native surface is destroyed. Never go through
+        // setDisplay(null), which cuts the audio.
+        playerLog("SURFACE_PARK_REQUEST view="+view);
+        srv.attach(null);
     }
     public static void start(Context context,String url,String title,boolean live){
         start(context,url,title,live,null);
@@ -428,27 +423,64 @@ public final class PlaybackSessionService extends Service {
 
     public void attach(SurfaceHolder newSurface){
         if(destroyed)return;
-        if(newSurface!=null){
-            main.removeCallbacks(pendingDetach);
-            pendingDetachHolder=null;
-        }
         if(surface==newSurface){
             playerLog("SURFACE_ATTACH_NOOP same="+(newSurface!=null));
             return;
         }
-        main.removeCallbacks(pendingDetach);
-        pendingDetachHolder=null;
         lastSurfaceChangeUptimeMs=SystemClock.uptimeMillis();
         SurfaceHolder previous=surface;
         surface=newSurface;
         playerLog("SURFACE_ATTACH from="+previous+" to="+newSurface
             +" playing="+isPlaying()+" live="+live);
         if(media!=null){
-            try{media.setDisplay(newSurface);}
-            catch(Exception error){
+            try{
+                if(newSurface==null)parkSurface(media,"detach");
+                else media.setDisplay(newSurface);
+            }catch(Exception error){
                 playerLog("SURFACE_ATTACH_FAIL "+error.getMessage());
                 Log.w(TAG,"Video surface attachment failed",error);
             }
+        }
+    }
+    /** Route the player's video to an off-screen sink without setDisplay(null). */
+    private void parkSurface(MediaPlayer p,String reason){
+        Surface park=ensureParkingSurface();
+        if(park!=null&&park.isValid()){
+            playerLog("SURFACE_PARK reason="+reason);
+            p.setSurface(park);
+        }else{
+            playerLog("SURFACE_PARK_UNAVAILABLE reason="+reason);
+            p.setDisplay(null);
+        }
+    }
+    private Surface ensureParkingSurface(){
+        if(parkingSurface!=null&&parkingSurface.isValid())return parkingSurface;
+        releaseParkingSurface();
+        try{
+            int format=Build.VERSION.SDK_INT>=23?ImageFormat.PRIVATE:ImageFormat.YUV_420_888;
+            final ImageReader reader=ImageReader.newInstance(16,16,format,3);
+            reader.setOnImageAvailableListener(r->{
+                Image image=null;
+                try{image=r.acquireLatestImage();}
+                catch(Exception ignored){}
+                finally{
+                    if(image!=null){try{image.close();}catch(Exception ignored){}}
+                }
+            },main);
+            parkingReader=reader;
+            parkingSurface=reader.getSurface();
+        }catch(Exception error){
+            Log.w(TAG,"Parking surface unavailable",error);
+            parkingReader=null;parkingSurface=null;
+        }
+        return parkingSurface;
+    }
+    private void releaseParkingSurface(){
+        ImageReader reader=parkingReader;
+        parkingReader=null;parkingSurface=null;
+        if(reader!=null){
+            try{reader.setOnImageAvailableListener(null,null);}catch(Exception ignored){}
+            try{reader.close();}catch(Exception ignored){}
         }
     }
     private boolean recentSurfaceSwitch(){
@@ -522,8 +554,6 @@ public final class PlaybackSessionService extends Service {
         main.postDelayed(()->pipListeningExitInProgress=false,5000);
         Log.i(TAG,"PIP_LISTEN preserving playback");
         setListeningMode(true);
-        main.removeCallbacks(pendingDetach);
-        pendingDetachHolder=null;
         attach(null);
         MobilePlayerActivity.listenFromPip();
         MobileHomeActivity.listenFromPip();
@@ -728,13 +758,12 @@ public final class PlaybackSessionService extends Service {
         stopSelf();
     }
     private void releaseMedia(){
-        main.removeCallbacks(pendingDetach);
-        pendingDetachHolder=null;
         if(media!=null){
             try{media.reset();}catch(Exception ignored){}
             try{media.release();}catch(Exception ignored){}
             media=null;
         }
+        releaseParkingSurface();
         ready=false;
     }
     @Override public void onTaskRemoved(Intent rootIntent){
@@ -754,6 +783,7 @@ public final class PlaybackSessionService extends Service {
         if(active==this)active=null;
         main.removeCallbacksAndMessages(null);
         releaseMedia();
+        releaseParkingSurface();
         if(mediaSession!=null){
             try{mediaSession.setActive(false);mediaSession.release();}
             catch(Exception ignored){}
