@@ -484,6 +484,11 @@ s=s.replace('platformBuildVersionName="9"','platformBuildVersionName="16"',1)
 if 'android:name="com.church.recordmod.LogosApp"' not in s:
     s,count=re.subn(r'(<application\b)',r'\1 android:name="com.church.recordmod.LogosApp"',s,count=1)
     if count!=1: raise SystemExit('application tag not found for LogosApp')
+# targetSdk 36 turns predictive back on by default and Android 16 then never calls
+# Activity.onBackPressed(), which every LogosBox screen relies on. Opt out explicitly.
+s=re.sub(r'\s+android:enableOnBackInvokedCallback="[^"]*"','',s)
+s,count=re.subn(r'(<application\b)',r'\1 android:enableOnBackInvokedCallback="false"',s,count=1)
+if count!=1: raise SystemExit('application tag not found for back callback opt-out')
 import xml.etree.ElementTree as ET
 ET.fromstring(s)
 manifest.write_text(s,encoding='utf8')

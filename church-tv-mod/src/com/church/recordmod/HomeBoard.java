@@ -777,7 +777,7 @@ final class HomeBoard {
                 int started=0;
                 for(int i=0;i<pageSize;i++){
                     if(job!=home.pageGeneration())return;
-                    while(started<pageSize&&started<i+4){
+                    while(started<pageSize&&started<i+8){
                         final int index=started++;
                         gates[index]=new java.util.concurrent.CountDownLatch(1);
                         ChurchGuideData.fetches().execute(()->{

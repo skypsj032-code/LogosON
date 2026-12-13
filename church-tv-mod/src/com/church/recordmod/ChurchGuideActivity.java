@@ -44,6 +44,8 @@ public final class ChurchGuideActivity extends Activity {
     private static final int READER_DEFAULT = 1;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    // Article text and photos must not queue behind list reads or each other.
+    private final ExecutorService articles = Executors.newFixedThreadPool(3);
     private final List<TextView> newsBodies = new ArrayList<>();
     private LinearLayout content;
     private LinearLayout newsModeBar, newsList;
@@ -202,6 +204,7 @@ public final class ChurchGuideActivity extends Activity {
     @Override protected void onDestroy() {
         pageRequest++;
         worker.shutdown();
+        articles.shutdown();
         super.onDestroy();
     }
 
@@ -473,7 +476,7 @@ public final class ChurchGuideActivity extends Activity {
         loading.setPadding(0, dp(16), 0, 0);
         articlePage.addView(loading, full());
         int request = ++articleRequest;
-        worker.execute(() -> {
+        articles.execute(() -> {
             List<ChurchGuideData.ArticlePiece> pieces;
             try {
                 pieces = community ? ChurchGuideData.newsPieces(entry.id)
@@ -517,7 +520,7 @@ public final class ChurchGuideActivity extends Activity {
     }
 
     private void loadArticlePhoto(ImageView photo, String url) {
-        worker.execute(() -> {
+        articles.execute(() -> {
             Bitmap bitmap = null;
             java.net.HttpURLConnection conn = null;
             try {

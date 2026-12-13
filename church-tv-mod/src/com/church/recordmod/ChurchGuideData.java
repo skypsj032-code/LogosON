@@ -30,14 +30,14 @@ final class ChurchGuideData {
     static final String NEWS = WEBSITE + "/mc/page/subp.html?cd=YNO02";
     private static final String NEWSPAPER = "https://news.yonsei.or.kr/mc/page/subp.html?cd=";
     private static final int HTML_LIMIT = 1024 * 1024;
-    private static final int HTML_CACHE_MAX = 24;
+    private static final int HTML_CACHE_MAX = 60;
     private static final Map<String, String> HTML_CACHE = Collections.synchronizedMap(
         new LinkedHashMap<String, String>(32, 0.75f, true) {
             @Override protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
                 return size() > HTML_CACHE_MAX;
             }
         });
-    private static final ExecutorService FETCHES = Executors.newFixedThreadPool(4, runnable -> {
+    private static final ExecutorService FETCHES = Executors.newFixedThreadPool(8, runnable -> {
         Thread thread = new Thread(runnable, "ChurchHtml");
         thread.setDaemon(true);
         return thread;
