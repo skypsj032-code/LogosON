@@ -5,7 +5,7 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.107. 색은 `ThemePalette`만 바꾼다.
+- 최신 수정: `logosbox/android` 5.26.108. 색은 `ThemePalette`만 바꾼다.
 - 버전 파일: `church-tv-mod/logosbox_version.properties`
 - `versionCode`와 `versionName`은 같이 올린다. 자바에 버전을 하드코딩하지 않는다. `patch.py`가 이 파일을 읽어 매니페스트와 `apktool.yml`에 넣는다.
 

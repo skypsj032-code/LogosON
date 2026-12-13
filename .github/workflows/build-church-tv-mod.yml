@@ -72,7 +72,7 @@ jobs:
             printf '%s' "$LOGOSBOX_KEYSTORE_BASE64" | base64 --decode > work/church-mod-signing.jks
             echo 'source=secret' >> "$GITHUB_OUTPUT"
           else
-            gh run download 42772480413 --repo "${GITHUB_REPOSITORY}" --name Church-TV-Mod-Dev-Signing-Key --dir work
+            gh run download 48432187356 --repo "${GITHUB_REPOSITORY}" --name Church-TV-Mod-Dev-Signing-Key --dir work
             echo 'source=temporary-artifact' >> "$GITHUB_OUTPUT"
           fi
           test -s work/church-mod-signing.jks
