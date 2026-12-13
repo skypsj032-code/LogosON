@@ -38,6 +38,13 @@ final class FullscreenPlayer {
     interface Host {
         MediaController.MediaPlayerControl player();
         MediaPlayer mediaPlayer();
+        default int videoWidth(){MediaPlayer m=mediaPlayer();return m==null?0:m.getVideoWidth();}
+        default int videoHeight(){MediaPlayer m=mediaPlayer();return m==null?0:m.getVideoHeight();}
+        default boolean setPlaybackSpeed(float speed){
+            if(Build.VERSION.SDK_INT<23)return false;
+            MediaPlayer media=mediaPlayer();if(media==null || !media.isPlaying())return false;
+            media.setPlaybackParams(media.getPlaybackParams().setSpeed(speed));return true;
+        }
         boolean isLive();
         String title();
         void togglePlayback();
@@ -327,7 +334,7 @@ final class FullscreenPlayer {
         if(!active||pip)return;
         int width=root.getWidth(),height=root.getHeight();if(width<=0||height<=0)return;
         int vw=0,vh=0;
-        try{MediaPlayer m=host.mediaPlayer();if(m!=null){vw=m.getVideoWidth();vh=m.getVideoHeight();}}catch(Exception ignored){}
+        try{vw=host.videoWidth();vh=host.videoHeight();}catch(Exception ignored){}
         lastVideoWidth=vw;lastVideoHeight=vh;
         int[] rect=FullscreenGesturePolicy.videoRect(width,height,vw,vh,crop);
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(rect[2],rect[3]);
@@ -382,8 +389,8 @@ final class FullscreenPlayer {
     private void updateControls(){
         if(!active)return;
         try{
-            MediaPlayer m=host.mediaPlayer();
-            if(m!=null&&(m.getVideoWidth()!=lastVideoWidth||m.getVideoHeight()!=lastVideoHeight))layoutVideo();
+            int vw=host.videoWidth(),vh=host.videoHeight();
+            if((vw>0||vh>0)&&(vw!=lastVideoWidth||vh!=lastVideoHeight))layoutVideo();
         }catch(Exception ignored){}
         title.setText(host.title());
         boolean can=canSeek();seek.setEnabled(can);seek.setVisibility(host.isLive()?View.INVISIBLE:View.VISIBLE);
@@ -497,8 +504,7 @@ final class FullscreenPlayer {
     private boolean applySpeed(float speed){
         if(Build.VERSION.SDK_INT<23||host.isLive())return false;
         try{
-            MediaPlayer media=host.mediaPlayer();if(media==null || !media.isPlaying())return false;
-            media.setPlaybackParams(media.getPlaybackParams().setSpeed(speed));return true;
+            return host.setPlaybackSpeed(speed);
         }catch(Exception ignored){return false;}
     }
     private void restoreTemporarySpeed(){

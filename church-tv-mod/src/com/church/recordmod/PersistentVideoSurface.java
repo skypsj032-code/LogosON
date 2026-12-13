@@ -1,7 +1,6 @@
 package com.church.recordmod;
 
 import android.content.Context;
-import android.media.MediaPlayer;
 import android.net.Uri;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -18,9 +17,13 @@ public final class PersistentVideoSurface extends SurfaceView
     private boolean live;
     private boolean surfaceReady;
     private MediaController controller;
-    private MediaPlayer.OnPreparedListener onPrepared;
-    private MediaPlayer.OnErrorListener onError;
-    private MediaPlayer.OnCompletionListener onCompletion;
+    /** Session callbacks; the argument is the session's current load token (see PlaybackSessionService.getMedia()). */
+    public interface OnPreparedListener{void onPrepared(Object session);}
+    public interface OnErrorListener{boolean onError(Object session,int what,int extra);}
+    public interface OnCompletionListener{void onCompletion(Object session);}
+    private OnPreparedListener onPrepared;
+    private OnErrorListener onError;
+    private OnCompletionListener onCompletion;
     private boolean lastPreparedDispatched;
     private boolean disposed;
 
@@ -52,14 +55,14 @@ public final class PersistentVideoSurface extends SurfaceView
             controller.setAnchorView(this);
         }
     }
-    public void setOnPreparedListener(MediaPlayer.OnPreparedListener listener){
+    public void setOnPreparedListener(OnPreparedListener listener){
         onPrepared=listener;
         PlaybackSessionService service=PlaybackSessionService.get();
         if(service!=null&&service.isPrepared()&&service.getMedia()!=null)
             post(()->onSessionReady(service.getMedia()));
     }
-    public void setOnErrorListener(MediaPlayer.OnErrorListener listener){onError=listener;}
-    public void setOnCompletionListener(MediaPlayer.OnCompletionListener listener){onCompletion=listener;}
+    public void setOnErrorListener(OnErrorListener listener){onError=listener;}
+    public void setOnCompletionListener(OnCompletionListener listener){onCompletion=listener;}
 
     @Override protected void onAttachedToWindow(){
         super.onAttachedToWindow();
@@ -100,7 +103,7 @@ public final class PersistentVideoSurface extends SurfaceView
         if(service.isPrepared()&&!lastPreparedDispatched&&service.getMedia()!=null)
             onSessionReady(service.getMedia());
     }
-    public void onSessionReady(MediaPlayer p){
+    public void onSessionReady(Object p){
         if(disposed || p==null || lastPreparedDispatched)return;
         PlaybackSessionService service=PlaybackSessionService.get();
         if(service==null||!service.isPrepared()||service.getMedia()!=p||
@@ -110,11 +113,11 @@ public final class PersistentVideoSurface extends SurfaceView
         lastPreparedDispatched=true;
         onPrepared.onPrepared(p);
     }
-    public void onSessionError(MediaPlayer p,int what,int extra){
+    public void onSessionError(Object p,int what,int extra){
         lastPreparedDispatched=false;
         if(onError!=null&&p!=null)onError.onError(p,what,extra);
     }
-    public void onSessionComplete(MediaPlayer p){
+    public void onSessionComplete(Object p){
         if(onCompletion!=null&&p!=null)onCompletion.onCompletion(p);
     }
     public void disposeSurface(){
@@ -160,9 +163,6 @@ public final class PersistentVideoSurface extends SurfaceView
     @Override public boolean canSeekForward(){return !live;}
     @Override public int getAudioSessionId(){
         PlaybackSessionService service=PlaybackSessionService.get();
-        if(service!=null && service.getMedia()!=null){
-            try{return service.getMedia().getAudioSessionId();}catch(Exception ignored){}
-        }
-        return 0;
+        return service==null?0:service.getAudioSessionId();
     }
 }

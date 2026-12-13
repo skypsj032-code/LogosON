@@ -42,9 +42,12 @@ find "$ROOT/src" "$ROOT/wear/src/shared/java" "$WEAR_SYMBOLS" -name '*.java' -pr
 jar cf "$BASE/classes.jar" -C "$BASE/classes" .
 "$BUILD_TOOLS/d8" --min-api 21 --lib "$ANDROID_JAR" --output "$BASE/dex" "$BASE/classes.jar" "$WEAR_JAR"
 test -s "$BASE/dex/classes.dex"
-cp "$BASE/dex/classes.dex" "$BASE/classes2.dex"
+# Mod code + libraries (Media3, Wear) can exceed one dex: ship dex/classes.dex, classes2.dex, ... as classes2.dex, classes3.dex, ...
+rm -f "$BASE"/classes[0-9]*.dex
+n=2
+while IFS= read -r dex; do cp "$dex" "$BASE/classes$n.dex"; n=$((n+1)); done < <(find "$BASE/dex" -maxdepth 1 -name 'classes*.dex' | sort -V)
 zip -d "$BASE/unsigned.apk" 'META-INF/*' || true
-zip -j "$BASE/unsigned.apk" "$BASE/classes2.dex"
+zip -j "$BASE/unsigned.apk" "$BASE"/classes[0-9]*.dex
 "$BUILD_TOOLS/zipalign" -f -p 4 "$BASE/unsigned.apk" "$BASE/aligned.apk"
 KEYSTORE="$BASE/church-mod-signing.jks"
 if [[ ! -f "$KEYSTORE" ]];then

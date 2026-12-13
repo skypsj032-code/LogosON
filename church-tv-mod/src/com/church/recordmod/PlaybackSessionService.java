@@ -8,11 +8,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.ImageFormat;
-import android.media.AudioAttributes;
-import android.media.Image;
-import android.media.ImageReader;
-import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.media.MediaMetadata;
@@ -23,16 +18,29 @@ import android.os.Handler;
 import android.os.SystemClock;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.util.Log;
-import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.widget.Toast;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import java.lang.ref.WeakReference;
+import java.util.Locale;
 
 /**
- * One foreground MediaPlayer owns the stream for the entire session. Video
- * surfaces can be attached/detached without pausing or rebuilding its audio.
+ * One foreground Media3 ExoPlayer owns the stream for the entire session (5.26.114).
+ * Video surfaces are only attached/detached (setVideoSurfaceHolder /
+ * clearVideoSurfaceHolder); ExoPlayer's audio renderer is independent of the
+ * surface, so player <-> mini player switches never pause, flush or rebuild audio.
  * The player outlives home/settings/portrait transitions.
  */
 public final class PlaybackSessionService extends Service {
@@ -60,7 +68,14 @@ public final class PlaybackSessionService extends Service {
         new WeakReference<PersistentVideoSurface>(null);
 
     private final Handler main=new Handler(Looper.getMainLooper());
-    private MediaPlayer media;
+    private ExoPlayer media;
+    /** Identity of the current load; replaces the old per-load MediaPlayer identity. */
+    private Object mediaToken;
+    private boolean forceHls;
+    private boolean completionHandled;
+    private volatile boolean cachedPlaying;
+    private volatile int cachedPosition;
+    private volatile int cachedDuration;
     private MediaSession mediaSession;
     private SavedPlaybackRecovery.Result ownedRecovery;
     private SurfaceHolder surface;
@@ -77,14 +92,7 @@ public final class PlaybackSessionService extends Service {
     private int prepareFailureRetries;
     private int resumePosition;
     private String sermonResumeKey;
-    private int videoRecoveryAttempts;
-    private boolean videoRecoveryPending;
     private long lastPersist;
-    private long lastSurfaceChangeUptimeMs;
-    // Off-screen sink so MediaPlayer is never switched to setDisplay(null)
-    // (which flushes audio) while no visible SurfaceView exists.
-    private ImageReader parkingReader;
-    private Surface parkingSurface;
     private final Runnable heartbeat=new Runnable(){
         @Override public void run(){
             if(destroyed || media==null)return;
@@ -119,11 +127,9 @@ public final class PlaybackSessionService extends Service {
             srv.attach(keeper.getHolder());
             return;
         }
-        // No replacement yet: park the player on an off-screen surface right now,
-        // before this SurfaceView's native surface is destroyed. Never go through
-        // setDisplay(null), which cuts the audio.
-        playerLog("SURFACE_PARK_REQUEST view="+view);
-        srv.attach(null);
+        // No replacement yet: release only the video output, synchronously, before
+        // this SurfaceView's native surface is destroyed. Audio keeps playing.
+        srv.detachSurface(lost);
     }
     public static void start(Context context,String url,String title,boolean live){
         start(context,url,title,live,null);
@@ -189,7 +195,7 @@ public final class PlaybackSessionService extends Service {
         });
         mediaSession.setActive(true);
         // A video surface may already exist when Android starts the service.
-        // Attach it before preparing the MediaPlayer to avoid a black frame.
+        // Attach it before preparing the player to avoid a black frame.
         PersistentVideoSurface view=currentView.get();
         if(view!=null && view.hasSurface())attach(view.getHolder());
         if(Build.VERSION.SDK_INT>=26){
@@ -236,7 +242,7 @@ public final class PlaybackSessionService extends Service {
             String title=intent.getStringExtra(EXTRA_TITLE);
             boolean isLive=intent.getBooleanExtra(EXTRA_LIVE,false);
             String resumeKey=intent.getStringExtra(EXTRA_RESUME_KEY);
-            if(url.equals(currentUrl)&&media!=null){
+            if(url.equals(currentUrl)&&media!=null&&mediaToken!=null){
                 if(transferred!=null&&ownedRecovery!=transferred){
                     if(ownedRecovery!=null)ownedRecovery.deleteTemporary();
                     ownedRecovery=transferred;
@@ -280,9 +286,8 @@ public final class PlaybackSessionService extends Service {
 
     private void open(String url,String title,boolean isLive,int position,String resumeKey){
         main.removeCallbacks(heartbeat);
-        releaseMedia();
         currentUrl=url;
-        Log.i(TAG,"SESSION_START one foreground media player, resumeMs="+position);
+        AppLog.i(TAG,"SESSION_START one service-owned ExoPlayer, live="+isLive+" resumeMs="+position);
         sermonResumeKey=isLive||resumeKey==null||resumeKey.isEmpty()?null:resumeKey;
         currentTitle=(title!=null&&!title.isEmpty())?title:"연세중앙교회 영상";
         if(mediaSession!=null)mediaSession.setMetadata(new MediaMetadata.Builder()
@@ -294,121 +299,97 @@ public final class PlaybackSessionService extends Service {
         ready=false;
         retries=0;
         prepareFailureRetries=0;
-        videoRecoveryAttempts=0;
-        videoRecoveryPending=false;
+        forceHls=false;
         resumePosition=Math.max(0,position);
+        // A new MediaPlayer always started at 1x; keep that for every newly opened video.
+        if(media!=null){
+            try{media.setPlaybackParameters(PlaybackParameters.DEFAULT);}catch(Exception ignored){}
+        }
         savePlaybackSnapshot();
         ForegroundServiceNotifications.promote(this, NOTIFY_ID, notification(),
             ForegroundServiceNotifications.TYPE_MEDIA_PLAYBACK);
         prepareMedia();
     }
 
+    private ExoPlayer ensurePlayer(){
+        if(media!=null)return media;
+        DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(20000);
+        DefaultDataSource.Factory data=new DefaultDataSource.Factory(this,http);
+        ExoPlayer player=new ExoPlayer.Builder(this)
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(data))
+            // Same as the old MediaPlayer: no audio-focus request (HomeLivePreview
+            // manages its own focus and pauses this session explicitly).
+            .setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),false)
+            .setHandleAudioBecomingNoisy(false)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build();
+        player.addListener(new Player.Listener(){
+            @Override public void onPlaybackStateChanged(int state){
+                if(media!=player)return;
+                onState(player,state);
+            }
+            @Override public void onPlayerError(PlaybackException error){
+                if(media!=player)return;
+                onError(player,error);
+            }
+            @Override public void onRenderedFirstFrame(){
+                if(media!=player)return;
+                if(!videoRendered)playerLog("VIDEO_FIRST_FRAME");
+                videoRendered=true;
+            }
+            @Override public void onVideoSizeChanged(VideoSize size){
+                if(media!=player)return;
+                playerLog("VIDEO_SIZE "+size.width+"x"+size.height);
+            }
+            @Override public void onIsPlayingChanged(boolean playing){
+                if(media!=player)return;
+                updateCache();
+            }
+        });
+        media=player;
+        AppLog.i(TAG,"PLAYER_CREATE media3 ExoPlayer");
+        if(surface!=null){
+            try{player.setVideoSurfaceHolder(surface);playerLog("SURFACE_SET on create");}
+            catch(Exception error){AppLog.w("LogosboxPlayer","SURFACE_SET failed",error);}
+        }
+        return player;
+    }
+
+    private static boolean looksLikeHls(String url){
+        String lower=url.toLowerCase(Locale.US);
+        int query=lower.indexOf('?');
+        String path=query>=0?lower.substring(0,query):lower;
+        return path.contains(".m3u8")||lower.contains("m3u8");
+    }
+
+    /** (Re)loads the current URL into the single player. Never called for surface changes. */
     private void prepareMedia(){
         if(destroyed || currentUrl==null)return;
-        releaseMedia();
         ready=false;
         videoRendered=false;
-        Log.i(TAG,"SESSION_PREPARE continuous stream");
+        completionHandled=false;
+        final Object token=new Object();
+        mediaToken=token;
         try{
-            final MediaPlayer player=new MediaPlayer();
-            media=player;
-            player.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build());
-            player.setWakeMode(getApplicationContext(),PowerManager.PARTIAL_WAKE_LOCK);
-            player.setDataSource(this,Uri.parse(currentUrl));
-            if(surface!=null && surface.getSurface()!=null && surface.getSurface().isValid())
-                player.setDisplay(surface);
-            player.setOnPreparedListener(p->{
-                if(media!=p)return;
-                ready=true;retries=0;
-                Log.i(TAG,"SESSION_READY player prepared");
-                if(!live && resumePosition>0){
-                    try{p.seekTo(resumePosition);}catch(Exception ignored){}
-                }
-                if(!manuallyPaused){
-                    try{p.start();}catch(Exception ignored){}
-                }
-                savePlaybackSnapshot();
-                refreshNotification();
-                dispatchPrepared(p);
-                main.removeCallbacks(heartbeat);
-                main.postDelayed(heartbeat,6000);
-            });
-            player.setOnErrorListener((p,what,extra)->{
-                if(media!=p)return true;
-                try{resumePosition=Math.max(0,p.getCurrentPosition());}
-                catch(Exception ignored){}
-                ready=false;
-                AppLog.w(TAG,"SESSION_ERROR "+what+"; scheduling retry, userPaused="+manuallyPaused);
-                dispatchError(p,what,extra);
-                // Do not silently abandon a live stream on a transient error.
-                if(!manuallyPaused && currentUrl!=null && retries<UiPolling.MAX_PLAYBACK_ERROR_RETRIES){
-                    retries++;
-                    int delay=Math.min(30000,2500*Math.min(retries,12));
-                    main.postDelayed(()->{
-                        if(!destroyed&&media==p&&!manuallyPaused&&currentUrl!=null&&retries<=UiPolling.MAX_PLAYBACK_ERROR_RETRIES)
-                            prepareMedia();
-                    },delay);
-                }else if(!manuallyPaused){
-                    manuallyPaused=true;
-                    refreshNotification();
-                }
-                return true;
-            });
-            player.setOnInfoListener((p,what,extra)->{
-                if(media!=p)return false;
-                if(what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){
-                    videoRendered=true;
-                    videoRecoveryAttempts=0;
-                    videoRecoveryPending=false;
-                }else if(what==MediaPlayer.MEDIA_INFO_VIDEO_NOT_PLAYING &&
-                        recentSurfaceSwitch()){
-                    // Right after a player <-> mini player switch the decoder may report
-                    // this briefly. Rebuilding MediaPlayer would cut the audio; just re-bind.
-                    playerLog("VIDEO_NOT_PLAYING ignored after surface switch");
-                    try{if(surface!=null&&surface.getSurface()!=null&&surface.getSurface().isValid())
-                        p.setDisplay(surface);}catch(Exception ignored){}
-                }else if(what==MediaPlayer.MEDIA_INFO_VIDEO_NOT_PLAYING &&
-                        !manuallyPaused && !listeningMode && surface!=null &&
-                        surface.getSurface()!=null && surface.getSurface().isValid() &&
-                        !videoRecoveryPending && videoRecoveryAttempts<2){
-                    // A decoder may fail when a running player changes surfaces.
-                    // Retry only twice without disturbing an audio-only session.
-                    videoRecoveryPending=true;
-                    videoRecoveryAttempts++;
-                    try{resumePosition=Math.max(0,p.getCurrentPosition());}catch(Exception ignored){}
-                    AppLog.w(TAG,"VIDEO_NOT_PLAYING; retry="+videoRecoveryAttempts);
-                    main.postDelayed(()->{
-                        if(media!=p||!videoRecoveryPending)return;
-                        videoRecoveryPending=false;
-                        if(recentSurfaceSwitch())return;
-                        if(!destroyed&&!manuallyPaused&&!listeningMode&&
-                                surface!=null&&surface.getSurface()!=null&&surface.getSurface().isValid())
-                            prepareMedia();
-                    },1200);
-                }
-                return false;
-            });
-            player.setOnCompletionListener(p->{
-                if(media!=p)return;
-                if(live && !manuallyPaused){
-                    main.postDelayed(()->{
-                        if(!destroyed&&media==p&&!manuallyPaused)prepareMedia();
-                    },2500);
-                }else{
-                    manuallyPaused=true;
-                    completeSermonResume();
-                    savePlaybackSnapshot();
-                    refreshNotification();
-                    dispatchCompletion(p);
-                }
-            });
-            player.prepareAsync();
+            ExoPlayer player=ensurePlayer();
+            MediaItem.Builder item=new MediaItem.Builder().setUri(Uri.parse(currentUrl));
+            boolean hls=forceHls||looksLikeHls(currentUrl)||(live&&!PlaybackSource.isSaved(currentUrl));
+            if(hls)item.setMimeType(MimeTypes.APPLICATION_M3U8);
+            AppLog.i(TAG,"SESSION_PREPARE continuous stream hls="+hls+" live="+live);
+            if(!live&&resumePosition>0)player.setMediaItem(item.build(),resumePosition);
+            else player.setMediaItem(item.build(),true);
+            player.setPlayWhenReady(!manuallyPaused);
+            player.prepare();
             refreshNotification();
         }catch(Exception error){
             ready=false;
-            dispatchError(media,-1,-1);
+            AppLog.e(TAG,"SESSION_PREPARE failed",error);
+            dispatchError(token,-1,-1);
             if(++prepareFailureRetries<=UiPolling.MAX_PREPARE_FAILURE_RETRIES){
                 main.postDelayed(()->{
                     if(!destroyed&&currentUrl!=null&&!manuallyPaused)
@@ -421,105 +402,161 @@ public final class PlaybackSessionService extends Service {
         }
     }
 
+    private void onState(ExoPlayer player,int state){
+        updateCache();
+        final Object token=mediaToken;
+        if(state==Player.STATE_READY&&!ready){
+            ready=true;retries=0;prepareFailureRetries=0;
+            AppLog.i(TAG,"SESSION_READY player prepared");
+            savePlaybackSnapshot();
+            refreshNotification();
+            dispatchPrepared(token);
+            main.removeCallbacks(heartbeat);
+            main.postDelayed(heartbeat,6000);
+        }else if(state==Player.STATE_ENDED&&!completionHandled){
+            completionHandled=true;
+            AppLog.i(TAG,"SESSION_ENDED live="+live);
+            if(live && !manuallyPaused){
+                main.postDelayed(()->{
+                    if(!destroyed&&mediaToken==token&&!manuallyPaused)prepareMedia();
+                },2500);
+            }else{
+                manuallyPaused=true;
+                try{player.setPlayWhenReady(false);}catch(Exception ignored){}
+                completeSermonResume();
+                savePlaybackSnapshot();
+                refreshNotification();
+                dispatchCompletion(token);
+            }
+        }
+    }
+
+    private void onError(ExoPlayer player,PlaybackException error){
+        final Object token=mediaToken;
+        if(!live){
+            try{resumePosition=Math.max(0,(int)Math.min(Integer.MAX_VALUE,player.getCurrentPosition()));}
+            catch(Exception ignored){}
+        }
+        ready=false;
+        updateCache();
+        AppLog.w(TAG,"SESSION_ERROR "+error.getErrorCodeName()+" ("+error.errorCode+"); retry="
+            +retries+" userPaused="+manuallyPaused,error);
+        dispatchError(token,error.errorCode,0);
+        if(!forceHls&&!looksLikeHls(currentUrl)&&!PlaybackSource.isSaved(currentUrl)&&
+                error.errorCode==PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED){
+            // MediaPlayer sniffed HLS without an .m3u8 extension; ExoPlayer needs the type.
+            forceHls=true;
+            AppLog.i(TAG,"SESSION_RETRY as HLS");
+            prepareMedia();
+            return;
+        }
+        // Do not silently abandon a live stream on a transient error.
+        if(!manuallyPaused && currentUrl!=null && retries<UiPolling.MAX_PLAYBACK_ERROR_RETRIES){
+            retries++;
+            int delay=live&&error.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW?0:
+                Math.min(30000,2500*Math.min(retries,12));
+            main.postDelayed(()->{
+                if(!destroyed&&mediaToken==token&&!manuallyPaused&&currentUrl!=null&&retries<=UiPolling.MAX_PLAYBACK_ERROR_RETRIES)
+                    prepareMedia();
+            },delay);
+        }else if(!manuallyPaused){
+            manuallyPaused=true;
+            refreshNotification();
+        }
+    }
+
+    private boolean onMainThread(){return Looper.myLooper()==Looper.getMainLooper();}
+
+    private void updateCache(){
+        if(!onMainThread())return;
+        cachedPlaying=computePlaying();
+        cachedPosition=computePosition();
+        cachedDuration=computeDuration();
+    }
+
     public void attach(SurfaceHolder newSurface){
         if(destroyed)return;
+        if(!onMainThread()){main.post(()->attach(newSurface));return;}
         if(surface==newSurface){
             playerLog("SURFACE_ATTACH_NOOP same="+(newSurface!=null));
             return;
         }
-        lastSurfaceChangeUptimeMs=SystemClock.uptimeMillis();
         SurfaceHolder previous=surface;
         surface=newSurface;
-        playerLog("SURFACE_ATTACH from="+previous+" to="+newSurface
-            +" playing="+isPlaying()+" live="+live);
         if(media!=null){
             try{
-                if(newSurface==null)parkSurface(media,"detach");
-                else media.setDisplay(newSurface);
+                if(newSurface==null){
+                    media.clearVideoSurface();
+                    playerLog("SURFACE_CLEAR from="+previous+" playing="+isPlaying()+" live="+live);
+                }else{
+                    media.setVideoSurfaceHolder(newSurface);
+                    playerLog("SURFACE_SET from="+previous+" to="+newSurface
+                        +" playing="+isPlaying()+" live="+live);
+                }
             }catch(Exception error){
-                playerLog("SURFACE_ATTACH_FAIL "+error.getMessage());
-                AppLog.w(TAG,"Video surface attachment failed",error);
+                AppLog.w("LogosboxPlayer","SURFACE_ATTACH_FAIL",error);
             }
         }
     }
-    /** Route the player's video to an off-screen sink without setDisplay(null). */
-    private void parkSurface(MediaPlayer p,String reason){
-        Surface park=ensureParkingSurface();
-        if(park!=null&&park.isValid()){
-            playerLog("SURFACE_PARK reason="+reason);
-            p.setSurface(park);
-        }else{
-            playerLog("SURFACE_PARK_UNAVAILABLE reason="+reason);
-            p.setDisplay(null);
+    /** Called synchronously from surfaceDestroyed/detach when no replacement view exists. */
+    void detachSurface(SurfaceHolder lost){
+        if(destroyed||lost==null||surface!=lost)return;
+        surface=null;
+        if(media!=null){
+            try{media.clearVideoSurfaceHolder(lost);}
+            catch(Exception error){AppLog.w("LogosboxPlayer","SURFACE_CLEAR failed",error);}
         }
-    }
-    private Surface ensureParkingSurface(){
-        if(parkingSurface!=null&&parkingSurface.isValid())return parkingSurface;
-        releaseParkingSurface();
-        try{
-            int format=Build.VERSION.SDK_INT>=23?ImageFormat.PRIVATE:ImageFormat.YUV_420_888;
-            final ImageReader reader=ImageReader.newInstance(16,16,format,3);
-            reader.setOnImageAvailableListener(r->{
-                Image image=null;
-                try{image=r.acquireLatestImage();}
-                catch(Exception ignored){}
-                finally{
-                    if(image!=null){try{image.close();}catch(Exception ignored){}}
-                }
-            },main);
-            parkingReader=reader;
-            parkingSurface=reader.getSurface();
-        }catch(Exception error){
-            AppLog.w(TAG,"Parking surface unavailable",error);
-            parkingReader=null;parkingSurface=null;
-        }
-        return parkingSurface;
-    }
-    private void releaseParkingSurface(){
-        ImageReader reader=parkingReader;
-        parkingReader=null;parkingSurface=null;
-        if(reader!=null){
-            try{reader.setOnImageAvailableListener(null,null);}catch(Exception ignored){}
-            try{reader.close();}catch(Exception ignored){}
-        }
-    }
-    private boolean recentSurfaceSwitch(){
-        return lastSurfaceChangeUptimeMs>0 &&
-            SystemClock.uptimeMillis()-lastSurfaceChangeUptimeMs<2500L;
+        playerLog("SURFACE_CLEAR holder="+lost+" playing="+isPlaying()+" live="+live);
     }
     private static void playerLog(String message){
-        Log.i("LogosboxPlayer",message);
+        AppLog.i("LogosboxPlayer",message);
     }
     public void userPause(){
+        if(!onMainThread()){main.post(this::userPause);return;}
         playerLog("USER_PAUSE playing="+isPlaying()+" live="+live);
-        Log.i(TAG,"USER_PAUSE pressed");
         manuallyPaused=true;
-        if(media!=null&&ready){
-            try{if(media.isPlaying())media.pause();}catch(Exception ignored){}
+        if(media!=null){
+            try{media.setPlayWhenReady(false);}catch(Exception ignored){}
         }
+        updateCache();
         savePlaybackSnapshot();
         refreshNotification();
         dispatchState();
     }
     public void userResume(){
+        if(!onMainThread()){main.post(this::userResume);return;}
         playerLog("USER_RESUME prepared="+ready+" live="+live);
-        Log.i(TAG,"USER_RESUME pressed");
         manuallyPaused=false;
-        if(media!=null&&ready){
-            try{media.start();}catch(Exception ignored){}
+        int state=media==null?Player.STATE_IDLE:media.getPlaybackState();
+        if(media!=null&&ready&&state==Player.STATE_ENDED&&!live){
+            // MediaPlayer.start() after completion restarted from the beginning.
+            try{completionHandled=false;media.seekTo(0);media.setPlayWhenReady(true);}catch(Exception ignored){}
+        }else if(media!=null&&mediaToken!=null&&(state==Player.STATE_READY||state==Player.STATE_BUFFERING)){
+            try{media.setPlayWhenReady(true);}catch(Exception ignored){}
         }else if(currentUrl!=null)prepareMedia();
+        updateCache();
         savePlaybackSnapshot();
         refreshNotification();
         dispatchState();
     }
     public void seek(int ms){
+        if(!onMainThread()){main.post(()->seek(ms));return;}
         if(!live && ready && media!=null){
-            try{media.seekTo(Math.max(0,ms));}catch(Exception ignored){}
+            try{completionHandled=false;media.seekTo(Math.max(0,ms));}catch(Exception ignored){}
+            updateCache();
             savePlaybackSnapshot();
         }
     }
     public boolean isPlaying(){
-        try{return ready&&media!=null&&media.isPlaying();}catch(Exception ignored){return false;}
+        if(!onMainThread())return cachedPlaying;
+        return cachedPlaying=computePlaying();
+    }
+    private boolean computePlaying(){
+        try{
+            if(!ready||media==null||!media.getPlayWhenReady())return false;
+            int state=media.getPlaybackState();
+            return state==Player.STATE_READY||state==Player.STATE_BUFFERING;
+        }catch(Exception ignored){return false;}
     }
     public boolean isPrepared(){return ready;}
     boolean isCurrentSource(String url){return url.equals(currentUrl);}
@@ -527,12 +564,44 @@ public final class PlaybackSessionService extends Service {
     String sessionTitle(){return currentTitle;}
     public boolean isPausedByUser(){return manuallyPaused;}
     public int getPosition(){
-        try{return ready&&media!=null?Math.max(0,media.getCurrentPosition()):resumePosition;}
+        if(!onMainThread())return cachedPosition;
+        return cachedPosition=computePosition();
+    }
+    private int computePosition(){
+        try{return ready&&media!=null?(int)Math.max(0,Math.min(Integer.MAX_VALUE,media.getCurrentPosition())):resumePosition;}
         catch(Exception ignored){return 0;}
     }
     public int getDuration(){
-        try{return ready&&media!=null?Math.max(0,media.getDuration()):0;}
+        if(!onMainThread())return cachedDuration;
+        return cachedDuration=computeDuration();
+    }
+    private int computeDuration(){
+        try{
+            if(!ready||media==null||live)return 0;
+            long duration=media.getDuration();
+            return duration==C.TIME_UNSET?0:(int)Math.max(0,Math.min(Integer.MAX_VALUE,duration));
+        }catch(Exception ignored){return 0;}
+    }
+    public int getVideoWidth(){
+        try{
+            if(media==null||!onMainThread())return 0;
+            VideoSize size=media.getVideoSize();
+            return Math.round(size.width*(size.pixelWidthHeightRatio>0?size.pixelWidthHeightRatio:1f));
+        }catch(Exception ignored){return 0;}
+    }
+    public int getVideoHeight(){
+        try{return media==null||!onMainThread()?0:media.getVideoSize().height;}
         catch(Exception ignored){return 0;}
+    }
+    public int getAudioSessionId(){
+        try{return media==null||!onMainThread()?0:media.getAudioSessionId();}
+        catch(Exception ignored){return 0;}
+    }
+    /** Playback speed for VOD only (FullscreenPlayer speed menu). */
+    public boolean setSpeed(float speed){
+        if(live||media==null||!onMainThread()||speed<=0f)return false;
+        try{media.setPlaybackParameters(new PlaybackParameters(speed));return true;}
+        catch(Exception ignored){return false;}
     }
     public int getBufferPercentage(){return 0;}
     public boolean isLive(){return live;}
@@ -552,7 +621,7 @@ public final class PlaybackSessionService extends Service {
         // that one transition as the user deliberately stopping playback.
         pipListeningExitInProgress=true;
         main.postDelayed(()->pipListeningExitInProgress=false,5000);
-        Log.i(TAG,"PIP_LISTEN preserving playback");
+        AppLog.i(TAG,"PIP_LISTEN preserving playback");
         setListeningMode(true);
         attach(null);
         MobilePlayerActivity.listenFromPip();
@@ -592,22 +661,23 @@ public final class PlaybackSessionService extends Service {
             Toast.makeText(this,message,Toast.LENGTH_SHORT).show();
         }
     }
-    public MediaPlayer getMedia(){return media;}
+    /** Identity of the current load (changes on every new load/retry), or null. */
+    public Object getMedia(){return media==null?null:mediaToken;}
     public String getTitle(){return currentTitle;}
 
     private void dispatchState(){
         PersistentVideoSurface view=currentView.get();
         if(view!=null)view.onSessionChanged(this);
     }
-    private void dispatchPrepared(MediaPlayer m){
+    private void dispatchPrepared(Object m){
         PersistentVideoSurface view=currentView.get();
         if(view!=null)view.onSessionReady(m);
     }
-    private void dispatchError(MediaPlayer m,int what,int extra){
+    private void dispatchError(Object m,int what,int extra){
         PersistentVideoSurface view=currentView.get();
         if(view!=null)view.onSessionError(m,what,extra);
     }
-    private void dispatchCompletion(MediaPlayer m){
+    private void dispatchCompletion(Object m){
         PersistentVideoSurface view=currentView.get();
         if(view!=null)view.onSessionComplete(m);
     }
@@ -742,7 +812,7 @@ public final class PlaybackSessionService extends Service {
         SermonPlaybackResume.save(this,sermonResumeKey,position,duration);
     }
     private void stopByUser(){
-        Log.i(TAG,"USER_STOP pressed");
+        AppLog.i(TAG,"USER_STOP pressed");
         persistSermonResume();
         sermonResumeKey=null;
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("active",false).remove("url").apply();
@@ -758,13 +828,15 @@ public final class PlaybackSessionService extends Service {
         stopSelf();
     }
     private void releaseMedia(){
-        if(media!=null){
-            try{media.reset();}catch(Exception ignored){}
-            try{media.release();}catch(Exception ignored){}
-            media=null;
+        ExoPlayer player=media;
+        media=null;
+        mediaToken=null;
+        if(player!=null){
+            try{player.release();}catch(Exception ignored){}
+            AppLog.i(TAG,"PLAYER_RELEASE");
         }
-        releaseParkingSurface();
         ready=false;
+        cachedPlaying=false;
     }
     @Override public void onTaskRemoved(Intent rootIntent){
         // Recents swipe is an explicit exit, unlike Home or screen lock.
@@ -783,7 +855,6 @@ public final class PlaybackSessionService extends Service {
         if(active==this)active=null;
         main.removeCallbacksAndMessages(null);
         releaseMedia();
-        releaseParkingSurface();
         if(mediaSession!=null){
             try{mediaSession.setActive(false);mediaSession.release();}
             catch(Exception ignored){}

@@ -101,7 +101,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private final ReplayAutoplay autoplay=new ReplayAutoplay();
     private final Runnable autoplayTick=this::tickAutoplay;
     private Intent pendingReplay,previousReplay;
-    private MediaPlayer completedMedia;
+    private Object completedMedia;
     private Button cancelReplay,previousReplayButton;
     private boolean nextReplayStarted;
     private final Runnable recorderUi=new Runnable(){
@@ -463,9 +463,19 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
 
         fullscreen=new FullscreenPlayer(this,frame,scroller,video,new FullscreenPlayer.Host(){
             public MediaController.MediaPlayerControl player(){return video;}
-            public MediaPlayer mediaPlayer(){
+            // The session plays through Media3 ExoPlayer, not a MediaPlayer.
+            public MediaPlayer mediaPlayer(){return null;}
+            public int videoWidth(){
                 PlaybackSessionService session=PlaybackSessionService.get();
-                return session==null?null:session.getMedia();
+                return session==null?0:session.getVideoWidth();
+            }
+            public int videoHeight(){
+                PlaybackSessionService session=PlaybackSessionService.get();
+                return session==null?0:session.getVideoHeight();
+            }
+            public boolean setPlaybackSpeed(float speed){
+                PlaybackSessionService session=PlaybackSessionService.get();
+                return session!=null&&session.isPlaying()&&session.setSpeed(speed);
             }
             public boolean isLive(){return live;}
             public String title(){return title;}
@@ -732,7 +742,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }
     }
 
-    private void beginAutoplay(MediaPlayer media){
+    private void beginAutoplay(Object media){
         cancelAutoplay();
         if(!replayControlsAllowed())return;
         PlaybackSessionService session=PlaybackSessionService.get();

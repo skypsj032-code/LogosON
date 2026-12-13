@@ -21,7 +21,12 @@ android {
 }
 
 configurations {
-    phoneWearLibraries
+    phoneWearLibraries {
+        // Resolve Android flavors (e.g. Guava -android, not -jre) for the phone APK libraries.
+        attributes {
+            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment, TargetJvmEnvironment.ANDROID))
+        }
+    }
 }
 
 dependencies {
@@ -31,6 +36,10 @@ dependencies {
     implementation core
     phoneWearLibraries dataLayer
     phoneWearLibraries core
+    // Phone-only playback engine (5.26.114): one service-owned Media3 ExoPlayer. Not used by the Wear app.
+    def media3 = '1.11.1'
+    phoneWearLibraries "androidx.media3:media3-exoplayer:${media3}"
+    phoneWearLibraries "androidx.media3:media3-exoplayer-hls:${media3}"
     implementation 'androidx.concurrent:concurrent-futures:1.1.0'
     implementation 'androidx.wear.tiles:tiles:1.5.0'
     implementation 'androidx.wear:wear-ongoing:1.1.0'
