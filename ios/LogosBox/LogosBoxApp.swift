@@ -13,145 +13,91 @@ struct LogosBoxApp: App {
     }
 }
 
-@MainActor
-final class Playback: ObservableObject {
-    let player = AVPlayer()
-    @Published private(set) var title: String?
-    @Published var expanded = false
-
-    func play(_ url: URL, title: String) {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        if (player.currentItem?.asset as? AVURLAsset)?.url != url {
-            player.replaceCurrentItem(with: AVPlayerItem(url: url))
-        }
-        self.title = title
-        player.play()
-    }
-
-    func stop() {
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        title = nil
-        expanded = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-}
-
 private struct MainTabs: View {
     @ObservedObject var playback: Playback
 
     var body: some View {
         TabView {
             NavigationStack { SearchHome(playback: playback) }
+                .modifier(MiniInset(playback: playback))
                 .tabItem { Label("홈", systemImage: "house") }
             NavigationStack { LiveScreen(playback: playback) }
+                .modifier(MiniInset(playback: playback))
                 .tabItem { Label("라이브", systemImage: "dot.radiowaves.left.and.right") }
             NavigationStack { LibraryScreen(playback: playback) }
+                .modifier(MiniInset(playback: playback))
                 .tabItem { Label("보관함", systemImage: "archivebox") }
-            NavigationStack {
-                List {
-                    Link("교회 홈페이지", destination: URL(string: "https://www.yonsei.or.kr/")!)
-                    Link("YBSTV", destination: URL(string: "https://www.ybstv.com/")!)
-                }
-                .navigationTitle("더보기")
-            }
-            .tabItem { Label("더보기", systemImage: "ellipsis.circle") }
+            NavigationStack { VideoSearchScreen(playback: playback) }
+                .modifier(MiniInset(playback: playback))
+                .tabItem { Label("영상 검색", systemImage: "magnifyingglass") }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let title = playback.title, !playback.expanded {
-                MiniPlaybackBar(playback: playback, title: title)
-            }
-        }
+        .tint(Theme.accent)
         .sheet(isPresented: $playback.expanded) {
-            NavigationStack {
-                VideoPlayer(player: playback.player)
-                    .navigationTitle(playback.title ?? "재생")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("작게 보기") { playback.expanded = false }
-                        }
-                    }
-            }
+            FullPlayerView(playback: playback, clock: playback.clock)
+                .presentationDragIndicator(.visible)
         }
     }
 }
 
-private struct MiniPlaybackBar: View {
+/// Mini bar above each tab's tab bar; swipe up or tap opens the full player.
+private struct MiniInset: ViewModifier {
     @ObservedObject var playback: Playback
-    let title: String
 
-    var body: some View {
-        HStack(spacing: 12) {
-            VideoPlayer(player: playback.player)
-                .frame(width: 96, height: 54)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            Button {
-                playback.expanded = true
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).lineLimit(2)
-                    Text("재생 화면 열기").font(.caption).foregroundStyle(.secondary)
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let title = playback.title, !playback.expanded {
+                    MiniPlaybackBar(playback: playback, title: title)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-            .buttonStyle(.plain)
-            Button { playback.stop() } label: {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("재생 종료")
-        }
-        .padding(.horizontal, 16).padding(.vertical, 6)
-        .background(.regularMaterial)
+            .animation(.easeOut(duration: 0.22), value: playback.title)
     }
 }
 
 private struct RecentSearchesSection: View {
-  @Binding var history: [String]
-  let onSelect: (String) -> Void
-  @State private var confirmClear = false
+    @Binding var history: [String]
+    let onSelect: (String) -> Void
+    @State private var confirmClear = false
 
-  var body: some View {
-    Section {
-      ForEach(history, id: \.self) { term in
-        HStack {
-          Button {
-            onSelect(term)
-          } label: {
-            Label(term, systemImage: "clock")
-              .lineLimit(1)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          .buttonStyle(.plain)
-          Button {
-            SearchHistory.remove(term, from: &history)
-          } label: {
-            Image(systemName: "xmark")
-              .frame(width: 44, height: 44)
-          }
-          .buttonStyle(.borderless)
-          .accessibilityLabel("\(term) 검색 기록 삭제")
+    var body: some View {
+        Section {
+            ForEach(history, id: \.self) { term in
+                HStack {
+                    Button {
+                        onSelect(term)
+                    } label: {
+                        Label(term, systemImage: "clock")
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: Theme.touch, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        SearchHistory.remove(term, from: &history)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .frame(width: Theme.touch, height: Theme.touch)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("\(term) 검색 기록 삭제")
+                }
+            }
+        } header: {
+            HStack {
+                Text("최근 검색")
+                Spacer()
+                Button("전체 삭제") { confirmClear = true }
+                    .font(.subheadline)
+            }
         }
-      }
-    } header: {
-      HStack {
-        Text("최근 검색")
-        Spacer()
-        Button("전체 삭제") { confirmClear = true }
-          .font(.subheadline)
-      }
+        .confirmationDialog("최근 검색을 모두 지울까요?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("삭제", role: .destructive) {
+                SearchHistory.clear()
+                history = []
+            }
+            Button("취소", role: .cancel) {}
+        }
     }
-    .confirmationDialog("최근 검색을 모두 삭제할까요?", isPresented: $confirmClear, titleVisibility: .visible) {
-      Button("삭제", role: .destructive) {
-        SearchHistory.clear()
-        history = []
-      }
-      Button("취소", role: .cancel) {}
-    }
-  }
 }
 
 private struct SearchTrendsSection: View {
@@ -163,35 +109,25 @@ private struct SearchTrendsSection: View {
     var body: some View {
         if loading {
             Section {
-                ProgressView("순위를 불러오는 중이에요")
+                HStack { Spacer(); ProgressView(); Spacer() }.frame(minHeight: Theme.touch)
             } header: {
                 Text("실시간 검색 순위")
             }
-        } else if let terms {
+        } else if let terms, !failed, !terms.isEmpty {
             Section {
-                if failed {
-                    Text("지금 순위를 불러오지 못했어요").foregroundStyle(.secondary)
-                } else if terms.isEmpty {
-                    Text("아직 집계된 검색어가 없어요").foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(terms.enumerated()), id: \.offset) { index, term in
-                        Button {
-                            onSelect(term)
-                        } label: {
-                            Text("\(index + 1)   \(term)")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(Array(terms.enumerated()), id: \.offset) { index, term in
+                    Button {
+                        onSelect(term)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text("\(index + 1)").font(.subheadline.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 24)
+                            Text(term)
                         }
+                        .frame(maxWidth: .infinity, minHeight: Theme.touch, alignment: .leading)
                     }
                 }
-            } header: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("실시간 검색 순위")
-                    Text("최근 24시간").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        } else if failed {
-            Section {
-                Text("지금 순위를 불러오지 못했어요").foregroundStyle(.secondary)
             } header: {
                 Text("실시간 검색 순위")
             }
@@ -209,19 +145,25 @@ private struct HomeMutedLivePreview: View {
 
     var body: some View {
         Section {
-            ZStack {
+            ZStack(alignment: .topLeading) {
                 VideoPlayer(player: player)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .allowsHitTesting(false)
                 if !continuingPreview {
-                    Text("길게 눌러 무음으로 보기\n10초간 누르면 계속 재생돼요")
-                        .multilineTextAlignment(.center)
-                        .font(.subheadline)
+                    Color.black.opacity(holding ? 0 : 0.45)
+                    Image(systemName: "hand.tap")
+                        .font(.title)
                         .foregroundStyle(.white)
-                        .padding(8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.black.opacity(0.55))
+                        .opacity(holding ? 0 : 1)
                 }
+                HStack(spacing: 6) {
+                    PulseDot()
+                    Text("LIVE").font(.caption.weight(.bold)).foregroundStyle(.white)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Capsule().fill(Color.black.opacity(0.7)))
+                .padding(8)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
@@ -237,9 +179,8 @@ private struct HomeMutedLivePreview: View {
                 continuingPreview = true
                 startMutedPreview()
             })
-            .accessibilityLabel("라이브 미리보기. 길게 누르면 무음으로 재생, 탭하면 라이브 화면 열기")
-        } header: {
-            Text("라이브 미리보기")
+            .animation(.easeOut(duration: 0.22), value: holding)
+            .accessibilityLabel("라이브 미리보기. 길게 누르면 무음으로 재생, 탭하면 라이브 열기")
         }
     }
 
@@ -254,6 +195,29 @@ private struct HomeMutedLivePreview: View {
     private func stopPreview() {
         player.pause()
         player.replaceCurrentItem(with: nil)
+    }
+}
+
+private struct BoardChips: View {
+    @ObservedObject var playback: Playback
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(ChurchFeed.boards) { board in
+                    NavigationLink {
+                        CatalogScreen(board: board, playback: playback)
+                    } label: {
+                        Label(board.title, systemImage: board.icon)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: Theme.touch)
+                            .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 
@@ -272,52 +236,54 @@ private struct SearchHome: View {
     var body: some View {
         List {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("설교 제목 검색", text: $query)
                     .focused($searchFocused)
                     .submitLabel(.search)
                     .onSubmit { search(query) }
-                Button("검색") { search(query) }.buttonStyle(.borderless)
+                Button { search(query) } label: {
+                    Image(systemName: "magnifyingglass").frame(width: Theme.touch, height: Theme.touch)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("검색")
             }
             if showRecents, !history.isEmpty {
                 RecentSearchesSection(history: $history, onSelect: search)
             }
             if let livePreviewURL, submitted.isEmpty {
                 HomeMutedLivePreview(stream: livePreviewURL) {
-                    playback.play(livePreviewURL, title: "라이브 예배")
+                    playback.play(MediaItem(url: livePreviewURL, title: "라이브 예배", isLive: true))
+                }
+            }
+            if submitted.isEmpty {
+                Section {
+                    BoardChips(playback: playback)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
             }
             Section(submitted.isEmpty ? "최근 예배" : "검색 결과") {
                 if loading {
-                    ProgressView("영상을 불러오는 중")
+                    SkeletonCard()
+                    SkeletonCard()
                 } else if failed {
-                    Button("다시 불러오기") { Task { await load() } }
-                } else if results.isEmpty, !submitted.isEmpty {
-                    Text("검색 결과가 없어요").foregroundStyle(.secondary)
+                    RetryButton { Task { await load() } }
                 } else if results.isEmpty {
-                    Text("최근 영상을 불러오지 못했어요").foregroundStyle(.secondary)
+                    Label(submitted.isEmpty ? "영상이 없어요" : "검색 결과가 없어요", systemImage: "tray")
+                        .foregroundStyle(.secondary)
                 } else {
-                    ForEach(results) { video in
-                        Button {
-                            playback.play(video.url, title: video.title)
+                    ForEach(results.prefix(submitted.isEmpty ? 10 : 50)) { video in
+                        VideoCard(video: video, playback: playback)
+                    }
+                    if submitted.isEmpty {
+                        NavigationLink {
+                            CatalogScreen(board: ChurchFeed.boards[0], playback: playback)
                         } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(video.title).foregroundStyle(.primary)
-                                    Text(video.date).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "play.circle").accessibilityHidden(true)
-                            }
+                            Text("예배 전체 보기").frame(minHeight: Theme.touch)
                         }
                     }
                 }
             }
         }
         .navigationTitle("로고스박스")
-        .toolbar {
-            NavigationLink("영상 검색") { VideoSearchScreen(playback: playback) }
-        }
         .task(id: submitted) { await load() }
         .task { await loadLivePreview() }
         .refreshable { await load(); await loadLivePreview() }
@@ -382,7 +348,6 @@ private struct VideoSearchScreen: View {
     var body: some View {
         List {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("검색어 입력", text: $query)
                     .focused($searchFocused)
                     .submitLabel(.search)
@@ -390,13 +355,20 @@ private struct VideoSearchScreen: View {
                 if !query.isEmpty {
                     Button {
                         query = ""
+                        submitted = ""
                     } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(width: Theme.touch, height: Theme.touch)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("검색어 지우기")
                 }
-                Button("검색") { search(query) }.buttonStyle(.borderless)
+                Button { search(query) } label: {
+                    Image(systemName: "magnifyingglass").frame(width: Theme.touch, height: Theme.touch)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("검색")
             }
             if showRecents, !history.isEmpty, submitted.isEmpty {
                 RecentSearchesSection(history: $history, onSelect: search)
@@ -407,22 +379,15 @@ private struct VideoSearchScreen: View {
             if !submitted.isEmpty {
                 Section("검색 결과") {
                     if loading {
-                        ProgressView("로고스박스와 YBSTV에서 검색하고 있어요…")
+                        SkeletonCard()
+                        SkeletonCard()
                     } else if failed {
-                        Text("검색하지 못했어요. 다시 시도해 주세요.").foregroundStyle(.secondary)
-                        Button("다시 시도") { Task { await load() } }
+                        RetryButton { Task { await load() } }
                     } else if results.isEmpty {
-                        Text("검색 결과가 없어요").foregroundStyle(.secondary)
+                        Label("검색 결과가 없어요", systemImage: "tray").foregroundStyle(.secondary)
                     } else {
                         ForEach(results) { video in
-                            Button {
-                                playback.play(video.url, title: video.title)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(video.title)
-                                    Text(video.date).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                            VideoCard(video: video, playback: playback)
                         }
                     }
                 }
@@ -487,15 +452,25 @@ private struct LiveScreen: View {
     var body: some View {
         List {
             if loading {
-                ProgressView("방송 상태 확인 중")
+                HStack { Spacer(); ProgressView(); Spacer() }.frame(minHeight: 96)
             } else if failed {
-                Button("방송 상태 다시 확인") { Task { await load() } }
+                RetryButton { Task { await load() } }
             } else if let stream {
-                Button { playback.play(stream, title: "라이브 예배") } label: {
-                    Label("라이브 시청", systemImage: "play.circle")
+                Button {
+                    playback.play(MediaItem(url: stream, title: "라이브 예배", isLive: true))
+                } label: {
+                    HStack(spacing: 12) {
+                        PulseDot()
+                        Text("라이브 시청").font(.headline)
+                        Spacer()
+                        Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(Theme.accent)
+                    }
+                    .frame(minHeight: 64)
                 }
             } else {
-                Text("지금은 방송 중이 아니에요")
+                Label("지금은 방송 중이 아니에요", systemImage: "moon.zzz")
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: Theme.touch)
             }
         }
         .navigationTitle("라이브")
@@ -526,13 +501,18 @@ private struct LibraryScreen: View {
     var body: some View {
         List {
             if files.isEmpty {
-                Text("파일 앱에서 영상이나 음성을 가져올 수 있어요").foregroundStyle(.secondary)
+                Label("파일 앱에서 영상이나 음성을 가져올 수 있어요", systemImage: "square.and.arrow.down")
+                    .foregroundStyle(.secondary)
             }
             ForEach(files, id: \.self) { file in
                 Button {
-                    playback.play(file, title: file.lastPathComponent)
+                    playback.play(MediaItem(
+                        url: file, title: file.lastPathComponent,
+                        resumeKey: "file:" + file.lastPathComponent
+                    ))
                 } label: {
                     Label(file.lastPathComponent, systemImage: "play.circle")
+                        .frame(maxWidth: .infinity, minHeight: Theme.touch, alignment: .leading)
                 }
             }
         }
@@ -559,7 +539,7 @@ private struct LibraryScreen: View {
         .alert("파일을 가져오지 못했어요", isPresented: $failed) {
             Button("확인", role: .cancel) {}
         } message: {
-            Text("파일을 열 수 있는지, 같은 이름의 파일이 보관함에 있는지 확인해 주세요.")
+            Text("파일을 열 수 있는지 확인해 주세요.")
         }
         .onAppear(perform: load)
     }

@@ -9,6 +9,10 @@
 		8A1100000000000000000008 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000E; };
 		8A1100000000000000000009 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000F; };
 		8A1100000000000000000013 = {isa = PBXBuildFile; fileRef = 8A1100000000000000000014; };
+		8A1100000000000000000017 = {isa = PBXBuildFile; fileRef = 8A1100000000000000000018; };
+		8A1100000000000000000019 = {isa = PBXBuildFile; fileRef = 8A110000000000000000001A; };
+		8A110000000000000000001B = {isa = PBXBuildFile; fileRef = 8A110000000000000000001C; };
+		8A110000000000000000001D = {isa = PBXBuildFile; fileRef = 8A110000000000000000001E; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -17,6 +21,11 @@
 		8A110000000000000000000F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChurchFeed.swift; sourceTree = "<group>"; };
 		8A1100000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = LogosBox.xcconfig; sourceTree = SOURCE_ROOT; };
 		8A1100000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchHistory.swift; sourceTree = "<group>"; };
+		8A1100000000000000000018 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		8A110000000000000000001A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playback.swift; sourceTree = "<group>"; };
+		8A110000000000000000001C = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerViews.swift; sourceTree = "<group>"; };
+		8A110000000000000000001E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
+		8A110000000000000000001F = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -31,7 +40,7 @@
 		};
 		8A1100000000000000000003 = {
 			isa = PBXGroup;
-			children = (8A110000000000000000000E, 8A110000000000000000000F, 8A1100000000000000000014);
+			children = (8A110000000000000000000E, 8A110000000000000000000F, 8A1100000000000000000014, 8A1100000000000000000018, 8A110000000000000000001A, 8A110000000000000000001C, 8A110000000000000000001E, 8A110000000000000000001F);
 			path = LogosBox;
 			sourceTree = "<group>";
 		};
@@ -81,7 +90,7 @@
 		8A1100000000000000000007 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (8A1100000000000000000008, 8A1100000000000000000009, 8A1100000000000000000013);
+			files = (8A1100000000000000000008, 8A1100000000000000000009, 8A1100000000000000000013, 8A1100000000000000000017, 8A1100000000000000000019, 8A110000000000000000001B, 8A110000000000000000001D);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */

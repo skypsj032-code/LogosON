@@ -11,3 +11,4 @@ SUPPORTED_PLATFORMS = iphoneos iphonesimulator
 SWIFT_VERSION = 5.0
 TARGETED_DEVICE_FAMILY = 1
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+INFOPLIST_FILE = LogosBox/Info.plist
