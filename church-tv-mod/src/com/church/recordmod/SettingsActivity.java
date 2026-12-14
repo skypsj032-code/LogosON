@@ -349,9 +349,8 @@ public class SettingsActivity extends Activity {
         group=null;
         groupOpen=true;
         TextView title=makeText(label,13,AppleStyle.ACCENT);
-        title.setTypeface(null,1);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         title.setPadding(dp(4),dp(22),0,dp(8));
-        if(android.os.Build.VERSION.SDK_INT>=21)title.setLetterSpacing(0.06f);
         root.addView(title,full());
     }
     private ViewGroup settingHost(){

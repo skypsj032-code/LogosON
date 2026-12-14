@@ -764,7 +764,7 @@ public final class MobileHomeActivity extends Activity {
         b.setTextSize(13);
         b.setContentDescription(title+(selected?" 선택됨":"")+" 상단 메뉴");
         if(!selected)b.setBackground(bg(AppleStyle.SURFACE,16));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(46));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48));
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         tabs.addView(b,p);
         b.setOnClickListener(v->choose(code));
@@ -1070,14 +1070,18 @@ public final class MobileHomeActivity extends Activity {
     void removeDownloadBindings(View card){
         videoCards.forget(card);
     }
+    /** "2026-11-22" → "11월 22일" (meta line shows the date once, human-readable). */
+    static String readableDate(String date){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("^(\\d{4})[-.](\\d{1,2})[-.](\\d{1,2})").matcher(date==null?"":date.trim());
+        if(!m.find())return date==null?"":date;
+        return Integer.parseInt(m.group(2))+"월 "+Integer.parseInt(m.group(3))+"일";
+    }
     void addMergedSermon(MergedSermons.Entry entry){
         try{
             String url=entry.streamUrl.isEmpty()?entry.detailUrl:entry.streamUrl;
             if(url.isEmpty())return;
-            String source=entry.source==(MergedSermons.LOGOS|MergedSermons.YBS)?"양쪽":
-                entry.source==MergedSermons.LOGOS?"로고스박스":"YBSTV";
             JSONObject item=new JSONObject();
-            item.put("title",entry.title);item.put("date",entry.date+(entry.category.isEmpty()?"":" · "+entry.category)+" · "+source);
+            item.put("title",entry.title);item.put("date",readableDate(entry.date)+(entry.category.isEmpty()?"":" · "+entry.category));
             item.put("offline_date",entry.date);
             item.put("offline_id",entry.identity());item.put("offline_alt",entry.alternateTitle);
             String topicLabel=sermons.topicLabel(entry.identity());

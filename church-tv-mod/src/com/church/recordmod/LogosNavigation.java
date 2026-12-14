@@ -20,7 +20,7 @@ public final class LogosNavigation {
     static final String EXTRA_BOTTOM_TAB="bottom_tab";
     public interface Handler {void open(String tab);}
     private static final String[] IDS={"home","live","library","more"};
-    private static final String[] TITLES={"홈","라이브","보관함","더보기"};
+    private static final String[] TITLES={"홈","라이브","보관함","영상 검색"};
     private LogosNavigation(){}
 
     public static void fill(Activity activity,LinearLayout bar,String active,Handler handler){
@@ -44,7 +44,7 @@ public final class LogosNavigation {
             NavIcon icon=new NavIcon(activity,i,selected);
             int iconSize=AppleStyle.dp(activity,24);
             item.addView(icon,new LinearLayout.LayoutParams(iconSize,iconSize));
-            TextView title=AppleStyle.label(activity,text,11,
+            TextView title=AppleStyle.label(activity,text,12,
                 selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
             title.setGravity(Gravity.CENTER);
             item.addView(title,new LinearLayout.LayoutParams(-1,-2));
@@ -157,8 +157,10 @@ public final class LogosNavigation {
                 p.setStyle(Paint.Style.FILL);
                 canvas.drawRect(11,14,17,17,p);
             }else{
-                p.setStyle(Paint.Style.FILL);
-                for(int n=0;n<3;n++)canvas.drawCircle(7+7*n,14,2.0f,p);
+                // 영상 검색: magnifier
+                p.setStyle(Paint.Style.STROKE);
+                canvas.drawCircle(12.5f,12.5f,7f,p);
+                line(canvas,17.6f,17.6f,23.5f,23.5f);
             }
             canvas.restore();
         }

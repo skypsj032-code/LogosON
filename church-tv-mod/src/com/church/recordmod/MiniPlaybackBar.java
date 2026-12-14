@@ -49,7 +49,7 @@ final class MiniPlaybackBar extends LinearLayout {
         audioSymbol.setBackgroundColor(Color.TRANSPARENT);
         audioSymbol.setPadding(dp(12),dp(8),dp(12),dp(8));
         videoHost.setContentDescription("영상 재생 화면 열기");
-        resize=new PlaybackSizeGesture(new PlaybackDragMotion(this,true),this::openPlayer,null);
+        resize=new PlaybackSizeGesture(new PlaybackDragMotion(this,true),()->{openCause="mini swipe-up";openPlayer();},null);
         audioSymbol.setVisibility(GONE);
         videoHost.addView(audioSymbol,new FrameLayout.LayoutParams(-1,-1));
         addView(videoHost,thumbnailSize());
@@ -109,9 +109,11 @@ final class MiniPlaybackBar extends LinearLayout {
         super.onConfigurationChanged(configuration);
         videoHost.setLayoutParams(thumbnailSize());
     }
+    private String openCause="mini tap";
     private void openPlayer(){
         if(opening)return;
-        PlaybackSessionService.trace("MINI_TO_PLAYER","cause=mini tap from="+activity.getClass().getSimpleName());
+        PlaybackSessionService.trace("MINI_TO_PLAYER","cause="+openCause+" from="+activity.getClass().getSimpleName());
+        openCause="mini tap";
         opening=true;
         int request=++openRequest;
         String sourceUrl=PlaybackSessionService.sessionUrl();

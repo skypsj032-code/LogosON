@@ -77,7 +77,7 @@ final class HomeVideoCards {
         info.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         playTarget.addView(info,new LinearLayout.LayoutParams(-1,-2));
         info.setPadding(dp(14),dp(12),dp(8),dp(4));
-        TextView title=text(name,16,AppleStyle.INK,true);
+        TextView title=AppleStyle.label(home,name,16,AppleStyle.INK,true);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(title,new LinearLayout.LayoutParams(-1,-2));
@@ -91,17 +91,21 @@ final class HomeVideoCards {
             playTarget.setContentDescription(name+" "+topicLabel+" "+item.optString("date","")+" 재생");
             TextView match=text(topicLabel,12,AppleStyle.SECONDARY,false);match.setPadding(0,dp(4),0,0);info.addView(match);
         }
+        LinearLayout actionRow=actionRow(info);
         if(customDownload!=null||url.startsWith("https://")||url.startsWith("http://")){
             LinearLayout actions=card;
             if(customAudio!=null){
                 actions=largerText?column():row();
                 card.addView(actions,verticalSpace(8,0));
             }
-            Button download=bindDownload(customAudio!=null?actions:meta,name,offlineDate,url,content,alternate,false,customAudio!=null);
+            Button download=bindDownload(customAudio!=null?actions:actionRow,name,offlineDate,url,content,alternate,false,customAudio!=null);
             if(customAudio==null){
-                download.setMinimumHeight(dp(40));
+                download.setMinimumHeight(dp(48));
                 download.setGravity(Gravity.CENTER);
-                download.setLayoutParams(new LinearLayout.LayoutParams(-2,dp(40)));
+                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(48));
+                size.leftMargin=dp(8);
+                download.setLayoutParams(size);
+                actionRow.setVisibility(View.VISIBLE);
             }
             download.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->{
                 if(customDownload!=null)customDownload.run();
@@ -152,24 +156,36 @@ final class HomeVideoCards {
         View info=target.getChildAt(1);
         return info instanceof LinearLayout?(LinearLayout)info:null;
     }
+    private static final String ACTION_ROW_TAG="logos_card_actions";
+    private static final String RESUME_CHIP_TAG="logos_resume_chip";
+    /** One action row per card: [▶ 이어듣기][⬇ 영상 받기], created once. */
+    private LinearLayout actionRow(LinearLayout info){
+        View existing=info.findViewWithTag(ACTION_ROW_TAG);
+        if(existing instanceof LinearLayout)return (LinearLayout)existing;
+        LinearLayout actions=row();
+        actions.setTag(ACTION_ROW_TAG);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(0,dp(6),0,0);
+        actions.setVisibility(View.GONE);
+        info.addView(actions,new LinearLayout.LayoutParams(-1,-2));
+        return actions;
+    }
     private boolean hasResumeChip(LinearLayout info){
-        for(int i=0;i<info.getChildCount();i++){
-            View child=info.getChildAt(i);
-            CharSequence label=child.getContentDescription();
-            if(label!=null&&label.toString().contains("이어듣기"))return true;
-        }
-        return false;
+        return info.findViewWithTag(RESUME_CHIP_TAG)!=null;
     }
     private void attachResumeChip(LinearLayout info,Resume meta,String thumbnail){
+        // Idempotent: rebinding/refresh never adds a second chip.
+        if(hasResumeChip(info))return;
         Button resumeChip=button("이어듣기");
-        resumeChip.setTextSize(12);
+        resumeChip.setTag(RESUME_CHIP_TAG);
+        resumeChip.setTextSize(14);
+        resumeChip.setMinimumHeight(dp(48));
         resumeChip.setContentDescription(meta.name+" 이어듣기");
         AppleStyle.quietAction(resumeChip,false);
         LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
-        LinearLayout chipRow=row();
-        chipRow.setPadding(0,dp(6),0,0);
-        chipRow.addView(resumeChip,new LinearLayout.LayoutParams(-2,-2));
-        info.addView(chipRow);
+        LinearLayout chipRow=actionRow(info);
+        chipRow.addView(resumeChip,0,new LinearLayout.LayoutParams(-2,dp(48)));
+        chipRow.setVisibility(View.VISIBLE);
         final String key=SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date);
         resumeChip.setOnClickListener(v->home.openStream(meta.url,meta.name,meta.date,thumbnail,
             meta.content,meta.alternate,key));
@@ -186,7 +202,7 @@ final class HomeVideoCards {
     }
     private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
                                 String alternate,boolean audio,boolean split){
-        String label=audio?"음성 다운로드":split?"영상 다운로드":"다운로드";
+        String label=audio?"음성 받기":"영상 받기";
         Button action=button(label);action.setTextSize(14);
         action.setTextColor(AppleStyle.ACCENT);
         action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
@@ -235,7 +251,7 @@ final class HomeVideoCards {
                 List<OfflineQueue.Job> jobs=OfflineJobs.list(home);
                 List<OfflineStore.Item> saved=OfflineStore.list(home);
                 for(DownloadBinding binding:bindings){
-                    String label="다운로드";
+                    String label=binding.audio?"음성 받기":"영상 받기";
                     for(OfflineStore.Item item:saved){
                         if(OfflineIdentity.matches(item.identity,item.title,item.date,binding.content,binding.title,
                             binding.alternate,binding.date,binding.url,binding.audio)){

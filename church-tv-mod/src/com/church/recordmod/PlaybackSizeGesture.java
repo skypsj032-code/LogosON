@@ -10,6 +10,7 @@ final class PlaybackSizeGesture implements View.OnTouchListener {
     private final Runnable expand, shrink;
     private float startX, startY;
     private boolean tracking, single, moved;
+    private static long lastDisabledLog;
 
     PlaybackSizeGesture(PlaybackDragMotion motion, Runnable expand, Runnable shrink) {
         this.motion = motion;
@@ -18,11 +19,23 @@ final class PlaybackSizeGesture implements View.OnTouchListener {
     }
 
     @Override public boolean onTouch(View view, MotionEvent event) {
-        if (motion.isCommitting()) return true;
+        if (motion.isCommitting()) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+                AppLog.i("LogosboxGesture", "GESTURE_BUSY committing view=" + view.getClass().getSimpleName());
+            return true;
+        }
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             tracking = FullscreenPlayer.gesturesEnabled(view.getContext());
-            if (!tracking) return false;
+            if (!tracking) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - lastDisabledLog > 5000) {
+                    lastDisabledLog = now;
+                    AppLog.i("LogosboxGesture", "GESTURE_IGNORED gestures are turned off (전체화면 설정 > 제스처 끄기) view="
+                        + view.getClass().getSimpleName());
+                }
+                return false;
+            }
             motion.begin();
             startX = event.getRawX();
             startY = event.getRawY();
@@ -52,9 +65,13 @@ final class PlaybackSizeGesture implements View.OnTouchListener {
                 direction = FullscreenGesturePolicy.resizeDirection(dx, dy, AppleStyle.dp(view.getContext(), 48));
                 Runnable target = actionFor(direction);
                 if (target != null) {
+                    AppLog.i("LogosboxGesture", "GESTURE_COMMIT " + (direction < 0 ? "up" : "down") + " dy=" + Math.round(dy)
+                        + " view=" + view.getClass().getSimpleName());
                     motion.commit(direction, target);
                     return true;
                 }
+                if (moved) AppLog.i("LogosboxGesture", "GESTURE_NO_ACTION dx=" + Math.round(dx) + " dy=" + Math.round(dy)
+                    + " direction=" + direction + " view=" + view.getClass().getSimpleName());
                 if (!moved && view.isClickable()) view.performClick();
             }
             motion.settle();

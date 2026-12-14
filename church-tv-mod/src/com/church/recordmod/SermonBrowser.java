@@ -45,6 +45,7 @@ final class SermonBrowser {
     private boolean catalogInitFailed;
     private LinearLayout sermonItems;
     private TextView sermonStatus,sermonTailStatus;
+    private android.widget.ProgressBar sermonProgress,sermonTailSpinner;
     private Button sermonMore,sermonRefresh,sermonRetry,sermonTailRetry;
     private long lastSermonExpand;
     private boolean sermonExpandPosted;
@@ -128,7 +129,7 @@ final class SermonBrowser {
         Button yearButton=AppleStyle.button(home,year,false);
         LogosIcons.end(yearButton,LogosIcons.Icon.DOWN);
         yearButton.setTextSize(14);
-        yearButton.setMinHeight(dp(46));
+        yearButton.setMinHeight(dp(48));
         yearButton.setPadding(dp(12),0,dp(36),0);
         yearButton.setContentDescription("예배 연도 선택, 현재 "+year);
         yearButton.setOnClickListener(v->pickYear());
@@ -136,14 +137,14 @@ final class SermonBrowser {
         Button filterButton=AppleStyle.button(home,applied==0?"필터":"필터 · "+applied,false);
         LogosIcons.end(filterButton,LogosIcons.Icon.DOWN);
         filterButton.setTextSize(14);
-        filterButton.setMinHeight(dp(46));
+        filterButton.setMinHeight(dp(48));
         filterButton.setPadding(dp(12),0,dp(36),0);
         filterButton.setContentDescription("말씀 주제와 예배 종류 필터");
         filterButton.setOnClickListener(v->pickFilters());
-        LinearLayout.LayoutParams yearSize=new LinearLayout.LayoutParams(0,dp(46),1);
+        LinearLayout.LayoutParams yearSize=new LinearLayout.LayoutParams(0,dp(48),1);
         yearSize.setMarginEnd(dp(8));
         filters.addView(yearButton,yearSize);
-        filters.addView(filterButton,new LinearLayout.LayoutParams(0,dp(46),1));
+        filters.addView(filterButton,new LinearLayout.LayoutParams(0,dp(48),1));
         page.addView(filters,verticalSpace(0,8));
         if(applied>0){
             String selected=sermonTopic+(applied==2?" · ":"")+sermonCategory;
@@ -159,8 +160,16 @@ final class SermonBrowser {
         }else if(!publisherTopic.isEmpty()){
             if(publisherTask!=null)publisherTask.cancel(true);publisherTopic="";publisherTitles=java.util.Collections.emptySet();publisherVersion++;
         }
-        sermonStatus=text("예배 목록을 준비하고 있어요…",13,AppleStyle.SECONDARY,false);
+        // Status as animation, not text (5.26.116): thin indeterminate bar while loading/syncing.
+        sermonProgress=new android.widget.ProgressBar(home,null,android.R.attr.progressBarStyleHorizontal);
+        sermonProgress.setIndeterminate(true);
+        if(android.os.Build.VERSION.SDK_INT>=21)sermonProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
+        sermonProgress.setContentDescription("예배 목록을 확인하고 있어요");
+        LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,dp(2));bar.bottomMargin=dp(8);
+        page.addView(sermonProgress,bar);
+        sermonStatus=text("",13,AppleStyle.SECONDARY,false);
         sermonStatus.setPadding(dp(3),dp(2),dp(3),dp(9));
+        sermonStatus.setVisibility(View.GONE);
         page.addView(sermonStatus);
         sermonRetry=button("목록 다시 확인");
         sermonRetry.setVisibility(View.GONE);
@@ -178,6 +187,14 @@ final class SermonBrowser {
         sermonTailStatus.setPadding(dp(3),dp(8),dp(3),dp(8));
         sermonTailStatus.setGravity(Gravity.CENTER);sermonTailStatus.setVisibility(View.GONE);
         page.addView(sermonTailStatus,verticalSpace(0,4));
+        sermonTailSpinner=new android.widget.ProgressBar(home);
+        sermonTailSpinner.setIndeterminate(true);
+        if(android.os.Build.VERSION.SDK_INT>=21)sermonTailSpinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
+        sermonTailSpinner.setContentDescription("말씀 목록을 더 확인하고 있어요");
+        sermonTailSpinner.setVisibility(View.GONE);
+        LinearLayout.LayoutParams spin=new LinearLayout.LayoutParams(dp(24),dp(24));
+        spin.gravity=Gravity.CENTER_HORIZONTAL;spin.topMargin=dp(8);spin.bottomMargin=dp(8);
+        page.addView(sermonTailSpinner,spin);
         sermonTailRetry=button("목록 다시 확인");sermonTailRetry.setVisibility(View.GONE);
         sermonTailRetry.setOnClickListener(v->{
             SermonCatalogSync sync=sermonCatalogSync;
@@ -225,11 +242,11 @@ final class SermonBrowser {
     private void updatePublisherHint(){
         if(publisherHint==null)return;
         String prefix="제목이 같은 영상과 주제에 맞는 영상을 보여드려요.";
-        if("loading".equals(publisherState)||"cached".equals(publisherState))prefix+="\n말씀사 분류를 확인 중이에요.";
-        else if("partial".equals(publisherState))prefix+="\n일부 영상만 확인했어요.";
+        if("partial".equals(publisherState))prefix+="\n일부 영상만 확인했어요.";
         else if("failed".equals(publisherState))prefix+=publisherTitles.isEmpty()?
             "\n말씀사 분류를 확인하지 못해 제목 관련 결과를 보여드려요.":"\n연결하지 못해 확인된 분류를 사용하고 있어요.";
         publisherHint.setText(prefix);
+        if(sermonProgress!=null)updateStatus();
         if(publisherRetry!=null)publisherRetry.setVisibility("failed".equals(publisherState)?View.VISIBLE:View.GONE);
     }
     private void pickTopic(){
@@ -360,27 +377,30 @@ final class SermonBrowser {
     private void updateStatus(){
         if(sermonStatus==null||!"sermons".equals(home.screenMode()))return;
         SermonCatalogSync sync=sermonCatalogSync;
+        boolean publisherLoading="loading".equals(publisherState)||"cached".equals(publisherState);
         if(sync==null){
-            sermonStatus.setText(catalogInitFailed?"예배 목록을 열지 못했어요. 다시 시도해 주세요.":"예배 목록을 준비하고 있어요…");
+            setStatusText(catalogInitFailed?"예배 목록을 열지 못했어요. 다시 시도해 주세요.":"");
+            if(sermonProgress!=null)sermonProgress.setVisibility(catalogInitFailed?View.GONE:View.VISIBLE);
             if(sermonRetry!=null)sermonRetry.setVisibility(catalogInitFailed?View.VISIBLE:View.GONE);
             updateMore();
             return;
         }
         boolean complete=sync.catalog().isComplete(),running=sync.isRunning(),failed=sync.hasFailed();
-        String message;
-        if(sermonResults.isEmpty()){
-            message=complete&&!running&&!failed?"선택한 조건에 맞는 예배가 없어요.":
-                failed?"확인된 예배가 없어요.":"예배 목록을 불러오는 중…";
-        }else{
-            message="예배 "+sermonResults.size()+"개";
-            if(!failed&&(!complete||running))message+=" · 더 확인 중";
-        }
-        if(failed)message+="\n일부 목록을 확인하지 못했어요. 연도가 더 있을 수 있어요.";
-        if(sync.hasStorageError())message+="\n목록을 휴대폰에 저장하지 못했어요.";
-        if(sermonPendingSnapshot!=null)message+="\n새로 확인한 예배는 아래에 이어서 표시돼요.";
-        sermonStatus.setText(message);
+        // Only errors and empty results stay as text; counts and "checking" become the bar.
+        String message="";
+        if(sermonResults.isEmpty()&&complete&&!running&&!failed)message="선택한 조건에 맞는 예배가 없어요.";
+        if(failed)message+=(message.isEmpty()?"":"\n")+"일부 목록을 확인하지 못했어요.";
+        if(sync.hasStorageError())message+=(message.isEmpty()?"":"\n")+"목록을 휴대폰에 저장하지 못했어요.";
+        setStatusText(message);
+        if(sermonProgress!=null)sermonProgress.setVisibility(
+            (!failed&&(!complete||running))||publisherLoading?View.VISIBLE:View.GONE);
         if(sermonRetry!=null)sermonRetry.setVisibility((failed||sync.hasStorageError())&&!running?View.VISIBLE:View.GONE);
         updateMore();
+    }
+    private void setStatusText(String message){
+        if(sermonStatus==null)return;
+        if(!TextUtils.equals(sermonStatus.getText(),message))sermonStatus.setText(message);
+        sermonStatus.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
     }
     private void showMore(){
         if(sermonItems==null||sermonResults==null)return;
@@ -396,7 +416,7 @@ final class SermonBrowser {
     private void updateMore(){
         if(sermonMore==null||sermonItems==null||sermonResults==null)return;
         int hidden=Math.max(0,sermonResults.size()-sermonItems.getChildCount());
-        String moreLabel="말씀 더 보기 · "+hidden+"개";
+        String moreLabel="말씀 더 보기";
         if(!TextUtils.equals(sermonMore.getText(),moreLabel))sermonMore.setText(moreLabel);
         sermonMore.setVisibility(hidden>0?View.VISIBLE:View.GONE);
         if(sermonTailStatus!=null&&sermonTailRetry!=null){
@@ -404,8 +424,8 @@ final class SermonBrowser {
             boolean atEnd=hidden==0&&sermonItems.getChildCount()>0&&sync!=null;
             boolean running=atEnd&&sync.isRunning(),failed=atEnd&&!running&&sync.hasFailed();
             boolean complete=atEnd&&!running&&!failed&&sync.catalog().isComplete();
-            String message=running?"말씀 목록을 더 확인하는 중이에요…":
-                failed?"일부 목록을 확인하지 못했어요.":complete?"마지막 예배예요.":"";
+            String message=failed?"일부 목록을 확인하지 못했어요.":"";
+            if(sermonTailSpinner!=null)sermonTailSpinner.setVisibility(running?View.VISIBLE:View.GONE);
             if(!TextUtils.equals(sermonTailStatus.getText(),message))sermonTailStatus.setText(message);
             sermonTailStatus.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
             sermonTailRetry.setVisibility(failed?View.VISIBLE:View.GONE);

@@ -414,8 +414,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         recordCard.setPadding(dp(14),dp(14),dp(14),dp(12));
         recordCard.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
         recorderActions=recordCard;
-        TextView recordTitle=text("녹화",12,AppleStyle.SECONDARY,true);
-        if(Build.VERSION.SDK_INT>=21)recordTitle.setLetterSpacing(0.06f);
+        TextView recordTitle=AppleStyle.label(this,"녹화",13,AppleStyle.SECONDARY,true);
         recordCard.addView(recordTitle);
         recordAction=button("영상 녹화");
         styleSheetButton(recordAction);
@@ -452,8 +451,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             downloadCard.setPadding(dp(14),dp(14),dp(14),dp(12));
             downloadCard.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
             downloadActions=downloadCard;
-            TextView downloadTitle=text("다운로드",12,AppleStyle.SECONDARY,true);
-            if(Build.VERSION.SDK_INT>=21)downloadTitle.setLetterSpacing(0.06f);
+            TextView downloadTitle=AppleStyle.label(this,"영상 받기",13,AppleStyle.SECONDARY,true);
             downloadCard.addView(downloadTitle);
             addDownloadButton(downloadCard,false);
             addDownloadButton(downloadCard,true);
@@ -472,6 +470,11 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             public int videoHeight(){
                 PlaybackSessionService session=PlaybackSessionService.get();
                 return session==null?0:session.getVideoHeight();
+            }
+            public boolean supportsSpeed(){return PlaybackSessionService.get()!=null;}
+            public float currentSpeed(){
+                PlaybackSessionService session=PlaybackSessionService.get();
+                return session==null?1f:session.getSpeed();
             }
             public boolean setPlaybackSpeed(float speed){
                 PlaybackSessionService session=PlaybackSessionService.get();
@@ -493,10 +496,16 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             public void restoreVideoPosition(){if(videoFrame!=null)videoFrame.post(()->positionVideo());}
         });
         PlaybackDragMotion sizeMotion=fullscreen.sizeMotion();
-        video.setOnTouchListener(new PlaybackSizeGesture(sizeMotion,()->{
+        PlaybackSizeGesture videoGesture=new PlaybackSizeGesture(sizeMotion,()->{
+            PlaybackSessionService.trace("PLAYER_TO_FULLSCREEN","cause=gesture drag-up");
             enterFullscreen();
             if(fullscreen.isActive())sizeMotion.arrive(-1);
-        },()->returnToCatalog("gesture drag-down")));
+        },()->returnToCatalog("gesture drag-down"));
+        video.setOnTouchListener(videoGesture);
+        // 5.26.86+ puts a full-size clickable transport (videoChrome) over the video and shows it
+        // when playback starts, so it swallowed every drag. Route its background touches to the
+        // same size gesture; its buttons/seek bar still receive their own touches first.
+        if(videoChrome!=null)videoChrome.setOnTouchListener(videoGesture);
         PlaybackSizeGesture listenGesture=new PlaybackSizeGesture(sizeMotion,null,()->returnToCatalog("gesture drag-down (listening title)"));
         playbackTitle.setOnTouchListener((v,event)->audioOnly&&listenGesture.onTouch(v,event));
 
@@ -521,7 +530,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         return new LinearLayout.LayoutParams(-1,dp(48));
     }
     private void addDownloadButton(LinearLayout row,boolean audio){
-        String label=audio?"음성 다운로드":"영상 다운로드";
+        String label=audio?"음성 받기":"영상 받기";
         Button button=button(label);
         button.setContentDescription(label);
         styleSheetButton(button);
@@ -587,7 +596,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             }
         });
         chromeTimeline.addView(chromePosition);
-        chromeTimeline.addView(chromeSeek,new LinearLayout.LayoutParams(0,dp(40),1));
+        chromeTimeline.addView(chromeSeek,new LinearLayout.LayoutParams(0,dp(48),1));
         chromeTimeline.addView(chromeDuration);
         ImageButton full=chromeIcon(LogosIcons.Icon.FULLSCREEN,"전체화면");
         full.setOnClickListener(v->enterFullscreen());

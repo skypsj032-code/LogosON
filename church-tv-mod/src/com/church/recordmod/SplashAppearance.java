@@ -3,7 +3,7 @@ package com.church.recordmod;
 final class SplashAppearance {
     private SplashAppearance(){}
     static int background(boolean dark){
-        return dark?0xff121216:ThemePalette.forDark(false).canvas;
+        return dark?0xff101014:ThemePalette.forDark(false).canvas;
     }
     static String systemTheme(String mode){
         return "light".equals(mode)?"LogosboxSplashLight":

@@ -714,10 +714,14 @@ public final class PlaybackSessionService extends Service {
         try{return media==null||!onMainThread()?0:media.getAudioSessionId();}
         catch(Exception ignored){return 0;}
     }
+    public float getSpeed(){
+        try{return media==null||!onMainThread()?1f:media.getPlaybackParameters().speed;}
+        catch(Exception ignored){return 1f;}
+    }
     /** Playback speed for VOD only (FullscreenPlayer speed menu). */
     public boolean setSpeed(float speed){
         if(live||media==null||!onMainThread()||speed<=0f)return false;
-        try{media.setPlaybackParameters(new PlaybackParameters(speed));return true;}
+        try{media.setPlaybackParameters(new PlaybackParameters(speed));AppLog.i(TAG,"SPEED "+speed+ctx());return true;}
         catch(Exception ignored){return false;}
     }
     public int getBufferPercentage(){return 0;}

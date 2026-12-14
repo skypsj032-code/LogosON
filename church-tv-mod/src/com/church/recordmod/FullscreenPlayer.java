@@ -40,6 +40,13 @@ final class FullscreenPlayer {
         MediaPlayer mediaPlayer();
         default int videoWidth(){MediaPlayer m=mediaPlayer();return m==null?0:m.getVideoWidth();}
         default int videoHeight(){MediaPlayer m=mediaPlayer();return m==null?0:m.getVideoHeight();}
+        /** Speed menu support; the session (Media3) host overrides these. */
+        default boolean supportsSpeed(){return mediaPlayer()!=null;}
+        default float currentSpeed(){
+            MediaPlayer m=mediaPlayer();
+            if(m==null||Build.VERSION.SDK_INT<23)return 1f;
+            try{return m.getPlaybackParams().getSpeed();}catch(Exception e){return 1f;}
+        }
         default boolean setPlaybackSpeed(float speed){
             if(Build.VERSION.SDK_INT<23)return false;
             MediaPlayer media=mediaPlayer();if(media==null || !media.isPlaying())return false;
@@ -157,13 +164,13 @@ final class FullscreenPlayer {
         top=row();top.setPadding(dp(4),dp(2),dp(4),dp(2));
         top.setBackground(background(0xcc101218,20));
         ImageButton close=plainIcon(LogosIcons.Icon.BACK, "전체화면 나가기");
-        close.setOnClickListener(v->exit());addButton(top,close,50);
+        close.setOnClickListener(v->exit());addButton(top,close,48);
         title=text("",15);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(1);
         title.setPadding(dp(9),0,dp(9),0);
         top.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         ImageButton lock=plainIcon(LogosIcons.Icon.LOCK, "화면 잠금");
         lock.setOnClickListener(v->{locked=true;showControls(false);});
-        addButton(top,lock,55);
+        addButton(top,lock,48);
         FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
         tp.leftMargin=dp(12);tp.rightMargin=dp(12);tp.topMargin=dp(12);
         layer.addView(top,tp);
@@ -245,7 +252,7 @@ final class FullscreenPlayer {
         sizeMotion.cancel();
         active=true;locked=false;crop=false;selectedSpeed=1f;lastVideoWidth=-1;lastVideoHeight=-1;
         if(Build.VERSION.SDK_INT>=23)try{
-            if(host.mediaPlayer()!=null)selectedSpeed=host.mediaPlayer().getPlaybackParams().getSpeed();
+            selectedSpeed=host.currentSpeed();
         }catch(Exception ignored){}
         priorOrientation=activity.getRequestedOrientation();
         priorFlags=activity.getWindow().getDecorView().getSystemUiVisibility();
@@ -488,9 +495,9 @@ final class FullscreenPlayer {
             .setOnCancelListener(d->scheduleHide()).show();
     }
     private void chooseSpeed(){
-        if(host.isLive()||Build.VERSION.SDK_INT<23||host.mediaPlayer()==null){message("이 영상은 재생 속도를 바꿀 수 없어요");scheduleHide();return;}
+        if(host.isLive()||Build.VERSION.SDK_INT<23||!host.supportsSpeed()){message("이 영상은 재생 속도를 바꿀 수 없어요");scheduleHide();return;}
         try{
-            if(!host.mediaPlayer().isPlaying()){
+            if(host.player()==null||!host.player().isPlaying()){
                 message("영상을 재생한 뒤 속도를 바꿔 주세요");scheduleHide();return;
             }
         }catch(Exception ignored){message("재생을 연결하고 있어요");scheduleHide();return;}

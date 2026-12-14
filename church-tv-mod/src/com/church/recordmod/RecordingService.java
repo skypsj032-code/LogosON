@@ -309,8 +309,8 @@ public class RecordingService extends Service {
             if(resolveLive){
                 workingUrl=waitForAvailableLive();
                 if(workingUrl==null)throw new IOException(
-                    waitForLive?"예약 종료까지 라이브 방송이 열리지 않았습니다":
-                        "현재 진행 중인 라이브 방송이 없습니다");
+                    waitForLive?"예약 종료까지 라이브 방송이 열리지 않았어요":
+                        "현재 진행 중인 라이브 방송이 없어요");
                 originalStreamUrl=workingUrl;
             }
             if(!running)throw new InterruptedException();
@@ -339,7 +339,7 @@ public class RecordingService extends Service {
                 raw=new FileOutputStream(captured);
                 if(hls)recordHls(workingUrl,raw);else copy(workingUrl,raw);
             }catch(InterruptedException stop){
-                outcome=deadlineReached()?"설정한 녹화 시간이 끝났습니다":"녹화가 중지되었습니다";
+                outcome=deadlineReached()?"설정한 녹화 시간이 끝났어요":"녹화가 중지됐어요";
                 Thread.interrupted(); // clear interrupt so we can finalize the file
             }catch(Exception error){
                 captureError=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();

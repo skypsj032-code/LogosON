@@ -303,7 +303,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
         addFilter(filters,"전체","all");
-        addFilter(filters,"다운로드","offline");
+        addFilter(filters,"받은 영상","offline");
         addFilter(filters,"녹화","video");
         addFilter(filters,"녹음","audio");
         list.addView(filters,block(4,10));
@@ -375,7 +375,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         }
         if(visible>0)list.addView(entries,block(4,8));
         if(visible==0&&downloads.isEmpty()){
-            String emptyText="offline".equals(filter)?"영상 재생 화면에서 ‘영상 다운로드’ 또는 ‘음성 다운로드’를 눌러 보세요.":
+            String emptyText="offline".equals(filter)?"영상 재생 화면에서 ‘영상 받기’ 또는 ‘음성 받기’를 눌러 보세요.":
                 "audio".equals(filter)?"녹음을 시작하면 여기에서 들을 수 있어요.":
                 "video".equals(filter)?"녹화를 시작하면 여기에서 볼 수 있어요.":"녹화·녹음하거나 다운로드한 파일을 여기에서 열 수 있어요.";
             TextView empty=AppleStyle.label(this,
@@ -554,7 +554,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         String detail=dateText;
         if(entry.durationMs>0)detail+="  ·  "+duration(entry.durationMs);
         detail+="  ·  "+size(entry.bytes);
-        if(entry.offline)detail+=entry.isAudio()?"  ·  음성 다운로드":"  ·  영상 다운로드";
+        if(entry.offline)detail+=entry.isAudio()?"  ·  받은 음성":"  ·  받은 영상";
         TextView meta=AppleStyle.label(this,detail,12,AppleStyle.SECONDARY,false);
         meta.setPadding(0,dp(2),0,0);
         info.addView(meta);
