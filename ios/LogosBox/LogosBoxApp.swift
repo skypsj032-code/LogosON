@@ -60,29 +60,7 @@ private struct MainTabs: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let title = playback.title, !playback.expanded {
-                HStack(spacing: 12) {
-                    VideoPlayer(player: playback.player)
-                        .frame(width: 96, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                    Button {
-                        playback.expanded = true
-                    } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(title).lineLimit(2)
-                            Text("재생 화면 열기").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                    Button { playback.stop() } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("재생 종료")
-                }
-                .padding(.horizontal, 16).padding(.vertical, 6)
-                .background(.regularMaterial)
+                MiniPlaybackBar(playback: playback, title: title)
             }
         }
         .sheet(isPresented: $playback.expanded) {
@@ -100,14 +78,195 @@ private struct MainTabs: View {
     }
 }
 
+private struct MiniPlaybackBar: View {
+    @ObservedObject var playback: Playback
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VideoPlayer(player: playback.player)
+                .frame(width: 96, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            Button {
+                playback.expanded = true
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).lineLimit(2)
+                    Text("재생 화면 열기").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            Button { playback.stop() } label: {
+                Image(systemName: "xmark").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("재생 종료")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .background(.regularMaterial)
+    }
+}
+
+private struct RecentSearchesSection: View {
+  @Binding var history: [String]
+  let onSelect: (String) -> Void
+  @State private var confirmClear = false
+
+  var body: some View {
+    Section {
+      ForEach(history, id: \.self) { term in
+        HStack {
+          Button {
+            onSelect(term)
+          } label: {
+            Label(term, systemImage: "clock")
+              .lineLimit(1)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .buttonStyle(.plain)
+          Button {
+            SearchHistory.remove(term, from: &history)
+          } label: {
+            Image(systemName: "xmark")
+              .frame(width: 44, height: 44)
+          }
+          .buttonStyle(.borderless)
+          .accessibilityLabel("\(term) 검색 기록 삭제")
+        }
+      }
+    } header: {
+      HStack {
+        Text("최근 검색")
+        Spacer()
+        Button("전체 삭제") { confirmClear = true }
+          .font(.subheadline)
+      }
+    }
+    .confirmationDialog("최근 검색을 모두 삭제할까요?", isPresented: $confirmClear, titleVisibility: .visible) {
+      Button("삭제", role: .destructive) {
+        SearchHistory.clear()
+        history = []
+      }
+      Button("취소", role: .cancel) {}
+    }
+  }
+}
+
+private struct SearchTrendsSection: View {
+    @Binding var terms: [String]?
+    @Binding var failed: Bool
+    var loading: Bool
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        if loading {
+            Section {
+                ProgressView("순위를 불러오는 중이에요")
+            } header: {
+                Text("실시간 검색 순위")
+            }
+        } else if let terms {
+            Section {
+                if failed {
+                    Text("지금 순위를 불러오지 못했어요").foregroundStyle(.secondary)
+                } else if terms.isEmpty {
+                    Text("아직 집계된 검색어가 없어요").foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(terms.enumerated()), id: \.offset) { index, term in
+                        Button {
+                            onSelect(term)
+                        } label: {
+                            Text("\(index + 1)   \(term)")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            } header: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("실시간 검색 순위")
+                    Text("최근 24시간").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } else if failed {
+            Section {
+                Text("지금 순위를 불러오지 못했어요").foregroundStyle(.secondary)
+            } header: {
+                Text("실시간 검색 순위")
+            }
+        }
+    }
+}
+
+private struct HomeMutedLivePreview: View {
+    let stream: URL
+    let onOpenLive: () -> Void
+
+    @State private var player = AVPlayer()
+    @State private var holding = false
+    @State private var continuingPreview = false
+
+    var body: some View {
+        Section {
+            ZStack {
+                VideoPlayer(player: player)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .allowsHitTesting(false)
+                if !continuingPreview {
+                    Text("길게 눌러 무음으로 보기\n10초간 누르면 계속 재생돼요")
+                        .multilineTextAlignment(.center)
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.black.opacity(0.55))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpenLive)
+            .onLongPressGesture(minimumDuration: 0.45, pressing: { down in
+                holding = down
+                if down {
+                    startMutedPreview()
+                } else if !continuingPreview {
+                    stopPreview()
+                }
+            }, perform: {
+                continuingPreview = true
+                startMutedPreview()
+            })
+            .accessibilityLabel("라이브 미리보기. 길게 누르면 무음으로 재생, 탭하면 라이브 화면 열기")
+        } header: {
+            Text("라이브 미리보기")
+        }
+    }
+
+    private func startMutedPreview() {
+        player.isMuted = true
+        if (player.currentItem?.asset as? AVURLAsset)?.url != stream {
+            player.replaceCurrentItem(with: AVPlayerItem(url: stream))
+        }
+        player.play()
+    }
+
+    private func stopPreview() {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+    }
+}
+
 private struct SearchHome: View {
     @ObservedObject var playback: Playback
     @State private var query = ""
     @State private var submitted = ""
     @State private var results: [ChurchFeed.Video] = []
-    @State private var history = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? []
+    @State private var history = SearchHistory.load()
     @State private var loading = true
     @State private var failed = false
+    @State private var showRecents = false
+    @State private var livePreviewURL: URL?
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -120,19 +279,12 @@ private struct SearchHome: View {
                     .onSubmit { search(query) }
                 Button("검색") { search(query) }.buttonStyle(.borderless)
             }
-            if submitted.isEmpty, !history.isEmpty {
-                Section("최근 검색") {
-                    ForEach(history, id: \.self) { term in
-                        Button(term) { search(term) }
-                    }
-                    .onDelete { indices in
-                        history.remove(atOffsets: indices)
-                        saveHistory()
-                    }
-                    Button("검색 기록 전체 삭제") {
-                        history = []
-                        saveHistory()
-                    }
+            if showRecents, !history.isEmpty {
+                RecentSearchesSection(history: $history, onSelect: search)
+            }
+            if let livePreviewURL, submitted.isEmpty {
+                HomeMutedLivePreview(stream: livePreviewURL) {
+                    playback.play(livePreviewURL, title: "라이브 예배")
                 }
             }
             Section(submitted.isEmpty ? "최근 예배" : "검색 결과") {
@@ -140,8 +292,10 @@ private struct SearchHome: View {
                     ProgressView("영상을 불러오는 중")
                 } else if failed {
                     Button("다시 불러오기") { Task { await load() } }
-                } else if results.isEmpty {
+                } else if results.isEmpty, !submitted.isEmpty {
                     Text("검색 결과가 없어요").foregroundStyle(.secondary)
+                } else if results.isEmpty {
+                    Text("최근 영상을 불러오지 못했어요").foregroundStyle(.secondary)
                 } else {
                     ForEach(results) { video in
                         Button {
@@ -161,25 +315,139 @@ private struct SearchHome: View {
             }
         }
         .navigationTitle("로고스박스")
+        .toolbar {
+            NavigationLink("영상 검색") { VideoSearchScreen(playback: playback) }
+        }
         .task(id: submitted) { await load() }
-        .refreshable { await load() }
+        .task { await loadLivePreview() }
+        .refreshable { await load(); await loadLivePreview() }
+        .onChange(of: searchFocused) { _, focused in
+            if focused { showRecents = true }
+        }
+        .onAppear {
+            history = SearchHistory.load()
+        }
     }
 
     private func search(_ input: String) {
-        let term = String(input.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+        let term = String(VideoSearch.clean(input).prefix(100))
         query = term
         searchFocused = false
+        showRecents = false
         if !term.isEmpty {
-            history.removeAll { ChurchFeed.fold($0) == ChurchFeed.fold(term) }
-            history.insert(term, at: 0)
-            history = Array(history.prefix(12))
-            saveHistory()
+            SearchHistory.remember(term, in: &history)
         }
         submitted = term
     }
 
-    private func saveHistory() {
-        UserDefaults.standard.set(history, forKey: "recentSearches")
+    private func load() async {
+        let term = submitted
+        loading = true
+        failed = false
+        do {
+            let videos = try await ChurchFeed.videos(matching: term)
+            guard !Task.isCancelled, term == submitted else { return }
+            results = videos
+        } catch {
+            guard !Task.isCancelled, term == submitted else { return }
+            failed = true
+            if term.isEmpty { results = [] }
+        }
+        loading = false
+    }
+
+    private func loadLivePreview() async {
+        do {
+            livePreviewURL = try await ChurchFeed.liveStream()
+        } catch {
+            livePreviewURL = nil
+        }
+    }
+}
+
+private struct VideoSearchScreen: View {
+    @ObservedObject var playback: Playback
+    @State private var query = ""
+    @State private var submitted = ""
+    @State private var results: [ChurchFeed.Video] = []
+    @State private var history = SearchHistory.load()
+    @State private var trends: [String]?
+    @State private var trendsFailed = false
+    @State private var trendsLoading = true
+    @State private var loading = false
+    @State private var failed = false
+    @State private var showRecents = false
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        List {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("검색어 입력", text: $query)
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .onSubmit { search(query) }
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("검색어 지우기")
+                }
+                Button("검색") { search(query) }.buttonStyle(.borderless)
+            }
+            if showRecents, !history.isEmpty, submitted.isEmpty {
+                RecentSearchesSection(history: $history, onSelect: search)
+            }
+            if submitted.isEmpty {
+                SearchTrendsSection(terms: $trends, failed: $trendsFailed, loading: trendsLoading, onSelect: search)
+            }
+            if !submitted.isEmpty {
+                Section("검색 결과") {
+                    if loading {
+                        ProgressView("로고스박스와 YBSTV에서 검색하고 있어요…")
+                    } else if failed {
+                        Text("검색하지 못했어요. 다시 시도해 주세요.").foregroundStyle(.secondary)
+                        Button("다시 시도") { Task { await load() } }
+                    } else if results.isEmpty {
+                        Text("검색 결과가 없어요").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(results) { video in
+                            Button {
+                                playback.play(video.url, title: video.title)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(video.title)
+                                    Text(video.date).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("영상 검색")
+        .task(id: submitted) {
+            if !submitted.isEmpty { await load() }
+        }
+        .task { await refreshTrends() }
+        .refreshable { await refreshTrends() }
+        .onChange(of: searchFocused) { _, focused in
+            if focused { showRecents = true }
+        }
+        .onAppear { history = SearchHistory.load() }
+    }
+
+    private func search(_ input: String) {
+        let term = String(VideoSearch.clean(input).prefix(100))
+        query = term
+        searchFocused = false
+        showRecents = term.isEmpty ? showRecents : false
+        guard !term.isEmpty else { return }
+        SearchHistory.remember(term, in: &history)
+        submitted = term
     }
 
     private func load() async {
@@ -195,6 +463,18 @@ private struct SearchHome: View {
             failed = true
         }
         loading = false
+    }
+
+    private func refreshTrends() async {
+        trendsLoading = true
+        trendsFailed = false
+        defer { trendsLoading = false }
+        do {
+            trends = try await ChurchFeed.searchTrends()
+        } catch {
+            trends = nil
+            trendsFailed = true
+        }
     }
 }
 
@@ -267,6 +547,9 @@ private struct LibraryScreen: View {
                 defer { if scoped { file.stopAccessingSecurityScopedResource() } }
                 try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
                 let target = library.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
+                if FileManager.default.fileExists(atPath: target.path()) {
+                    try FileManager.default.removeItem(at: target)
+                }
                 try FileManager.default.copyItem(at: file, to: target)
                 load()
             } catch {

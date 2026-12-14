@@ -4,8 +4,63 @@
 	classes = {};
 	objectVersion = 56;
 	objects = {
+
+/* Begin PBXBuildFile section */
+		8A1100000000000000000008 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000E; };
+		8A1100000000000000000009 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000F; };
+		8A1100000000000000000013 = {isa = PBXBuildFile; fileRef = 8A1100000000000000000014; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		8A1100000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LogosBox.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8A110000000000000000000E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogosBoxApp.swift; sourceTree = "<group>"; };
+		8A110000000000000000000F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChurchFeed.swift; sourceTree = "<group>"; };
+		8A1100000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = LogosBox.xcconfig; sourceTree = SOURCE_ROOT; };
+		8A1100000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchHistory.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		8A1100000000000000000015 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		8A1100000000000000000002 = {
+			isa = PBXGroup;
+			children = (8A1100000000000000000003, 8A1100000000000000000012, 8A1100000000000000000004);
+			sourceTree = "<group>";
+		};
+		8A1100000000000000000003 = {
+			isa = PBXGroup;
+			children = (8A110000000000000000000E, 8A110000000000000000000F, 8A1100000000000000000014);
+			path = LogosBox;
+			sourceTree = "<group>";
+		};
+		8A1100000000000000000004 = {
+			isa = PBXGroup;
+			children = (8A1100000000000000000006);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		8A1100000000000000000005 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8A110000000000000000000B;
+			buildPhases = (8A1100000000000000000007, 8A1100000000000000000015, 8A1100000000000000000016);
+			buildRules = ();
+			dependencies = ();
+			name = LogosBox;
+			productName = LogosBox;
+			productReference = 8A1100000000000000000006;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
 		8A1100000000000000000001 = {
 			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1500; };
 			buildConfigurationList = 8A110000000000000000000A;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = ko;
@@ -16,48 +71,60 @@
 			projectRoot = "";
 			targets = (8A1100000000000000000005);
 		};
-		8A1100000000000000000002 = {
-			isa = PBXGroup;
-			children = (8A1100000000000000000003, 8A1100000000000000000012, 8A1100000000000000000004);
-			sourceTree = "<group>";
-		};
-		8A1100000000000000000003 = {
-			isa = PBXGroup;
-			children = (8A110000000000000000000E, 8A110000000000000000000F);
-			path = LogosBox;
-			sourceTree = "<group>";
-		};
-		8A1100000000000000000004 = {
-			isa = PBXGroup;
-			children = (8A1100000000000000000006);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		8A1100000000000000000005 = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 8A110000000000000000000B;
-			buildPhases = (8A1100000000000000000007);
-			buildRules = ();
-			dependencies = ();
-			name = LogosBox;
-			productName = LogosBox;
-			productReference = 8A1100000000000000000006;
-			productType = "com.apple.product-type.application";
-		};
-		8A1100000000000000000006 = {
-			isa = PBXFileReference;
-			explicitFileType = wrapper.application;
-			path = LogosBox.app;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		8A1100000000000000000016 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
 		8A1100000000000000000007 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (8A1100000000000000000008, 8A1100000000000000000009);
+			files = (8A1100000000000000000008, 8A1100000000000000000009, 8A1100000000000000000013);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		8A1100000000000000000008 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000E; };
-		8A1100000000000000000009 = {isa = PBXBuildFile; fileRef = 8A110000000000000000000F; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		8A110000000000000000000C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		8A110000000000000000000D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		8A1100000000000000000010 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 8A1100000000000000000012;
+			buildSettings = {
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		8A1100000000000000000011 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 8A1100000000000000000012;
+			buildSettings = {
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
 		8A110000000000000000000A = {
 			isa = XCConfigurationList;
 			buildConfigurations = (8A110000000000000000000C, 8A110000000000000000000D);
@@ -70,31 +137,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		8A110000000000000000000C = {
-			isa = XCBuildConfiguration;
-			buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; };
-			name = Debug;
-		};
-		8A110000000000000000000D = {
-			isa = XCBuildConfiguration;
-			buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; };
-			name = Release;
-		};
-		8A110000000000000000000E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogosBoxApp.swift; sourceTree = "<group>"; };
-		8A110000000000000000000F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChurchFeed.swift; sourceTree = "<group>"; };
-		8A1100000000000000000010 = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 8A1100000000000000000012;
-			buildSettings = { SWIFT_OPTIMIZATION_LEVEL = "-Onone"; };
-			name = Debug;
-		};
-		8A1100000000000000000011 = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 8A1100000000000000000012;
-			buildSettings = {};
-			name = Release;
-		};
-		8A1100000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = LogosBox.xcconfig; sourceTree = SOURCE_ROOT; };
+/* End XCConfigurationList section */
 	};
 	rootObject = 8A1100000000000000000001;
 }

@@ -58,6 +58,31 @@ enum ChurchFeed {
         return live.liveflag == "Y" ? secureURL(live.url) : nil
     }
 
+    static let trendsEndpoint = "https://logosbox-search-trends.search-trends.workers.dev/v1/trends"
+
+    private struct TrendsPayload: Decodable {
+        let terms: [String]
+    }
+
+    static func searchTrends() async throws -> [String] {
+        guard let endpoint = URL(string: trendsEndpoint),
+              endpoint.scheme == "https",
+              endpoint.path == "/v1/trends",
+              endpoint.host != nil
+        else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(
+            for: URLRequest(url: endpoint, timeoutInterval: 8)
+        )
+        guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        let terms = try JSONDecoder().decode(TrendsPayload.self, from: data).terms
+        return terms.filter { term in
+            let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (2 ... 36).contains(trimmed.count)
+        }.prefix(10).map(\.self)
+    }
+
     private static func secureURL(_ value: String?) -> URL? {
         guard let value, let url = URL(string: value), url.scheme?.lowercased() == "https",
               url.host != nil, url.user == nil, url.password == nil else { return nil }
