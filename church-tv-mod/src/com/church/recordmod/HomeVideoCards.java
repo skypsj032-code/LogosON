@@ -60,7 +60,7 @@ final class HomeVideoCards {
         boolean largerText=home.getResources().getConfiguration().fontScale>=1.35f;
         card.setPadding(0,0,0,dp(4));
         card.setClipToOutline(true);
-        card.setBackground(bg(AppleStyle.SURFACE,18));
+        card.setBackground(bg(AppleStyle.SURFACE,28));
         card.setTag(new Resume(content,alternate,url,offlineDate,name));
         LinearLayout playTarget=column();
         playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
@@ -293,7 +293,7 @@ final class HomeVideoCards {
                 intent.putExtra(RecordedMediaActivity.EXTRA_FILENAME,saved.title);
                 intent.putExtra(RecordedMediaActivity.EXTRA_FROM_HOME_LIBRARY,true);
                 intent.setData(saved.uri());intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                home.prepareInternalNavigation();home.startActivity(intent);
+                LogosMotion.start(home,intent);
             });
         });
     }

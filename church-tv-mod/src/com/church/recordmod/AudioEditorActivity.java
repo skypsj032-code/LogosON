@@ -150,7 +150,7 @@ public final class AudioEditorActivity extends Activity {
         waveformStatus.setPadding(dp(4),0,dp(4),dp(7));
         editing.addView(waveformStatus);
         waveform=new AudioWaveformView(this);
-        waveform.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,17));
+        waveform.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
         waveform.setClipToOutline(true);
         waveform.setWaveform(new float[0],1000);
         waveform.setEnabled(false);
@@ -177,7 +177,7 @@ public final class AudioEditorActivity extends Activity {
         editing.addView(zoom,space(9,8));
 
         LinearLayout timing=horizontal();
-        timing.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,15));
+        timing.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
         startButton=button("",false);
         endButton=button("",false);
         for(Button marker:new Button[]{startButton,endButton}){

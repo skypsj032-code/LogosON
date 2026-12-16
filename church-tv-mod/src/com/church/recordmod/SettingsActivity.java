@@ -276,7 +276,7 @@ public class SettingsActivity extends Activity {
             LinearLayout card=new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER);
-            card.setBackground(AppleStyle.rounded(this,selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,17));
+            card.setBackground(AppleStyle.rounded(this,selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,28));
             card.setPadding(dp(8),dp(8),dp(8),dp(10));
             ImageView preview=new ImageView(this);
             String asset=LauncherIconManager.RECORD.equals(id)?
@@ -357,7 +357,7 @@ public class SettingsActivity extends Activity {
         if(groupOpen&&group==null){
             group=new LinearLayout(this);
             group.setOrientation(LinearLayout.VERTICAL);
-            group.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+            group.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
             group.setClipToOutline(true);
             LinearLayout.LayoutParams card=full();
             card.bottomMargin=dp(4);

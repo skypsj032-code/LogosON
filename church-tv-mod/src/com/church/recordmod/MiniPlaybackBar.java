@@ -211,7 +211,7 @@ final class MiniPlaybackBar extends LinearLayout {
         setVisibility(imeHidden&&!pipLayout?GONE:VISIBLE);
         String sessionUrl=PlaybackSessionService.sessionUrl();
         videoHost.setContentDescription(session.isListeningMode()?"듣기 모드 재생 화면 열기":"영상 재생 화면 열기");
-        title.setText(session.getTitle());
+        title.setText(MobilePlayerActivity.wordWrap(session.getTitle()));
         String position=session.isLive()?"라이브":clock(session.getPosition());
         String state=session.isListeningMode()?"듣기 모드":session.isPlaying()?"":"일시정지";
         if(state.isEmpty())subtitle.setText(position);

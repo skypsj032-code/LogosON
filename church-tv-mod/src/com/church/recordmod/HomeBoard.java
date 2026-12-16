@@ -193,7 +193,7 @@ final class HomeBoard {
             body.setVisibility(homeEditing?View.GONE:View.VISIBLE);
             up.setEnabled(index>0);
             down.setEnabled(index<homeCards.size()-1);
-            setBackground(homeEditing?AppleStyle.bordered(home,AppleStyle.SURFACE,15):null);
+            setBackground(homeEditing?AppleStyle.bordered(home,AppleStyle.SURFACE,28):null);
             setClipToOutline(homeEditing);
         }
     }
@@ -421,13 +421,13 @@ final class HomeBoard {
     void renderHomeLiveCard(LinearLayout parent){
         LinearLayout card=home.column();
         card.setPadding(home.dp(14),home.dp(12),home.dp(14),home.dp(5));
-        card.setBackground(AppleStyle.rounded(home,AppleStyle.SURFACE,16));
+        card.setBackground(AppleStyle.rounded(home,AppleStyle.SURFACE,28));
         LinearLayout heading=home.row();
         TextView title=home.text("라이브 예배",19,AppleStyle.INK,true);
         heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView signal=home.text("상태 확인 중",12,AppleStyle.SECONDARY,true);
         signal.setPadding(home.dp(9),home.dp(5),home.dp(9),home.dp(5));
-        signal.setBackground(home.bg(AppleStyle.CANVAS,20));
+        signal.setBackground(home.bg(AppleStyle.CANVAS,999));
         heading.addView(signal);
         card.addView(heading);
         TextView description=home.text("",13,AppleStyle.SECONDARY,false);
@@ -498,7 +498,7 @@ final class HomeBoard {
                     boolean open=live!=null&&live.open;
                     signal.setText(open?"방송 중":live==null?"상태 미확인":"방송 대기");
                     signal.setTextColor(open?AppleStyle.ACCENT:AppleStyle.SECONDARY);
-                    signal.setBackground(home.bg(open?AppleStyle.SOFT_RED:AppleStyle.CANVAS,20));
+                    signal.setBackground(home.bg(open?AppleStyle.SOFT_RED:AppleStyle.CANVAS,999));
                     description.setText(live==null?"방송 연결을 확인해 주세요.":"지금 진행 중인 예배 방송이 없어요.");
                     description.setVisibility(open?View.GONE:View.VISIBLE);
                     preview.setVisibility(open?View.VISIBLE:View.GONE);
@@ -1202,7 +1202,7 @@ final class HomeBoard {
         String url=banner.optString("url","");
         if(image.isEmpty()||url.isEmpty())return;
         LinearLayout panel=home.column();
-        panel.setBackground(home.bg(AppleStyle.SURFACE,16));
+        panel.setBackground(home.bg(AppleStyle.SURFACE,28));
         panel.setPadding(home.dp(10),home.dp(10),home.dp(10),home.dp(12));
         ImageView cover=new ImageView(home);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);

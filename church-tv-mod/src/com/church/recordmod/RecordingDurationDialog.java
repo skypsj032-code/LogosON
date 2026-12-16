@@ -74,10 +74,25 @@ final class RecordingDurationDialog {
         Button button=AppleStyle.button(activity,"",false);
         updateAudioSetting(button);
         button.setOnClickListener(v->show(activity,"바로 녹음 길이",AppSettings.audioDuration(activity),0,minutes->{
-            AppSettings.prefs(activity).edit().putInt(AppSettings.AUDIO_DURATION_MINUTES,minutes).apply();
+            AppSettings.saveAudioDuration(activity,minutes);
             updateAudioSetting(button);
         }));
         return button;
+    }
+    /** Player bar "길이": one length for video and audio (audio_duration_minutes). */
+    static Button lengthButton(Activity activity){
+        Button button=AppleStyle.button(activity,"길이",false);
+        updateLengthButton(button);
+        button.setOnClickListener(v->show(activity,"녹화·녹음 길이",AppSettings.audioDuration(activity),0,minutes->{
+            AppSettings.saveAudioDuration(activity,minutes);
+            updateLengthButton(button);
+        }));
+        return button;
+    }
+    static void updateLengthButton(Button button){
+        int minutes=AppSettings.audioDuration(button.getContext());
+        button.setText("길이");
+        button.setContentDescription("녹화·녹음 길이 · "+(minutes==0?"직접 중지":AppSettings.widgetDurationLabel(minutes)));
     }
     static void updateAudioSetting(Button button){
         int minutes=AppSettings.audioDuration(button.getContext());

@@ -20,7 +20,7 @@ final class LogosIcons {
         BACK, CHEVRON, DOWN, CLOSE, MORE, SEARCH, SETTINGS,
         PLAY, PAUSE, STOP, RECORD, MIC, HEADPHONES, DOWNLOAD,
         FULLSCREEN, PIP, LOCK, UNLOCK, UNDO, REDO, CHECK, EDIT, CLOCK, CALENDAR, REPEAT,
-        DOCUMENT, NEWS, MINUS, PLUS, DRAG
+        DOCUMENT, NEWS, MINUS, PLUS, DRAG, SKIP_NEXT, REFRESH
     }
 
     private LogosIcons() {}
@@ -36,6 +36,23 @@ final class LogosIcons {
 
     static void start(TextView view, Icon icon) {
         label(view, icon, false);
+    }
+
+    /** soft-A list icon: 36dp pastel square (14dp corners) as the leading compound drawable. */
+    static void pastelStart(TextView view, Icon icon, int fill, int tint) {
+        Context context = view.getContext();
+        int size = AppleStyle.dp(context, 36), inset = AppleStyle.dp(context, 8);
+        android.graphics.drawable.GradientDrawable tile = AppleStyle.rounded(context, fill, 14);
+        Drawable glyph = drawable(context, icon, 20);
+        glyph.setTint(tint);
+        android.graphics.drawable.LayerDrawable layers =
+            new android.graphics.drawable.LayerDrawable(new Drawable[]{tile, glyph});
+        layers.setLayerInset(1, inset, inset, inset, inset);
+        layers.setBounds(0, 0, size, size);
+        view.setCompoundDrawablePadding(AppleStyle.dp(context, 12));
+        view.setCompoundDrawablesRelative(layers, null, null, null);
+        view.setGravity((view.getGravity() & ~Gravity.VERTICAL_GRAVITY_MASK) | Gravity.CENTER_VERTICAL);
+        view.setTag(icon);
     }
 
     static void end(TextView view, Icon icon) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="logos_splash_light">#e7e9ee</color>
+    <color name="logos_splash_light">#FCF6F2</color>
     <color name="logos_splash_automatic">@color/logos_splash_light</color>
     <style name="LogosboxSplashAutomatic" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/logos_splash_automatic</item>
@@ -9,6 +9,6 @@
         <item name="android:windowBackground">@color/logos_splash_light</item>
     </style>
     <style name="LogosboxSplashDark" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#101014</item>
+        <item name="android:windowBackground">#1C1322</item>
     </style>
 </resources>

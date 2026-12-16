@@ -56,7 +56,7 @@ final class HomeVideoSearch {
         field.setHint(hint);field.setText(value);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
         field.setPadding(home.dp(14),0,home.dp(14),0);
-        field.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,16));
+        field.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,999));
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         field.setContentDescription(hint);
         return field;

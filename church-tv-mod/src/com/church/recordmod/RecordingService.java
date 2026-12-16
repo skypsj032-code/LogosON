@@ -80,6 +80,11 @@ public class RecordingService extends Service {
     }
     private static volatile String widgetState="";
     private static volatile long captureStartElapsed,publicBytes;
+    /** Elapsed time of the running capture (0 when idle). */
+    static long captureElapsedMs(){
+        long start=captureStartElapsed;
+        return activeNow&&start>0?Math.max(0,SystemClock.elapsedRealtime()-start):0;
+    }
     public static String publicStatus(){
         return RecordingProgress.status(widgetState,captureStartElapsed,SystemClock.elapsedRealtime(),
             publicBytes,activeNow,finishingNow);

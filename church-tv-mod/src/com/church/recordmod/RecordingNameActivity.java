@@ -120,7 +120,7 @@ public final class RecordingNameActivity extends Activity {
         input.setTextSize(16);
         input.setTextColor(AppleStyle.INK);
         input.setPadding(dp(14),0,dp(14),0);
-        input.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,12));
+        input.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,999));
         LinearLayout.LayoutParams field=new LinearLayout.LayoutParams(-1,dp(55));
         field.topMargin=dp(9);
         screen.addView(input,field);
@@ -215,7 +215,7 @@ public final class RecordingNameActivity extends Activity {
         LinearLayout fileCard=new LinearLayout(this);
         fileCard.setOrientation(LinearLayout.VERTICAL);
         fileCard.setPadding(dp(14),dp(11),dp(14),dp(9));
-        fileCard.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,16));
+        fileCard.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
         fileCard.addView(AppleStyle.label(this,"파일 이름",13,AppleStyle.INK,true));
         fileCard.addView(AppleStyle.label(this,filename,14,AppleStyle.SECONDARY,false));
         Button rename=AppleStyle.button(this,"이름 변경",false);

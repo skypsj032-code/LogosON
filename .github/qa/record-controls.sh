@@ -68,12 +68,12 @@ adb reverse tcp:8765 tcp:8765
 adb shell am start -n "$PKG/com.church.recordmod.MobilePlayerActivity" --es liveUrl "$URL"
 sleep 9
 dump_ui player-before
-require_text player-before '음성 녹음'
-tap_text player-before '음성 녹음'
+require_text player-before '녹음'
+tap_text player-before '녹음'
 sleep 18
 dump_ui player-recording
-require_text player-recording '중지·저장'
-tap_text player-recording '중지·저장'
+require_text player-recording '저장'
+tap_text player-recording '저장'
 sleep 1
 dump_ui stop-dialog
 require_text stop-dialog '중지하고 저장'

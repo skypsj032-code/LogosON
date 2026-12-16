@@ -174,7 +174,7 @@ for n in $(seq 1 25);do
  sleep 2
 done
 [ "$visible" -eq 1 ] || { echo QA18_MINI_REAL_VIDEO_FAILED;exit 74; }
-tap_text '더보기 탭'
+tap_text '영상 검색 탭'
 wait_text '둘러보기'
 wait_text '재생 중인 영상 미니 플레이어'
 adb exec-out screencap -p > qa18/more.png

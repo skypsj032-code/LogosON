@@ -115,7 +115,7 @@ public final class RecordingScheduleActivity extends Activity {
         if(lastProblem!=null&&!lastProblem.isEmpty()){
             TextView problem=label("최근 예약 실패\n"+lastProblem,13,AppleStyle.ACCENT);
             problem.setPadding(dp(9),dp(12),dp(9),dp(12));
-            problem.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+            problem.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
             root.addView(problem,block(1,8));
             Button clearProblem=button("실패 기록 확인했어요");
             clearProblem.setOnClickListener(v->{ScheduledRecordingManager.clearLastProblem(this);render();});
@@ -148,7 +148,7 @@ public final class RecordingScheduleActivity extends Activity {
         updateModeBar();
         LinearLayout form=new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+        form.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
         form.setClipToOutline(true);
         summary=formValue(form,"시작 시각",()->chooseDateTime());
         durationView=formValue(form,"녹화 길이",()->chooseDuration());
@@ -164,7 +164,7 @@ public final class RecordingScheduleActivity extends Activity {
         waiting.setMinimumHeight(dp(48));
         waiting.setPadding(dp(13),dp(7),dp(13),dp(7));
         waiting.setSwitchPadding(dp(12));
-        waiting.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+        waiting.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
         waiting.setChecked(wait);
         waiting.setThumbTintList(AppleStyle.switchThumb());
         waiting.setTrackTintList(AppleStyle.switchTrack());
@@ -203,7 +203,7 @@ public final class RecordingScheduleActivity extends Activity {
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(10),dp(10),dp(7),dp(10));
-            item.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+            item.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
             long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
             String when=next>0?stamp(next):"지난 예약";
             TextView entry=label((RecordingService.MODE_AUDIO.equals(job.mode)?"음성":"영상")+
@@ -271,7 +271,7 @@ public final class RecordingScheduleActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16),dp(12),dp(16),dp(13));
-        panel.setBackground(AppleStyle.rounded(this,AppleStyle.accentSurface(),19));
+        panel.setBackground(AppleStyle.rounded(this,AppleStyle.accentSurface(),28));
         slotDate=AppleStyle.label(this,"",15,AppleStyle.INK,true);
         panel.addView(slotDate);
         LinearLayout times=new LinearLayout(this);

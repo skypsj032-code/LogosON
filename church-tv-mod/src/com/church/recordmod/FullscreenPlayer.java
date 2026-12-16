@@ -127,14 +127,15 @@ final class FullscreenPlayer {
         b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);
         b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
         b.setPadding(dp(7),0,dp(7),0);
-        b.setSingleLine(true);
+        // No setSingleLine here: it makes the layout very wide and LogosIcons.CenteredIcon then pushes the icon outside the button.
+        b.setMaxLines(1);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setBackground(controlBackground());
         b.setContentDescription(description);return b;
     }
     private android.graphics.drawable.Drawable controlBackground(){
         return new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x40ffffff), background(0x99000000,16), null);
+            android.content.res.ColorStateList.valueOf(0x40ffffff), background(0x1affffff,16), null);
     }
     private ImageButton plainIcon(LogosIcons.Icon icon,String description){
         ImageButton b=LogosIcons.button(activity,icon,description);
@@ -162,9 +163,26 @@ final class FullscreenPlayer {
     }
     private void buildControls(){
         top=row();top.setPadding(dp(4),dp(2),dp(4),dp(2));
-        top.setBackground(background(0xcc101218,20));
+        top.setBackground(background(0x85100c12,24));
         ImageButton close=plainIcon(LogosIcons.Icon.BACK, "전체화면 나가기");
         close.setOnClickListener(v->exit());addButton(top,close,48);
+        if(host.isLive()){
+            // A ambient: live chip (breathing dot + text, not color alone).
+            LinearLayout chip=row();
+            chip.setPadding(dp(10),dp(4),dp(12),dp(4));
+            chip.setBackground(background(0x33ffffff,999));
+            chip.setContentDescription("라이브 방송 중");
+            AmbientViews.BreathingDot dot=new AmbientViews.BreathingDot(activity,0xffff5a75);
+            LinearLayout.LayoutParams ds=new LinearLayout.LayoutParams(dp(14),dp(14));
+            ds.rightMargin=dp(6);
+            chip.addView(dot,ds);
+            TextView live=text("라이브",13);live.setTypeface(null,Typeface.BOLD);
+            live.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            chip.addView(live);
+            LinearLayout.LayoutParams cs=new LinearLayout.LayoutParams(-2,dp(30));
+            cs.leftMargin=dp(6);
+            top.addView(chip,cs);
+        }
         title=text("",15);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(1);
         title.setPadding(dp(9),0,dp(9),0);
         top.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
@@ -177,19 +195,28 @@ final class FullscreenPlayer {
 
         center=row();center.setGravity(Gravity.CENTER);
         center.setPadding(dp(8),dp(2),dp(8),dp(2));
-        center.setBackground(background(0xb3101218,28));
+        center.setBackground(background(0x85100c12,999));
         rewind=plainIcon(LogosIcons.Icon.UNDO,"10초 뒤로");
         rewind.setOnClickListener(v->skip(-10000));center.addView(rewind);
         play=plainIcon(LogosIcons.Icon.PLAY,"재생");
+        // Spec: center pause 80dp, clearly visible over the video.
+        play.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        play.setPadding(dp(22),dp(22),dp(22),dp(22));
+        GradientDrawable playFace=new GradientDrawable();
+        playFace.setShape(GradientDrawable.OVAL);
+        playFace.setColor(AppleStyle.isDark()?0xf2ffbac4:0xf24a5bc4);
+        play.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x40ffffff),playFace,null));
+        play.setImageTintList(android.content.res.ColorStateList.valueOf(AppleStyle.isDark()?0xff2a0a12:Color.WHITE));
         play.setOnClickListener(v->{host.togglePlayback();updateControls();scheduleHide();});
-        center.addView(play);
+        center.addView(play,new LinearLayout.LayoutParams(dp(80),dp(80)));
         forward=plainIcon(LogosIcons.Icon.REDO,"10초 앞으로");
         forward.setOnClickListener(v->skip(10000));center.addView(forward);
         layer.addView(center,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
 
         bottom=new LinearLayout(activity);bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(12),dp(4),dp(12),dp(6));
-        bottom.setBackground(background(0xcc101218,20));
+        bottom.setBackground(background(0x85100c12,24));
         LinearLayout timeline=row();
         time=text("00:00",12);timeline.addView(time,new LinearLayout.LayoutParams(dp(57),dp(42)));
         seek=new SeekBar(activity);seek.setMax(1000);
@@ -214,6 +241,12 @@ final class FullscreenPlayer {
         if(host.hasRecordingActions()){
             recordVideo=button("녹화","녹화 시작 또는 중지");
             LogosIcons.start(recordVideo,LogosIcons.Icon.RECORD);
+            GradientDrawable red=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{AppleStyle.RECORD_RED,AppleStyle.RECORD_RED_END});
+            red.setCornerRadius(dp(999));
+            recordVideo.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x40ffffff),red,null));
+            recordVideo.setTypeface(null,Typeface.BOLD);
             recordVideo.setOnClickListener(v->{host.recordVideo();scheduleHide();});addButton(actions,recordVideo,-1);
             recordAudio=button("녹음","음성 녹음 시작 또는 중지");
             LogosIcons.start(recordAudio,LogosIcons.Icon.MIC);
@@ -225,6 +258,7 @@ final class FullscreenPlayer {
                 scheduleHide();
             });addButton(actions,recordDiscard,-1);
             Button listen=button("듣기", "듣기 모드로 전환");
+            LogosIcons.start(listen,LogosIcons.Icon.HEADPHONES);
             listen.setOnClickListener(v->{exit();host.toggleListening();});addButton(actions,listen,-1);
         }
         Button small=button("작은 화면", "작은 화면으로 보기");

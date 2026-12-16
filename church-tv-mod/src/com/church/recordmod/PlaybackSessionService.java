@@ -90,6 +90,11 @@ public final class PlaybackSessionService extends Service {
     private String currentTitle="연세중앙교회 영상";
     private boolean live;
     private boolean listeningMode;
+    // Listening mode continues with the next replay (A ambient feature 2). The player screen hands
+    // over its Intent; the next item is chosen with the same rules as the visual 10s autoplay.
+    private Intent listenQueue,pendingListenNext;
+    private long listenAdvanceAt;
+    private final Runnable listenAdvance=this::advanceListening;
     private boolean pipListeningExitInProgress;
     private boolean manuallyPaused;
     private boolean ready;
@@ -357,6 +362,7 @@ public final class PlaybackSessionService extends Service {
 
     private void open(String url,String title,boolean isLive,int position,String resumeKey){
         main.removeCallbacks(heartbeat);
+        cancelListenAdvance();
         currentUrl=url;
         AppLog.i(TAG,"SESSION_START one service-owned ExoPlayer, live="+isLive+" resumeMs="+position);
         sermonResumeKey=isLive||resumeKey==null||resumeKey.isEmpty()?null:resumeKey;
@@ -542,6 +548,7 @@ public final class PlaybackSessionService extends Service {
                 savePlaybackSnapshot();
                 refreshNotification();
                 dispatchCompletion(token);
+                scheduleListenAdvance();
             }
         }
     }
@@ -643,6 +650,7 @@ public final class PlaybackSessionService extends Service {
     public void userResume(){
         if(!onMainThread()){main.post(this::userResume);return;}
         playerLog("USER_RESUME prepared="+ready+ctx());
+        cancelListenAdvance();
         manuallyPaused=false;
         int state=media==null?Player.STATE_IDLE:media.getPlaybackState();
         if(media!=null&&ready&&state==Player.STATE_ENDED&&!live){
@@ -659,6 +667,7 @@ public final class PlaybackSessionService extends Service {
     public void seek(int ms){
         if(!onMainThread()){main.post(()->seek(ms));return;}
         if(!live && ready && media!=null){
+            cancelListenAdvance();
             try{completionHandled=false;media.seekTo(Math.max(0,ms));}catch(Exception ignored){}
             updateCache();
             savePlaybackSnapshot();
@@ -731,7 +740,49 @@ public final class PlaybackSessionService extends Service {
         if(listeningMode==value)return;
         listeningMode=value;
         traceInstance(value?"LISTEN_ENTER":"LISTEN_EXIT","setListeningMode");
+        if(!value)cancelListenAdvance();
         refreshNotification();
+    }
+    /** Player Intent of the item now playing in listening mode (null outside listening mode). */
+    public void setListenQueue(Intent current){
+        listenQueue=current;
+        if(current==null)cancelListenAdvance();
+    }
+    public Intent pendingListenNext(){return listenAdvanceAt>0?pendingListenNext:null;}
+    public long listenAdvanceDeadline(){return listenAdvanceAt;}
+    public void cancelListenAdvance(){
+        main.removeCallbacks(listenAdvance);
+        if(listenAdvanceAt>0)traceInstance("LISTEN_NEXT_CANCEL","cancelListenAdvance");
+        listenAdvanceAt=0;
+        pendingListenNext=null;
+    }
+    private void scheduleListenAdvance(){
+        cancelListenAdvance();
+        if(!listeningMode||live||listenQueue==null||currentUrl==null)return;
+        if(!AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO))return;
+        Intent next=MobilePlayerActivity.nextReplayFor(this,listenQueue,currentUrl);
+        if(next==null){traceInstance("LISTEN_NEXT_NONE","end of list");return;}
+        pendingListenNext=next;
+        listenAdvanceAt=SystemClock.elapsedRealtime()+ReplayAutoplay.DELAY_MS;
+        main.postDelayed(listenAdvance,ReplayAutoplay.DELAY_MS);
+        traceInstance("LISTEN_NEXT_SCHEDULED","delayMs="+ReplayAutoplay.DELAY_MS);
+    }
+    private void advanceListening(){
+        Intent next=pendingListenNext;
+        listenAdvanceAt=0;
+        pendingListenNext=null;
+        if(next==null||destroyed||!listeningMode)return;
+        String[] source=MobilePlayerActivity.replaySource(next);
+        if(source==null){traceInstance("LISTEN_NEXT_SKIP","unplayable next");return;}
+        int position=source[2].isEmpty()?0:Math.max(0,SermonPlaybackResume.read(this,source[2]));
+        traceInstance("LISTEN_NEXT_START","resumeMs="+position);
+        listenQueue=next;
+        open(source[0],source[1],false,position,source[2]);
+        // open() starts every new item in video mode; this one continues as sound only.
+        listeningMode=true;
+        attach(null);
+        refreshNotification();
+        MobilePlayerActivity.listeningAdvanced(next);
     }
     private void listenFromPip(){
         if(currentUrl==null)return;
@@ -935,6 +986,8 @@ public final class PlaybackSessionService extends Service {
     }
     private void stopByUser(){
         AppLog.i(TAG,"USER_STOP pressed"+ctx());
+        cancelListenAdvance();
+        listenQueue=null;
         persistSermonResume();
         sermonResumeKey=null;
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("active",false).remove("url").apply();

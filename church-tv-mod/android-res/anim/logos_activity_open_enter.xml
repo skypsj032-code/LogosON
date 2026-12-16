@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- iOS-like push/pop: 350ms, fast start then soft stop (logos_ios curve). -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="220"
-    android:interpolator="@android:interpolator/decelerate_cubic">
-    <translate
-        android:fromXDelta="100%p"
-        android:toXDelta="0" />
+    android:duration="350"
+    android:zAdjustment="top"
+    android:interpolator="@interpolator/logos_ios"
+    android:shareInterpolator="true">
+    <translate android:fromXDelta="100%p" android:toXDelta="0" />
 </set>

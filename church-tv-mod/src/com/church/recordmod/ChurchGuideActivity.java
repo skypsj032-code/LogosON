@@ -144,11 +144,11 @@ public final class ChurchGuideActivity extends Activity {
     }
 
     static void openNews(Activity activity, ChurchGuideData.Entry entry) {
-        activity.startActivity(articleIntent(activity, NEWS, entry));
+        LogosMotion.start(activity, articleIntent(activity, NEWS, entry));
     }
 
     static void openNewspaper(Activity activity, ChurchGuideData.Entry entry) {
-        activity.startActivity(articleIntent(activity, NEWSPAPER, entry));
+        LogosMotion.start(activity, articleIntent(activity, NEWSPAPER, entry));
     }
 
     private static Intent articleIntent(Activity activity, String screen, ChurchGuideData.Entry entry) {
@@ -604,7 +604,7 @@ public final class ChurchGuideActivity extends Activity {
         Button select = AppleStyle.button(this, group.title, false);
         select.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         select.setPadding(dp(14), dp(8), dp(14), dp(8));
-        select.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 13));
+        select.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 999));
         LogosIcons.end(select, LogosIcons.Icon.DOWN);
         content.addView(select, full());
         select.setOnClickListener(v -> {
@@ -771,7 +771,7 @@ public final class ChurchGuideActivity extends Activity {
 
     private LinearLayout surface() {
         LinearLayout card = column();
-        card.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 16));
+        card.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 28));
         card.setClipToOutline(true);
         return card;
     }

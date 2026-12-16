@@ -35,11 +35,11 @@ public final class ShortcutActivity extends Activity {
     }
 
     private void openLive() {
-        startActivity(new Intent(this, MobileHomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        LogosMotion.start(this, new Intent(this, MobileHomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("open_tab", "live"));
     }
 
     private void guide(String screen) {
-        startActivity(new Intent(this, ChurchGuideActivity.class).putExtra(ChurchGuideActivity.EXTRA_SCREEN, screen));
+        LogosMotion.start(this, new Intent(this, ChurchGuideActivity.class).putExtra(ChurchGuideActivity.EXTRA_SCREEN, screen));
     }
 }

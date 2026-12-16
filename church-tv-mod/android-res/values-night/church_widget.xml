@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="church_widget_surface">#242429</color>
-    <color name="church_widget_control">#30323D</color>
-    <color name="church_widget_footer_surface">#303848</color>
-    <color name="church_widget_divider">#43434B</color>
-    <color name="church_widget_text">#F4F4F6</color>
-    <color name="church_widget_secondary">#C0C0C9</color>
+    <color name="church_widget_surface">#2C2430</color>
+    <color name="church_widget_control">#3D3343</color>
+    <color name="church_widget_footer_surface">#3D3343</color>
+    <color name="church_widget_divider">#4A3F50</color>
+    <color name="church_widget_text">#F5F1F6</color>
+    <color name="church_widget_secondary">#C9BFCC</color>
     <color name="church_widget_accent">#B6C9FF</color>
     <color name="church_widget_accent_surface">#303F67</color>
     <color name="church_widget_live_highlight">#3157BE</color>

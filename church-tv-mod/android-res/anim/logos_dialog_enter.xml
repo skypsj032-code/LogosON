@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Center dialogs: quiet 0.96 -> 1 scale with fade, 200ms. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="200" android:interpolator="@interpolator/logos_ios">
+    <scale android:fromXScale="0.96" android:toXScale="1.0"
+        android:fromYScale="0.96" android:toYScale="1.0"
+        android:pivotX="50%" android:pivotY="50%" />
+    <alpha android:fromAlpha="0.0" android:toAlpha="1.0" />
+</set>

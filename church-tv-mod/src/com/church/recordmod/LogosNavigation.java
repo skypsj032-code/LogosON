@@ -27,7 +27,9 @@ public final class LogosNavigation {
         bar.removeAllViews();
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(AppleStyle.SURFACE);
+        // A ambient: glass bar; the selected tab sits on a soft accent face.
+        bar.setBackgroundColor(AppleStyle.glassFill());
+        bar.setPadding(AppleStyle.dp(activity,8),AppleStyle.dp(activity,4),AppleStyle.dp(activity,8),AppleStyle.dp(activity,4));
         for(int i=0;i<IDS.length;i++){
             final String route=IDS[i],text=TITLES[i];
             boolean selected=route.equals(active);
@@ -40,7 +42,9 @@ public final class LogosNavigation {
             item.setMinimumHeight(AppleStyle.dp(activity,56));
             item.setPadding(0,AppleStyle.dp(activity,5),0,AppleStyle.dp(activity,5));
             item.setContentDescription(text+" 탭");
-            AppleStyle.quietAction(item,false);
+            if(selected)item.setBackground(AppleStyle.pressable(activity,AppleStyle.rounded(activity,
+                (AppleStyle.ACCENT&0x00ffffff)|0x29000000,999)));
+            else AppleStyle.quietAction(item,false);
             NavIcon icon=new NavIcon(activity,i,selected);
             int iconSize=AppleStyle.dp(activity,24);
             item.addView(icon,new LinearLayout.LayoutParams(iconSize,iconSize));
@@ -49,7 +53,10 @@ public final class LogosNavigation {
             title.setGravity(Gravity.CENTER);
             item.addView(title,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,-2,1);
+            slot.leftMargin=AppleStyle.dp(activity,4);slot.rightMargin=AppleStyle.dp(activity,4);
             item.setOnClickListener(v->{
+                // One short light tap; follows the system touch-vibration setting.
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                 if(handler!=null)handler.open(route);
                 else go(activity,route,true);
             });
@@ -87,17 +94,15 @@ public final class LogosNavigation {
         // Single Logosbox task: CLEAR_TOP returns to the existing tab rather
         // than recreating the launcher/splash or opening a detached screen.
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if(bottomTab){
-            i.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
-            i.putExtra(EXTRA_BOTTOM_TAB,true);
-        }
+        if(bottomTab)i.putExtra(EXTRA_BOTTOM_TAB,true);
         android.util.Log.i("LogosboxMotion","ACTIVITY_ROUTE "+tab+" from="+
             activity.getClass().getSimpleName());
-        LogosMotion.start(activity,i,!bottomTab);
+        if(bottomTab)LogosMotion.startTab(activity,i);
+        else LogosMotion.start(activity,i,true);
         if(activity instanceof RecordingLibraryActivity ||
            activity instanceof RecordedMediaActivity){
             activity.finish();
-            if(bottomTab)activity.overridePendingTransition(0,0);
+            if(bottomTab)LogosMotion.tabFade(activity);
         }
     }
     /** Close a detail screen without ever abandoning the app on a root

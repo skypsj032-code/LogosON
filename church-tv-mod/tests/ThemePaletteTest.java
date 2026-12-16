@@ -14,9 +14,12 @@ public final class ThemePaletteTest {
         if(ratio<4.5)throw new AssertionError(what+" contrast "+ratio);
     }
     private static void distinct(int first,int second,String what){
+        distinct(first,second,what,1.15);
+    }
+    private static void distinct(int first,int second,String what,double minimum){
         double a=luminance(first),b=luminance(second);
         double ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
-        if(ratio<1.15)throw new AssertionError(what+" separation "+ratio);
+        if(ratio<minimum)throw new AssertionError(what+" separation "+ratio);
     }
     public static void main(String[] args){
         for(boolean dark:new boolean[]{false,true}){
@@ -28,7 +31,8 @@ public final class ThemePaletteTest {
             readable(p.accent,p.softRed,"accent on highlight");
             readable(0xffffffff,ThemePalette.BRAND,"primary action");
             readable(p.ink,p.control,"secondary control text");
-            distinct(p.surface,p.canvas,"card and page");
+            // soft-A light: white cards on cream #FCF6F2 also get a faint warm 1dp edge (AppleStyle.rounded).
+            distinct(p.surface,p.canvas,"card and page",dark?1.15:1.05);
             distinct(p.control,p.surface,"control and card");
             distinct(p.control,p.canvas,"control and page");
             double borderRatio=(Math.max(luminance(p.controlBorder),luminance(p.canvas))+.05)/

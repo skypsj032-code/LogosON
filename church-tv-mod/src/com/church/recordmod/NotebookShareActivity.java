@@ -67,7 +67,7 @@ public final class NotebookShareActivity extends Activity {
         fileCard=new LinearLayout(this);
         fileCard.setOrientation(LinearLayout.VERTICAL);
         fileCard.setPadding(dp(14),dp(12),dp(14),dp(12));
-        fileCard.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,15));
+        fileCard.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
         page.addView(fileCard,space(0,14));
         fileLabel=label("",15,AppleStyle.INK,true);
         fileCard.addView(fileLabel,space(0,5));

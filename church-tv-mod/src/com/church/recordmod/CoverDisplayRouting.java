@@ -21,7 +21,7 @@ final class CoverDisplayRouting {
         if (!FoldableCoverScreen.isCover(configuration.screenWidthDp, configuration.screenHeightDp,
             configuration.smallestScreenWidthDp)) return false;
         if (activity instanceof CoverNowPlayingActivity) return false;
-        activity.startActivity(homeIntent(activity).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        LogosMotion.swap(activity, homeIntent(activity).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         activity.finish();
         return true;
     }
@@ -29,7 +29,7 @@ final class CoverDisplayRouting {
     static void openUnfoldedHome(Activity activity) {
         Intent home = new Intent(activity, MobileHomeActivity.class);
         home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        activity.startActivity(home);
+        LogosMotion.swap(activity, home);
         if (!(activity instanceof MobileHomeActivity)) activity.finish();
     }
 }

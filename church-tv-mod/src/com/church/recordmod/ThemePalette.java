@@ -3,8 +3,8 @@ package com.church.recordmod;
 /** Accessible surfaces and text colors shared by the native app screens. */
 final class ThemePalette {
     static final int BRAND=0xffb51e3b;
-    static final int LIGHT_INK=0xff172643;
-    static final int LIGHT_ACCENT=0xff234bce;
+    static final int LIGHT_INK=0xff2d2438;
+    static final int LIGHT_ACCENT=0xff4a5bc4;
     final int canvas,surface,ink,secondary,tertiary,separator,accent,softRed,green;
     final int guideOnCanvas;
     final int control,controlBorder;
@@ -18,11 +18,11 @@ final class ThemePalette {
     }
     static ThemePalette forDark(boolean dark){
         return dark?
-            new ThemePalette(0xff101014,0xff2a2a32,0xfff5f6f8,0xffc4c6d0,
-                0xffaeb1bc,0xff3a3b44,0xffffbac4,0xff3a2430,0xff8bddaf,0xffd8d9e2,
-                0xff3a3c46,0xff8b8d98):
-            new ThemePalette(0xffe7e9ee,0xffffffff,LIGHT_INK,0xff4d5870,
-                0xff5c677c,0xffd0d4de,LIGHT_ACCENT,0xfffdebf0,0xff146449,0xff3c4860,
-                0xffc5d0e2,0xff5c6a84);
+            new ThemePalette(0xff1c1322,0xff2c2430,0xfff5f1f6,0xffc4bac8,
+                0xffb3a8b8,0xff3a3040,0xffffbac4,0xff3a2430,0xff8bddaf,0xffd8d0dc,
+                0xff3d3343,0xff7a6e80):
+            new ThemePalette(0xfffcf6f2,0xffffffff,LIGHT_INK,0xff6b5f70,
+                0xff736779,0xfff0e6e3,LIGHT_ACCENT,0xfffdebf0,0xff146449,0xff554a5c,
+                0xffede2e1,0xff8e8290);
     }
 }

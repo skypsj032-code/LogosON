@@ -59,7 +59,7 @@ public final class WidgetDurationActivity extends Activity {
         field.setText(String.valueOf(current));
         field.setHint(hint);
         field.setPadding(dp(14),dp(6),dp(14),dp(6));
-        field.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,12));
+        field.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,999));
         return field;
     }
 

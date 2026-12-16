@@ -18,7 +18,7 @@ screenshot(){
   test -s "qa10-$name.png"
 }
 screenshot com.church.recordmod.MobileHomeActivity home 7
-for label in '홈' '라이브' '보관함' '더보기';do
+for label in '홈' '라이브' '보관함' '영상 검색';do
   grep -q "$label" qa10-home.xml || { echo "QA10_NAV_MISSING $label";exit 20; }
 done
 echo "QA10_HOME_FOUR_TAB_NAV_PASS"
@@ -40,7 +40,7 @@ PY
   test -n "$xy"
   adb shell input tap $xy
 }
-tap_menu qa10-home.xml '더보기 탭'
+tap_menu qa10-home.xml '영상 검색 탭'
 sleep 2
 adb shell uiautomator dump /sdcard/qa10-more.xml >/dev/null 2>&1 || true
 adb exec-out cat /sdcard/qa10-more.xml > qa10-more.xml || true
@@ -59,7 +59,7 @@ adb exec-out screencap -p > qa10-more-tools.png
 grep -q '음성·음악 편집' qa10-more-tools.xml || { echo QA10_MORE_TOOLS_MISSING;exit 21; }
 screenshot com.church.recordmod.RecordingLibraryActivity library 4
 grep -q '내 보관함' qa10-library.xml || { echo QA10_LIBRARY_MISSING;exit 22; }
-grep -q '더보기' qa10-library.xml || { echo QA10_SHARED_NAV_MISSING;exit 23; }
+grep -q '영상 검색' qa10-library.xml || { echo QA10_SHARED_NAV_MISSING;exit 23; }
 screenshot com.church.recordmod.SettingsActivity settings 3
 grep -q '화면' qa10-settings.xml || { echo QA10_SETTINGS_MISSING;exit 24; }
 screenshot com.church.recordmod.AudioEditorActivity editor 3

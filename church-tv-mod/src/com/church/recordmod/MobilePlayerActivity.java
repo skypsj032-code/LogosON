@@ -8,7 +8,9 @@ import android.graphics.Rect;
 import android.graphics.drawable.Icon;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.media.MediaPlayer;
 import android.net.Uri;
@@ -26,6 +28,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.ScrollView;
@@ -79,8 +82,32 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private TextView status;
     private TextView playbackTitle;
     private TextView recordingStatus;
-    private Button playbackToggle,displayModeButton,pagePipButton;
-    private Button audioOnlyButton;
+    private ImageButton playbackToggle;
+    private View displayModeButton,pagePipButton;
+    private View audioOnlyButton;
+    // A ambient (2026-12): backdrop, video badges, transport, next card, sticky record bar.
+    private ImageView ambientArt;
+    private View ambientShade;
+    private FrameLayout videoBadges,listenArt;
+    private LinearLayout liveChip,recChip,endedChip;
+    private TextView recChipText,sourceLine,recordTimer;
+    private ImageView listenPoster;
+    private AmbientViews.WaveBars listenWave;
+    private LinearLayout transportRow,secondaryRow,bottomBar,recordHeader;
+    private ImageButton rewindButton,forwardButton;
+    private Button watchVideoButton;
+    private AmbientViews.ProgressRing recordRing;
+    private LinearLayout nextCard;
+    private FrameLayout nextTile;
+    private ImageView nextThumb;
+    private View nextAudioTile;
+    private AmbientViews.CountdownRing nextRing;
+    private TextView nextLabel,nextTitleText;
+    private Button nextCancel;
+    private Intent previewReplay;
+    private String nextThumbUrl;
+    private boolean nextDismissed,nextCounting,ended;
+    private long nextRingDeadline;
     private Button recordAudio;
     private Button recordAction,recordDiscard;
     private Button audioLength;
@@ -109,6 +136,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             refreshRecordButtons();
             refreshPlaybackButton();
             refreshPreviousReplay();
+            refreshNextCard();
+            syncOverlays();
             handler.postDelayed(this,1000);
         }
     };
@@ -118,34 +147,62 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         boolean active=RecordingService.activeNow;
         String progress=RecordingService.publicStatus();
         boolean saving=active&&RecordingService.finishingNow;
-        recordAction.setText(!active?"영상 녹화":saving?RecordingService.finishingLabel():"중지·저장");
+        recordAction.setText(!active?"녹화":saving?RecordingService.finishingLabel():"저장");
+        recordAction.setContentDescription(!active?"영상 녹화":saving?RecordingService.finishingLabel():"녹화 중지·저장");
         recordAction.setEnabled(!saving);
         LogosIcons.Icon icon=active?LogosIcons.Icon.STOP:LogosIcons.Icon.RECORD;
         if(recordAction.getTag()!=icon){
-            if(active)AppleStyle.accent(recordAction,true);
-            else{
-                recordAction.setTextColor(AppleStyle.INK);
-                AppleStyle.quietAction(recordAction,false);
-            }
+            AppleStyle.recordPill(recordAction);
             recordAction.setTag(icon);
         }
         LogosIcons.start(recordAction,icon);
         recordAudio.setVisibility(active?View.GONE:View.VISIBLE);
         recordDiscard.setVisibility(active&&!saving?View.VISIBLE:View.GONE);
-        audioLength.setVisibility(!active&&AppSettings.enabled(this,AppSettings.AUDIO_RECORD)?View.VISIBLE:View.GONE);
+        // One length for video and audio (audio_duration_minutes); hidden while recording.
+        boolean captureEnabled=AppSettings.enabled(this,AppSettings.AUDIO_RECORD)||
+            AppSettings.enabled(this,AppSettings.VIDEO_RECORD);
+        audioLength.setVisibility(!active&&captureEnabled?View.VISIBLE:View.GONE);
+        long elapsed=active?RecordingService.captureElapsedMs():0;
+        if(recordHeader!=null){
+            recordHeader.setVisibility(active?View.VISIBLE:View.GONE);
+            recordTimer.setText(clock(elapsed));
+            int limit=AppSettings.audioDuration(this);
+            recordRing.setFraction(limit<=0?-1f:elapsed/(limit*60000f));
+        }
+        if(recChip!=null){
+            recChip.setVisibility(active?View.VISIBLE:View.GONE);
+            recChipText.setText(clock(elapsed));
+            recChip.setContentDescription((RecordingService.recordingAudioNow?"녹음 중 ":"녹화 중 ")+clock(elapsed));
+        }
         if(recordingStatus!=null){
             recordingStatus.setVisibility(active?View.VISIBLE:View.GONE);
             recordingStatus.setText(saving&&!RecordingService.discardingNow()?
                 "저장이 끝나면 보관함에서 확인할 수 있어요":progress);
         }
     }
+    private static String clock(long ms){
+        long s=Math.max(0,ms)/1000;
+        return String.format(java.util.Locale.KOREA,"%02d:%02d:%02d",s/3600,(s/60)%60,s%60);
+    }
     private void refreshPlaybackButton(){
         if(playbackToggle==null)return;
         playbackToggle.setEnabled(prepared);
         boolean playing=prepared&&video!=null&&video.isPlaying();
-        playbackToggle.setText(playing?"일시정지":"재생");
-        LogosIcons.start(playbackToggle, playing?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY);
-        if(audioOnly&&!live&&listenSeek!=null){
+        LogosIcons.Icon wanted=playing?LogosIcons.Icon.PAUSE:LogosIcons.Icon.PLAY;
+        if(playbackToggle.getTag()!=wanted){
+            boolean animate=playbackToggle.getTag()!=null&&!AppleStyle.animationsOff(this);
+            LogosIcons.show(playbackToggle,wanted);
+            if(animate){
+                playbackToggle.setRotation(-90f);playbackToggle.setAlpha(.4f);
+                playbackToggle.animate().rotation(0f).alpha(1f).setDuration(180).start();
+            }
+        }
+        playbackToggle.setContentDescription(playing?"일시정지":"재생");
+        if(playing){nextDismissed=false;ended=false;}
+        if(listenWave!=null)listenWave.setPlaying(playing&&audioOnly);
+        boolean seekable=prepared&&!live&&video!=null&&video.getDuration()>0;
+        if(rewindButton!=null){rewindButton.setEnabled(seekable);forwardButton.setEnabled(seekable);}
+        if(!live&&listenSeek!=null){
             int duration=prepared?Math.max(0,video.getDuration()):0;
             listenSeek.setEnabled(duration>0);
             listenDuration.setText(duration>0?FullscreenPlayer.format(duration):"–");
@@ -279,16 +336,401 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         row.addView(b,p);
     }
+    // ---- A ambient helpers ----
+    /** Spec: round icon buttons (40dp circle inside the 48dp touch area) for 뒤로 · 더보기. */
+    private void roundHeaderButtons(FrameLayout header){
+        boolean dark=AppleStyle.isDark();
+        for(int i=0;i<header.getChildCount();i++){
+            View child=header.getChildAt(i);
+            if(!(child instanceof ImageButton))continue;
+            GradientDrawable circle=new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(dark?0x1fffffff:0xffffffff);
+            android.graphics.drawable.Drawable face=new android.graphics.drawable.InsetDrawable(circle,dp(4));
+            child.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x332d2438),face,circle));
+        }
+    }
+    private View captionedCircle(LogosIcons.Icon icon,String caption,String description,View.OnClickListener click){
+        LinearLayout item=column();
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        item.setClickable(true);
+        item.setFocusable(true);
+        item.setContentDescription(description);
+        item.setOnClickListener(click);
+        item.setMinimumHeight(dp(48));
+        AppleStyle.quietAction(item,false);
+        int kind=AppleStyle.pastelKind(icon,caption);
+        ImageView circle=LogosIcons.image(this,icon,AppleStyle.pastelInk(kind));
+        GradientDrawable face=new GradientDrawable();
+        face.setShape(GradientDrawable.OVAL);
+        face.setColor(AppleStyle.pastelFill(kind));
+        circle.setBackground(face);
+        item.addView(circle,new LinearLayout.LayoutParams(dp(56),dp(56)));
+        TextView label=text(caption,13,AppleStyle.ink2(),true);
+        label.setGravity(Gravity.CENTER);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        label.setPadding(0,dp(6),0,0);
+        item.addView(label,new LinearLayout.LayoutParams(-2,-2));
+        AppleStyle.pressScale(item);
+        return item;
+    }
+    private Button ambientPill(String label,LogosIcons.Icon icon){
+        Button b=button(label);
+        b.setGravity(Gravity.CENTER);
+        b.setTextSize(15);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        AppleStyle.pill(b,AppleStyle.subtleFill(),AppleStyle.INK);
+        LogosIcons.start(b,icon);
+        return b;
+    }
+    private LinearLayout.LayoutParams barButton(float weight){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,weight);
+        p.leftMargin=dp(4);p.rightMargin=dp(4);
+        return p;
+    }
+    private LinearLayout chip(String label,int dotColor,boolean breathing){
+        LinearLayout chip=row();
+        chip.setPadding(dp(10),dp(4),dp(12),dp(4));
+        chip.setBackground(AppleStyle.rounded(this,0x85100c12,999));
+        if(dotColor!=0){
+            View dot=breathing?new AmbientViews.BreathingDot(this,dotColor):new View(this);
+            if(!breathing){
+                GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(dotColor);
+                dot.setBackground(d);
+            }
+            LinearLayout.LayoutParams ds=new LinearLayout.LayoutParams(dp(breathing?14:8),dp(breathing?14:8));
+            ds.rightMargin=dp(6);
+            chip.addView(dot,ds);
+        }
+        TextView t=text(label,13,Color.WHITE,true);
+        t.setTag("chip_text");
+        chip.addView(t);
+        return chip;
+    }
+    /** Chips over the video (live, recording time, ended). Not clickable: touches reach the video. */
+    private void buildVideoBadges(){
+        videoBadges=new FrameLayout(this);
+        videoBadges.setClickable(false);
+        liveChip=chip("라이브",0xffff5a75,true);
+        liveChip.setContentDescription("라이브 방송 중");
+        FrameLayout.LayoutParams tl=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
+        tl.setMargins(dp(12),dp(12),dp(12),dp(12));
+        videoBadges.addView(liveChip,tl);
+        recChip=chip("00:00:00",0xffff5a75,false);
+        recChipText=(TextView)recChip.findViewWithTag("chip_text");
+        recChipText.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+        recChip.setVisibility(View.GONE);
+        FrameLayout.LayoutParams tr=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+        tr.setMargins(dp(12),dp(12),dp(12),dp(12));
+        videoBadges.addView(recChip,tr);
+        endedChip=chip("영상이 끝났어요",0,false);
+        ImageView check=LogosIcons.image(this,LogosIcons.Icon.CHECK,Color.WHITE);
+        endedChip.addView(check,0,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        endedChip.setVisibility(View.GONE);
+        videoBadges.addView(endedChip,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        phoneColumn.addView(videoBadges,new FrameLayout.LayoutParams(-1,dp(220)));
+    }
+    /** Listening mode: blurred poster + headphones + decorative sound bars in the video slot. */
+    private void buildListenArt(){
+        listenArt=new FrameLayout(this);
+        listenArt.setBackground(AppleStyle.rounded(this,0xff1d1a26,28));
+        listenArt.setClipToOutline(true);
+        listenPoster=new ImageView(this);
+        listenPoster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        listenPoster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        listenArt.addView(listenPoster,new FrameLayout.LayoutParams(-1,-1));
+        View shade=new View(this);
+        shade.setBackgroundColor(0x59100c12);
+        listenArt.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout middle=column();
+        middle.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView phones=LogosIcons.image(this,LogosIcons.Icon.HEADPHONES,Color.WHITE);
+        phones.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        middle.addView(phones,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        listenWave=new AmbientViews.WaveBars(this,0xe6ffffff,28);
+        LinearLayout.LayoutParams wave=new LinearLayout.LayoutParams(dp(200),dp(36));
+        wave.topMargin=dp(12);
+        middle.addView(listenWave,wave);
+        listenArt.addView(middle,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        LinearLayout listenChip=chip("듣기 모드",0,false);
+        FrameLayout.LayoutParams tl=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
+        tl.setMargins(dp(12),dp(12),dp(12),dp(12));
+        listenArt.addView(listenChip,tl);
+        listenArt.setContentDescription("듣기 모드: 소리만 재생 중");
+        listenArt.setVisibility(View.GONE);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,
+            Math.max(dp(160),(getResources().getDisplayMetrics().widthPixels-dp(32))*9/16));
+        size.topMargin=dp(4);
+        root.addView(listenArt,size);
+    }
+    private void syncOverlays(){
+        boolean expanded=fullscreen!=null&&fullscreen.isActive();
+        if(videoBadges!=null){
+            boolean show=!inPip&&!audioOnly&&!expanded&&videoFrame!=null&&videoFrame.getVisibility()==View.VISIBLE;
+            videoBadges.setVisibility(show?View.VISIBLE:View.GONE);
+            liveChip.setVisibility(live?View.VISIBLE:View.GONE);
+            boolean showEnded=!live&&ended;
+            endedChip.setVisibility(showEnded?View.VISIBLE:View.GONE);
+            videoBadges.setBackgroundColor(showEnded?0x66000000:Color.TRANSPARENT);
+        }
+        if(bottomBar!=null&&expanded)bottomBar.setVisibility(View.GONE);
+        // Landscape letterbox (16:9 video on a wider screen) stays black instead of the gray page canvas.
+        if(ambientArt!=null&&ambientShade!=null){
+            if(expanded||inPip){
+                ambientArt.setVisibility(View.GONE);
+                ambientShade.setVisibility(View.GONE);
+            }else if(ambientShade.getVisibility()!=View.VISIBLE){
+                ambientShade.setVisibility(View.VISIBLE);
+                refreshAmbient();
+            }
+        }
+    }
+    /** Ambient backdrop: video frame → thumbnail → fixed sunrise colors (spec 7.1 fallbacks). */
+    private void refreshAmbient(){
+        if(ambientArt==null)return;
+        Bitmap frameShot=MiniPlaybackThumbnail.get(uri);
+        if(frameShot!=null){applyAmbient(frameShot);return;}
+        applyAmbient(null);
+        String art=downloadThumbnail;
+        if(art==null||art.isEmpty())return;
+        String forUri=uri;
+        PlayerArtwork.load(art,dp(320),bitmap->{
+            if(isFinishing()||!forUri.equals(uri))return;
+            if(bitmap!=null)applyAmbient(bitmap);
+        });
+    }
+    private void applyAmbient(Bitmap art){
+        boolean dark=AppleStyle.isDark();
+        int tint=art==null?PlayerArtwork.FALLBACK_TOP:PlayerArtwork.representative(art);
+        int canvas=AppleStyle.CANVAS;
+        int second=art==null?PlayerArtwork.FALLBACK_BOTTOM:PlayerArtwork.secondary(art,tint);
+        int top=PlayerArtwork.blend(tint,canvas,dark?.35f:.5f);
+        int middle=PlayerArtwork.blend(second,canvas,dark?.6f:.72f);
+        if(art==null){
+            ambientArt.setImageDrawable(null);
+            ambientArt.setVisibility(View.GONE);
+        }else{
+            ambientArt.setVisibility(View.VISIBLE);
+            if(AppleStyle.canBlur()){
+                ambientArt.setImageBitmap(art);
+                ambientArt.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
+                    dp(34),dp(34),android.graphics.Shader.TileMode.CLAMP));
+            }else ambientArt.setImageBitmap(PlayerArtwork.soften(art));
+            ambientArt.setAlpha(dark?.5f:.34f);
+            top=(top&0x00ffffff)|0x99000000;
+        }
+        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{top,middle,canvas});
+        ambientShade.setBackground(shade);
+    }
+    private void buildNextCard(){
+        nextCard=column();
+        nextCard.setPadding(dp(12),dp(12),dp(12),dp(12));
+        nextCard.setBackground(AppleStyle.glass(this,28));
+        nextCard.setClickable(true);
+        nextCard.setFocusable(true);
+        nextCard.setOnClickListener(v->openNextNow());
+        LinearLayout top=row();
+        nextTile=new FrameLayout(this);
+        nextTile.setBackground(AppleStyle.rounded(this,PlayerArtwork.FALLBACK_TOP,12));
+        nextTile.setClipToOutline(true);
+        nextThumb=new ImageView(this);
+        nextThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        nextThumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        nextTile.addView(nextThumb,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout audioTile=row();
+        audioTile.setGravity(Gravity.CENTER);
+        audioTile.setBackground(AppleStyle.rounded(this,AppleStyle.isDark()?0x33ffbac4:0xffeceefa,12));
+        audioTile.addView(LogosIcons.image(this,LogosIcons.Icon.HEADPHONES,AppleStyle.ACCENT),
+            new LinearLayout.LayoutParams(dp(24),dp(24)));
+        AmbientViews.WaveBars tileWave=new AmbientViews.WaveBars(this,AppleStyle.ACCENT,6);
+        LinearLayout.LayoutParams tw=new LinearLayout.LayoutParams(dp(24),dp(22));
+        tw.leftMargin=dp(4);
+        audioTile.addView(tileWave,tw);
+        audioTile.setVisibility(View.GONE);
+        nextAudioTile=audioTile;
+        nextTile.addView(audioTile,new FrameLayout.LayoutParams(-1,-1));
+        nextRing=new AmbientViews.CountdownRing(this);
+        nextRing.setVisibility(View.GONE);
+        nextTile.addView(nextRing,new FrameLayout.LayoutParams(dp(40),dp(40),Gravity.CENTER));
+        top.addView(nextTile,new LinearLayout.LayoutParams(dp(96),dp(54)));
+        LinearLayout words=column();
+        words.setPadding(dp(12),0,0,0);
+        nextLabel=text("다음 영상",13,AppleStyle.ACCENT,true);
+        nextLabel.setCompoundDrawablePadding(dp(4));
+        LogosIcons.start(nextLabel,LogosIcons.Icon.SKIP_NEXT);
+        words.addView(nextLabel);
+        nextTitleText=text("",15,AppleStyle.INK,true);
+        nextTitleText.setMaxLines(2);
+        nextTitleText.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(nextTitleText);
+        top.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        nextCard.addView(top,new LinearLayout.LayoutParams(-1,-2));
+        nextCancel=button("취소");
+        nextCancel.setGravity(Gravity.CENTER);
+        nextCancel.setTextSize(15);
+        nextCancel.setTypeface(Typeface.DEFAULT_BOLD);
+        AppleStyle.pill(nextCancel,AppleStyle.subtleFill(),AppleStyle.INK);
+        LogosIcons.start(nextCancel,LogosIcons.Icon.CLOSE);
+        nextCancel.setOnClickListener(v->dismissNext());
+        nextCancel.setVisibility(View.GONE);
+        LinearLayout.LayoutParams cancelSize=new LinearLayout.LayoutParams(-1,dp(48));
+        cancelSize.topMargin=dp(12);
+        nextCard.addView(nextCancel,cancelSize);
+        nextCard.setVisibility(View.GONE);
+        addRow(root,nextCard,16);
+    }
+    /** Card tap: go to the shown next item right away (countdown target first). */
+    private void openNextNow(){
+        if(audioOnly){
+            PlaybackSessionService session=PlaybackSessionService.get();
+            Intent target=session!=null&&session.pendingListenNext()!=null?session.pendingListenNext():previewReplay;
+            if(session!=null)session.cancelListenAdvance();
+            if(target!=null)switchVideo(target,getIntent(),true);
+            return;
+        }
+        Intent target=pendingReplay!=null?pendingReplay:previewReplay;
+        if(target==null)return;
+        PlaybackSessionService.trace("NEXT_CARD_TAP","countdown="+(pendingReplay!=null));
+        switchVideo(target,getIntent());
+    }
+    private void dismissNext(){
+        nextDismissed=true;
+        if(audioOnly){
+            PlaybackSessionService session=PlaybackSessionService.get();
+            if(session!=null)session.cancelListenAdvance();
+        }
+        cancelAutoplay();
+        if(nextCard==null)return;
+        if(AppleStyle.animationsOff(this)){refreshNextCard();return;}
+        nextCard.animate().alpha(0f).setDuration(160)
+            .setInterpolator(new android.view.animation.AccelerateInterpolator())
+            .withEndAction(()->{nextCard.setAlpha(1f);refreshNextCard();}).start();
+    }
+    private void refreshSecondaryRow(){
+        if(secondaryRow==null)return;
+        boolean show=AppSettings.enabled(this,AppSettings.SHOW_CONTROLS)&&!inPip&&!audioOnly&&!nextCounting;
+        secondaryRow.setVisibility(show?View.VISIBLE:View.GONE);
+    }
+    /** Next card: preview while playing (feature 1), countdown after the end, audio style in listening mode (feature 2). */
+    private void refreshNextCard(){
+        if(nextCard==null)return;
+        PlaybackSessionService session=PlaybackSessionService.get();
+        long now=SystemClock.elapsedRealtime();
+        long deadline=0;
+        Intent target=previewReplay;
+        if(audioOnly){
+            if(session!=null&&session.pendingListenNext()!=null){
+                target=session.pendingListenNext();
+                deadline=session.listenAdvanceDeadline();
+            }
+        }else if(pendingReplay!=null&&autoplay.deadline()>0){
+            target=pendingReplay;
+            deadline=autoplay.deadline();
+        }
+        boolean counting=deadline>now;
+        boolean show=!live&&target!=null&&!inPip&&(counting||!nextDismissed);
+        boolean started=counting&&!nextCounting;
+        nextCounting=counting&&show;
+        refreshSecondaryRow();
+        if(!show){nextCard.setVisibility(View.GONE);nextRing.stop();nextRingDeadline=0;return;}
+        String nextTitle=target.getStringExtra("offline_title");
+        if(nextTitle==null||nextTitle.trim().isEmpty())nextTitle="다음 영상";
+        nextTitle=nextTitle.replace('\n',' ').replace('\r',' ');
+        String kind=audioOnly?"다음 듣기":"다음 영상";
+        int seconds=counting?(int)((deadline-now+999)/1000):0;
+        nextLabel.setText(counting?seconds+"초 뒤 "+kind:kind);
+        nextTitleText.setText(wordWrap(nextTitle));
+        String message=seconds+"초 뒤 다음 영상이 재생돼요";
+        nextCard.setContentDescription((counting?message:kind)+". "+nextTitle+". 눌러서 바로 재생");
+        nextCancel.setContentDescription(message+". "+nextTitle+". 자동 재생 취소");
+        nextCancel.setVisibility(counting?View.VISIBLE:View.GONE);
+        GradientDrawable face=AppleStyle.glass(this,28);
+        if(counting)face.setStroke(dp(2),AppleStyle.ACCENT);
+        nextCard.setBackground(face);
+        nextAudioTile.setVisibility(audioOnly?View.VISIBLE:View.GONE);
+        nextThumb.setVisibility(audioOnly?View.GONE:View.VISIBLE);
+        if(!audioOnly){
+            String thumb=target.getStringExtra("offline_thumbnail");
+            if(thumb==null)thumb="";
+            if(!thumb.equals(nextThumbUrl)){
+                nextThumbUrl=thumb;
+                // nexturl-only items carry no thumbnail: default poster (gradient tile with a play mark).
+                nextThumb.setImageDrawable(null);
+                nextTile.setBackground(posterTile());
+                String wanted=thumb;
+                if(!thumb.isEmpty())PlayerArtwork.load(thumb,dp(192),bitmap->{
+                    if(bitmap!=null&&wanted.equals(nextThumbUrl))nextThumb.setImageBitmap(bitmap);
+                });
+            }
+        }
+        if(counting){
+            if(deadline!=nextRingDeadline){nextRing.start(deadline,ReplayAutoplay.DELAY_MS);nextRingDeadline=deadline;}
+            nextRing.setVisibility(View.VISIBLE);
+        }else{nextRing.stop();nextRing.setVisibility(View.GONE);nextRingDeadline=0;}
+        boolean wasHidden=nextCard.getVisibility()!=View.VISIBLE;
+        nextCard.setVisibility(View.VISIBLE);
+        if((started||wasHidden)&&!AppleStyle.animationsOff(this)){
+            nextCard.setAlpha(0f);
+            nextCard.setTranslationY(dp(16));
+            nextCard.animate().alpha(1f).translationY(0f).setDuration(240)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.3f)).start();
+            if(started&&scroller!=null)scroller.post(()->scroller.smoothScrollTo(0,
+                Math.max(0,nextCard.getBottom()-scroller.getHeight()+(bottomBar==null?0:bottomBar.getHeight())+dp(40))));
+        }
+    }
+    private android.graphics.drawable.Drawable posterTile(){
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{PlayerArtwork.FALLBACK_TOP,PlayerArtwork.FALLBACK_BOTTOM});
+        g.setCornerRadius(dp(12));
+        android.graphics.drawable.Drawable play=getDrawable(getResources().getIdentifier(
+            "logos_ic_play","drawable",getPackageName())).mutate();
+        play.setTint(Color.WHITE);
+        android.graphics.drawable.LayerDrawable layers=new android.graphics.drawable.LayerDrawable(
+            new android.graphics.drawable.Drawable[]{g,play});
+        int inset=dp(17);
+        layers.setLayerInset(1,dp(38),inset,dp(38),inset);
+        return layers;
+    }
+    private void refreshSourceLine(){
+        if(sourceLine==null)return;
+        String date=sourceDate==null?"":sourceDate.trim();
+        sourceLine.setText(live?"연세중앙교회":date.isEmpty()?"연세중앙교회":"연세중앙교회 · "+date);
+    }
     private void addRow(LinearLayout container,LinearLayout child,int top){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
         p.topMargin=dp(top);
         container.addView(child,p);
     }
+    /** Keep each word on one line: U+2060 WORD JOINER between characters inside a word (API 21+). */
+    static String wordWrap(String value){
+        if(value==null||value.isEmpty())return "";
+        StringBuilder out=new StringBuilder(value.length()*2);
+        for(int i=0;i<value.length();i++){
+            char c=value.charAt(i);
+            if(i>0){
+                char prev=value.charAt(i-1);
+                if(!Character.isWhitespace(prev)&&!Character.isWhitespace(c)&&prev!='⁠'&&c!='⁠')out.append('⁠');
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
     private void build(){
         FrameLayout frame=new FrameLayout(this);
         displayRoot=frame;
         frame.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(frame);
+        // A ambient backdrop: blurred art (Android 12+) or a softened copy, under a canvas gradient.
+        ambientArt=new ImageView(this);
+        ambientArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ambientArt.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(ambientArt,new FrameLayout.LayoutParams(-1,dp(520)));
+        ambientShade=new View(this);
+        ambientShade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(ambientShade,new FrameLayout.LayoutParams(-1,-1));
         phoneColumn=new FrameLayout(this);
         frame.addView(phoneColumn,FoldableLayout.shellLayoutParams(this));
         ScrollView sc=new ScrollView(this);
@@ -309,6 +751,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             View child=headerFrame.getChildAt(i);
             if(child instanceof TextView){playerHeading=(TextView)child;break;}
         }
+        roundHeaderButtons(headerFrame);
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
 
         FrameLayout area=new FrameLayout(this);
@@ -321,11 +764,17 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         // hidden in PiP, while video retains its SurfaceView and fills PiP.
         phoneColumn.addView(video,new FrameLayout.LayoutParams(-1,dp(220)));
         buildVideoChrome();
+        buildVideoBadges();
         area.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,oright,obottom)->positionVideo());
         if(Build.VERSION.SDK_INT>=23)sc.setOnScrollChangeListener((v,x,y,oldX,oldY)->positionVideo());
         root.addView(area,videoLayout());
-        playbackTitle=text(title,20,AppleStyle.INK,true);
-        playbackTitle.setPadding(0,dp(14),0,0);
+        buildListenArt();
+        sourceLine=text("",13,AppleStyle.ink2(),true);
+        sourceLine.setPadding(0,dp(16),0,0);
+        root.addView(sourceLine,new LinearLayout.LayoutParams(-1,-2));
+        refreshSourceLine();
+        playbackTitle=text(wordWrap(title),24,AppleStyle.INK,true);
+        playbackTitle.setPadding(0,dp(2),0,0);
         playbackTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         playbackTitle.setMaxLines(2);
         if(Build.VERSION.SDK_INT>=28)playbackTitle.setAccessibilityHeading(true);
@@ -365,99 +814,158 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }
         area.post(this::positionVideo);
 
-        LinearLayout mediaActions=column();
-        LinearLayout primaryActions=row();
-        Button fullscreenButton=textAction("전체화면");
-        displayModeButton=fullscreenButton;
-        AppleStyle.quietAction(fullscreenButton,true);
-        fullscreenButton.setTextColor(AppleStyle.ACCENT);
-        LogosIcons.start(fullscreenButton, LogosIcons.Icon.FULLSCREEN);
-        fullscreenButton.setContentDescription("전체화면으로 보기");
-        fullscreenButton.setOnClickListener(v->{if(audioOnly)toggleAudio();else enterFullscreen();});
-        if(!live)fullscreenButton.setVisibility(View.GONE);
-        Button toggle=AppleStyle.button(this,"재생",true);
+        // A ambient: big transport, secondary actions, next card, download card, sticky glass record bar.
+        transportRow=row();
+        transportRow.setGravity(Gravity.CENTER);
+        rewindButton=AppleStyle.circleIcon(this,LogosIcons.Icon.UNDO,"10초 뒤로",AppleStyle.subtleFill(),AppleStyle.INK);
+        rewindButton.setOnClickListener(v->skipBy(-10000));
+        forwardButton=AppleStyle.circleIcon(this,LogosIcons.Icon.REDO,"10초 앞으로",AppleStyle.subtleFill(),AppleStyle.INK);
+        forwardButton.setOnClickListener(v->skipBy(10000));
+        boolean dark=AppleStyle.isDark();
+        ImageButton toggle=AppleStyle.circleIcon(this,LogosIcons.Icon.PLAY,"재생",
+            dark?Color.WHITE:AppleStyle.ACCENT,dark?0xff100c12:Color.WHITE);
+        toggle.setTag(null);
+        LogosIcons.show(toggle,LogosIcons.Icon.PLAY);
+        toggle.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        toggle.setPadding(dp(30),dp(30),dp(30),dp(30));
+        toggle.setElevation(dp(6));
         playbackToggle=toggle;
-        LogosIcons.start(toggle,LogosIcons.Icon.PLAY);
         toggle.setEnabled(false);
         toggle.setOnClickListener(v->togglePlayback());
-        if(!live)toggle.setVisibility(View.GONE);
-        addSpacedButton(primaryActions,toggle);
-        addSpacedButton(primaryActions,fullscreenButton);
-        mediaActions.addView(primaryActions,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams sideSize=new LinearLayout.LayoutParams(dp(56),dp(56));
+        sideSize.setMargins(dp(20),0,dp(20),0);
+        transportRow.addView(rewindButton,sideSize);
+        transportRow.addView(toggle,new LinearLayout.LayoutParams(dp(88),dp(88)));
+        transportRow.addView(forwardButton,new LinearLayout.LayoutParams(sideSize));
+        if(live){rewindButton.setVisibility(View.GONE);forwardButton.setVisibility(View.GONE);}
+        addRow(root,transportRow,12);
 
-        LinearLayout playbackControls=row();
-        playbackActions=playbackControls;
-        if(AppSettings.enabled(this,AppSettings.PIP_BUTTON)){
-            Button pip=button("작은 화면");
-            pagePipButton=pip;
-            LogosIcons.start(pip, LogosIcons.Icon.PIP);
-            pip.setOnClickListener(v->enterPip());
-            if(!live)pip.setVisibility(View.GONE);
-            addSpacedButton(playbackControls,pip);
+        secondaryRow=row();
+        playbackActions=secondaryRow;
+        if(live){
+            // Live: three round buttons with a 13sp caption (작은 화면 · 듣기 · 전체화면).
+            secondaryRow.setGravity(Gravity.CENTER);
+            if(AppSettings.enabled(this,AppSettings.PIP_BUTTON)){
+                pagePipButton=captionedCircle(LogosIcons.Icon.PIP,"작은 화면","작은 화면으로 보기",v->enterPip());
+                secondaryRow.addView(pagePipButton,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            audioOnlyButton=captionedCircle(LogosIcons.Icon.HEADPHONES,"듣기","듣기 모드로 전환",v->toggleAudio());
+            secondaryRow.addView(audioOnlyButton,new LinearLayout.LayoutParams(0,-2,1));
+            displayModeButton=captionedCircle(LogosIcons.Icon.FULLSCREEN,"전체화면","전체화면으로 보기",v->enterFullscreen());
+            secondaryRow.addView(displayModeButton,new LinearLayout.LayoutParams(0,-2,1));
+        }else{
+            Button listen=ambientPill("듣기 모드",LogosIcons.Icon.HEADPHONES);
+            listen.setContentDescription("듣기 모드로 전환");
+            listen.setOnClickListener(v->toggleAudio());
+            audioOnlyButton=listen;
+            addSpacedButton(secondaryRow,listen);
+            Button full=ambientPill("전체화면",LogosIcons.Icon.FULLSCREEN);
+            full.setContentDescription("전체화면으로 보기");
+            full.setOnClickListener(v->enterFullscreen());
+            displayModeButton=full;
+            addSpacedButton(secondaryRow,full);
         }
-        Button listen=button("듣기 모드");
-        listen.setContentDescription("듣기 모드로 전환");
-        LogosIcons.start(listen, LogosIcons.Icon.HEADPHONES);
-        audioOnlyButton=listen;
-        listen.setOnClickListener(v->toggleAudio());
-        if(live)addSpacedButton(playbackControls,listen);
-        else{
-            AppleStyle.quietAction(listen,false);
-            listen.setTextColor(AppleStyle.ACCENT);
-            listen.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-            playbackControls.addView(listen,new LinearLayout.LayoutParams(-1,dp(48)));
-        }
-        addRow(mediaActions,playbackControls,2);
-        addRow(root,mediaActions,12);
+        addRow(root,secondaryRow,16);
+        watchVideoButton=ambientPill("영상 보기",LogosIcons.Icon.PLAY);
+        watchVideoButton.setContentDescription("영상 보기");
+        watchVideoButton.setPadding(dp(20),0,dp(20),0);
+        watchVideoButton.setOnClickListener(v->toggleAudio());
+        watchVideoButton.setVisibility(View.GONE);
+        LinearLayout.LayoutParams watchSize=new LinearLayout.LayoutParams(-2,dp(48));
+        watchSize.gravity=Gravity.CENTER_HORIZONTAL;
+        watchSize.topMargin=dp(16);
+        root.addView(watchVideoButton,watchSize);
 
-        LinearLayout recordCard=column();
-        recordCard.setPadding(dp(14),dp(14),dp(14),dp(12));
-        recordCard.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
-        recorderActions=recordCard;
-        TextView recordTitle=AppleStyle.label(this,"녹화",13,AppleStyle.SECONDARY,true);
-        recordCard.addView(recordTitle);
-        recordAction=button("영상 녹화");
-        styleSheetButton(recordAction);
-        recordAction.setOnClickListener(v->{
-            if(RecordingService.activeNow)showRecordMenu();else toggleRecord(false);
-        });
-        recordCard.addView(recordAction,sheetButton());
-        recordAudio=button("음성 녹음");
-        styleSheetButton(recordAudio);
-        LogosIcons.start(recordAudio, LogosIcons.Icon.MIC);
-        recordAudio.setOnClickListener(v->toggleRecord(true));
-        recordCard.addView(recordAudio,sheetButton());
-        recordDiscard=button(RecordingDiscardActivity.LABEL);
-        styleSheetButton(recordDiscard);
-        recordDiscard.setTextSize(14);
-        recordDiscard.setVisibility(View.GONE);
-        recordDiscard.setOnClickListener(v->RecordingDiscardActivity.confirm(this,RecordingService.captureToken()));
-        recordCard.addView(recordDiscard,sheetButton());
-        recordingStatus=text("",13,AppleStyle.SECONDARY,false);
-        recordingStatus.setPadding(0,dp(8),0,0);
-        recordingStatus.setVisibility(View.GONE);
-        recordCard.addView(recordingStatus,new LinearLayout.LayoutParams(-1,-2));
-        audioLength=RecordingDurationDialog.audioSetting(this);
-        AppleStyle.quietAction(audioLength,false);
-        LogosIcons.start(audioLength,LogosIcons.Icon.CLOCK);
-        LinearLayout.LayoutParams lengthSize=new LinearLayout.LayoutParams(-2,-2);
-        lengthSize.gravity=Gravity.END;
-        lengthSize.topMargin=dp(4);
-        recordCard.addView(audioLength,lengthSize);
-        refreshRecordButtons();
-        addRow(root,recordCard,16);
+        buildNextCard();
+        previewReplay=live?null:nextReplay();
+
         if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
             LinearLayout downloadCard=column();
-            downloadCard.setPadding(dp(14),dp(14),dp(14),dp(12));
-            downloadCard.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+            downloadCard.setPadding(dp(12),dp(12),dp(12),dp(12));
+            downloadCard.setBackground(AppleStyle.glass(this,28));
             downloadActions=downloadCard;
-            TextView downloadTitle=AppleStyle.label(this,"영상 받기",13,AppleStyle.SECONDARY,true);
+            TextView downloadTitle=AppleStyle.label(this,"영상 받기",13,AppleStyle.ink2(),true);
+            downloadTitle.setPadding(dp(4),0,0,dp(4));
             downloadCard.addView(downloadTitle);
             addDownloadButton(downloadCard,false);
             addDownloadButton(downloadCard,true);
-            addRow(root,downloadCard,12);
+            addRow(root,downloadCard,16);
         }
+
+        // Sticky glass bar: 녹화(red, widest) · 녹음 · 길이. The only length control (portrait page).
+        LinearLayout glassBar=column();
+        bottomBar=glassBar;
+        recorderActions=glassBar;
+        glassBar.setPadding(dp(8),dp(8),dp(8),dp(8));
+        glassBar.setBackground(AppleStyle.glass(this,28));
+        glassBar.setClickable(true);
+        android.animation.LayoutTransition expand=new android.animation.LayoutTransition();
+        expand.enableTransitionType(android.animation.LayoutTransition.CHANGING);
+        expand.setDuration(AppleStyle.animationsOff(this)?0:280);
+        expand.setInterpolator(android.animation.LayoutTransition.CHANGING,
+            new android.view.animation.PathInterpolator(.4f,0f,.2f,1f));
+        glassBar.setLayoutTransition(expand);
+        recordHeader=row();
+        recordHeader.setPadding(dp(8),dp(8),dp(8),dp(4));
+        recordRing=new AmbientViews.ProgressRing(this);
+        recordHeader.addView(recordRing,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        recordTimer=text("00:00:00",30,AppleStyle.INK,true);
+        recordTimer.setPadding(dp(12),0,0,0);
+        recordTimer.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+        recordHeader.addView(recordTimer,new LinearLayout.LayoutParams(0,-2,1));
+        recordHeader.setVisibility(View.GONE);
+        glassBar.addView(recordHeader,new LinearLayout.LayoutParams(-1,-2));
+        recordingStatus=text("",13,AppleStyle.ink2(),false);
+        recordingStatus.setPadding(dp(8),0,dp(8),dp(6));
+        recordingStatus.setVisibility(View.GONE);
+        glassBar.addView(recordingStatus,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout barRow=row();
+        recordAction=button("녹화");
+        recordAction.setGravity(Gravity.CENTER);
+        recordAction.setTextSize(15);
+        recordAction.setTypeface(Typeface.DEFAULT_BOLD);
+        AppleStyle.recordPill(recordAction);
+        recordAction.setOnClickListener(v->{
+            if(RecordingService.activeNow)showRecordMenu();else toggleRecord(false);
+        });
+        barRow.addView(recordAction,barButton(1.4f));
+        recordAudio=ambientPill("녹음",LogosIcons.Icon.MIC);
+        recordAudio.setContentDescription("음성 녹음");
+        recordAudio.setOnClickListener(v->toggleRecord(true));
+        barRow.addView(recordAudio,barButton(1f));
+        recordDiscard=button("취소");
+        recordDiscard.setContentDescription(RecordingDiscardActivity.LABEL);
+        recordDiscard.setGravity(Gravity.CENTER);
+        recordDiscard.setTextSize(15);
+        recordDiscard.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable outline=AppleStyle.rounded(this,Color.TRANSPARENT,999);
+        outline.setStroke(dp(1.5f),AppleStyle.CONTROL_BORDER);
+        recordDiscard.setBackground(AppleStyle.pressable(this,outline));
+        recordDiscard.setTextColor(AppleStyle.INK);
+        LogosIcons.start(recordDiscard,LogosIcons.Icon.CLOSE);
+        recordDiscard.setVisibility(View.GONE);
+        recordDiscard.setOnClickListener(v->RecordingDiscardActivity.confirm(this,RecordingService.captureToken()));
+        barRow.addView(recordDiscard,barButton(1f));
+        audioLength=RecordingDurationDialog.lengthButton(this);
+        audioLength.setGravity(Gravity.CENTER);
+        audioLength.setTextSize(15);
+        audioLength.setTypeface(Typeface.DEFAULT_BOLD);
+        AppleStyle.pill(audioLength,AppleStyle.subtleFill(),AppleStyle.INK);
+        LogosIcons.start(audioLength,LogosIcons.Icon.CLOCK);
+        barRow.addView(audioLength,barButton(1f));
+        glassBar.addView(barRow,new LinearLayout.LayoutParams(-1,dp(56)));
+        FrameLayout.LayoutParams barSlot=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        barSlot.setMargins(dp(16),0,dp(16),dp(12));
+        phoneColumn.addView(glassBar,barSlot);
+        glassBar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or2,ob)->{
+            int room=(v.getVisibility()==View.VISIBLE?b-t:0)+dp(28);
+            if(root.getPaddingBottom()!=room)root.setPadding(root.getPaddingLeft(),root.getPaddingTop(),root.getPaddingRight(),room);
+        });
+        refreshRecordButtons();
+        refreshNextCard();
+        if(!live)listenTimeline.setVisibility(View.VISIBLE);
         if(audioOnly)applyListeningMode();
+        refreshAmbient();
 
         fullscreen=new FullscreenPlayer(this,frame,scroller,video,new FullscreenPlayer.Host(){
             public MediaController.MediaPlayerControl player(){return video;}
@@ -493,7 +1001,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 if(RecordingService.activeNow)showRecordMenu();else toggleRecord(true);
             }
             public void moreOptions(){showPlayerMenu();}
-            public void restoreVideoPosition(){if(videoFrame!=null)videoFrame.post(()->positionVideo());}
+            public void restoreVideoPosition(){
+                if(videoFrame!=null)videoFrame.post(()->positionVideo());
+                syncOptionalControls();
+            }
         });
         PlaybackDragMotion sizeMotion=fullscreen.sizeMotion();
         PlaybackSizeGesture videoGesture=new PlaybackSizeGesture(sizeMotion,()->{
@@ -677,6 +1188,12 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             chrome.topMargin=lp.topMargin;
             videoChrome.setLayoutParams(chrome);
         }
+        if(videoBadges!=null){
+            FrameLayout.LayoutParams badges=new FrameLayout.LayoutParams(lp.width,lp.height);
+            badges.leftMargin=lp.leftMargin;
+            badges.topMargin=lp.topMargin;
+            videoBadges.setLayoutParams(badges);
+        }
     }
 
     private void startVideo(){
@@ -695,7 +1212,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 userPaused=service!=null&&service.isPausedByUser();
                 if(!userPaused)video.setContentDescription("영상 계속 재생 중");
                 clearProblem();
+                ended=false;
                 refreshPlaybackButton();
+                syncOverlays();
                 if(!live&&!audioOnly)showVideoChrome(true);
                 if(audioOnly)applyListeningMode();
                 else refreshPipParams();
@@ -711,7 +1230,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             });
             video.setOnCompletionListener(mp->{
                 showProblem(live?"라이브 연결 재시도 중…":"영상 재생이 끝났어요");
-                if(!live)beginAutoplay(mp);
+                if(!live){ended=true;syncOverlays();beginAutoplay(mp);}
             });
             video.setVideoURI(Uri.parse(uri),live?null:sermonResumeKey);
         }catch(Exception e){
@@ -728,8 +1247,10 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         return power!=null&&power.isInteractive()&&session!=null&&!session.isListeningMode();
     }
 
-    private Intent nextReplay(){
-        Intent current=getIntent();
+    private Intent nextReplay(){return nextReplayFor(this,getIntent(),uri);}
+    /** Next replay after current (same rules as the 10s autoplay). PlaybackSessionService uses it in listening mode. */
+    static Intent nextReplayFor(android.content.Context context,Intent current,String uri){
+        if(current==null||uri==null)return null;
         String group=current.getStringExtra("replay_group");
         String preferred=current.getStringExtra("replay_next_url");
         try{
@@ -743,7 +1264,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                 .put("url",preferred).put("title",current.getStringExtra("replay_next_title"))
                 .put("seq",current.getStringExtra("replay_next_seq")):videos.getJSONObject(index);
             if(item.optString("title","").trim().isEmpty())item.put("title","다음 영상");
-            return MobileHomeActivity.videoIntent(this,MobilePlayerActivity.class,item,
+            return MobileHomeActivity.videoIntent(context,MobilePlayerActivity.class,item,
                 current.getStringExtra("play_key"),group,index);
         }catch(Exception error){
             AppLog.w("LogosboxPlayer","Cannot open next replay",error);
@@ -751,6 +1272,37 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }
     }
 
+    /** {url,title,resumeKey} of a replay Intent from MobileHomeActivity.videoIntent; null when unplayable. */
+    static String[] replaySource(Intent i){
+        String url="",title=i.getStringExtra("offline_title");
+        try{
+            Object item=i.getSerializableExtra("Video");
+            if(item!=null){
+                Object result=item.getClass().getMethod("getUrl").invoke(item);
+                if(result!=null)url=String.valueOf(result);
+                if(title==null||title.trim().isEmpty()){
+                    Object text=item.getClass().getMethod("getTitle").invoke(item);
+                    if(text!=null)title=String.valueOf(text);
+                }
+            }
+        }catch(Exception ignored){}
+        if(url.isEmpty()){String banner=i.getStringExtra("bannerUrl");if(banner!=null)url=banner;}
+        if(!PlaybackSource.supported(url))return null;
+        String date=i.getStringExtra("session_date");
+        String key=SermonPlaybackResume.key(i.getStringExtra("offline_id"),i.getStringExtra("offline_alt"),url,date==null?"":date);
+        if(key==null||key.isEmpty()){
+            String extra=i.getStringExtra(PlaybackSessionService.EXTRA_RESUME_KEY);
+            key=extra==null?"":extra;
+        }
+        return new String[]{url,title==null||title.trim().isEmpty()?"다음 영상":title,key};
+    }
+    /** PlaybackSessionService moved to the next item in listening mode; follow it if this screen is open. */
+    static void listeningAdvanced(Intent next){
+        MobilePlayerActivity player=currentPlayer.get();
+        if(player!=null)player.runOnUiThread(()->{
+            if(!player.isFinishing()&&player.audioOnly)player.switchVideo(next,player.getIntent(),true);
+        });
+    }
     private void beginAutoplay(Object media){
         cancelAutoplay();
         if(!replayControlsAllowed())return;
@@ -770,8 +1322,17 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         int seconds=autoplay.remainingSeconds(SystemClock.elapsedRealtime(),eligible);
         if(seconds==ReplayAutoplay.NONE){cancelAutoplay();return;}
         if(seconds==0){switchVideo(pendingReplay,getIntent());return;}
+        // The card below the video carries the countdown; fullscreen keeps a centered glass card.
+        boolean overlay=fullscreen!=null&&fullscreen.isActive();
+        refreshNextCard();
+        if(!overlay){
+            if(cancelReplay!=null)cancelReplay.setVisibility(View.GONE);
+            handler.postDelayed(autoplayTick,1000);
+            return;
+        }
         if(cancelReplay==null){
             cancelReplay=AppleStyle.button(this,"취소",true);
+            cancelReplay.setBackground(AppleStyle.pressable(this,AppleStyle.rounded(this,0xcc100c12,999)));
             cancelReplay.setGravity(Gravity.CENTER);
             cancelReplay.setSingleLine(false);
             cancelReplay.setMaxWidth(dp(340));
@@ -798,6 +1359,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         pendingReplay=null;
         completedMedia=null;
         if(cancelReplay!=null)cancelReplay.setVisibility(View.GONE);
+        refreshNextCard();
     }
 
     private void refreshPreviousReplay(){
@@ -892,15 +1454,21 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(!inPip&&(fullscreen==null||!fullscreen.isActive()))AppleStyle.applySystemBars(this);
         if(audioOnly)clearMiniHandoff();
         if(audioOnly)showVideoChrome(false);
-        if(playbackToggle!=null)playbackToggle.setVisibility(audioOnly||live?View.VISIBLE:View.GONE);
+        if(playbackToggle!=null)playbackToggle.setVisibility(View.VISIBLE);
+        if(rewindButton!=null){
+            int seek=live?View.GONE:View.VISIBLE;
+            rewindButton.setVisibility(seek);
+            forwardButton.setVisibility(seek);
+        }
         playerHeading.setText(audioOnly?"듣기 모드":live?"라이브 방송":"영상 재생");
-        displayModeButton.setText(audioOnly?"영상으로 돌아가기":"전체화면");
-        displayModeButton.setContentDescription(audioOnly?"영상으로 돌아가기":"전체화면으로 보기");
-        LogosIcons.start(displayModeButton,audioOnly?LogosIcons.Icon.PLAY:LogosIcons.Icon.FULLSCREEN);
-        displayModeButton.setVisibility(audioOnly||live?View.VISIBLE:View.GONE);
+        if(watchVideoButton!=null)watchVideoButton.setVisibility(audioOnly?View.VISIBLE:View.GONE);
         if(pagePipButton!=null)pagePipButton.setVisibility(live&&!audioOnly?View.VISIBLE:View.GONE);
         videoFrame.setVisibility(audioOnly?View.GONE:View.VISIBLE);
-        listenTimeline.setVisibility(audioOnly&&!live?View.VISIBLE:View.GONE);
+        if(listenArt!=null){
+            listenArt.setVisibility(audioOnly?View.VISIBLE:View.GONE);
+            if(audioOnly)refreshListenPoster();
+        }
+        listenTimeline.setVisibility(!live?View.VISIBLE:View.GONE);
         syncOptionalControls();
         if(video!=null){
             video.setKeepScreenOn(!audioOnly);
@@ -908,6 +1476,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             PlaybackSessionService playback=PlaybackSessionService.get();
             if(playback!=null){
                 playback.setListeningMode(audioOnly);
+                // Listening mode continues with the next item from the service (feature 2).
+                playback.setListenQueue(audioOnly&&!live?getIntent():null);
                 if(audioOnly)playback.attach(null);
                 else if(video.hasSurface())playback.attach(video.getHolder());
             }
@@ -916,6 +1486,30 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         refreshPlaybackButton();
         refreshPipParams();
         refreshPreviousReplay();
+        refreshNextCard();
+        syncOverlays();
+    }
+    private void refreshListenPoster(){
+        if(listenPoster==null)return;
+        GradientDrawable fallback=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{PlayerArtwork.FALLBACK_TOP,PlayerArtwork.FALLBACK_BOTTOM});
+        fallback.setCornerRadius(dp(28));
+        listenArt.setBackground(fallback);
+        listenPoster.setImageDrawable(null);
+        Bitmap shot=MiniPlaybackThumbnail.get(uri);
+        if(shot!=null){setListenPoster(shot);return;}
+        if(downloadThumbnail==null||downloadThumbnail.isEmpty())return;
+        String forUri=uri;
+        PlayerArtwork.load(downloadThumbnail,dp(320),bitmap->{
+            if(bitmap!=null&&forUri.equals(uri)&&!isFinishing())setListenPoster(bitmap);
+        });
+    }
+    private void setListenPoster(Bitmap bitmap){
+        if(AppleStyle.canBlur()){
+            listenPoster.setImageBitmap(bitmap);
+            listenPoster.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
+                dp(16),dp(16),android.graphics.Shader.TileMode.CLAMP));
+        }else listenPoster.setImageBitmap(PlayerArtwork.soften(bitmap));
     }
     public static void closeFromPip(){
         MobilePlayerActivity player=currentPlayer.get();
@@ -1071,6 +1665,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         clearMiniHandoff();
         if(fullscreen!=null)fullscreen.enter();
         showVideoChrome(false);
+        syncOptionalControls();
     }
     private void showProblem(String message){
         status.setText(message);
@@ -1096,7 +1691,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         switchVideo(intent,null);
     }
 
-    private void switchVideo(Intent intent,Intent previous){
+    private void switchVideo(Intent intent,Intent previous){switchVideo(intent,previous,false);}
+    private void switchVideo(Intent intent,Intent previous,boolean keepListening){
         cancelAutoplay();
         String was=uri;
         setIntent(intent);
@@ -1106,16 +1702,21 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             nextReplayStarted=false;
             userStopped=false;
             userPaused=false;
-            audioOnly=false;
+            if(!keepListening)audioOnly=false;
+            ended=false;
+            nextDismissed=false;
+            nextThumbUrl=null;
+            previewReplay=live?null:nextReplay();
             applyListeningMode();
-            if(playbackTitle!=null)playbackTitle.setText(title);
+            if(playbackTitle!=null)playbackTitle.setText(wordWrap(title));
+            refreshSourceLine();
+            refreshAmbient();
             startVideo();
         }else{
             PlaybackSessionService session=PlaybackSessionService.get();
             if(session!=null)userPaused=session.isPausedByUser();
         }
     }
-
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);
         if(!hasFocus)cancelAutoplay();
@@ -1159,6 +1760,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         pipTransition=false;
         refreshPreviousReplay();
         if(pip)showVideoChrome(false);
+        refreshNextCard();
         boolean expanded=fullscreen!=null&&fullscreen.isActive();
         if(scroller!=null)scroller.setVisibility(pip||expanded?View.GONE:View.VISIBLE);
         syncOptionalControls();
@@ -1178,15 +1780,16 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private void syncOptionalControls(){
         boolean show=AppSettings.enabled(this,AppSettings.SHOW_CONTROLS)&&!inPip;
         int display=show?View.VISIBLE:View.GONE;
-        if(playbackActions!=null)playbackActions.setVisibility(audioOnly?View.GONE:display);
+        refreshSecondaryRow();
         if(recorderActions!=null)recorderActions.setVisibility(display);
-        if(audioLength!=null)RecordingDurationDialog.updateAudioSetting(audioLength);
+        if(audioLength!=null)RecordingDurationDialog.updateLengthButton(audioLength);
         if(downloadActions!=null)downloadActions.setVisibility(inPip?View.GONE:View.VISIBLE);
         if(originalFallback!=null)originalFallback.setVisibility(display);
         // The video itself and the settings button remain reachable.
         if(audioOnlyButton!=null && show){
             audioOnlyButton.setEnabled(AppSettings.enabled(this,AppSettings.BACKGROUND_AUDIO));
         }
+        syncOverlays();
     }
 
     @Override public void onResume(){

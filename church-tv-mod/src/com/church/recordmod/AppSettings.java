@@ -53,17 +53,37 @@ public final class AppSettings {
     public static final String USAGE_STATS_SEND=UsageStatsPolicy.PREF_SEND;
     private static final String STORE="church_tv_user_options_v3";
     // Widget quick-record duration: 0 means no app-defined automatic stop.
+    // One duration for every manual recording/audio capture (in-app, widget, watch).
+    // No new key: audio_duration_minutes becomes the single source. It is merged once,
+    // the first time it is read or saved: if the live-screen/settings "녹음 길이" was
+    // ever saved it wins, otherwise the widget value is carried over. Every save
+    // writes both keys, so an older build reading either key sees the same limit.
     static int audioDuration(Context c){
-        return Math.max(0,prefs(c).getInt(AUDIO_DURATION_MINUTES,0));
+        return captureDuration(c);
+    }
+    static void saveAudioDuration(Context c,int minutes){
+        saveCaptureDuration(c,minutes);
+    }
+    static int captureDuration(Context c){
+        SharedPreferences p=prefs(c);
+        if(!p.contains(AUDIO_DURATION_MINUTES)){
+            int value=Math.max(0,p.getInt(WIDGET_DURATION_MINUTES,0));
+            p.edit().putInt(AUDIO_DURATION_MINUTES,value).apply();
+            return value;
+        }
+        return Math.max(0,p.getInt(AUDIO_DURATION_MINUTES,0));
+    }
+    static void saveCaptureDuration(Context c,int minutes){
+        if(minutes<0)throw new IllegalArgumentException("녹음·녹화 길이는 0분 이상이어야 해요.");
+        prefs(c).edit().putInt(AUDIO_DURATION_MINUTES,minutes)
+            .putInt(WIDGET_DURATION_MINUTES,minutes).apply();
+        ChurchQuickWidget.updateAll(c);
     }
     public static int widgetDuration(Context c){
-        int value=prefs(c).getInt(WIDGET_DURATION_MINUTES,0);
-        return Math.max(0,value);
+        return captureDuration(c);
     }
     public static void saveWidgetDuration(Context c,int minutes){
-        if(minutes<0)throw new IllegalArgumentException("녹음·녹화 길이는 0분 이상이어야 해요.");
-        prefs(c).edit().putInt(WIDGET_DURATION_MINUTES,minutes).apply();
-        ChurchQuickWidget.updateAll(c);
+        saveCaptureDuration(c,minutes);
     }
     public static int widgetWaitMinutes(Context c){
         int value=prefs(c).getInt(WIDGET_WAIT_MINUTES,2);

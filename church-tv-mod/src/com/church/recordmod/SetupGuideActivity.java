@@ -115,7 +115,7 @@ public final class SetupGuideActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
-        row.setBackground(AppleStyle.bordered(this, AppleStyle.SURFACE, 14));
+        row.setBackground(AppleStyle.bordered(this, AppleStyle.SURFACE, 28));
         LinearLayout.LayoutParams rowP = new LinearLayout.LayoutParams(-1, -2);
         rowP.bottomMargin = dp(8);
         TextView mark = AppleStyle.label(this, done ? "✓" : "○", 18,

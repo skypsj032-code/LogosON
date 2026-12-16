@@ -1,7 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="LogosIvoryTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#234BCE</item>
+        <item name="android:colorAccent">#4A5BC4</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:alertDialogTheme">@style/LogosDialogLight</item>
+    </style>
+    <!-- soft-A dark: system dark activity theme with the app accent and rounded dialogs. -->
+    <style name="LogosPlumTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#FFBAC4</item>
+        <item name="android:alertDialogTheme">@style/LogosDialogDark</item>
+    </style>
+    <!-- soft-A dialogs: 28dp corners; text and buttons unchanged. -->
+    <style name="LogosDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#4A5BC4</item>
+        <item name="android:windowBackground">@drawable/logos_dialog_bg_light</item>
+        <item name="android:windowAnimationStyle">@style/LogosDialogMotion</item>
+    </style>
+    <style name="LogosDialogDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFBAC4</item>
+        <item name="android:windowBackground">@drawable/logos_dialog_bg_dark</item>
+        <item name="android:windowAnimationStyle">@style/LogosDialogMotion</item>
+    </style>
+    <!-- Center dialog motion: scale 0.96 -> 1 with fade (200ms). -->
+    <style name="LogosDialogMotion" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/logos_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/logos_dialog_exit</item>
     </style>
 </resources>

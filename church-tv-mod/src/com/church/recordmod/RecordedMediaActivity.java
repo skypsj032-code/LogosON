@@ -217,7 +217,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         LinearLayout playerPanel=new LinearLayout(this);
         playerPanel.setOrientation(LinearLayout.VERTICAL);
         playerPanel.setPadding(dp(12),dp(8),dp(12),dp(12));
-        playerPanel.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+        playerPanel.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
         if(audioFile){
             content.addView(playerPanel,new LinearLayout.LayoutParams(-1,-2));
             TextView icon=text("저장한 음성",14);

@@ -763,7 +763,7 @@ public final class MobileHomeActivity extends Activity {
         Button b=AppleStyle.button(this,title,selected);
         b.setTextSize(13);
         b.setContentDescription(title+(selected?" 선택됨":"")+" 상단 메뉴");
-        if(!selected)b.setBackground(bg(AppleStyle.SURFACE,16));
+        if(!selected)b.setBackground(bg(AppleStyle.SURFACE,999));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48));
         p.leftMargin=dp(4);p.rightMargin=dp(4);
         tabs.addView(b,p);
@@ -783,11 +783,11 @@ public final class MobileHomeActivity extends Activity {
         item.setClickable(true);
         item.setFocusable(true);
         item.setPadding(0,dp(6),0,dp(4));
-        item.setBackground(bg(AppleStyle.SURFACE,16));
+        item.setBackground(bg(AppleStyle.SURFACE,999));
         TextView icon=text(symbol,18,selected?AppleStyle.ACCENT:AppleStyle.TERTIARY,true);
         icon.setGravity(Gravity.CENTER);
         if(selected){
-            icon.setBackground(bg(AppleStyle.SOFT_RED,14));
+            icon.setBackground(bg(AppleStyle.SOFT_RED,999));
             icon.setPadding(dp(12),dp(2),dp(12),dp(2));
         }
         item.addView(icon);
@@ -869,34 +869,16 @@ public final class MobileHomeActivity extends Activity {
             scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         }
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
-        if(bottomTab){
-            // ponytail: Swap in the same draw as the header and tab selection.
-            if(outgoing!=null)contentStage.removeView(outgoing);
-            return;
-        }
-        android.util.Log.i("LogosboxMotion","TAB_CROSS_SLIDE 220ms forward="+forward);
-        final float direction=forward?1f:-1f;
-        final float offset=dp(26)*direction;
-        scroll.setAlpha(1f);
-        scroll.setTranslationX(offset);
-        scroll.animate().translationX(0f)
-            .setDuration(220)
-            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.35f))
-            .start();
-        if(outgoing==null)return;
+        // iOS-like: bottom tabs and other home content switches use one short fade (150ms),
+        // new content on top of the old one; no sideways slide.
+        android.util.Log.i("LogosboxMotion","TAB_FADE 150ms bottomTab="+bottomTab+" forward="+forward);
         final ScrollView previous=outgoing;
-        previous.animate().cancel();
-        previous.setAlpha(1f);
-        previous.setTranslationX(0f);
-        previous.animate().translationX(-offset*0.35f)
-            .setDuration(220)
-            .setInterpolator(new android.view.animation.DecelerateInterpolator())
-            .withEndAction(()->{
-                if(ticket!=transitionTicket)return;
-                if(previous.getParent()==contentStage)contentStage.removeView(previous);
-                previous.setAlpha(1f);
-                previous.setTranslationX(0f);
-            }).start();
+        LogosMotion.crossFade(scroll,previous,previous==null?null:()->{
+            if(ticket!=transitionTicket)return;
+            if(previous.getParent()==contentStage)contentStage.removeView(previous);
+            previous.setAlpha(1f);
+            previous.setTranslationX(0f);
+        });
     }
     private int tabOrder(String m){
         if("home".equals(m))return 0;
@@ -1105,7 +1087,7 @@ public final class MobileHomeActivity extends Activity {
         return menuGroup(page);
     }
     LinearLayout menuGroup(LinearLayout parent){
-        LinearLayout group=column();group.setBackground(bg(AppleStyle.SURFACE,15));
+        LinearLayout group=column();group.setBackground(bg(AppleStyle.SURFACE,28));
         group.setClipToOutline(true);parent.addView(group,verticalSpace(3,12));
         return group;
     }
@@ -1147,7 +1129,7 @@ public final class MobileHomeActivity extends Activity {
         if(group.getChildCount()>0){
             View separator=new View(this);separator.setBackgroundColor(AppleStyle.SEPARATOR);
             LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
-            line.leftMargin=dp(16);group.addView(separator,line);
+            line.leftMargin=dp(icon!=null?64:16);group.addView(separator,line);
         }
         LinearLayout item=row();item.setPadding(dp(16),0,dp(16),0);
         item.setContentDescription(label);item.setClickable(true);item.setFocusable(true);
@@ -1156,11 +1138,14 @@ public final class MobileHomeActivity extends Activity {
             item.setBackgroundResource(value.resourceId);
         TextView title=text(label,15,AppleStyle.INK,false);title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        if(icon!=null)LogosIcons.start(title,icon);
+        if(icon!=null){
+            int kind=AppleStyle.pastelKind(icon,label);
+            LogosIcons.pastelStart(title,icon,AppleStyle.pastelFill(kind),AppleStyle.pastelInk(kind));
+        }
         item.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         item.addView(LogosIcons.image(this,LogosIcons.Icon.CHEVRON,AppleStyle.TERTIARY),
             new LinearLayout.LayoutParams(dp(24),dp(24)));
-        group.addView(item,new LinearLayout.LayoutParams(-1,dp(50)));
+        group.addView(item,new LinearLayout.LayoutParams(-1,dp(56)));
         item.setOnClickListener(v->action.run());
         return item;
     }
@@ -1205,7 +1190,9 @@ public final class MobileHomeActivity extends Activity {
         parent.setMinimumHeight(dp(rows*52+18));
         for(int i=0;i<rows;i++){
             View line=new View(this);
-            line.setBackground(bg(AppleStyle.SURFACE,8));
+            GradientDrawable placeholder=bg(AppleStyle.SURFACE,8);
+            placeholder.setStroke(0,0); // card edge is for cards only
+            line.setBackground(placeholder);
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-1,dp(14));
             slot.topMargin=dp(i==0?0:10);
             parent.addView(line,slot);

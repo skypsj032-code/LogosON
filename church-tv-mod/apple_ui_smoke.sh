@@ -47,7 +47,7 @@ adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity"
 sleep 18
 screen MobileHomeActivity home
 grep -q '로고스박스' apple-home.xml
-for label in 홈 라이브 보관함 더보기;do
+for label in 홈 라이브 보관함 영상 검색;do
   grep -q "$label" apple-home.xml
 done
 echo 'APPLE_HOME_BOTTOM_TABS_PASS'

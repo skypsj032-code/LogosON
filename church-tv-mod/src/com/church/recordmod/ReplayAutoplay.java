@@ -6,7 +6,7 @@ import java.net.URISyntaxException;
 final class ReplayAutoplay {
     static final int NONE = -1;
     static final int PREFERRED = -2;
-    private static final long DELAY_MS = 10_000;
+    static final long DELAY_MS = 10_000;
     private long deadlineMs;
 
     interface GroupUrl {
@@ -38,6 +38,8 @@ final class ReplayAutoplay {
     void schedule(long nowMs) { deadlineMs = nowMs + DELAY_MS; }
 
     void cancel() { deadlineMs = 0; }
+
+    long deadline() { return deadlineMs; }
 
     int remainingSeconds(long nowMs, boolean eligible) {
         if (!eligible) cancel();

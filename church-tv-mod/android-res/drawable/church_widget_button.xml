@@ -3,7 +3,7 @@
     <item>
         <shape>
             <solid android:color="@color/church_widget_control"/>
-            <corners android:radius="16dp"/>
+            <corners android:radius="999dp"/>
         </shape>
     </item>
 </ripple>

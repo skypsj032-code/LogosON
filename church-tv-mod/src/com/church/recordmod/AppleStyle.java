@@ -49,7 +49,8 @@ public final class AppleStyle {
     public static boolean prepare(Activity activity){
         boolean dark=usesDarkMode(activity);
         int ivory=activity.getResources().getIdentifier("LogosIvoryTheme","style",activity.getPackageName());
-        activity.setTheme(dark?android.R.style.Theme_Material_NoActionBar:
+        int plum=activity.getResources().getIdentifier("LogosPlumTheme","style",activity.getPackageName());
+        activity.setTheme(dark?(plum!=0?plum:android.R.style.Theme_Material_NoActionBar):
             ivory!=0?ivory:android.R.style.Theme_Material_Light_NoActionBar);
         usePalette(dark);
         return dark;
@@ -66,12 +67,41 @@ public final class AppleStyle {
     public static int dp(Context c,float value){
         return (int)(value*c.getResources().getDisplayMetrics().density+0.5f);
     }
+    /** soft-A shapes: cards/dialogs 28dp, buttons/inputs/tabs fully rounded. */
+    static final float CARD=28,PILL=999;
     public static GradientDrawable rounded(Context c,int color,float radiusDp){
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(color);
         bg.setCornerRadius(dp(c,radiusDp));
+        // soft-A: white cards on the cream page keep a faint warm edge.
+        if(!darkMode&&color==SURFACE)bg.setStroke(dp(c,1),0x0f2d2438);
         return bg;
     }
+    private static final int[][] PASTEL_LIGHT={
+        {0xffffe4d6,0xffb4532a},{0xffece4ff,0xff5e45b5},{0xffd9f3e8,0xff1f7656},
+        {0xfffff0c4,0xff86600c},{0xffddeeff,0xff2a659f},{0xffffe1e7,0xffb02a48}};
+    private static final int[][] PASTEL_DARK={
+        {0x38ffbea0,0xffffc9ae},{0x38c4b0ff,0xffd8cbff},{0x338ce2be,0xffa9ebcf},
+        {0x33ffde82,0xffffe08e},{0x3696c8ff,0xffb8d9ff},{0x36ffaabe,0xffffc2cd}};
+    static final int APRICOT=0,LAVENDER=1,MINT=2,BUTTER=3,SKY=4,ROSE=5;
+    /** soft-A icon color family (soft.js ICOL); label wins where two rows share an icon. */
+    static int pastelKind(LogosIcons.Icon icon,String label){
+        if(label!=null&&label.contains("연세뉴스"))return SKY;
+        if(label!=null&&label.contains("생방송 일정"))return MINT; // soft.js ICOL event_available
+        if(icon==null)return LAVENDER;
+        switch(icon){
+            case DOCUMENT:case PLAY:case RECORD:return APRICOT;
+            case NEWS:case HEADPHONES:return LAVENDER;
+            case CALENDAR:case MIC:case FULLSCREEN:return MINT;
+            case EDIT:return BUTTER;
+            case SEARCH:case DOWNLOAD:case PIP:return SKY;
+            case CLOSE:return ROSE;
+            default:return LAVENDER;
+        }
+    }
+    static int pastelFill(int kind){return (darkMode?PASTEL_DARK:PASTEL_LIGHT)[kind][0];}
+    static int pastelInk(int kind){return (darkMode?PASTEL_DARK:PASTEL_LIGHT)[kind][1];}
+
     public static GradientDrawable bordered(Context c,int color,float radiusDp){
         GradientDrawable bg=rounded(c,color,radiusDp);
         bg.setStroke(dp(c,1),SEPARATOR);
@@ -80,6 +110,7 @@ public final class AppleStyle {
     public static void window(Activity activity){
         syncSystemSplash(activity);
         applySystemBars(activity);
+        LogosMotion.install(activity);
         activity.getWindow().getDecorView().post(()->edgeToEdge(activity,false));
     }
     /** Pad content below system bars. Fullscreen and picture-in-picture clear it. */
@@ -160,7 +191,7 @@ public final class AppleStyle {
     }
     public static void styleFileOptionsDialog(AlertDialog dialog,Activity activity){
         if(dialog.getWindow()!=null)
-            dialog.getWindow().setBackgroundDrawable(rounded(activity,SURFACE,16));
+            dialog.getWindow().setBackgroundDrawable(rounded(activity,SURFACE,CARD));
     }
     public static AlertDialog showFileOptions(Activity activity,String title,String[] items,
                                               DialogInterface.OnClickListener listener){
@@ -179,10 +210,81 @@ public final class AppleStyle {
         button.setMinHeight(dp(context,48));
         button.setMinimumHeight(dp(context,48));
     }
-    static int primaryFill(){return darkMode?ThemePalette.BRAND:ThemePalette.LIGHT_ACCENT;}
-    static int accentSurface(){return darkMode?CONTROL:0xffe7ecfb;}
+    static int primaryFill(){return darkMode?ACCENT:ThemePalette.LIGHT_ACCENT;}
+    static int accentSurface(){return darkMode?CONTROL:0xffeceefa;}
+    // A ambient (2026-12) tokens. Glass is translucent; Android 12+ blurs the ambient art behind it,
+    // older versions get a more opaque face instead of blur.
+    static final int RECORD_RED=0xffd83350,RECORD_RED_END=0xffc62343;
+    static boolean isDark(){return darkMode;}
+    static int ink2(){return darkMode?0xffefe7f0:0xff6b5f70;}
+    static int onAccent(){return darkMode?0xff3a1422:Color.WHITE;}
+    static int liveDot(){return darkMode?0xffff5a75:0xffd4143c;}
+    static int subtleFill(){return darkMode?0x1affffff:0x102d2438;}
+    static boolean canBlur(){return Build.VERSION.SDK_INT>=31;}
+    static int glassFill(){
+        if(darkMode)return canBlur()?0x852a1d30:0xd92a1d30;
+        return canBlur()?0xbdffffff:0xebffffff;
+    }
+    static GradientDrawable glass(Context c,float radiusDp){
+        GradientDrawable bg=rounded(c,glassFill(),radiusDp);
+        bg.setStroke(dp(c,1),darkMode?0x14ffffff:0x0f2d2438);
+        return bg;
+    }
+    static android.graphics.drawable.Drawable pressable(Context c,GradientDrawable face){
+        return new RippleDrawable(ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),face,null);
+    }
+    /** Rounded 16dp pill: fill + text color, ripple kept. */
+    static void pill(Button b,int fill,int text){
+        Context c=b.getContext();
+        GradientDrawable face=rounded(c,fill,PILL);
+        b.setBackground(pressable(c,face));
+        b.setTextColor(text);
+        b.setStateListAnimator(null);
+        pressScale(b);
+    }
+    static void recordPill(Button b){
+        Context c=b.getContext();
+        GradientDrawable face=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{RECORD_RED,RECORD_RED_END});
+        face.setCornerRadius(dp(c,PILL));
+        b.setBackground(pressable(c,face));
+        b.setTextColor(Color.WHITE);
+        b.setStateListAnimator(null);
+        pressScale(b);
+    }
+    static boolean animationsOff(Context c){
+        try{
+            return android.provider.Settings.Global.getFloat(c.getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f;
+        }catch(Exception ignored){return false;}
+    }
+    /** 100ms press feedback (scale 0.96); keeps the view's own click/touch handling. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    static void pressScale(View v){
+        if(animationsOff(v.getContext()))return;
+        v.setOnTouchListener((view,event)->{
+            int action=event.getActionMasked();
+            if(action==android.view.MotionEvent.ACTION_DOWN)
+                view.animate().scaleX(.96f).scaleY(.96f).setDuration(100).start();
+            else if(action==android.view.MotionEvent.ACTION_UP||action==android.view.MotionEvent.ACTION_CANCEL)
+                view.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+            return false;
+        });
+    }
+    /** Circular icon button (visual size inside a 48dp+ touch target). */
+    static android.widget.ImageButton circleIcon(Context c,LogosIcons.Icon icon,String description,
+                                                 int fill,int tint){
+        android.widget.ImageButton b=LogosIcons.button(c,icon,description);
+        GradientDrawable face=new GradientDrawable();
+        face.setShape(GradientDrawable.OVAL);
+        face.setColor(fill);
+        b.setBackground(pressable(c,face));
+        b.setImageTintList(ColorStateList.valueOf(tint));
+        pressScale(b);
+        return b;
+    }
     static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
-        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,16);
+        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,PILL);
         if(!primary)shape.setStroke(dp(c,1),CONTROL_BORDER);
         return new RippleDrawable(ColorStateList.valueOf(
             primary||darkMode?Color.argb(46,255,255,255):Color.argb(24,20,45,75)),
@@ -191,7 +293,7 @@ public final class AppleStyle {
     static ColorStateList buttonText(boolean primary){
         return new ColorStateList(
             new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
-            new int[]{primary?Color.argb(130,255,255,255):TERTIARY,primary?Color.WHITE:INK});
+            new int[]{primary?(onAccent()&0x00ffffff)|0x82000000:TERTIARY,primary?onAccent():INK});
     }
     public static Button button(Context c,String label,boolean primary){
         Button button=new Button(c);
@@ -217,10 +319,10 @@ public final class AppleStyle {
     }
     static void quietAction(View action,boolean filled){
         Context context=action.getContext();
-        GradientDrawable mask=rounded(context,Color.WHITE,16);
+        GradientDrawable mask=rounded(context,Color.WHITE,PILL);
         action.setBackground(new RippleDrawable(
             ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),
-            filled?rounded(context,CANVAS,16):null,mask));
+            filled?rounded(context,CANVAS,PILL):null,mask));
     }
     static View screenHeader(Activity activity,String title){
         return screenHeader(activity,title,null,null);
@@ -294,7 +396,7 @@ public final class AppleStyle {
     static void segmentBar(LinearLayout bar){
         Context context=bar.getContext();
         bar.setPadding(dp(context,3),dp(context,3),dp(context,3),dp(context,3));
-        bar.setBackground(rounded(context,accentSurface(),13));
+        bar.setBackground(glass(context,PILL));
     }
     static Button segment(LinearLayout bar,String title,boolean selected){
         Context context=bar.getContext();
@@ -307,9 +409,10 @@ public final class AppleStyle {
         choice.setMinimumWidth(0);
         choice.setMinimumHeight(dp(context,48));
         choice.setPadding(dp(context,4),dp(context,5),dp(context,4),dp(context,5));
-        GradientDrawable shape=rounded(context,SURFACE,10);
+        choice.setTextColor(selected?onAccent():SECONDARY);
+        GradientDrawable shape=rounded(context,ACCENT,PILL);
         choice.setBackground(new RippleDrawable(ColorStateList.valueOf(
-            darkMode?0x2effffff:0x1a142d4b),selected?shape:null,shape));
+            darkMode?0x2effffff:0x1a142d4b),selected?shape:null,rounded(context,Color.WHITE,PILL)));
         bar.addView(choice,new LinearLayout.LayoutParams(0,-2,1));
         return choice;
     }

@@ -289,15 +289,14 @@ final class RecordingLibraryScreen extends ContextWrapper {
         if(previousScroll>0)listScroll.post(()->listScroll.scrollTo(0,previousScroll));
 
         LinearLayout header=row();
-        TextView title=AppleStyle.label(this,notebookSelection?"보낼 파일 선택":"내 보관함",24,AppleStyle.INK,true);
+        TextView title=AppleStyle.label(this,notebookSelection?"보낼 파일 선택":"내 보관함",26,AppleStyle.INK,true);
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button refresh=AppleStyle.button(this,"새로고침",false);
-        refresh.setTextSize(13);
-        refresh.setMinimumHeight(dp(48));
-        AppleStyle.quietAction(refresh,false);
-        refresh.setContentDescription("보관함 새로고침");
+        // A ambient: round glass icon button (48dp touch), accessibility label kept.
+        android.widget.ImageButton refresh=AppleStyle.circleIcon(this,LogosIcons.Icon.REFRESH,"보관함 새로고침",
+            AppleStyle.glassFill(),AppleStyle.INK);
         refresh.setOnClickListener(v->show());
-        header.addView(refresh,new LinearLayout.LayoutParams(-2,-2));
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(refresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
         if(notebookSelection)list.addView(AppleStyle.screenHeader(activity,"보낼 파일 선택"),block(0,2));
         else list.addView(header,block(0,2));
         LinearLayout filters=row();
@@ -349,7 +348,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
             LogosIcons.end(rename,LogosIcons.Icon.CHEVRON);
             rename.setOnClickListener(v->{
                 try{
-                    launchWithoutAutoPip(()->activity.startActivity(new Intent(this,RecordingNameActivity.class)));
+                    launchWithoutAutoPip(()->LogosMotion.start(activity,new Intent(this,RecordingNameActivity.class)));
                 }catch(Exception error){
                     Toast.makeText(this,"저장한 파일을 열지 못했어요.",Toast.LENGTH_SHORT).show();
                 }
@@ -357,7 +356,8 @@ final class RecordingLibraryScreen extends ContextWrapper {
             list.addView(rename,block(0,6));
         }
         LinearLayout entries=col();
-        entries.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,16));
+        entries.setBackground(AppleStyle.glass(this,28));
+        entries.setPadding(0,dp(4),0,dp(4));
         entries.setClipToOutline(true);
         int visible=0;
         for(Entry e:files){
@@ -366,9 +366,10 @@ final class RecordingLibraryScreen extends ContextWrapper {
                ("offline".equals(filter)&&!e.offline))continue;
             if(visible>0){
                 View separator=new View(this);
-                separator.setBackgroundColor(AppleStyle.SEPARATOR);
+                separator.setBackgroundColor(AppleStyle.isDark()?0x1affffff:0x0f2d2438);
                 LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(-1,1);
                 divider.setMarginStart(dp(96));
+                divider.setMarginEnd(dp(12));
                 entries.addView(separator,divider);
             }
             item(entries,e);visible++;
@@ -380,14 +381,15 @@ final class RecordingLibraryScreen extends ContextWrapper {
                 "video".equals(filter)?"녹화를 시작하면 여기에서 볼 수 있어요.":"녹화·녹음하거나 다운로드한 파일을 여기에서 열 수 있어요.";
             TextView empty=AppleStyle.label(this,
                 Build.VERSION.SDK_INT<29&&!"offline".equals(filter)?
-                "이전 안드로이드의 녹화 파일은 내 파일에서 확인해 주세요.\n"+
+                "이전 안드로이드의 녹화 파일은\n내 파일에서 확인해 주세요.\n"+
                 "다운로드한 영상과 음성은 보관함에서 열 수 있어요.":
                 "저장한 "+("audio".equals(filter)?"음성 파일":"video".equals(filter)?"영상":"파일")+
                 "이 없어요.\n"+emptyText,
                 14,AppleStyle.SECONDARY,false);
+            empty.setText(MobilePlayerActivity.wordWrap(empty.getText().toString()));
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(18),dp(36),dp(18),dp(36));
-            empty.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,15));
+            empty.setBackground(AppleStyle.glass(this,28));
             list.addView(empty,block(6,12));
         }
         if(visible==0&&downloads.isEmpty()&&showsDownloads){
@@ -406,8 +408,9 @@ final class RecordingLibraryScreen extends ContextWrapper {
         Button action=AppleStyle.button(this,title,false);
         action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         action.setMinimumHeight(dp(48));
-        action.setPadding(dp(13),dp(5),dp(13),dp(5));
-        AppleStyle.quietAction(action,false);
+        action.setPadding(dp(14),dp(5),dp(13),dp(5));
+        action.setBackground(AppleStyle.pressable(this,AppleStyle.glass(this,999)));
+        action.setTextColor(AppleStyle.INK);
         return action;
     }
     private void queryOffline(){
@@ -418,8 +421,9 @@ final class RecordingLibraryScreen extends ContextWrapper {
     }
     private void addDownloadJob(OfflineQueue.Job job){
         LinearLayout box=col();box.setPadding(dp(12),dp(10),dp(12),dp(10));
-        box.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,14));
+        box.setBackground(AppleStyle.glass(this,28));
         TextView name=AppleStyle.label(this,job.displayTitle(),14,AppleStyle.INK,true);
+        name.setText(MobilePlayerActivity.wordWrap(name.getText().toString()));
         name.setMaxLines(2);box.addView(name);
         String status="failed".equals(job.state)?job.message:
             "downloading".equals(job.state)?"다운로드 중":"다운로드 대기 중";
@@ -516,7 +520,8 @@ final class RecordingLibraryScreen extends ContextWrapper {
     }
     private void item(LinearLayout entries,Entry entry){
         LinearLayout line=row();
-        line.setPadding(dp(12),dp(12),dp(8),dp(12));
+        line.setPadding(dp(12),dp(10),dp(8),dp(10));
+        line.setMinimumHeight(dp(88));
         AppleStyle.quietAction(line,false);
         line.setClickable(true);
         line.setFocusable(true);
@@ -537,24 +542,30 @@ final class RecordingLibraryScreen extends ContextWrapper {
         }catch(Exception ignored){}
         if(thumbnail!=null){
             ImageView image=new ImageView(this);image.setImageBitmap(thumbnail);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,12));
+            image.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),12));
             image.setClipToOutline(true);
             line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(46)));
         }else{
-            ImageView symbol=LogosIcons.image(this, entry.isAudio()?LogosIcons.Icon.HEADPHONES:LogosIcons.Icon.PLAY, AppleStyle.SECONDARY);
-            symbol.setBackground(AppleStyle.rounded(this,AppleStyle.CANVAS,12));
+            // Icon tile by kind: received audio = headphones, recording = camera, voice note = mic.
+            ImageView symbol=entry.offline||entry.isAudio()?
+                LogosIcons.image(this, entry.isAudio()?LogosIcons.Icon.HEADPHONES:LogosIcons.Icon.PLAY, AppleStyle.SECONDARY):
+                tileIcon("logos_record_video",AppleStyle.SECONDARY);
+            if(!entry.offline&&entry.isAudio())symbol=tileIcon("logos_ic_mic",AppleStyle.SECONDARY);
+            symbol.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),12));
             line.addView(symbol,new LinearLayout.LayoutParams(dp(72),dp(46)));
         }
 
         LinearLayout info=col();info.setPadding(dp(7),0,dp(4),0);
         TextView title=AppleStyle.label(this,titleText,15,AppleStyle.INK,true);
-        title.setMaxLines(2);
+        title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(title);
         String detail=dateText;
         if(entry.durationMs>0)detail+="  ·  "+duration(entry.durationMs);
         detail+="  ·  "+size(entry.bytes);
-        if(entry.offline)detail+=entry.isAudio()?"  ·  받은 음성":"  ·  받은 영상";
+        LinearLayout.LayoutParams chipSize=new LinearLayout.LayoutParams(-2,-2);
+        chipSize.topMargin=dp(3);
+        info.addView(kindChip(entry),chipSize);
         TextView meta=AppleStyle.label(this,detail,12,AppleStyle.SECONDARY,false);
         meta.setPadding(0,dp(2),0,0);
         info.addView(meta);
@@ -575,6 +586,43 @@ final class RecordingLibraryScreen extends ContextWrapper {
             line.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
         }
         entries.addView(line,block(0,0));
+    }
+    private ImageView tileIcon(String drawable,int tint){
+        ImageView image=new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.CENTER);
+        int id=getResources().getIdentifier(drawable,"drawable",getPackageName());
+        if(id!=0)image.setImageDrawable(getDrawable(id));
+        image.setImageTintList(android.content.res.ColorStateList.valueOf(tint));
+        image.setImportantForAccessibility(ImageView.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return image;
+    }
+    /** A ambient kind chip: icon + 받은 영상 / 받은 음성 / 녹화 / 녹음. */
+    private View kindChip(Entry entry){
+        LinearLayout chip=row();
+        chip.setPadding(dp(8),dp(2),dp(9),dp(2));
+        chip.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),999));
+        boolean audio=entry.isAudio();
+        String label=entry.offline?(audio?"받은 음성":"받은 영상"):(audio?"녹음":"녹화");
+        if(!entry.offline&&!audio){
+            View dot=new View(this);
+            android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
+            d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            d.setColor(AppleStyle.liveDot());
+            dot.setBackground(d);
+            LinearLayout.LayoutParams ds=new LinearLayout.LayoutParams(dp(7),dp(7));
+            ds.rightMargin=dp(5);
+            chip.addView(dot,ds);
+        }else{
+            String icon=entry.offline?"logos_ic_download":"logos_ic_mic";
+            ImageView mark=tileIcon(icon,AppleStyle.ACCENT);
+            LinearLayout.LayoutParams ms=new LinearLayout.LayoutParams(dp(14),dp(14));
+            ms.rightMargin=dp(4);
+            chip.addView(mark,ms);
+        }
+        TextView text=AppleStyle.label(this,label,12,entry.offline?AppleStyle.ACCENT:AppleStyle.ink2(),true);
+        chip.addView(text);
+        chip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return chip;
     }
     private void showActions(Entry entry){
         String[] options=entry.offline?
