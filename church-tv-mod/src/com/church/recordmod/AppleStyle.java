@@ -207,6 +207,9 @@ public final class AppleStyle {
     /** Left-aligned row button matching setting/list row text axis. */
     public static void rowButton(Button button){
         Context c=button.getContext();
+        button.setBackground(new RippleDrawable(
+            ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),null,rounded(c,Color.WHITE,0)));
+        button.setElevation(0);
         button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         button.setPadding(dp(c,14),button.getPaddingTop(),dp(c,14),button.getPaddingBottom());
     }
