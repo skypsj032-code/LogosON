@@ -63,12 +63,12 @@ public final class NotebookShareActivity extends Activity {
         shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(shell);
         setContentView(shell);
-        page.addView(AppleStyle.screenHeader(this,"NotebookLM · 말씀 정리"),space(0,12));
+        page.addView(AppleStyle.screenHeader(this,"NotebookLM · 말씀 정리"),space(0,16));
         fileCard=new LinearLayout(this);
         fileCard.setOrientation(LinearLayout.VERTICAL);
         fileCard.setPadding(dp(14),dp(12),dp(14),dp(12));
         fileCard.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
-        page.addView(fileCard,space(0,14));
+        page.addView(fileCard,space(0,16));
         fileLabel=label("",15,AppleStyle.INK,true);
         fileCard.addView(fileLabel,space(0,5));
         status=label("",14,AppleStyle.SECONDARY,false);
@@ -85,22 +85,22 @@ public final class NotebookShareActivity extends Activity {
         });
         cancel=AppleStyle.button(this,"진행 취소",false);cancel.setOnClickListener(v->cancelWork());fileCard.addView(cancel,AppleStyle.wrapCenter(this,12,0));
         resend=AppleStyle.button(this,"NotebookLM에 보내기",true);resend.setOnClickListener(v->sendReady());fileCard.addView(resend,AppleStyle.wrapCenter(this,12,0));
-        saveCopy=AppleStyle.button(this,"음성 파일을 직접 저장",false);saveCopy.setOnClickListener(v->chooseSaveLocation());page.addView(saveCopy,AppleStyle.wrapCenter(this,0,7));
-        edit=AppleStyle.button(this,"음성 구간 편집하기",false);edit.setOnClickListener(v->openEditor());page.addView(edit,AppleStyle.wrapCenter(this,0,13));
+        saveCopy=AppleStyle.button(this,"음성 파일을 직접 저장",false);saveCopy.setOnClickListener(v->chooseSaveLocation());page.addView(saveCopy,AppleStyle.wrapCenter(this,0,10));
+        edit=AppleStyle.button(this,"음성 구간 편집하기",false);edit.setOnClickListener(v->openEditor());page.addView(edit,AppleStyle.wrapCenter(this,0,10));
         library=AppleStyle.button(this,"보관함에서 파일 선택",true);
         library.setOnClickListener(v->{
             Intent intent=new Intent(this,RecordingLibraryActivity.class).putExtra("notebook_select",true);
             startActivityForResult(intent,PICK_LIBRARY);
             LogosMotion.forward(this);
         });
-        page.addView(library,AppleStyle.wrapCenter(this,0,7));
+        page.addView(library,AppleStyle.wrapCenter(this,0,10));
         choose=AppleStyle.button(this,"휴대폰에서 음성·영상 선택",false);
-        choose.setOnClickListener(v->pick());page.addView(choose,AppleStyle.wrapCenter(this,0,15));
-        Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());page.addView(open,AppleStyle.wrapCenter(this,0,7));
-        Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());page.addView(configure,AppleStyle.wrapCenter(this,0,5));
-        targetLabel=label("",12,AppleStyle.SECONDARY,false);targetLabel.setPadding(dp(3),dp(3),dp(3),dp(5));page.addView(targetLabel);
+        choose.setOnClickListener(v->pick());page.addView(choose,AppleStyle.wrapCenter(this,0,10));
+        Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());page.addView(open,AppleStyle.wrapCenter(this,0,10));
+        Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());page.addView(configure,AppleStyle.wrapCenter(this,0,10));
+        targetLabel=label("",12,AppleStyle.SECONDARY,false);targetLabel.setPadding(dp(3),dp(6),dp(3),dp(10));page.addView(targetLabel);
         TextView note=label("파일은 200MB까지 보낼 수 있어요. 영상에 소리가 있어야 해요.",12,AppleStyle.SECONDARY,false);
-        note.setPadding(dp(3),dp(8),dp(3),dp(5));page.addView(note);updateTarget();refreshActions();
+        note.setPadding(dp(3),dp(0),dp(3),dp(10));page.addView(note);updateTarget();refreshActions();
     }
     private void updateTarget(){
         if(targetLabel==null)return;
