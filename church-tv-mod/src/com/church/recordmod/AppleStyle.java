@@ -205,6 +205,13 @@ public final class AppleStyle {
         text.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
     }
     /** Left-aligned row button matching setting/list row text axis. */
+    /** Button sized to its text, centered in its parent. */
+    public static LinearLayout.LayoutParams wrapCenter(Context c,int top,int bottom){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);
+        p.gravity=Gravity.CENTER_HORIZONTAL;
+        p.topMargin=dp(c,top);p.bottomMargin=dp(c,bottom);
+        return p;
+    }
     public static void rowButton(Button button){
         Context c=button.getContext();
         button.setBackground(new RippleDrawable(

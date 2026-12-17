@@ -141,7 +141,7 @@ public final class AudioEditorActivity extends Activity {
         root.addView(filename,space(0,7));
         chooseFile=button("음성 파일 선택",true);
         chooseFile.setOnClickListener(v->pick());
-        root.addView(chooseFile,space(0,10));
+        root.addView(chooseFile,AppleStyle.wrapCenter(this,0,10));
         editing=vertical();
         root.addView(editing,new LinearLayout.LayoutParams(-1,-2));
         editing.setVisibility(View.GONE);

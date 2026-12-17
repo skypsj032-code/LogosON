@@ -154,7 +154,7 @@ public final class WidgetDurationActivity extends Activity {
         Button save=action("위젯 설정 저장");
         AppleStyle.accent(save,true);
         save.setOnClickListener(v->save());
-        root.addView(save,margins(3,11));
+        root.addView(save,AppleStyle.wrapCenter(this,3,11));
         root.addView(label(
             "연결 상태, 남은 용량이나 배터리에 따라 일찍 종료될 수 있어요.",
             12,AppleStyle.SECONDARY),margins(8,0));

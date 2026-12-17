@@ -191,7 +191,7 @@ public final class RecordingScheduleActivity extends Activity {
                     .setMessage(e.getMessage()).setPositiveButton("확인",null).show();
             }
         });
-        root.addView(add,block(1,17));
+        root.addView(add,AppleStyle.wrapCenter(this,1,17));
         TextView listTitle=label("등록된 예약",19,AppleStyle.INK);
         listTitle.setTypeface(null,1);
         root.addView(listTitle,block(7,8));

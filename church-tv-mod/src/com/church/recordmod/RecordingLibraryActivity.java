@@ -397,7 +397,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         if(visible==0&&downloads.isEmpty()&&showsDownloads){
             Button browse=AppleStyle.button(this,"홈에서 영상 찾기",true);
             browse.setOnClickListener(v->LogosNavigation.go(activity,"home"));
-            list.addView(browse,block(0,8));
+            list.addView(browse,AppleStyle.wrapCenter(this,0,8));
         }
         TextView note=AppleStyle.label(this,
             visible==0?"앱을 삭제하면 다운로드한 파일도 지워져요.":
