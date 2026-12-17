@@ -277,7 +277,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 }
             });
             AppleStyle.accent(toggle,true);
-            toggle.setMinHeight(dp(48));
+            toggle.setMinHeight(dp(40));
             playerPanel.addView(toggle,new LinearLayout.LayoutParams(-1,-2));
         }else{
             videoSlot=new FrameLayout(this);
@@ -300,11 +300,11 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             LinearLayout primary=new LinearLayout(this);
             primary.setGravity(Gravity.CENTER_VERTICAL);
             videoToggle=AppleStyle.button(this,"재생",true);
-            videoToggle.setMinHeight(dp(48));
+            videoToggle.setMinHeight(dp(40));
             LogosIcons.start(videoToggle,LogosIcons.Icon.PLAY);
             videoToggle.setOnClickListener(v->toggleSavedVideo());
             primary.addView(videoToggle,new LinearLayout.LayoutParams(0,-2,1));
-            fullscreenButton.setMinHeight(dp(48));
+            fullscreenButton.setMinHeight(dp(40));
             LinearLayout.LayoutParams fullButtonParams=new LinearLayout.LayoutParams(0,-2,1);
             fullButtonParams.leftMargin=dp(8);
             primary.addView(fullscreenButton,fullButtonParams);

@@ -330,7 +330,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         return l;
     }
     private void addSpacedButton(LinearLayout row,Button b){
-        b.setMinHeight(dp(48));
+        b.setMinHeight(dp(40));
         b.setPadding(dp(6),dp(7),dp(6),dp(7));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);
         p.leftMargin=dp(4);p.rightMargin=dp(4);
@@ -358,7 +358,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         item.setFocusable(true);
         item.setContentDescription(description);
         item.setOnClickListener(click);
-        item.setMinimumHeight(dp(48));
+        item.setMinimumHeight(dp(40));
         AppleStyle.quietAction(item,false);
         int kind=AppleStyle.pastelKind(icon,caption);
         ImageView circle=LogosIcons.image(this,icon,AppleStyle.pastelInk(kind));

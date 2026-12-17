@@ -131,7 +131,7 @@ public final class CoverNowPlayingActivity extends Activity {
         idle.addView(live, liveP);
         Button recent = AppleStyle.button(this, "최근 설교 이어듣기", false);
         AppleStyle.quietAction(recent, false);
-        recent.setMinimumHeight(dp(48));
+        recent.setMinimumHeight(dp(40));
         recent.setOnClickListener(v -> openLastSermon());
         LinearLayout.LayoutParams recentP = new LinearLayout.LayoutParams(-1, -2);
         recentP.topMargin = dp(8);

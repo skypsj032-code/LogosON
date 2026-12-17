@@ -129,7 +129,7 @@ final class SermonBrowser {
         Button yearButton=AppleStyle.button(home,year,false);
         LogosIcons.end(yearButton,LogosIcons.Icon.DOWN);
         yearButton.setTextSize(14);
-        yearButton.setMinHeight(dp(48));
+        yearButton.setMinHeight(dp(40));
         yearButton.setPadding(dp(12),0,dp(36),0);
         yearButton.setContentDescription("예배 연도 선택, 현재 "+year);
         yearButton.setOnClickListener(v->pickYear());
@@ -137,7 +137,7 @@ final class SermonBrowser {
         Button filterButton=AppleStyle.button(home,applied==0?"필터":"필터 · "+applied,false);
         LogosIcons.end(filterButton,LogosIcons.Icon.DOWN);
         filterButton.setTextSize(14);
-        filterButton.setMinHeight(dp(48));
+        filterButton.setMinHeight(dp(40));
         filterButton.setPadding(dp(12),0,dp(36),0);
         filterButton.setContentDescription("말씀 주제와 예배 종류 필터");
         filterButton.setOnClickListener(v->pickFilters());

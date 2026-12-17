@@ -472,7 +472,7 @@ public final class ChurchGuideActivity extends Activity {
             date.setPadding(0, dp(6), 0, 0);
             articlePage.addView(date, full());
         }
-        TextView loading = AppleStyle.label(this, "", 16, AppleStyle.SECONDARY, false); loading.setMinHeight(dp(48)); loading.setContentDescription("본문을 불러오는 중"); AppleStyle.pulse(loading);
+        TextView loading = AppleStyle.label(this, "", 16, AppleStyle.SECONDARY, false); loading.setMinHeight(dp(40)); loading.setContentDescription("본문을 불러오는 중"); AppleStyle.pulse(loading);
         loading.setPadding(0, dp(16), 0, 0);
         articlePage.addView(loading, full());
         int request = ++articleRequest;
@@ -769,7 +769,7 @@ public final class ChurchGuideActivity extends Activity {
     private Button readerButton(String label) {
         Button button = AppleStyle.button(this, label, false);
         AppleStyle.quietAction(button, false);
-        button.setMinimumHeight(dp(48));
+        button.setMinimumHeight(dp(40));
         return button;
     }
 

@@ -409,7 +409,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
     private Button libraryAction(String title){
         Button action=AppleStyle.button(this,title,false);
         action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        action.setMinimumHeight(dp(48));
+        action.setMinimumHeight(dp(40));
         action.setPadding(dp(14),dp(5),dp(13),dp(5));
         action.setBackground(AppleStyle.pressable(this,AppleStyle.glass(this,999)));
         action.setTextColor(AppleStyle.INK);

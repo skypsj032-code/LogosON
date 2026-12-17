@@ -100,7 +100,7 @@ final class HomeVideoCards {
             }
             Button download=bindDownload(customAudio!=null?actions:actionRow,name,offlineDate,url,content,alternate,false,customAudio!=null);
             if(customAudio==null){
-                download.setMinimumHeight(dp(48));
+                download.setMinimumHeight(dp(40));
                 download.setGravity(Gravity.CENTER);
                 LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(48));
                 size.leftMargin=dp(8);
@@ -179,7 +179,7 @@ final class HomeVideoCards {
         Button resumeChip=button("이어듣기");
         resumeChip.setTag(RESUME_CHIP_TAG);
         resumeChip.setTextSize(14);
-        resumeChip.setMinimumHeight(dp(48));
+        resumeChip.setMinimumHeight(dp(40));
         resumeChip.setContentDescription(meta.name+" 이어듣기");
         AppleStyle.quietAction(resumeChip,false);
         LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
@@ -209,7 +209,7 @@ final class HomeVideoCards {
         LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
         action.setContentDescription(name+" "+label);
         action.setMinWidth(0);action.setMinimumWidth(0);
-        action.setMinimumHeight(dp(48));
+        action.setMinimumHeight(dp(40));
         AppleStyle.quietAction(action,false);
         parent.addView(action,split&&parent.getOrientation()==LinearLayout.HORIZONTAL?
             new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-2,-2));

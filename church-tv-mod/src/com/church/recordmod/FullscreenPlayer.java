@@ -125,7 +125,7 @@ final class FullscreenPlayer {
     private Button button(String text,String description){
         Button b=new Button(activity);b.setText(text);b.setAllCaps(false);b.setTextSize(14);
         b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);
-        b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
+        b.setMinHeight(dp(40));b.setMinimumHeight(dp(40));
         b.setPadding(dp(7),0,dp(7),0);
         // No setSingleLine here: it makes the layout very wide and LogosIcons.CenteredIcon then pushes the icon outside the button.
         b.setMaxLines(1);

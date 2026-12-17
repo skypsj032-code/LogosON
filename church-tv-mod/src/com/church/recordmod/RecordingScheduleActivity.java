@@ -161,7 +161,7 @@ public final class RecordingScheduleActivity extends Activity {
         waiting.setText("방송 시작까지 기다리기");
         waiting.setTextColor(AppleStyle.INK);
         waiting.setTextSize(14);
-        waiting.setMinimumHeight(dp(48));
+        waiting.setMinimumHeight(dp(40));
         waiting.setPadding(dp(13),dp(7),dp(13),dp(7));
         waiting.setSwitchPadding(dp(12));
         waiting.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
@@ -256,7 +256,7 @@ public final class RecordingScheduleActivity extends Activity {
         }
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(48));
+        row.setMinimumHeight(dp(40));
         row.setPadding(dp(13),dp(7),dp(12),dp(7));
         row.setFocusable(true);
         AppleStyle.quietAction(row,false);

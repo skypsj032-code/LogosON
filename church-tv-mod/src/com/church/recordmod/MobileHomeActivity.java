@@ -599,12 +599,12 @@ public final class MobileHomeActivity extends Activity {
         head.addView(headerSpace,new LinearLayout.LayoutParams(0,1,1));
         homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
-        homeEdit.setMinimumHeight(dp(48));
+        homeEdit.setMinimumHeight(dp(40));
         homeEdit.setOnClickListener(v->board.setHomeEditing(false));
         addHomeCard=AppleStyle.button(this,"카드 추가",false);
         AppleStyle.quietAction(addHomeCard,false);
         addHomeCard.setTextSize(13);
-        addHomeCard.setMinimumHeight(dp(48));
+        addHomeCard.setMinimumHeight(dp(40));
         addHomeCard.setOnClickListener(v->board.showHomeCardChoices());
         head.addView(addHomeCard,new LinearLayout.LayoutParams(-2,-2));
         head.addView(homeEdit,new LinearLayout.LayoutParams(-2,-2));
