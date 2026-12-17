@@ -399,37 +399,34 @@ public final class AppleStyle {
         return screenHeader(activity,title,trailing,null);
     }
     static View screenHeader(Activity activity,String title,View trailing,Runnable backAction){
-        FrameLayout header=new FrameLayout(activity);
-        // Top bar separation: distinct surface + bottom divider.
-        GradientDrawable bar=new GradientDrawable();
-        bar.setColor(CANVAS);
-        bar.setStroke(0,0);
-        header.setBackground(bar);
-        View divider=new View(activity);
-        divider.setBackgroundColor(SEPARATOR);
-        header.addView(divider,new FrameLayout.LayoutParams(-1,dp(activity,1),Gravity.BOTTOM));
-        
-        TextView heading=label(activity,title,18,INK,true);
-        heading.setGravity(Gravity.CENTER);
-        heading.setMinHeight(dp(activity,48));
-        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);
-        centered.setMarginStart(dp(activity,52));
-        centered.setMarginEnd(dp(activity,52));
-        header.addView(heading,centered);
+        // Standard top bar: back icon, left-aligned title, optional trailing action.
+        LinearLayout header=new LinearLayout(activity);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setBackgroundColor(CANVAS);
+        header.setPadding(dp(activity,8),dp(activity,6),dp(activity,8),dp(activity,6));
         View back=LogosIcons.button(activity,LogosIcons.Icon.BACK,"뒤로");
         quietAction(back,false);
         back.setOnClickListener(v->{
             if(backAction!=null)backAction.run();
             else LogosNavigation.backOrHome(activity);
         });
-        header.addView(back,new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),
-            Gravity.START|Gravity.CENTER_VERTICAL));
+        header.addView(back,new LinearLayout.LayoutParams(dp(activity,44),dp(activity,44)));
+        TextView heading=label(activity,title,20,INK,true);
+        heading.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        heading.setSingleLine(true);
+        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         if(trailing!=null){
             quietAction(trailing,false);
-            header.addView(trailing,new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),
-                Gravity.END|Gravity.CENTER_VERTICAL));
+            header.addView(trailing,new LinearLayout.LayoutParams(dp(activity,44),dp(activity,44)));
         }
-        return header;
+        LinearLayout wrapper=new LinearLayout(activity);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.addView(header,new LinearLayout.LayoutParams(-1,-2));
+        View divider=new View(activity);
+        divider.setBackgroundColor(SEPARATOR);
+        wrapper.addView(divider,new LinearLayout.LayoutParams(-1,dp(activity,1)));
+        return wrapper;
     }
     interface StepAction { void changed(int index); }
     static final class Stepper extends LinearLayout {
