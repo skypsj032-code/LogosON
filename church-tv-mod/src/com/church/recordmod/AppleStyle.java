@@ -221,8 +221,8 @@ public final class AppleStyle {
         text.setLineSpacing(0,1.15f);
         text.setTextColor(color);
         text.setIncludeFontPadding(true);
-        if(bold)text.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        else text.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+        text.setTypeface(Typeface.create(bold?"sans-serif":"sans-serif-medium",bold?Typeface.BOLD:Typeface.NORMAL));
+        text.setLetterSpacing(0.01f);
         return text;
     }
     /** File option dialogs: one centered line, ellipsis in the middle. */
