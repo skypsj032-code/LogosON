@@ -204,10 +204,10 @@ final class FullscreenPlayer {
         play.setPadding(dp(22),dp(22),dp(22),dp(22));
         GradientDrawable playFace=new GradientDrawable();
         playFace.setShape(GradientDrawable.OVAL);
-        playFace.setColor(AppleStyle.isDark()?0xf2ffbac4:0xf24a5bc4);
+        playFace.setColor(AppleStyle.isDark()?0xf20a84ff:0xf20071e3);
         play.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x40ffffff),playFace,null));
-        play.setImageTintList(android.content.res.ColorStateList.valueOf(AppleStyle.isDark()?0xff2a0a12:Color.WHITE));
+        play.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
         play.setOnClickListener(v->{host.togglePlayback();updateControls();scheduleHide();});
         center.addView(play,new LinearLayout.LayoutParams(dp(80),dp(80)));
         forward=plainIcon(LogosIcons.Icon.REDO,"10초 앞으로");

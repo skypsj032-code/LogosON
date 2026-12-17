@@ -434,7 +434,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     /** Listening mode: blurred poster + headphones + decorative sound bars in the video slot. */
     private void buildListenArt(){
         listenArt=new FrameLayout(this);
-        listenArt.setBackground(AppleStyle.rounded(this,0xff1d1a26,28));
+        listenArt.setBackground(AppleStyle.rounded(this,AppleStyle.CONTROL,20));
         listenArt.setClipToOutline(true);
         listenPoster=new ImageView(this);
         listenPoster.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -541,7 +541,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         nextTile.addView(nextThumb,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout audioTile=row();
         audioTile.setGravity(Gravity.CENTER);
-        audioTile.setBackground(AppleStyle.rounded(this,AppleStyle.isDark()?0x33ffbac4:0xffeceefa,12));
+        audioTile.setBackground(AppleStyle.rounded(this,AppleStyle.isDark()?0x330a84ff:0xffe8f1fd,12));
         audioTile.addView(LogosIcons.image(this,LogosIcons.Icon.HEADPHONES,AppleStyle.ACCENT),
             new LinearLayout.LayoutParams(dp(24),dp(24)));
         AmbientViews.WaveBars tileWave=new AmbientViews.WaveBars(this,AppleStyle.ACCENT,6);
@@ -823,7 +823,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         forwardButton.setOnClickListener(v->skipBy(10000));
         boolean dark=AppleStyle.isDark();
         ImageButton toggle=AppleStyle.circleIcon(this,LogosIcons.Icon.PLAY,"재생",
-            dark?Color.WHITE:AppleStyle.ACCENT,dark?0xff100c12:Color.WHITE);
+            dark?Color.WHITE:AppleStyle.ACCENT,Color.WHITE);
         toggle.setTag(null);
         LogosIcons.show(toggle,LogosIcons.Icon.PLAY);
         toggle.setScaleType(ImageView.ScaleType.FIT_CENTER);

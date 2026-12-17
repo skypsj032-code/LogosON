@@ -132,7 +132,7 @@ public final class AppleStyle {
     }
     static void applySystemBars(Activity activity){
         activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff20232b:CANVAS);
-        activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff20232b:SURFACE);
+        activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff20232b:CANVAS);
         View decor=activity.getWindow().getDecorView();
         if(Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=decor.getWindowInsetsController();
@@ -278,13 +278,13 @@ public final class AppleStyle {
         button.setMinimumHeight(dp(context,48));
     }
     static int primaryFill(){return darkMode?ACCENT:ThemePalette.LIGHT_ACCENT;}
-    static int accentSurface(){return darkMode?CONTROL:0xffeceefa;}
+    static int accentSurface(){return darkMode?CONTROL:0xffe8f1fd;}
     // A ambient (2026-12) tokens. Glass is translucent; Android 12+ blurs the ambient art behind it,
     // older versions get a more opaque face instead of blur.
     static final int RECORD_RED=0xffd83350,RECORD_RED_END=0xffc62343;
     static boolean isDark(){return darkMode;}
-    static int ink2(){return darkMode?0xffefe7f0:0xff6b5f70;}
-    static int onAccent(){return darkMode?0xff3a1422:Color.WHITE;}
+    static int ink2(){return SECONDARY;}
+    static int onAccent(){return Color.WHITE;}
     static int liveDot(){return darkMode?0xffff5a75:0xffd4143c;}
     static int subtleFill(){return darkMode?0x1affffff:0x102d2438;}
     static boolean canBlur(){return Build.VERSION.SDK_INT>=31;}
