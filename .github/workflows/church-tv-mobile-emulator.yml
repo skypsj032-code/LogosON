@@ -3,6 +3,12 @@ on:
   push:
     paths: [".github/workflows/church-tv-mobile-emulator.yml"]
   workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Build workflow run id to download the APK from (empty = latest successful build on logosbox/android)"
+        required: false
+        default: ""
+        type: string
 permissions:
   contents: read
   actions: read
@@ -17,7 +23,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p mobile-apk
-          gh run download 42789659654 --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir mobile-apk
+          RUN_ID="${{ inputs.build_run_id }}"
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-church-tv-mod.yml --branch logosbox/android --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          fi
+          echo "Downloading APK from build run $RUN_ID"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name Church-TV-PIP-Background-Recording-APK --dir mobile-apk
           test -s mobile-apk/church_tv_mod_pip_background_recording.apk
       - name: Enable KVM
         run: sudo chmod 666 /dev/kvm || true
