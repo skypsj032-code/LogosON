@@ -69,6 +69,11 @@ jobs:
             sleep 4
             adb exec-out screencap -p > mobile-pip-screen.png
             adb shell dumpsys activity activities > mobile-pip-dumpsys.txt || true
+            for A in AudioEditorActivity ChurchGuideActivity CoverNowPlayingActivity NotebookShareActivity RecordedMediaActivity RecordingDiscardActivity RecordingLibraryActivity RecordingNameActivity RecordingScheduleActivity SetupGuideActivity ShortcutActivity WidgetDurationActivity; do
+              adb shell am start -n "yonsei_church.yonsei.tv.mod/com.church.recordmod.$A" || true
+              sleep 4
+              adb exec-out screencap -p > "mobile-$A.png" || true
+            done
             adb logcat -d -v threadtime > mobile-smoke-logcat.txt
             if grep -A 18 -E 'FATAL EXCEPTION' mobile-smoke-logcat.txt | grep -q 'yonsei_church.yonsei.tv.mod'; then echo 'APP_CRASH_FOUND'; exit 1; fi
             echo 'MOBILE_HOME_PLAYER_PIP_SMOKE_PASS'
