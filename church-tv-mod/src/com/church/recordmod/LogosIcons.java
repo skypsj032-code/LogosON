@@ -110,8 +110,8 @@ final class LogosIcons {
         button.setBackground(AppleStyle.buttonBackground(context, false));
         button.setStateListAnimator(null);
         button.setPadding(0, 0, 0, 0);
-        button.setMinimumWidth(AppleStyle.dp(context, 48));
-        button.setMinimumHeight(AppleStyle.dp(context, 48));
+        button.setMinimumWidth(AppleStyle.dp(context, 40));
+        button.setMinimumHeight(AppleStyle.dp(context, 40));
         button.setScaleType(ImageView.ScaleType.CENTER);
         button.setImageTintList(AppleStyle.buttonText(false));
         button.setContentDescription(description);
@@ -121,7 +121,7 @@ final class LogosIcons {
 
     static void show(ImageView view, Icon icon) {
         if (view.getTag() == icon) return;
-        view.setImageDrawable(drawable(view.getContext(), icon, 20));
+        view.setImageDrawable(drawable(view.getContext(), icon, 17));
         view.setTag(icon);
     }
 
