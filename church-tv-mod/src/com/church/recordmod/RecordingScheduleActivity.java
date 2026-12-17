@@ -106,7 +106,7 @@ public final class RecordingScheduleActivity extends Activity {
         scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(17),dp(6),dp(17),dp(27));
+        root.setPadding(dp(24),dp(6),dp(24),dp(27));
         scroll.addView(root);
         setContentView(scroll);
         root.addView(AppleStyle.screenHeader(this,"녹화·녹음 예약"),block(0,8));
@@ -187,7 +187,7 @@ public final class RecordingScheduleActivity extends Activity {
                 chosen.set(Calendar.SECOND,0);
                 render();
             }catch(Exception e){
-                new AlertDialog.Builder(this).setTitle("예약할 수 없어요")
+                AppleStyle.dialogBuilder(this,"예약할 수 없어요")
                     .setMessage(e.getMessage()).setPositiveButton("확인",null).show();
             }
         });
@@ -196,8 +196,12 @@ public final class RecordingScheduleActivity extends Activity {
         listTitle.setTypeface(null,1);
         root.addView(listTitle,block(7,8));
         List<ScheduledRecordingManager.Job> jobs=ScheduledRecordingManager.list(this);
-        if(jobs.isEmpty())root.addView(label("아직 예약된 녹화가 없어요.",13,
-            AppleStyle.SECONDARY),block(4,12));
+        if(jobs.isEmpty()){
+            TextView empty=AppleStyle.centerLabel(this,"아직 예약된 녹화가 없어요.",13,AppleStyle.SECONDARY,false);
+            empty.setPadding(dp(18),dp(36),dp(18),dp(36));
+            empty.setBackground(AppleStyle.glass(this,28));
+            root.addView(empty,block(4,12));
+        }
         for(ScheduledRecordingManager.Job job:jobs){
             LinearLayout item=new LinearLayout(this);
             item.setOrientation(LinearLayout.HORIZONTAL);
@@ -214,8 +218,7 @@ public final class RecordingScheduleActivity extends Activity {
             item.addView(entry,new LinearLayout.LayoutParams(0,-2,1));
             Button delete=button("삭제");
             delete.setTextSize(13);
-            delete.setOnClickListener(v->new AlertDialog.Builder(this)
-                .setTitle("예약 삭제")
+            delete.setOnClickListener(v->AppleStyle.dialogBuilder(this,"예약 삭제")
                 .setMessage(job.description()+"\n이 예약을 삭제할까요?")
                 .setNegativeButton("취소",null)
                 .setPositiveButton("삭제",(dialog,which)->{
@@ -357,7 +360,7 @@ public final class RecordingScheduleActivity extends Activity {
         String[] labels={"한 번만","매일 같은 시각","매주 같은 요일"};
         int selected=ScheduledRecordingManager.DAILY.equals(repeat)?1:
             ScheduledRecordingManager.WEEKLY.equals(repeat)?2:0;
-        new AlertDialog.Builder(this).setTitle("반복 예약")
+        AppleStyle.dialogBuilder(this,"반복 예약")
             .setSingleChoiceItems(labels,selected,(d,index)->{
                 repeat=index==0?ScheduledRecordingManager.ONCE:
                     index==1?ScheduledRecordingManager.DAILY:ScheduledRecordingManager.WEEKLY;
@@ -368,7 +371,7 @@ public final class RecordingScheduleActivity extends Activity {
         ChurchQuickWidget.Variant[] options=ChurchQuickWidget.Variant.values();
         String[] labels=new String[options.length];
         for(int i=0;i<options.length;i++)labels[i]=options[i].label;
-        new AlertDialog.Builder(this).setTitle("홈 화면 위젯 추가")
+        AppleStyle.dialogBuilder(this,"홈 화면 위젯 추가")
             .setItems(labels,(dialog,index)->pinWidget(options[index]))
             .setNegativeButton("취소",null).show();
     }
@@ -381,7 +384,7 @@ public final class RecordingScheduleActivity extends Activity {
                     return;
             }catch(Exception ignored){}
         }
-        new AlertDialog.Builder(this).setTitle("홈 화면 위젯 추가")
+        AppleStyle.dialogBuilder(this,"홈 화면 위젯 추가")
             .setMessage("홈 화면의 빈 곳을 길게 누른 뒤 ‘위젯’을 여세요. 로고스박스에서 원하는 위젯을 고르세요.")
             .setPositiveButton("확인",null).show();
     }

@@ -737,7 +737,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         scroller=sc;
         sc.setFillViewport(true);
         root=column();
-        root.setPadding(dp(16),dp(12),dp(16),dp(24));
+        root.setPadding(dp(24),dp(12),dp(24),dp(24));
         root.setClipToPadding(false);
         sc.addView(root,new ScrollView.LayoutParams(-1,-2));
         phoneColumn.addView(sc,new FrameLayout.LayoutParams(-1,-1));
@@ -1593,8 +1593,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(RecordingService.activeNow){
             if(RecordingService.finishingNow){toast(RecordingService.finishingLabel());return;}
             long token=RecordingService.captureToken();
-            new android.app.AlertDialog.Builder(this)
-                .setTitle(RecordingService.recordingAudioNow?"음성 녹음 상태":"영상 녹화 상태")
+            AppleStyle.dialogBuilder(this,RecordingService.recordingAudioNow?"음성 녹음 상태":"영상 녹화 상태")
                 .setMessage(RecordingService.publicStatus())
                 .setNegativeButton(RecordingService.recordingAudioNow?"계속 녹음":"계속 녹화",null)
                 .setNeutralButton(RecordingDiscardActivity.LABEL,(d,w)->RecordingDiscardActivity.confirm(this,token))
@@ -1609,8 +1608,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             live?"라이브 영상 녹화":"영상 녹화",
             live?"라이브 음성 녹음":"음성 녹음"
         };
-        new android.app.AlertDialog.Builder(this)
-            .setTitle(live?"라이브 녹화":"영상 녹화·녹음")
+        AppleStyle.dialogBuilder(this,live?"라이브 녹화":"영상 녹화·녹음")
             .setItems(choices,(dialog,which)->{
                 if(which==0&&videoAllowed)toggleRecord(false);
                 else if(which==1&&audioAllowed)toggleRecord(true);
@@ -1621,8 +1619,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private void showPlayerMenu(){
         String[] items=live?new String[]{"화면 회전","기존 TV 화면으로 열기","재생 설정","재생 종료"}:
             new String[]{"화면 회전","10초 뒤로","기존 TV 화면으로 열기","재생 설정","재생 종료"};
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("재생 옵션")
+        AppleStyle.dialogBuilder(this,"재생 옵션")
             .setItems(items,(dialog,which)->{
                 if(live&&which>0)which++;
                 if(which==0)AppSettings.switchOrientation(this);
@@ -1630,8 +1627,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
                     if(video!=null)video.seekTo(Math.max(0,video.getCurrentPosition()-10000));
                 }else if(which==2)openOriginalPlayer();
                 else if(which==3)navigateTo(new Intent(this,SettingsActivity.class));
-                else if(which==4)new android.app.AlertDialog.Builder(this)
-                    .setTitle("재생을 종료할까요?")
+                else if(which==4)AppleStyle.dialogBuilder(this,"재생을 종료할까요?")
                     .setMessage("재생 중인 영상이 완전히 종료돼요. 녹화 중인 파일 저장에는 영향을 주지 않아요.")
                     .setNegativeButton("취소",null)
                     .setPositiveButton("재생 종료",(d,w)->{

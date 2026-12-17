@@ -182,8 +182,8 @@ public final class RecordingNameActivity extends Activity {
         body.setPadding(0,dp(15),0,dp(12));
         scroll.addView(body);
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        TextView status=AppleStyle.label(this,"보관함에 저장됨",14,AppleStyle.GREEN,true);
-        body.addView(status);
+        TextView status=AppleStyle.centerLabel(this,"보관함에 저장됨",14,AppleStyle.GREEN,true);
+        body.addView(status,new LinearLayout.LayoutParams(-1,-2));
         String format=extension.replace(".","").toUpperCase(Locale.ROOT);
         java.util.regex.Matcher automatic=RecordingNamePolicy.AUTO_FILE.matcher(filename);
         boolean generated=automatic.matches();
@@ -221,6 +221,8 @@ public final class RecordingNameActivity extends Activity {
         Button rename=AppleStyle.button(this,"이름 변경",false);
         AppleStyle.quietAction(rename,false);
         rename.setTextColor(AppleStyle.ACCENT);
+        rename.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        rename.setPadding(0,0,dp(11),0);
         rename.setOnClickListener(v->{editingName=true;draw();});
         fileCard.addView(rename,new LinearLayout.LayoutParams(-2,dp(48)));
         LinearLayout.LayoutParams fileSpace=new LinearLayout.LayoutParams(-1,-2);
@@ -245,8 +247,7 @@ public final class RecordingNameActivity extends Activity {
     }
 
     private void showResult(String name,String uri){
-        new AlertDialog.Builder(this)
-            .setTitle("파일 이름 저장 완료")
+        AppleStyle.dialogBuilder(this,"파일 이름 저장 완료")
             .setMessage(name)
             .setPositiveButton("재생",(d,w)->play(uri,name))
             .setNegativeButton("보관함",(d,w)->{

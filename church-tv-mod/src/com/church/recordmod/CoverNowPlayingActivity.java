@@ -78,7 +78,7 @@ public final class CoverNowPlayingActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(16), dp(18), dp(16), dp(18));
+        root.setPadding(dp(24), dp(18), dp( 24), dp(18));
         root.setBackgroundColor(AppleStyle.CANVAS);
         TextView heading = AppleStyle.label(this, "지금 재생 중", 17, AppleStyle.INK, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) AppleStyle.accessibilityHeading(heading);

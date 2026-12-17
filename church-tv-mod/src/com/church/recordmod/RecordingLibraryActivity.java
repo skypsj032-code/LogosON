@@ -311,12 +311,14 @@ final class RecordingLibraryScreen extends ContextWrapper {
             notebookSelection?"NotebookLM에서 사용할 녹음이나 영상 하나를 골라 주세요.":
                 "보관함 전체 "+files.size()+"개  ·  "+size(bytes),
             13,AppleStyle.SECONDARY,false);
+        if(notebookSelection)AppleStyle.centerText(summary);
         list.addView(summary,block(0,10));
         wasDownloading=OfflineDownloadService.isActive();
         offlineProgress=null;
         boolean showsDownloads=!notebookSelection&&("all".equals(filter)||"offline".equals(filter));
         if(wasDownloading&&showsDownloads){
             offlineProgress=AppleStyle.label(this,OfflineDownloadService.status(),13,AppleStyle.ACCENT,true);
+            offlineProgress.setGravity(Gravity.CENTER);
             offlineProgress.setPadding(dp(12),dp(10),dp(12),dp(10));
             offlineProgress.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,12));
             list.addView(offlineProgress,block(0,10));
@@ -453,16 +455,15 @@ final class RecordingLibraryScreen extends ContextWrapper {
             labels[i]=(file.getName().startsWith("capture_audio_")?"음성 녹음":"영상 녹화")+
                 " · "+dates.format(new Date(file.lastModified()))+" · "+size(file.length());
         }
-        new AlertDialog.Builder(this).setTitle("저장되지 않은 녹화 원본")
+        AppleStyle.dialogBuilder(activity,"저장되지 않은 녹화 원본")
             .setItems(labels,(dialog,index)->showRecoveryOptions(files.get(index),labels[index]))
             .setNegativeButton("닫기",null).show();
     }
     private void showRecoveryOptions(File file,String label){
-        new AlertDialog.Builder(this).setTitle("녹화를 다시 저장할까요?")
+        AppleStyle.dialogBuilder(activity,"녹화를 다시 저장할까요?")
             .setMessage(label+"\n\n저장에 실패해도 녹화 원본은 남아요.")
             .setNegativeButton("취소",null)
-            .setNeutralButton("원본 삭제",(d,w)->new AlertDialog.Builder(this)
-                .setTitle("녹화 원본을 삭제할까요?")
+            .setNeutralButton("원본 삭제",(d,w)->AppleStyle.dialogBuilder(activity,"녹화 원본을 삭제할까요?")
                 .setMessage("삭제한 원본은 복구할 수 없어요.")
                 .setNegativeButton("취소",null)
                 .setPositiveButton("삭제",(confirm,which)->{
@@ -481,8 +482,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
     }
     private void restoreCapture(File file){
         if(recoveryWaiting!=null)return;
-        recoveryWaiting=new AlertDialog.Builder(this)
-            .setTitle("녹화 원본 저장 중")
+        recoveryWaiting=AppleStyle.dialogBuilder(activity,"녹화 원본 저장 중")
             .setMessage("파일을 확인하고 있어요. 잠시만 기다려 주세요.")
             .setCancelable(false).show();
         final android.content.Context app=getApplicationContext();
@@ -497,11 +497,11 @@ final class RecordingLibraryScreen extends ContextWrapper {
                 if(activity.isFinishing()||activity.isDestroyed()||!list.isAttachedToWindow()||recordingReadyReceiver==null)return;
                 show();
                 if(saved==null){
-                    new AlertDialog.Builder(this).setTitle("다시 저장하지 못했어요")
+                    AppleStyle.dialogBuilder(activity,"다시 저장하지 못했어요")
                         .setMessage("녹화 원본은 남아 있어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.")
                         .setPositiveButton("확인",null).show();
                 }else{
-                    new AlertDialog.Builder(this).setTitle("녹화 원본을 저장했어요")
+                    AppleStyle.dialogBuilder(activity,"녹화 원본을 저장했어요")
                         .setMessage(saved.name+(saved.rawFallback?
                             "\n원본 형식으로 저장했어요. 재생 여부를 확인해 주세요.":""))
                         .setPositiveButton("확인",null).show();
@@ -661,7 +661,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         panel.addView(AppleStyle.label(this,title,18,AppleStyle.INK,true));
         panel.addView(AppleStyle.label(this,details,13,AppleStyle.SECONDARY,false),block(4,8));
         panel.addView(AppleStyle.label(this,"음성을 준비한 뒤 보낼 수 있어요.",14,AppleStyle.INK,false));
-        new AlertDialog.Builder(this).setTitle("선택한 파일")
+        AppleStyle.dialogBuilder(activity,"선택한 파일")
             .setView(panel).setNegativeButton("취소",null)
             .setPositiveButton("음성 준비",(dialog,which)->{
                 activity.setResult(Activity.RESULT_OK,NotebookShare.mediaData(activity,entry.uri,entry.mime,entry.name));
@@ -708,7 +708,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         }
     }
     private void delete(Entry e){
-        new AlertDialog.Builder(this).setTitle(e.offline?"다운로드 삭제":"녹화 파일 삭제")
+        AppleStyle.dialogBuilder(activity,e.offline?"다운로드 삭제":"녹화 파일 삭제")
             .setMessage(e.name+"\n삭제한 파일은 복구할 수 없어요.")
             .setNegativeButton("취소",null)
             .setPositiveButton("삭제",(d,w)->{

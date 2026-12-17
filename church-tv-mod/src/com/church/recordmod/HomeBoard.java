@@ -215,7 +215,7 @@ final class HomeBoard {
         available.removeAll(homeCards);
         String[] labels=new String[available.size()];
         for(int i=0;i<labels.length;i++)labels[i]=available.get(i).title;
-        new AlertDialog.Builder(home).setTitle("카드 추가").setItems(labels,(dialog,which)->{
+        AppleStyle.dialogBuilder(home,"카드 추가").setItems(labels,(dialog,which)->{
             HomeLayout.Card card=available.get(which);
             java.util.Map<ChurchGuideData.NewsTopic,LinearLayout> topics=new java.util.EnumMap<>(ChurchGuideData.NewsTopic.class);
             ChurchGuideData.Archive archive=new ChurchGuideData.Archive(ChurchGuideData::news);
@@ -641,10 +641,7 @@ final class HomeBoard {
     }
 
     void loadHomeNewspaper(LinearLayout list){
-        final TextView[] status=new TextView[1];
-        home.loadingSkeleton(list,3,"최근 기사를 불러오는 중…");
-        if(list.getChildAt(list.getChildCount()-1) instanceof TextView)
-            status[0]=(TextView)list.getChildAt(list.getChildCount()-1);
+        final TextView status=home.loadingSkeleton(list,3,"최근 기사를 불러오는 중…");
         final int job=home.pageGeneration();
         home.pageWorkers().execute(()->{
             try{
@@ -655,8 +652,7 @@ final class HomeBoard {
                     try{
                         if(home.isFinishing()||job!=home.pageGeneration())return;
                         if(articles.isEmpty()){
-                            if(status[0]!=null)status[0].setText("아직 올라온 기사가 없어요.");
-                            list.setMinimumHeight(0);
+                            home.showSkeletonStatus(list,status,"아직 올라온 기사가 없어요.");
                             return;
                         }
                         list.removeAllViews();
@@ -698,12 +694,10 @@ final class HomeBoard {
                 AppLog.w("LogosboxHome","church page load failed",unavailable);
                 home.uiHandler().post(()->{
                     if(home.isFinishing()||job!=home.pageGeneration())return;
-                    if(status[0]!=null){
-                        status[0].setText("기사를 불러오지 못했어요. 눌러서 다시 시도");
-                        status[0].setMinimumHeight(home.dp(48));
-                        status[0].setFocusable(true);
-                        status[0].setOnClickListener(v->loadHomeNewspaper(list));
-                    }
+                    home.showSkeletonStatus(list,status,"기사를 불러오지 못했어요. 눌러서 다시 시도");
+                    status.setMinimumHeight(home.dp(48));
+                    status.setFocusable(true);
+                    status.setOnClickListener(v->loadHomeNewspaper(list));
                 });
             }
         });
@@ -836,10 +830,7 @@ final class HomeBoard {
         preview.removeAllViews();
         if(count==0)return;
         final int job=home.pageGeneration();
-        final TextView[] status=new TextView[1];
-        home.loadingSkeleton(preview,Math.min(3,Math.max(1,count)),"최근 교우소식을 불러오는 중…");
-        if(preview.getChildAt(preview.getChildCount()-1) instanceof TextView)
-            status[0]=(TextView)preview.getChildAt(preview.getChildCount()-1);
+        final TextView status=home.loadingSkeleton(preview,Math.min(3,Math.max(1,count)),"최근 교우소식을 불러오는 중…");
         home.pageWorkers().execute(()->{
             try{
                 ChurchGuideData.EntryPage recent;
@@ -852,10 +843,8 @@ final class HomeBoard {
                 home.uiHandler().post(()->{
                     try{
                         if(home.isFinishing()||job!=home.pageGeneration()||!preview.isAttachedToWindow())return;
-                        if(status[0]==null||!status[0].isAttachedToWindow())return;
                         if(recent.entries.isEmpty()){
-                            status[0].setText("아직 올라온 교우소식이 없어요.");
-                            preview.setMinimumHeight(0);
+                            home.showSkeletonStatus(preview,status,"아직 올라온 교우소식이 없어요.");
                             return;
                         }
                         preview.removeAllViews();
@@ -901,7 +890,7 @@ final class HomeBoard {
             }catch(java.io.IOException error){
                 AppLog.w("LogosboxHome","member news failed",error);
                 home.uiHandler().post(()->{
-                    if(status[0]!=null)status[0].setText("최근 교우소식을 불러오지 못했어요.");
+                    home.showSkeletonStatus(preview,status,"최근 교우소식을 불러오지 못했어요.");
                 });
             }
         });
@@ -953,8 +942,7 @@ final class HomeBoard {
                         quickRecordStatus.setText((audio?"녹음":"녹화")+" 시작 안 됨 · "+reason);
                         quickRecordStatus.setTextColor(AppleStyle.ACCENT);
                     }
-                    new android.app.AlertDialog.Builder(home)
-                        .setTitle(audio?"지금은 라이브 녹음을 시작할 수 없어요":"지금은 라이브 녹화를 시작할 수 없어요")
+                    AppleStyle.dialogBuilder(home,audio?"지금은 라이브 녹음을 시작할 수 없어요":"지금은 라이브 녹화를 시작할 수 없어요")
                         .setMessage(reason+"\n\n홈의 라이브 화면에서 방송이 진행되는지 확인해 주세요.")
                         .setPositiveButton("라이브 화면",(d,w)->home.choose("live"))
                         .setNegativeButton("닫기",null).show();
@@ -1015,9 +1003,9 @@ final class HomeBoard {
             default:
                 home.pageHeading(tile.body,card.title,null);
                 LinearLayout panel=home.menuGroup(tile.body);
-                TextView status=home.text("최근 소식을 확인하는 중…",13,AppleStyle.SECONDARY,false);
+                TextView status=AppleStyle.centerLabel(home,"최근 소식을 확인하는 중…",13,AppleStyle.SECONDARY,false);
                 status.setPadding(home.dp(15),home.dp(11),home.dp(15),home.dp(11));
-                panel.addView(status);
+                panel.addView(status,new LinearLayout.LayoutParams(-1,-2));
                 topics.put(card.topic,panel);
                 break;
         }
@@ -1058,7 +1046,7 @@ final class HomeBoard {
             if(!homeEditing&&card.isChurchGuide()){
                 if(guide==null){
                     if(index+1<homeCards.size()&&homeCards.get(index+1).isChurchGuide())
-                        home.homePage().addView(home.text("교회 안내",21,AppleStyle.INK,true),home.verticalSpace(0,0));
+                        home.homePage().addView(home.text("교회 안내",18,AppleStyle.INK,true),home.verticalSpace(0,0));
                     guide=home.menuGroup();
                 }else{
                     View separator=new View(home);
@@ -1088,10 +1076,7 @@ final class HomeBoard {
     void loadHomeVideoFeed(LinearLayout parent){
         home.pageHeading(parent,"최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
         final LinearLayout feed=home.column();
-        TextView loading=home.text("최근 영상 불러오는 중…",13,AppleStyle.SECONDARY,false);
-        loading.setGravity(Gravity.CENTER);
-        loading.setPadding(home.dp(5),home.dp(26),home.dp(5),home.dp(27));
-        feed.addView(loading);
+        feed.addView(AppleStyle.spinner(home,"최근 영상을 불러오는 중"));
         parent.addView(feed,home.verticalSpace(0,4));
         final int job=home.pageGeneration();
         home.pageWorkers().execute(()->{
@@ -1105,9 +1090,9 @@ final class HomeBoard {
                     try{
                         boolean foundWorship=false;
                         if(sections.length()==0){
-                            TextView empty=home.text("아직 표시할 최신 영상이 없어요.",14,AppleStyle.SECONDARY,false);
-                            empty.setPadding(home.dp(7),home.dp(20),home.dp(7),home.dp(20));
-                            feed.addView(empty);
+                            TextView empty=AppleStyle.centerLabel(home,"아직 표시할 최신 영상이 없어요.",14,AppleStyle.SECONDARY,false);
+                            empty.setPadding(home.dp(16),home.dp(20),home.dp(16),home.dp(20));
+                            feed.addView(empty,new LinearLayout.LayoutParams(-1,-2));
                         }
                         for(int i=0;i<sections.length();i++){
                             JSONObject section=sections.optJSONObject(i);
@@ -1139,8 +1124,9 @@ final class HomeBoard {
                         if(!foundWorship)addOfflineWorshipEntry();
                     }catch(Exception renderError){
                         AppLog.e("LogosboxMotion","Home feed render failed",renderError);
-                        TextView note=home.text("영상 목록을 표시하지 못했어요.",13,AppleStyle.SECONDARY,false);
-                        feed.addView(note);
+                        TextView note=AppleStyle.centerLabel(home,"영상 목록을 표시하지 못했어요.",13,AppleStyle.SECONDARY,false);
+                        note.setPadding(home.dp(16),home.dp(14),home.dp(16),home.dp(14));
+                        feed.addView(note,new LinearLayout.LayoutParams(-1,-2));
                     }finally{
                         home.useContentTarget(null);
                     }
@@ -1158,10 +1144,10 @@ final class HomeBoard {
                 home.uiHandler().post(()->{
                     if(home.isFinishing()||job!=home.pageGeneration()||!"home".equals(home.screenMode()))return;
                     feed.removeAllViews();
-                    TextView note=home.text("영상 목록을 불러오지 못했어요. 연결을 확인해 주세요.",
+                    TextView note=AppleStyle.centerLabel(home,"영상 목록을 불러오지 못했어요. 연결을 확인해 주세요.",
                         13,AppleStyle.SECONDARY,false);
-                    note.setPadding(home.dp(5),home.dp(14),home.dp(5),home.dp(6));
-                    feed.addView(note);
+                    note.setPadding(home.dp(16),home.dp(14),home.dp(16),home.dp(6));
+                    feed.addView(note,new LinearLayout.LayoutParams(-1,-2));
                     Button retry=home.button("영상 목록 다시 불러오기");
                     retry.setOnClickListener(v->home.refreshHomeContent());
                     feed.addView(retry,home.verticalSpace(3,14));
@@ -1174,8 +1160,9 @@ final class HomeBoard {
 
     void addOfflineWorshipEntry(){
         sectionHeader("예배",()->home.choose("sermons"));
-        TextView note=home.text("저장된 목록에서도 예배를 찾을 수 있어요.",13,AppleStyle.SECONDARY,false);
-        note.setPadding(home.dp(4),home.dp(4),home.dp(4),home.dp(8));home.resultsParent().addView(note);
+        TextView note=AppleStyle.centerLabel(home,"저장된 목록에서도 예배를 찾을 수 있어요.",13,AppleStyle.SECONDARY,false);
+        note.setPadding(home.dp(16),home.dp(4),home.dp(16),home.dp(8));
+        home.resultsParent().addView(note,new LinearLayout.LayoutParams(-1,-2));
     }
 
     String keyForTitle(String category){

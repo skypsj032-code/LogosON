@@ -273,7 +273,7 @@ public final class MobileHomeActivity extends Activity {
             moveTaskToBack(true);
             return;
         }
-        new android.app.AlertDialog.Builder(this).setTitle("앱을 나갈까요?")
+        AppleStyle.dialogBuilder(this,"앱을 나갈까요?")
             .setMessage("재생을 계속 들으며 나가거나 재생을 종료할 수 있어요. 진행 중인 녹화는 계속돼요.")
             .setNegativeButton("계속 듣기",(d,w)->moveTaskToBack(true))
             .setNeutralButton("취소",null)
@@ -633,7 +633,7 @@ public final class MobileHomeActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         attachSermonScroll(scroll);
         page=column();
-        page.setPadding(dp(16),dp(8),dp(16),dp(28));
+        page.setPadding(dp(24),dp(8),dp(24),dp(28));
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         // Both old and new pages remain in this stage during 240ms navigation
         // transitions. The persistent app header and tabs never flash.
@@ -865,7 +865,7 @@ public final class MobileHomeActivity extends Activity {
             scroll.setVerticalScrollBarEnabled(false);
             attachSermonScroll(scroll);
             page=column();
-            page.setPadding(dp(16),dp(14),dp(16),dp(28));
+            page.setPadding(dp(24),dp(14),dp(24),dp(28));
             scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         }
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
@@ -1157,11 +1157,13 @@ public final class MobileHomeActivity extends Activity {
     }
     void pageHeading(LinearLayout parent,String main,String desc,boolean liveGuide){
         TextView header=text(main,21,AppleStyle.INK,true);
-        header.setPadding(0,dp(7),0,dp(7));
+        header.setGravity(Gravity.CENTER);
+        header.setPadding(dp(16),dp(7),dp(16),dp(7));
         parent.addView(header,verticalSpace(0,0));
         if(desc!=null&&!desc.isEmpty()){
             TextView note=text(desc,13,liveGuide?AppleStyle.GUIDE_ON_CANVAS:AppleStyle.SECONDARY,false);
-            note.setPadding(0,0,0,dp(11));
+            note.setGravity(Gravity.CENTER);
+            note.setPadding(dp(16),0,dp(16),dp(11));
             parent.addView(note,verticalSpace(0,3));
         }
     }
@@ -1180,12 +1182,17 @@ public final class MobileHomeActivity extends Activity {
         }
     }
     void loading(String name){
-        TextView p=text(name+" 불러오는 중…",14,AppleStyle.SECONDARY,false);
-        p.setGravity(Gravity.CENTER);
-        p.setPadding(0,dp(26),0,dp(24));
-        page.addView(p,verticalSpace(4,8));
+        // Animation instead of text; name stays as accessibility description only.
+        android.widget.ProgressBar spinner=new android.widget.ProgressBar(this);
+        spinner.setContentDescription(name+" 불러오는 중");
+        spinner.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout wrap=new LinearLayout(this);
+        wrap.setGravity(Gravity.CENTER);
+        wrap.setPadding(0,dp(26),0,dp(24));
+        wrap.addView(spinner,new LinearLayout.LayoutParams(dp(36),dp(36)));
+        page.addView(wrap,verticalSpace(4,8));
     }
-    void loadingSkeleton(LinearLayout parent,int rows,String message){
+    TextView loadingSkeleton(LinearLayout parent,int rows,String message){
         parent.removeAllViews();
         parent.setMinimumHeight(dp(rows*52+18));
         for(int i=0;i<rows;i++){
@@ -1193,13 +1200,36 @@ public final class MobileHomeActivity extends Activity {
             GradientDrawable placeholder=bg(AppleStyle.SURFACE,8);
             placeholder.setStroke(0,0); // card edge is for cards only
             line.setBackground(placeholder);
+            // Shimmer pulse replaces the "불러오는 중" caption.
+            android.animation.ObjectAnimator pulse=android.animation.ObjectAnimator.ofFloat(line,"alpha",0.35f,1f);
+            pulse.setDuration(700);
+            pulse.setStartDelay(i*120L);
+            pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            pulse.start();
+            line.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                @Override public void onViewAttachedToWindow(View v){}
+                @Override public void onViewDetachedFromWindow(View v){pulse.cancel();}
+            });
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-1,dp(14));
             slot.topMargin=dp(i==0?0:10);
             parent.addView(line,slot);
         }
-        TextView status=text(message,13,AppleStyle.SECONDARY,false);
-        status.setPadding(dp(2),dp(12),dp(2),dp(8));
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        parent.setContentDescription(message);
+        parent.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        // Hidden status line: caller shows it (centered) only for empty/error.
+        TextView status=AppleStyle.centerLabel(this,"",13,AppleStyle.SECONDARY,false);
+        status.setPadding(dp(16),dp(14),dp(16),dp(14));
+        status.setVisibility(View.GONE);
+        parent.addView(status,new LinearLayout.LayoutParams(-1,-2));
+        return status;
+    }
+    /** Replaces skeleton placeholders with a centered empty/error status line. */
+    void showSkeletonStatus(LinearLayout parent,TextView status,String message){
+        parent.removeAllViews();
+        parent.setMinimumHeight(0);
+        status.setText(message);
+        status.setVisibility(View.VISIBLE);
         parent.addView(status,new LinearLayout.LayoutParams(-1,-2));
     }
     String encoded(String s){

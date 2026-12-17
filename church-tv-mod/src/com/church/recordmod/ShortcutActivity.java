@@ -21,7 +21,7 @@ public final class ShortcutActivity extends Activity {
         } else if ("com.church.recordmod.shortcut.NEWS".equals(action)) {
             guide(ChurchGuideActivity.NEWS);
         } else if ("com.church.recordmod.shortcut.RECORD".equals(action)) {
-            new AlertDialog.Builder(this).setTitle("라이브 음성을 녹음할까요?")
+            AppleStyle.dialogBuilder(this,"라이브 음성을 녹음할까요?")
                 .setMessage("로고스박스가 방송을 확인하고 휴대폰에서 녹음을 시작해요.")
                 .setNegativeButton("취소", null)
                 .setPositiveButton("녹음 시작", (dialog, choice) -> {

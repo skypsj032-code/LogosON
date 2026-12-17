@@ -193,7 +193,7 @@ final class HomeVideoCards {
     private void confirmResume(String content,String title,String alternate,String date,String url,Runnable play){
         String key=SermonPlaybackResume.key(content,alternate,url,date);
         if(SermonPlaybackResume.read(home,key)<=0){play.run();return;}
-        new android.app.AlertDialog.Builder(home).setTitle(title)
+        AppleStyle.dialogBuilder(home,title)
             .setMessage("이전에 듣던 위치가 있어요.")
             .setNegativeButton("처음부터",(dialog,which)->{SermonPlaybackResume.clear(home,key);play.run();})
             .setPositiveButton("이어듣기",(dialog,which)->

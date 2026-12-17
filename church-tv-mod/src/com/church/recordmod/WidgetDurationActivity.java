@@ -90,7 +90,7 @@ public final class WidgetDurationActivity extends Activity {
         sc.setFillViewport(true);
         sc.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout root=vertical();
-        root.setPadding(dp(18),dp(6),dp(18),dp(24));
+        root.setPadding(dp(24),dp(6),dp(24),dp(24));
         sc.addView(root);
         setContentView(sc);
         root.addView(AppleStyle.screenHeader(this,"위젯 녹화 설정"),margins(0,12));
@@ -110,6 +110,7 @@ public final class WidgetDurationActivity extends Activity {
         root.addView(hint,margins(2,8));
 
         Button presets=action("녹화 시간 빠른 선택");
+        AppleStyle.rowButton(presets);
         presets.setTextSize(13);
         presets.setOnClickListener(v->{
             int[] minutes={0,30,60,120,180,360,720,1440};
@@ -119,7 +120,7 @@ public final class WidgetDurationActivity extends Activity {
                 selected=java.util.Arrays.binarySearch(minutes,Integer.parseInt(durationInput.getText().toString()));
                 if(selected<0)selected=-1;
             }catch(Exception ignored){}
-            new AlertDialog.Builder(this).setTitle("녹화 길이 빠른 선택")
+            AppleStyle.dialogBuilder(this,"녹화 길이 빠른 선택")
                 .setSingleChoiceItems(names,selected,(dialog,index)->{
                     durationInput.setText(String.valueOf(minutes[index]));
                     dialog.dismiss();
@@ -183,7 +184,7 @@ public final class WidgetDurationActivity extends Activity {
                 " · 라이브 대기 "+waiting+"분",Toast.LENGTH_LONG).show();
             finish();
         }catch(Exception error){
-            new AlertDialog.Builder(this).setTitle("설정 오류")
+            AppleStyle.dialogBuilder(this,"설정 오류")
                 .setMessage(error.getMessage()).setPositiveButton("확인",null).show();
         }
     }

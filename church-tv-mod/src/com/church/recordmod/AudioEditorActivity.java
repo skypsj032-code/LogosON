@@ -128,14 +128,14 @@ public final class AudioEditorActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout root=vertical();
-        root.setPadding(dp(16),dp(13),dp(16),dp(18));
+        root.setPadding(dp(24),dp(13),dp(24),dp(18));
         scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(screen);
         root.addView(AppleStyle.screenHeader(this,"음악 파형 편집"),space(0,12));
 
-        filename=AppleStyle.label(this,"음성이나 음악 파일을 선택해 주세요",18,AppleStyle.INK,true);
-        filename.setPadding(dp(3),dp(4),dp(3),dp(5));
+        filename=AppleStyle.centerLabel(this,"음성이나 음악 파일을 선택해 주세요",18,AppleStyle.INK,true);
+        filename.setPadding(dp(16),dp(4),dp(16),dp(5));
         filename.setMaxLines(2);
         filename.setEllipsize(android.text.TextUtils.TruncateAt.END);
         root.addView(filename,space(0,7));
@@ -172,7 +172,7 @@ public final class AudioEditorActivity extends Activity {
         for(int i=0;i<zoom.getChildCount();i++){
             Button control=(Button)zoom.getChildAt(i);
             control.setTextSize(12);
-            control.setPadding(dp(2),0,dp(2),0);
+            control.setPadding(dp(8),0,dp(8),0);
         }
         editing.addView(zoom,space(9,8));
 
@@ -182,7 +182,7 @@ public final class AudioEditorActivity extends Activity {
         endButton=button("",false);
         for(Button marker:new Button[]{startButton,endButton}){
             AppleStyle.quietAction(marker,false);
-            marker.setPadding(dp(2),dp(6),dp(2),dp(6));
+            marker.setPadding(dp(8),dp(6),dp(8),dp(6));
         }
         timing.addView(startButton,new LinearLayout.LayoutParams(0,-2,1));
         selection=AppleStyle.label(this,"",14,AppleStyle.INK,true);
@@ -334,8 +334,7 @@ public final class AudioEditorActivity extends Activity {
         input.setText(time(start?waveform.startMs():waveform.endMs()));
         input.selectAll();
         int padding=dp(20);input.setPadding(padding,dp(12),padding,dp(12));
-        new AlertDialog.Builder(this)
-            .setTitle(start?"시작 시간 정확히 입력":"끝 시간 정확히 입력")
+        AppleStyle.dialogBuilder(this,start?"시작 시간 정확히 입력":"끝 시간 정확히 입력")
             .setMessage("시·분·초 순서로 입력해 주세요. 예를 들어 00:01:23.450")
             .setView(input)
             .setNegativeButton("취소",null)
@@ -386,7 +385,7 @@ public final class AudioEditorActivity extends Activity {
         waveform.setWaveform(new float[0],durationMs);
         waveform.setEnabled(false);updateHistoryControls();
         showEditor(false);
-        filename.setText("파일을 여는 중… · "+sourceName);
+        filename.setGravity(Gravity.START);filename.setText("파일을 여는 중… · "+sourceName);
         waveformStatus.setText("파일 정보를 확인하고 있어요...");
         status.setText("파일을 열고 있어요…");
         busy=true;exportButton.setEnabled(false);shareButton.setEnabled(false);
@@ -591,7 +590,7 @@ public final class AudioEditorActivity extends Activity {
         EditText year=tagField(form,"연도",original.year);
         EditText genre=tagField(form,"장르",original.genre);
         EditText track=tagField(form,"트랙 번호",original.track);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("MP3 정보와 저장")
+        AlertDialog dialog=AppleStyle.dialogBuilder(this,"MP3 정보와 저장")
             .setMessage("제목과 아티스트 등은 새 파일에만 저장돼요.")
             .setView(scroll).setNegativeButton("취소",null)
             .setNeutralButton("기존 정보로 저장",(d,w)->saveTrimWithTags(original))
@@ -664,7 +663,7 @@ public final class AudioEditorActivity extends Activity {
         if(busy){toast("작업이 끝난 뒤 전송해 주세요");return;}
         if(lastSaved==null){
             if(waveform.startMs()>0||waveform.endMs()<durationMs){
-                new AlertDialog.Builder(this).setTitle("선택 구간을 먼저 저장해 주세요")
+                AppleStyle.dialogBuilder(this,"선택 구간을 먼저 저장해 주세요")
                     .setMessage("현재 선택한 구간을 저장한 뒤 NotebookLM으로 보낼 수 있어요.")
                     .setNegativeButton("저장 없이 취소",null)
                     .setPositiveButton("선택 구간 저장",(d,w)->saveTrim()).show();
@@ -672,7 +671,7 @@ public final class AudioEditorActivity extends Activity {
             }
             final Uri original=source;
             final String originalName=sourceName;
-            new AlertDialog.Builder(this).setTitle("원본 전체를 보낼까요?")
+            AppleStyle.dialogBuilder(this,"원본 전체를 보낼까요?")
                 .setMessage(originalName+"\n\nNotebookLM 앱에서 노트북을 선택하고 업로드해 주세요.")
                 .setNegativeButton("취소",null)
                 .setPositiveButton("원본 보내기",(d,w)->{

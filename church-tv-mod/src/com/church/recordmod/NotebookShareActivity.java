@@ -55,7 +55,7 @@ public final class NotebookShareActivity extends Activity {
     private TextView label(String value,int size,int color,boolean bold){return AppleStyle.label(this,value,size,color,bold);}
     private void build(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(AppleStyle.CANVAS);
-        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(16),dp(8),dp(16),dp(25));
+        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(24),dp(8),dp(24),dp(25));
         scroll.addView(page);
         LinearLayout shell=new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -113,7 +113,7 @@ public final class NotebookShareActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         input.setHint("https://notebook.google.com/notebook/…");input.setText(AppSettings.get(this,NOTEBOOK_URL,""));
         int pad=dp(18);input.setPadding(pad,dp(8),pad,dp(8));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("내 노트북 주소 연결")
+        AlertDialog dialog=AppleStyle.dialogBuilder(this,"내 노트북 주소 연결")
             .setMessage("NotebookLM에서 노트북 주소를 복사해 붙여 넣으세요. 주소는 이 기기에만 저장돼요.")
             .setView(input).setNegativeButton("취소",null)
             .setNeutralButton("연결 해제",(d,w)->{AppSettings.prefs(this).edit().remove(NOTEBOOK_URL).apply();updateTarget();})
@@ -222,7 +222,7 @@ public final class NotebookShareActivity extends Activity {
         NotebookWorkService.clearNotice(this);
         if(NotebookPolicy.tooLarge(readyBytes)){
             status.setText("200MB보다 큰 파일은 보낼 수 없어요. 필요한 구간만 잘라 다시 보내 주세요.");
-            new AlertDialog.Builder(this).setTitle("음성 파일이 너무 커요")
+            AppleStyle.dialogBuilder(this,"음성 파일이 너무 커요")
                 .setMessage("필요한 구간만 잘라 200MB 이하로 저장해 주세요.")
                 .setNegativeButton("닫기",null).setPositiveButton("음성 구간 편집",(d,w)->openEditor()).show();return;
         }
@@ -230,7 +230,7 @@ public final class NotebookShareActivity extends Activity {
             status.setText("NotebookLM에서 노트북을 골라 파일을 추가해 주세요. 슬라이드는 스튜디오에서 만들 수 있어요.");
         }else{
             status.setText("NotebookLM에 바로 보내지 못했어요. 파일을 저장한 뒤 NotebookLM에서 추가해 주세요.");
-            new AlertDialog.Builder(this).setTitle("음성 파일을 저장할까요?")
+            AppleStyle.dialogBuilder(this,"음성 파일을 저장할까요?")
                 .setMessage("NotebookLM에서 ‘소스 추가’를 누르고 ‘오디오 파일’을 선택해 주세요.")
                 .setNegativeButton("저장 없이 취소",null).setPositiveButton("음성 파일 저장",(d,w)->chooseSaveLocation()).show();
         }

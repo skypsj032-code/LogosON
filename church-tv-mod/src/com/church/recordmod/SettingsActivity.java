@@ -69,7 +69,7 @@ public class SettingsActivity extends Activity {
         scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(17),dp(6),dp(17),dp(30));
+        root.setPadding(dp(24),dp(6),dp(24),dp(30));
         scroll.addView(root);
         LinearLayout page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -97,6 +97,7 @@ public class SettingsActivity extends Activity {
 
         section("녹화 · 보관함");
         audioLengthButton=RecordingDurationDialog.audioSetting(this);
+        AppleStyle.rowButton(audioLengthButton);
         addSettingRow(audioLengthButton);
         toggle("라이브 영상 녹화","video_record",true,
             "라이브를 영상 파일로 저장해요.");
@@ -111,6 +112,7 @@ public class SettingsActivity extends Activity {
         toggle("녹화·녹음 알림에 자세한 정보 표시","notification_detail",true,
             "진행 알림에서 경과 시간과 파일 크기를 볼 수 있어요.");
         Button library=AppleStyle.button(this,"내 보관함 열기",false);
+        AppleStyle.rowButton(library);
         library.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,RecordingLibraryActivity.class)));
         root.addView(library,full());
@@ -125,12 +127,14 @@ public class SettingsActivity extends Activity {
         toggle("자동 예약 녹화 사용","schedule_enabled",true,
             "예약 시각에 녹화를 시도해요. 이 설정을 꺼도 기존 예약은 유지돼요.");
         Button planner=AppleStyle.button(this,"녹화 예약 관리",false);
+        AppleStyle.rowButton(planner);
         planner.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,RecordingScheduleActivity.class)));
         root.addView(planner,full());
         Button widgetLength=AppleStyle.button(this,
             "홈 위젯 녹화시간  ·  "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this)),
             false);
+        AppleStyle.rowButton(widgetLength);
         widgetLength.setOnClickListener(v->LogosMotion.start(this,
             new android.content.Intent(this,WidgetDurationActivity.class)));
         widgetLengthButton=widgetLength;
@@ -145,6 +149,7 @@ public class SettingsActivity extends Activity {
         advanced.setOrientation(LinearLayout.VERTICAL);
         advanced.setVisibility(View.GONE);
         Button advancedToggle=AppleStyle.button(this,"고급 설정",false);
+        AppleStyle.rowButton(advancedToggle);
         LogosIcons.end(advancedToggle,LogosIcons.Icon.CHEVRON);
         advancedToggle.setContentDescription("고급 설정 펼치기");
         advancedToggle.setOnClickListener(v->{
@@ -177,6 +182,7 @@ public class SettingsActivity extends Activity {
             checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=
                 android.content.pm.PackageManager.PERMISSION_GRANTED){
             Button permission=AppleStyle.button(this,"알림 권한 허용",false);
+        AppleStyle.rowButton(permission);
             permission.setOnClickListener(v->
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},4300));
             root.addView(permission,full());
@@ -186,6 +192,7 @@ public class SettingsActivity extends Activity {
         toggle("사용 통계 보내기",AppSettings.USAGE_STATS_SEND,true,
             "앱 사용 수와 검색어를 이름 없이 모아 더 나은 앱을 만드는 데 써요.");
         Button setupGuide=AppleStyle.button(this,"기본 설정 다시 보기",false);
+        AppleStyle.rowButton(setupGuide);
         setupGuide.setContentDescription("배터리·알림 기본 설정 화면");
         setupGuide.setOnClickListener(v->{
             AppSettings.prefs(this).edit().putBoolean(RequiredSetup.PREF_FORCE_SHOW,true).apply();
@@ -194,12 +201,13 @@ public class SettingsActivity extends Activity {
         });
         root.addView(setupGuide,full());
         Button sendLog=AppleStyle.button(this,"오류 로그 보내기",false);
+        AppleStyle.rowButton(sendLog);
         sendLog.setContentDescription("앱 오류 기록을 파일로 공유");
         sendLog.setOnClickListener(v->shareErrorLog());
         root.addView(sendLog,full());
         Button clearLog=AppleStyle.button(this,"오류 로그 지우기",false);
-        clearLog.setOnClickListener(v->new AlertDialog.Builder(this)
-            .setTitle("오류 로그를 지울까요?")
+        AppleStyle.rowButton(clearLog);
+        clearLog.setOnClickListener(v->AppleStyle.dialogBuilder(this,"오류 로그를 지울까요?")
             .setMessage("지금까지 기록된 앱 오류 기록만 삭제돼요.")
             .setNegativeButton("취소",null)
             .setPositiveButton("지우기",(dialog,which)->AppLog.clear(this,()->
@@ -208,9 +216,9 @@ public class SettingsActivity extends Activity {
         root.addView(clearLog,full());
         iconChooser();
         Button reset=AppleStyle.button(this,"설정 초기화",false);
+        AppleStyle.rowButton(reset);
         reset.setTextColor(AppleStyle.ACCENT);
-        reset.setOnClickListener(v -> new AlertDialog.Builder(this)
-            .setTitle("설정을 초기화할까요?")
+        reset.setOnClickListener(v -> AppleStyle.dialogBuilder(this,"설정을 초기화할까요?")
             .setMessage("기본 재생·녹화 설정으로 돌아가요. 녹화 파일은 삭제되지 않아요.")
             .setNegativeButton("취소",null)
             .setPositiveButton("초기화",(dialog,which)->{
@@ -421,8 +429,7 @@ public class SettingsActivity extends Activity {
             String saved=AppSettings.get(this,key,defaultValue);
             int selected=0;
             for(int i=0;i<values.length;i++)if(values[i].equals(saved)){selected=i;break;}
-            new AlertDialog.Builder(this)
-                .setTitle(label)
+            AppleStyle.dialogBuilder(this,label)
                 .setSingleChoiceItems(choices,selected,(dialog,index)->{
                     AppSettings.prefs(this).edit().putString(key,values[index]).apply();
                     current.setText(choices[index]);

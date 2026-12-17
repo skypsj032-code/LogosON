@@ -18,6 +18,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.ArrayDeque;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
@@ -32,7 +33,7 @@ import java.util.regex.Pattern;
 public final class AppLog {
     private static final String TAG="LogosAppLog";
     private static final long MAX_BYTES=1024L*1024L;
-    private static final int MAX_LINE=4000;
+    private static final int MAX_LINE=500;
     private static final Charset UTF8=Charset.forName("UTF-8");
     private static final Object FILE_LOCK=new Object();
     private static final Pattern URL_QUERY=Pattern.compile("((?:https?|rtmp|rtsp|content|file)://[^\\s?#\"'<>]+)[?#][^\\s\"'<>]*");
@@ -42,6 +43,9 @@ public final class AppLog {
         return t;
     });
     private static volatile Context app;
+    /** Recent info lines kept in memory only; flushed to file before a warning/error/crash. */
+    private static final int RECENT_MAX=50;
+    private static final ArrayDeque<String> RECENT=new ArrayDeque<>();
 
     private AppLog(){}
 
@@ -73,34 +77,101 @@ public final class AppLog {
             default:return String.valueOf(change);
         }
     }
-    public static void i(String tag,String message){Log.i(tag,String.valueOf(message));enqueue('I',tag,message,null);}
+    public static void i(String tag,String message){
+        Log.i(tag,String.valueOf(message));
+        if(app==null)return;
+        String line=format(System.currentTimeMillis(),'I',tag,Thread.currentThread().getName(),message,null);
+        synchronized(RECENT){
+            // Collapse consecutive repeats into a count instead of many lines.
+            String last=RECENT.peekLast();
+            if(last!=null&&sameBody(last,line)){
+                RECENT.pollLast();
+                RECENT.addLast(withCount(last));
+            }else{
+                RECENT.addLast(line);
+                while(RECENT.size()>RECENT_MAX)RECENT.pollFirst();
+            }
+        }
+    }
+
+    private static boolean sameBody(String a,String b){
+        return body(a).equals(body(b));
+    }
+    private static String body(String line){
+        // Drop "MM-dd HH:mm:ss L/Tag" prefix (and optional [thread]) for repeat comparison.
+        String text=line.replaceFirst("^\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} [EWIF]/\\S+( \\[[^]]*\\])? ","");
+        return text.replaceFirst(" \\(x\\d+\\)\\n?$","");
+    }
+    private static String shortTag(String tag){
+        if(tag==null)return "?";
+        return tag.startsWith("Logosbox")?tag.substring(8):tag;
+    }
+    private static String withCount(String line){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile(" \\(x(\\d+)\\)\\n?$").matcher(line);
+        if(m.find()){
+            int n=Integer.parseInt(m.group(1))+1;
+            return line.substring(0,m.start())+" (x"+n+")\n";
+        }
+        return line.replaceFirst("\\n?$","")+" (x2)\n";
+    }
+
+    /** Moves buffered info lines into the file (context for the warning/error that follows). */
+    private static String drainRecent(){
+        synchronized(RECENT){
+            if(RECENT.isEmpty())return "";
+            StringBuilder out=new StringBuilder();
+            for(String line:RECENT)out.append(line);
+            RECENT.clear();
+            return out.toString();
+        }
+    }
 
     private static void enqueue(char level,String tag,String message,Throwable error){
         if(app==null)return;
         final long time=System.currentTimeMillis();
         final String thread=Thread.currentThread().getName();
-        try{IO.execute(()->append(format(time,level,tag,thread,message,error)));}
+        final String context=drainRecent();
+        try{IO.execute(()->append(context+format(time,level,tag,thread,message,error)));}
         catch(Exception ignored){}
     }
 
     private static String format(long time,char level,String tag,String thread,String message,Throwable error){
-        SimpleDateFormat stamp=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ",Locale.US);
+        SimpleDateFormat stamp=new SimpleDateFormat("MM-dd HH:mm:ss",Locale.US);
         stamp.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
         StringBuilder line=new StringBuilder(160);
         line.append(stamp.format(new Date(time))).append(' ').append(level).append('/')
-            .append(tag).append(" [").append(thread).append("] ");
+            .append(shortTag(tag));
+        if(thread!=null&&!"main".equals(thread))line.append(" [").append(thread).append(']');
+        line.append(' ');
         String text=sanitize(message);
         if(text.length()>MAX_LINE)text=text.substring(0,MAX_LINE)+"…";
         line.append(text).append('\n');
         if(error!=null){
             StringWriter trace=new StringWriter();
             try{error.printStackTrace(new PrintWriter(trace));}catch(Exception ignored){}
-            String stack=sanitize(trace.toString());
+            String stack=trimStack(sanitize(trace.toString()));
             if(stack.length()>MAX_LINE*4)stack=stack.substring(0,MAX_LINE*4)+"…\n";
             line.append(stack);
             if(!stack.endsWith("\n"))line.append('\n');
         }
         return line.toString();
+    }
+
+    /** Keeps the exception line, cause lines and this app's frames; drops library frames. */
+    static String trimStack(String stack){
+        StringBuilder out=new StringBuilder();
+        int kept=0,skipped=0;
+        for(String line:stack.split("\n")){
+            String trimmed=line.trim();
+            boolean keep=!trimmed.startsWith("at ")
+                ||trimmed.contains("com.church.recordmod");
+            if(keep&&kept<40){
+                if(skipped>0){out.append("\t... ").append(skipped).append(" frames\n");skipped=0;}
+                out.append(line).append('\n');kept++;
+            }else skipped++;
+        }
+        if(skipped>0)out.append("\t... ").append(skipped).append(" frames\n");
+        return out.toString();
     }
 
     /** Removes URL query strings/fragments (they may carry tokens). */
@@ -140,7 +211,7 @@ public final class AppLog {
         @Override public void uncaughtException(Thread thread,Throwable error){
             try{
                 // The process is about to die: write synchronously.
-                append(format(System.currentTimeMillis(),'F',"CRASH",thread.getName(),
+                append(drainRecent()+format(System.currentTimeMillis(),'F',"CRASH",thread.getName(),
                     "Uncaught exception on thread "+thread.getName(),error));
             }catch(Throwable ignored){}
             if(previous!=null)previous.uncaughtException(thread,error);
@@ -216,12 +287,7 @@ public final class AppLog {
         }catch(Exception ignored){}
         SimpleDateFormat stamp=new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z",Locale.US);
         stamp.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
-        return "=== 로고스박스 오류 로그 ===\n"
-            +"앱 버전: "+version+" ("+code+")\n"
-            +"패키지: "+context.getPackageName()+"\n"
-            +"기기: "+Build.MANUFACTURER+" "+Build.MODEL+"\n"
-            +"Android: "+Build.VERSION.RELEASE+" (SDK "+Build.VERSION.SDK_INT+")\n"
-            +"생성 시각: "+stamp.format(new Date())+" (Asia/Seoul)\n"
-            +"==========================\n\n";
+        return "로고스박스 "+version+" ("+code+") · "+Build.MANUFACTURER+" "+Build.MODEL
+            +" · Android "+Build.VERSION.RELEASE+" · "+stamp.format(new Date())+"\n\n";
     }
 }

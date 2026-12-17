@@ -260,7 +260,7 @@ final class YbsBrowser {
                 if(job!=home.pageGeneration()||home.isFinishing())return;
                 if(result!=null){if(download)home.startOfflineDownload(result,video.title,video.date,video.thumbnail,content,alternate,audio);
                     else home.openStream(result,video.title,video.date,video.thumbnail,content,alternate);}
-                else new android.app.AlertDialog.Builder(home).setTitle(download?"파일을 받을 수 없어요":"영상 열기")
+                else AppleStyle.dialogBuilder(home,download?"파일을 받을 수 없어요":"영상 열기")
                     .setMessage(download?"이 영상은 앱에서 받을 수 없어요. YBSTV에서 시청할 수 있어요.":
                         "이 영상은 YBSTV 화면에서 확인할 수 있어요.")
                     .setNegativeButton("취소",null)

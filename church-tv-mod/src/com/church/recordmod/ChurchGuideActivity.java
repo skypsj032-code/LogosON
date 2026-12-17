@@ -87,7 +87,7 @@ public final class ChurchGuideActivity extends Activity {
         }
         LinearLayout root = column();
         root.setBackgroundColor(AppleStyle.CANVAS);
-        root.setPadding(dp(16), dp(6), dp(16), 0);
+        root.setPadding(dp(24), dp(6), dp( 24), 0);
         if (bulletin) {
             readingSettings = LogosIcons.button(this, LogosIcons.Icon.SETTINGS, "주보 읽기 설정");
             readingSettings.setOnClickListener(v -> showReadingPanel(readingPanel.getVisibility() != View.VISIBLE));
@@ -298,7 +298,7 @@ public final class ChurchGuideActivity extends Activity {
         if (newsLoading || !newsHasMore || isFinishing() || isDestroyed()) return;
         newsLoading = true;
         newsRetry.setVisibility(View.GONE);
-        setNewsStatus("교우소식을 불러오는 중…");
+        setNewsStatus(""); newsList.setContentDescription("교우소식을 불러오는 중");
         int index = newsPageIndex;
         read(() -> archive.read(index, NEWS_PER_PAGE), batch -> {
             appendNews(batch.entries);
@@ -323,7 +323,7 @@ public final class ChurchGuideActivity extends Activity {
         // ponytail: Keep appended rows mounted for this visit so the mode switch never resets the list.
         for (ChurchGuideData.Entry entry : entries) {
             LinearLayout item = addNewsRow(this, newsList, entry, () -> openEntry(entry, true));
-            TextView body = AppleStyle.label(this, "본문을 불러오는 중…", 14, AppleStyle.SECONDARY, false);
+            TextView body = AppleStyle.label(this, "", 14, AppleStyle.SECONDARY, false); body.setMinHeight(dp(42)); body.setContentDescription("본문을 불러오는 중"); AppleStyle.pulse(body);
             body.setTag(entry.id);
             body.setVisibility(showNewsBody ? View.VISIBLE : View.GONE);
             body.setLineSpacing(dp(3), 1.04f);
@@ -387,7 +387,7 @@ public final class ChurchGuideActivity extends Activity {
         ChurchGuideData.Archive selected = archive;
         newspaperMore.setVisibility(View.GONE);
         newspaperStatus.setVisibility(View.VISIBLE);
-        newspaperStatus.setText("기사를 불러오는 중…");
+        newspaperStatus.setText(""); newspaperStatus.setContentDescription("기사를 불러오는 중");
         read(() -> selected.read(index, NEWS_PER_PAGE), batch -> {
             if (request != pageRequest) return;
             for (ChurchGuideData.Entry entry : batch.entries)
@@ -472,7 +472,7 @@ public final class ChurchGuideActivity extends Activity {
             date.setPadding(0, dp(6), 0, 0);
             articlePage.addView(date, full());
         }
-        TextView loading = AppleStyle.label(this, "본문을 불러오는 중…", 16, AppleStyle.SECONDARY, false);
+        TextView loading = AppleStyle.label(this, "", 16, AppleStyle.SECONDARY, false); loading.setMinHeight(dp(48)); loading.setContentDescription("본문을 불러오는 중"); AppleStyle.pulse(loading);
         loading.setPadding(0, dp(16), 0, 0);
         articlePage.addView(loading, full());
         int request = ++articleRequest;
@@ -493,8 +493,8 @@ public final class ChurchGuideActivity extends Activity {
         if (request != articleRequest || isFinishing() || isDestroyed() || articlePage.getChildCount() == 0) return;
         articlePage.removeViewAt(articlePage.getChildCount() - 1);
         if (pieces.isEmpty()) {
-            TextView empty = AppleStyle.label(this, "본문을 불러오지 못했어요.", 16, AppleStyle.SECONDARY, false);
-            empty.setPadding(0, dp(16), 0, 0);
+            TextView empty = AppleStyle.centerLabel(this, "본문을 불러오지 못했어요.", 16, AppleStyle.SECONDARY, false);
+            empty.setPadding(dp(16), dp(16), dp(16), 0);
             articlePage.addView(empty, full());
             return;
         }
@@ -610,7 +610,7 @@ public final class ChurchGuideActivity extends Activity {
         select.setOnClickListener(v -> {
             String[] labels = new String[groups.size()];
             for (int index = 0; index < labels.length; index++) labels[index] = groups.get(index).title;
-            new AlertDialog.Builder(this).setTitle("예배 분류")
+            AppleStyle.dialogBuilder(this,"예배 분류")
                 .setSingleChoiceItems(labels, worshipIndex, (dialog, index) -> {
                     worshipIndex = index;
                     dialog.dismiss();
@@ -734,6 +734,10 @@ public final class ChurchGuideActivity extends Activity {
     private void loading(String message) {
         bulletinText = null;
         content.removeAllViews();
+        if (message.contains("불러오는 중")) {
+            content.addView(AppleStyle.spinner(this, message), full());
+            return;
+        }
         TextView status = AppleStyle.label(this, message, 14, AppleStyle.SECONDARY, false);
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, dp(24), 0, dp(16));

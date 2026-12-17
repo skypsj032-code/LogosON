@@ -55,7 +55,7 @@ final class RecordingDurationDialog {
         }
         String hint=manual?"다음 녹음부터 이 시간이 지나면 저장해요. 원하는 분 수를 입력해 주세요.":
             "자동으로 저장할 시간을 분 단위로 입력해 주세요.";
-        AlertDialog.Builder builder=new AlertDialog.Builder(activity).setTitle(title)
+        AlertDialog.Builder builder=AppleStyle.dialogBuilder(activity,title)
             .setMessage(hint)
             .setView(inset).setNegativeButton("취소",null).setPositiveButton("적용",null);
         if(manual)builder.setNeutralButton("직접 중지",(d,w)->selection.set(0));

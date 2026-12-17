@@ -159,13 +159,14 @@ final class HomeVideoSearch {
         period.setPadding(home.dp(14),home.dp(4),home.dp(14),home.dp(4));group.addView(period);
         trendsField=field;
         trendsList=home.column();group.addView(trendsList,new LinearLayout.LayoutParams(-1,-2));
-        showTrendsMessage(trendsList,"순위를 불러오는 중이에요");
+        trendsList.addView(AppleStyle.spinner(home,"순위를 불러오는 중"));
         SearchTrends.participating(home);
         home.uiHandler().post(searchTrendsPoll);
     }
     void showTrendsMessage(LinearLayout list,String message){
-        TextView status=home.text(message,13,AppleStyle.SECONDARY,false);
-        status.setPadding(home.dp(14),home.dp(8),home.dp(14),home.dp(8));list.addView(status);
+        TextView status=AppleStyle.centerLabel(home,message,13,AppleStyle.SECONDARY,false);
+        status.setPadding(home.dp(14),home.dp(8),home.dp(14),home.dp(8));
+        list.addView(status,new LinearLayout.LayoutParams(-1,-2));
     }
     void refreshSearchTrends(){
         if(!home.isForeground()||!"search".equals(home.screenMode())||trendsList==null)return;
@@ -229,7 +230,7 @@ final class HomeVideoSearch {
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button clear=home.button("전체 삭제");AppleStyle.quietAction(clear,false);clear.setTextSize(13);
         header.addView(clear,new LinearLayout.LayoutParams(-2,home.dp(48)));
-        clear.setOnClickListener(v->new android.app.AlertDialog.Builder(home).setTitle("최근 검색을 모두 삭제할까요?")
+        clear.setOnClickListener(v->AppleStyle.dialogBuilder(home,"최근 검색을 모두 삭제할까요?")
             .setNegativeButton("취소",null).setPositiveButton("삭제",(dialog,which)->{
                 saveRecentSearches(java.util.Collections.emptyList());renderRecentSearches(panel,field);
             }).show());
@@ -259,9 +260,10 @@ final class HomeVideoSearch {
         if(globalFeed!=null)globalFeed.close();
         globalQuery=q;globalResults.clear();globalLoading=false;globalMore=true;shareSearch=false;
         home.clearVideoCards();home.homePage().removeAllViews();renderSearch();
-        globalStatus=home.text("로고스박스와 YBSTV에서 검색하고 있어요…",13,AppleStyle.SECONDARY,false);
+        globalStatus=AppleStyle.centerLabel(home,"로고스박스와 YBSTV에서 검색하고 있어요…",13,AppleStyle.SECONDARY,false);
         globalStatus.setContentDescription("검색 진행 상태");
-        globalStatus.setPadding(home.dp(3),home.dp(5),home.dp(3),home.dp(8));home.homePage().addView(globalStatus);
+        globalStatus.setPadding(home.dp(16),home.dp(5),home.dp(16),home.dp(8));
+        home.homePage().addView(globalStatus,new LinearLayout.LayoutParams(-1,-2));
         globalItems=home.column();home.homePage().addView(globalItems,home.verticalSpace(0,4));
         globalNext=home.button("결과 더 보기");
         globalNext.setContentDescription("검색 결과 더 보기");

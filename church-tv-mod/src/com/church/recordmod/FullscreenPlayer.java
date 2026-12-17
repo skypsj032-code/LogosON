@@ -486,7 +486,7 @@ final class FullscreenPlayer {
     private void showGuide(){
         if(!active||pip||activity.isFinishing())return;
         handler.removeCallbacks(hide);
-        new AlertDialog.Builder(activity).setTitle("전체화면 조작법")
+        AppleStyle.dialogBuilder(activity,"전체화면 조작법")
             .setMessage("화면을 한 번 누르면 버튼이 보여요.\n\n왼쪽을 위아래로 밀면 밝기, 오른쪽은 소리를 조절해요.\n왼쪽을 두 번 누르면 10초 뒤로, 오른쪽은 10초 앞으로 가요.\n좌우로 밀면 재생 위치를 옮겨요.\n두 손가락을 벌리거나 오므리면 영상 크기가 바뀌어요.\n길게 누르는 동안 두 배로 재생해요.\n\n라이브와 일부 영상에서는 이동이나 속도 조절이 어려울 수 있어요.")
             .setPositiveButton("확인",(d,w)->scheduleHide())
             .setOnCancelListener(d->scheduleHide()).show();
@@ -496,7 +496,7 @@ final class FullscreenPlayer {
         String[] options={"재생 속도",crop?"영상 크기: 화면에 맞추기":"영상 크기: 화면 채우기",
             "화면 밝기 조절","소리 조절",gesturesEnabled?"제스처 끄기":"제스처 켜기",
             "조작법 보기","재생·파일 메뉴"};
-        new AlertDialog.Builder(activity).setTitle("전체화면 설정").setItems(options,(dialog,which)->{
+        AppleStyle.dialogBuilder(activity,"전체화면 설정").setItems(options,(dialog,which)->{
             if(which==0)chooseSpeed();
             else if(which==1){crop=!crop;layoutVideo();message(crop?"화면 채우기 · 가장자리 잘림":"화면에 맞추기");scheduleHide();}
             else if(which==2)adjustControl(true);
@@ -524,7 +524,7 @@ final class FullscreenPlayer {
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){}
         });
-        new AlertDialog.Builder(activity).setTitle(screenBrightness?"화면 밝기":"영상 소리")
+        AppleStyle.dialogBuilder(activity,screenBrightness?"화면 밝기":"영상 소리")
             .setView(bar).setPositiveButton("완료",(d,w)->scheduleHide())
             .setOnCancelListener(d->scheduleHide()).show();
     }
@@ -537,7 +537,7 @@ final class FullscreenPlayer {
         }catch(Exception ignored){message("재생을 연결하고 있어요");scheduleHide();return;}
         String[] choices={"1배속","1.25배속","1.5배속","2배속"};
         float[] speeds={1f,1.25f,1.5f,2f};
-        new AlertDialog.Builder(activity).setTitle("재생 속도").setItems(choices,(d,index)->{
+        AppleStyle.dialogBuilder(activity,"재생 속도").setItems(choices,(d,index)->{
             if(applySpeed(speeds[index])){selectedSpeed=speeds[index];message(choices[index]);}
             else message("이 영상은 재생 속도를 바꿀 수 없어요");scheduleHide();
         }).setNegativeButton("닫기",(d,w)->scheduleHide()).setOnCancelListener(d->scheduleHide()).show();

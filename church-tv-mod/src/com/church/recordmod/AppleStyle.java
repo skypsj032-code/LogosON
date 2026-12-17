@@ -164,6 +164,56 @@ public final class AppleStyle {
         try{activity.getSplashScreen().setSplashScreenTheme(id);}
         catch(RuntimeException error){AppLog.w("LogosboxSplash","Could not update starting theme",error);}
     }
+    /** Loading animation instead of "불러오는 중" text; description is for screen readers only. */
+    public static android.view.View spinner(Context c,String description){
+        android.widget.ProgressBar bar=new android.widget.ProgressBar(c);
+        bar.setContentDescription(description);
+        bar.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        android.widget.LinearLayout wrap=new android.widget.LinearLayout(c);
+        wrap.setGravity(Gravity.CENTER);
+        int pad=(int)(20*c.getResources().getDisplayMetrics().density);
+        wrap.setPadding(0,pad,0,pad);
+        int size=(int)(32*c.getResources().getDisplayMetrics().density);
+        wrap.addView(bar,new android.widget.LinearLayout.LayoutParams(size,size));
+        wrap.setLayoutParams(new android.widget.LinearLayout.LayoutParams(-1,-2));
+        return wrap;
+    }
+    /** Shimmer pulse for placeholder views while content loads. */
+    public static void pulse(android.view.View view){
+        android.animation.ObjectAnimator anim=android.animation.ObjectAnimator.ofFloat(view,"alpha",0.35f,1f);
+        anim.setDuration(700);
+        anim.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        anim.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        anim.start();
+        view.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(android.view.View v){}
+            @Override public void onViewDetachedFromWindow(android.view.View v){anim.cancel();}
+        });
+    }
+    /** Centered status/empty/title text: full width so gravity actually centers. */
+    public static TextView centerLabel(Context c,String title,int sp,int color,boolean bold){
+        TextView text=label(c,title,sp,color,bold);
+        text.setGravity(Gravity.CENTER);
+        int pad=dp(c,16);
+        text.setPadding(pad,text.getPaddingTop(),pad,text.getPaddingBottom());
+        text.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+        return text;
+    }
+    /** Centers an existing status text in place (parent must give it full width). */
+    public static void centerText(TextView text){
+        text.setGravity(Gravity.CENTER);
+        text.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+    }
+    /** Left-aligned row button matching setting/list row text axis. */
+    public static void rowButton(Button button){
+        Context c=button.getContext();
+        button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        button.setPadding(dp(c,14),button.getPaddingTop(),dp(c,14),button.getPaddingBottom());
+    }
+    /** Dialog builder with centered title, unified with file-option dialogs. */
+    public static AlertDialog.Builder dialogBuilder(Activity activity,String title){
+        return fileOptionsBuilder(activity,title);
+    }
     public static TextView label(Context c,String title,int sp,int color,boolean bold){
         TextView text=new TextView(c);
         text.setText(title);
@@ -302,6 +352,7 @@ public final class AppleStyle {
         button.setTextSize(14);
         button.setTextColor(buttonText(primary));
         button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        button.setGravity(Gravity.CENTER);
         button.setMinHeight(dp(c,48));
         button.setMinimumHeight(dp(c,48));
         button.setPadding(dp(c,11),0,dp(c,11),0);

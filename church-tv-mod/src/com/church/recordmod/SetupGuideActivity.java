@@ -60,7 +60,7 @@ public final class SetupGuideActivity extends Activity {
         scroll.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20), dp(20), dp(20), dp(28));
+        page.setPadding(dp(24), dp(20), dp( 24), dp(28));
         TextView title = AppleStyle.label(this, "처음 한 번만 설정해 주세요", 22, AppleStyle.INK, true);
         if (Build.VERSION.SDK_INT >= 28) AppleStyle.accessibilityHeading(title);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -120,6 +120,7 @@ public final class SetupGuideActivity extends Activity {
         rowP.bottomMargin = dp(8);
         TextView mark = AppleStyle.label(this, done ? "✓" : "○", 18,
             done ? AppleStyle.GREEN : AppleStyle.TERTIARY, true);
+        mark.setGravity(Gravity.CENTER);
         mark.setTypeface(Typeface.DEFAULT_BOLD);
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(mark, new LinearLayout.LayoutParams(dp(28), -2));

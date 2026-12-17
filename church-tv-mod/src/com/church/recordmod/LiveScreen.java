@@ -128,11 +128,12 @@ final class LiveScreen {
             home.addMenuAction(schedule,"교회 예배 시간",LogosIcons.Icon.CALENDAR,()->home.openChurchGuide(ChurchGuideActivity.WORSHIP));
             if(!notice.trim().isEmpty()){
                 home.addMenuAction(schedule,"방송 서버 안내",LogosIcons.Icon.CLOCK,()->
-                    new android.app.AlertDialog.Builder(home).setTitle("방송 서버 안내")
+                    AppleStyle.dialogBuilder(home,"방송 서버 안내")
                     .setMessage(notice).setPositiveButton("닫기",null).show());
             }
             if(AppSettings.enabled(home,AppSettings.LIVE_WAIT)){
-                TextView poll=home.text("이 화면을 열어 두면 방송이 시작될 때 자동으로 입장해요",12,AppleStyle.GUIDE_ON_CANVAS,false);
+                TextView poll=AppleStyle.centerLabel(home,"이 화면을 열어 두면 방송이 시작될 때 자동으로 입장해요",12,AppleStyle.GUIDE_ON_CANVAS,false);
+                poll.setPadding(home.dp(16),0,home.dp(16),0);
                 churchLive.addView(poll,home.verticalSpace(2,6));
             }else{
                 Button again=home.button("방송 다시 확인");

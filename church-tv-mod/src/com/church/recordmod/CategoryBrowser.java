@@ -65,6 +65,7 @@ final class CategoryBrowser {
         YbsCatalog.Group group=YbsCatalog.group(key);
         if(group==null)return;
         Button details=home.button("YBSTV 세부 분류 보기");
+        AppleStyle.rowButton(details);
         LogosIcons.end(details,LogosIcons.Icon.CHEVRON);
         home.homePage().addView(details,home.verticalSpace(0,12));
         details.setOnClickListener(v->home.openYbsGroup(group.key));

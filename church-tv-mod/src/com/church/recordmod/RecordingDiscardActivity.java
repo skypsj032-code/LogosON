@@ -34,8 +34,7 @@ public final class RecordingDiscardActivity extends Activity {
     private static boolean confirm(Activity activity,long token,Runnable dismissed){
         if(!available(activity,token))return false;
         String mode=RecordingService.recordingAudioNow?"녹음":"녹화";
-        AlertDialog dialog=new AlertDialog.Builder(activity)
-            .setTitle(RecordingService.recordingAudioNow?"녹음을 취소할까요?":"녹화를 취소할까요?")
+        AlertDialog dialog=AppleStyle.dialogBuilder(activity,RecordingService.recordingAudioNow?"녹음을 취소할까요?":"녹화를 취소할까요?")
             .setMessage("지금까지 "+mode+"한 내용이 지워져요.")
             .setNegativeButton("계속 "+mode,null)
             .setPositiveButton(LABEL,(d,w)->request(activity,token,true))

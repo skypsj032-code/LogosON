@@ -168,9 +168,10 @@ final class SermonBrowser {
         LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,dp(2));bar.bottomMargin=dp(8);
         page.addView(sermonProgress,bar);
         sermonStatus=text("",13,AppleStyle.SECONDARY,false);
-        sermonStatus.setPadding(dp(3),dp(2),dp(3),dp(9));
+        sermonStatus.setGravity(Gravity.CENTER);
+        sermonStatus.setPadding(dp(16),dp(2),dp(16),dp(9));
         sermonStatus.setVisibility(View.GONE);
-        page.addView(sermonStatus);
+        page.addView(sermonStatus,new LinearLayout.LayoutParams(-1,-2));
         sermonRetry=button("목록 다시 확인");
         sermonRetry.setVisibility(View.GONE);
         sermonRetry.setOnClickListener(v->{
@@ -184,7 +185,7 @@ final class SermonBrowser {
         page.addView(sermonRefresh,verticalSpace(0,8));
         sermonItems=column();page.addView(sermonItems,verticalSpace(0,4));
         sermonTailStatus=text("",13,AppleStyle.SECONDARY,false);
-        sermonTailStatus.setPadding(dp(3),dp(8),dp(3),dp(8));
+        sermonTailStatus.setPadding(dp(16),dp(8),dp(16),dp(8));
         sermonTailStatus.setGravity(Gravity.CENTER);sermonTailStatus.setVisibility(View.GONE);
         page.addView(sermonTailStatus,verticalSpace(0,4));
         sermonTailSpinner=new android.widget.ProgressBar(home);
@@ -257,7 +258,7 @@ final class SermonBrowser {
             labels[i+1]=topics.get(i);
             if(labels[i+1].equals(sermonTopic))selected=i+1;
         }
-        new android.app.AlertDialog.Builder(home).setTitle("말씀 주제 선택")
+        AppleStyle.dialogBuilder(home,"말씀 주제 선택")
             .setSingleChoiceItems(labels,selected,(dialog,which)->{
                 String chosen=which==0?"":labels[which];dialog.dismiss();
                 if(!chosen.equals(sermonTopic)){sermonTopic=chosen;home.bumpGeneration();show();}
@@ -271,7 +272,7 @@ final class SermonBrowser {
             "말씀 주제 · "+(sermonTopic.isEmpty()?"전체":sermonTopic),
             "예배 종류 · "+(sermonCategory.isEmpty()?"전체":sermonCategory)
         };
-        android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(home).setTitle("예배 필터")
+        android.app.AlertDialog.Builder dialog=AppleStyle.dialogBuilder(home,"예배 필터")
             .setItems(labels,(d,index)->{
                 if(index==0)pickTopic();else pickCategory();
             }).setNegativeButton("닫기",null);
@@ -293,7 +294,7 @@ final class SermonBrowser {
             labels[i+1]=sections.get(i).title;
             if(labels[i+1].equals(sermonCategory))selected=i+1;
         }
-        new android.app.AlertDialog.Builder(home).setTitle("예배 종류 선택")
+        AppleStyle.dialogBuilder(home,"예배 종류 선택")
             .setSingleChoiceItems(labels,selected,(dialog,which)->{
                 String chosen=which==0?"":labels[which];dialog.dismiss();
                 if(!chosen.equals(sermonCategory)){sermonCategory=chosen;home.bumpGeneration();show();}
@@ -307,7 +308,7 @@ final class SermonBrowser {
         for(int i=0;i<available.size();i++)labels[i+1]=available.get(i)+"년";
         int current=sermonYear==0?0:available.indexOf(sermonYear)+1;
         if(current<0||current>=labels.length)current=0;
-        new android.app.AlertDialog.Builder(home).setTitle("예배가 있는 연도")
+        AppleStyle.dialogBuilder(home,"예배가 있는 연도")
             .setSingleChoiceItems(labels,current,(dialog,which)->{
                 int chosen=which==0?0:available.get(which-1);
                 dialog.dismiss();

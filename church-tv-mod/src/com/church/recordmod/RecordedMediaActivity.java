@@ -201,7 +201,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         frame.addView(contentScroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16),dp(12),dp(16),dp(24));
+        content.setPadding(dp(24),dp(12),dp(24),dp(24));
         contentScroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         if(Build.VERSION.SDK_INT>=23)
             contentScroll.setOnScrollChangeListener((v,x,y,ox,oy)->positionVideo());
@@ -227,6 +227,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             LogosIcons.start(icon,LogosIcons.Icon.HEADPHONES);
             playerPanel.addView(icon,new LinearLayout.LayoutParams(-2,-2));
             status=text("음성 파일을 여는 중…",13);
+            status.setGravity(Gravity.CENTER);
             status.setTextColor(AppleStyle.SECONDARY);
             status.setPadding(dp(4),0,dp(4),dp(4));
             playerPanel.addView(status,new LinearLayout.LayoutParams(-1,-2));
