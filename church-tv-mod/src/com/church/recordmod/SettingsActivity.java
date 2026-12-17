@@ -356,7 +356,7 @@ public class SettingsActivity extends Activity {
     private void section(String label){
         group=null;
         groupOpen=true;
-        TextView title=makeText(label,13,AppleStyle.ACCENT);
+        TextView title=makeText(label,14,AppleStyle.INK); title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
         title.setPadding(dp(4),dp(22),0,dp(8));
         root.addView(title,full());
