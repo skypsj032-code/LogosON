@@ -343,7 +343,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
             Button recover=libraryAction("저장하지 못한 녹화 "+recoverable.size()+"개 · 복구하기");
             LogosIcons.end(recover,LogosIcons.Icon.CHEVRON);
             recover.setOnClickListener(v->showRecoveryList());
-            list.addView(recover,block(0,6));
+            list.addView(recover,AppleStyle.wrapCenter(this,0,6));
         }
         if(!notebookSelection&&RecordingNames.hasPending(this)){
             Button rename=libraryAction("저장한 파일 확인");
@@ -355,7 +355,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
                     Toast.makeText(this,"저장한 파일을 열지 못했어요.",Toast.LENGTH_SHORT).show();
                 }
             });
-            list.addView(rename,block(0,6));
+            list.addView(rename,AppleStyle.wrapCenter(this,0,6));
         }
         LinearLayout entries=col();
         entries.setBackground(AppleStyle.glass(this,28));

@@ -119,7 +119,7 @@ public final class RecordingScheduleActivity extends Activity {
             root.addView(problem,block(1,8));
             Button clearProblem=button("실패 기록 확인했어요");
             clearProblem.setOnClickListener(v->{ScheduledRecordingManager.clearLastProblem(this);render();});
-            root.addView(clearProblem,block(0,8));
+            root.addView(clearProblem,AppleStyle.wrapCenter(this,0,8));
         }
 
         boolean exact=ScheduledRecordingManager.exactAvailable(this);
@@ -137,7 +137,7 @@ public final class RecordingScheduleActivity extends Activity {
                         Toast.LENGTH_LONG).show();
                 }
             });
-            root.addView(permission,block(1,10));
+            root.addView(permission,AppleStyle.wrapCenter(this,1,10));
         }
 
         root.addView(scheduleSummary(),block(5,15));
@@ -230,7 +230,7 @@ public final class RecordingScheduleActivity extends Activity {
         }
         Button widget=button("홈 화면 위젯 추가");
         widget.setOnClickListener(v->requestWidget());
-        root.addView(widget,block(14,7));
+        root.addView(widget,AppleStyle.wrapCenter(this,14,7));
         Button battery=button("배터리 제한 설정 확인");
         battery.setOnClickListener(v->{
             try{
@@ -242,7 +242,7 @@ public final class RecordingScheduleActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             }
         });
-        root.addView(battery,block(2,7));
+        root.addView(battery,AppleStyle.wrapCenter(this,2,7));
         root.addView(label("Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않아요. 인터넷·배터리 상태와 방송 서버에 따라 늦어질 수 있어요.",
             12,AppleStyle.SECONDARY),block(7,0));
     }
