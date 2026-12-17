@@ -74,6 +74,8 @@ public final class SetupGuideActivity extends Activity {
         checklist.setOrientation(LinearLayout.VERTICAL);
         page.addView(checklist, new LinearLayout.LayoutParams(-1, -2));
         primary = AppleStyle.button(this, "설정하러 가기", true);
+        primary.setTextSize(16);
+        primary.setPadding(dp(24), dp(10), dp(24), dp(10));
         
         primary.setOnClickListener(v -> openNextNeeded());
         LinearLayout.LayoutParams primaryP = new LinearLayout.LayoutParams(-2, -2);
