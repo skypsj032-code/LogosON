@@ -377,7 +377,7 @@ public final class AppleStyle {
         button.setMinimumHeight(dp(c,40));
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setPadding(dp(c,16),0,dp(c,16),0);
+        button.setPadding(dp(c,12),0,dp(c,12),0);
         button.setBackground(buttonBackground(c,primary));
         button.setStateListAnimator(null);
         button.setElevation(0);

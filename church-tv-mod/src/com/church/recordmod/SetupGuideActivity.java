@@ -74,21 +74,24 @@ public final class SetupGuideActivity extends Activity {
         checklist.setOrientation(LinearLayout.VERTICAL);
         page.addView(checklist, new LinearLayout.LayoutParams(-1, -2));
         primary = AppleStyle.button(this, "설정하러 가기", true);
-        primary.setMinimumHeight(dp(52));
+        
         primary.setOnClickListener(v -> openNextNeeded());
-        LinearLayout.LayoutParams primaryP = new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams primaryP = new LinearLayout.LayoutParams(-2, -2);
+        primaryP.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         primaryP.topMargin = dp(18);
         page.addView(primary, primaryP);
         later = AppleStyle.button(this, "나중에", false);
-        AppleStyle.quietAction(later, false);
-        later.setMinimumHeight(dp(48));
+        later.setBackground(null);
+        later.setTextColor(AppleStyle.ACCENT);
+        
         later.setContentDescription("이번 실행에서만 나중에");
         later.setOnClickListener(v -> {
             RequiredSetup.dismissForSession();
             AppSettings.prefs(this).edit().putBoolean(RequiredSetup.PREF_FORCE_SHOW, false).apply();
             continueToApp(false);
         });
-        LinearLayout.LayoutParams laterP = new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams laterP = new LinearLayout.LayoutParams(-2, -2);
+        laterP.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         laterP.topMargin = dp(8);
         page.addView(later, laterP);
         scroll.addView(page);
