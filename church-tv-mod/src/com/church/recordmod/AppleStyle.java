@@ -74,7 +74,7 @@ public final class AppleStyle {
         bg.setColor(color);
         bg.setCornerRadius(dp(c,radiusDp));
         // soft-A: white cards on the cream page keep a faint warm edge.
-        if(!darkMode&&color==SURFACE)bg.setStroke(dp(c,1),0x0f2d2438);
+        if(!darkMode&&color==SURFACE)bg.setStroke(dp(c,1),0x33111114);
         return bg;
     }
     private static final int[][] PASTEL_LIGHT={
