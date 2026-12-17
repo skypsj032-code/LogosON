@@ -21,7 +21,7 @@ final class ThemePalette {
             new ThemePalette(0xff000000,0xff242426,0xffffffff,0xffe5e5ea,
                 0xffd1d1d6,0xff48484a,0xff0a84ff,0xff3a1d22,0xff30d158,0xffd1d1d6,
                 0xff3a3a3c,0xff636366):
-            new ThemePalette(0xffffffff,0xfff5f5f8,LIGHT_INK,0xff111114,
+            new ThemePalette(0xfff7f7fa,0xffffffff,LIGHT_INK,0xff111114,
                 0xff242426,0xffe3e3ea,LIGHT_ACCENT,0xffffe9ec,0xff248a3d,0xff1c1c1e,
                 0xffe5e5ea,0xffc7c7cc);
     }
