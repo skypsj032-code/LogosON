@@ -402,13 +402,13 @@ public final class AppleStyle {
         FrameLayout header=new FrameLayout(activity);
         // Top bar separation: distinct surface + bottom divider.
         GradientDrawable bar=new GradientDrawable();
-        bar.setColor(SURFACE);
+        bar.setColor(CANVAS);
         bar.setStroke(0,0);
         header.setBackground(bar);
         View divider=new View(activity);
         divider.setBackgroundColor(SEPARATOR);
         header.addView(divider,new FrameLayout.LayoutParams(-1,dp(activity,1),Gravity.BOTTOM));
-        header.setElevation(dp(activity,2));
+        
         TextView heading=label(activity,title,18,INK,true);
         heading.setGravity(Gravity.CENTER);
         heading.setMinHeight(dp(activity,48));
