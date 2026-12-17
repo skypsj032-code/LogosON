@@ -531,7 +531,7 @@ public final class MobileHomeActivity extends Activity {
     TextView text(String msg,int sp,int color,boolean strong){
         TextView t=new TextView(this);
         t.setText(msg);t.setTextSize(sp+1);t.setTextColor(color);t.setLineSpacing(0,1.15f);
-        if(strong)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        t.setTypeface(AppleStyle.font(this,strong));t.setLetterSpacing(0.01f);
         return t;
     }
     LinearLayout column(){

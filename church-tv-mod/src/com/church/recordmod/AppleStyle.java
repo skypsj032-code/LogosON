@@ -214,6 +214,22 @@ public final class AppleStyle {
     public static AlertDialog.Builder dialogBuilder(Activity activity,String title){
         return fileOptionsBuilder(activity,title);
     }
+    private static Typeface pretendard;
+    private static boolean pretendardTried;
+    /** Pretendard (OFL, bundled res/font) with system fallback. */
+    static Typeface font(Context c,boolean bold){
+        if(!pretendardTried){
+            pretendardTried=true;
+            try{
+                int id=c.getResources().getIdentifier("pretendard","font",c.getPackageName());
+                if(id!=0&&android.os.Build.VERSION.SDK_INT>=26)
+                    pretendard=c.getResources().getFont(id);
+            }catch(Exception ignored){}
+        }
+        if(pretendard==null)
+            return Typeface.create(bold?"sans-serif":"sans-serif-medium",bold?Typeface.BOLD:Typeface.NORMAL);
+        return Typeface.create(pretendard,bold?Typeface.BOLD:Typeface.NORMAL);
+    }
     public static TextView label(Context c,String title,int sp,int color,boolean bold){
         TextView text=new TextView(c);
         text.setText(title);
@@ -221,7 +237,7 @@ public final class AppleStyle {
         text.setLineSpacing(0,1.15f);
         text.setTextColor(color);
         text.setIncludeFontPadding(true);
-        text.setTypeface(Typeface.create(bold?"sans-serif":"sans-serif-medium",bold?Typeface.BOLD:Typeface.NORMAL));
+        text.setTypeface(font(c,bold));
         text.setLetterSpacing(0.01f);
         return text;
     }
