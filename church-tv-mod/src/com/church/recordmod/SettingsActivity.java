@@ -356,16 +356,18 @@ public class SettingsActivity extends Activity {
     private void section(String label){
         group=null;
         groupOpen=true;
-        TextView title=makeText(label,14,AppleStyle.INK); title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
-        title.setPadding(dp(4),dp(22),0,dp(8));
+        TextView title=makeText(label,12,AppleStyle.TERTIARY);
+        title.setTypeface(AppleStyle.font(this,true));
+        title.setLetterSpacing(0.08f);
+        title.setPadding(dp(6),dp(24),0,dp(8));
         root.addView(title,full());
     }
     private ViewGroup settingHost(){
         if(groupOpen&&group==null){
             group=new LinearLayout(this);
             group.setOrientation(LinearLayout.VERTICAL);
-            group.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
+            group.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,20));
+            group.setElevation(dp(1));
             group.setClipToOutline(true);
             LinearLayout.LayoutParams card=full();
             card.bottomMargin=dp(4);
@@ -376,7 +378,7 @@ public class SettingsActivity extends Activity {
     private void toggle(String label,String key,boolean def,String description){
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14),dp(12),dp(12),dp(12));
+        card.setPadding(dp(16),dp(14),dp(16),dp(14));
         LinearLayout head=new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setOrientation(LinearLayout.HORIZONTAL);

@@ -68,13 +68,13 @@ public final class AppleStyle {
         return (int)(value*c.getResources().getDisplayMetrics().density+0.5f);
     }
     /** soft-A shapes: cards/dialogs 28dp, buttons/inputs/tabs fully rounded. */
-    static final float CARD=28,PILL=999;
+    static final float CARD=20,PILL=999;
     public static GradientDrawable rounded(Context c,int color,float radiusDp){
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(color);
         bg.setCornerRadius(dp(c,radiusDp));
         // soft-A: white cards on the cream page keep a faint warm edge.
-        if(!darkMode&&color==SURFACE)bg.setStroke(dp(c,1),0x55111114);
+        if(!darkMode&&color==SURFACE)bg.setStroke(dp(c,1),0x14111114);
         return bg;
     }
     private static final int[][] PASTEL_LIGHT={
