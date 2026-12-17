@@ -400,6 +400,15 @@ public final class AppleStyle {
     }
     static View screenHeader(Activity activity,String title,View trailing,Runnable backAction){
         FrameLayout header=new FrameLayout(activity);
+        // Top bar separation: distinct surface + bottom divider.
+        GradientDrawable bar=new GradientDrawable();
+        bar.setColor(SURFACE);
+        bar.setStroke(0,0);
+        header.setBackground(bar);
+        View divider=new View(activity);
+        divider.setBackgroundColor(SEPARATOR);
+        header.addView(divider,new FrameLayout.LayoutParams(-1,dp(activity,1),Gravity.BOTTOM));
+        header.setElevation(dp(activity,2));
         TextView heading=label(activity,title,18,INK,true);
         heading.setGravity(Gravity.CENTER);
         heading.setMinHeight(dp(activity,48));
