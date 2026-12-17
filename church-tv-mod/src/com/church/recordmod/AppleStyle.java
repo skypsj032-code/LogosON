@@ -274,7 +274,7 @@ public final class AppleStyle {
     public static void secondaryButton(Button button){
         Context context=button.getContext();
         quietAction(button,true);
-        button.setMinHeight(dp(context,48));
+        button.setMinHeight(dp(context,40));
         button.setMinimumHeight(dp(context,48));
     }
     static int primaryFill(){return darkMode?ACCENT:ThemePalette.LIGHT_ACCENT;}
@@ -368,11 +368,13 @@ public final class AppleStyle {
         button.setAllCaps(false);
         button.setTextSize(14);
         button.setTextColor(buttonText(primary));
-        button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        button.setTypeface(font(c,true));
         button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(c,48));
-        button.setMinimumHeight(dp(c,48));
-        button.setPadding(dp(c,11),0,dp(c,11),0);
+        button.setMinHeight(dp(c,40));
+        button.setMinimumHeight(dp(c,40));
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setPadding(dp(c,16),0,dp(c,16),0);
         button.setBackground(buttonBackground(c,primary));
         button.setStateListAnimator(null);
         button.setElevation(0);
