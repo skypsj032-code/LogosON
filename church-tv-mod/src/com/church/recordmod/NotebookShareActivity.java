@@ -96,8 +96,8 @@ public final class NotebookShareActivity extends Activity {
         page.addView(library,AppleStyle.wrapCenter(this,0,7));
         choose=AppleStyle.button(this,"휴대폰에서 음성·영상 선택",false);
         choose.setOnClickListener(v->pick());page.addView(choose,AppleStyle.wrapCenter(this,0,15));
-        Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());page.addView(open,space(0,7));
-        Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());page.addView(configure,space(0,5));
+        Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());page.addView(open,AppleStyle.wrapCenter(this,0,7));
+        Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());page.addView(configure,AppleStyle.wrapCenter(this,0,5));
         targetLabel=label("",12,AppleStyle.SECONDARY,false);targetLabel.setPadding(dp(3),dp(3),dp(3),dp(5));page.addView(targetLabel);
         TextView note=label("파일은 200MB까지 보낼 수 있어요. 영상에 소리가 있어야 해요.",12,AppleStyle.SECONDARY,false);
         note.setPadding(dp(3),dp(8),dp(3),dp(5));page.addView(note);updateTarget();refreshActions();
