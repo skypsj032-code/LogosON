@@ -399,33 +399,34 @@ public final class AppleStyle {
         return screenHeader(activity,title,trailing,null);
     }
     static View screenHeader(Activity activity,String title,View trailing,Runnable backAction){
-        // Standard top bar: back icon, left-aligned title, optional trailing action.
-        LinearLayout header=new LinearLayout(activity);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
+        // iOS-style nav bar: centered semibold title, chevron back, hairline divider.
+        FrameLayout header=new FrameLayout(activity);
         header.setBackgroundColor(CANVAS);
-        header.setPadding(dp(activity,8),dp(activity,6),dp(activity,8),dp(activity,6));
+        header.setPadding(dp(activity,8),dp(activity,4),dp(activity,8),dp(activity,4));
+        TextView heading=label(activity,title,17,INK,true);
+        heading.setGravity(Gravity.CENTER);
+        heading.setSingleLine(true);
+        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-2,dp(activity,44),Gravity.CENTER);
+        header.addView(heading,centered);
         View back=LogosIcons.button(activity,LogosIcons.Icon.BACK,"뒤로");
         quietAction(back,false);
         back.setOnClickListener(v->{
             if(backAction!=null)backAction.run();
             else LogosNavigation.backOrHome(activity);
         });
-        header.addView(back,new LinearLayout.LayoutParams(dp(activity,44),dp(activity,44)));
-        TextView heading=label(activity,title,20,INK,true);
-        heading.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        heading.setSingleLine(true);
-        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        header.addView(back,new FrameLayout.LayoutParams(dp(activity,44),dp(activity,44),
+            Gravity.START|Gravity.CENTER_VERTICAL));
         if(trailing!=null){
             quietAction(trailing,false);
-            header.addView(trailing,new LinearLayout.LayoutParams(dp(activity,44),dp(activity,44)));
+            header.addView(trailing,new FrameLayout.LayoutParams(dp(activity,44),dp(activity,44),
+                Gravity.END|Gravity.CENTER_VERTICAL));
         }
         LinearLayout wrapper=new LinearLayout(activity);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.addView(header,new LinearLayout.LayoutParams(-1,-2));
         View divider=new View(activity);
         divider.setBackgroundColor(SEPARATOR);
-        wrapper.addView(divider,new LinearLayout.LayoutParams(-1,dp(activity,1)));
+        wrapper.addView(divider,new LinearLayout.LayoutParams(-1,Math.max(1,dp(activity,1)/2)));
         return wrapper;
     }
     interface StepAction { void changed(int index); }
