@@ -18,11 +18,11 @@ final class ThemePalette {
     }
     static ThemePalette forDark(boolean dark){
         return dark?
-            new ThemePalette(0xff000000,0xff242426,0xfff5f5f7,0xffd1d1d6,
-                0xffaeaeb2,0xff48484a,0xff0a84ff,0xff3a1d22,0xff30d158,0xffd1d1d6,
+            new ThemePalette(0xff000000,0xff242426,0xffffffff,0xffe5e5ea,
+                0xffd1d1d6,0xff48484a,0xff0a84ff,0xff3a1d22,0xff30d158,0xffd1d1d6,
                 0xff3a3a3c,0xff636366):
-            new ThemePalette(0xffececf1,0xffffffff,LIGHT_INK,0xff3a3a3c,
-                0xff5c5c61,0xffc3c3cb,LIGHT_ACCENT,0xffffe9ec,0xff248a3d,0xff1c1c1e,
+            new ThemePalette(0xffececf1,0xffffffff,LIGHT_INK,0xff242426,
+                0xff3a3a3c,0xffc3c3cb,LIGHT_ACCENT,0xffffe9ec,0xff248a3d,0xff1c1c1e,
                 0xffd8d8e0,0xffaeaeb6);
     }
 }

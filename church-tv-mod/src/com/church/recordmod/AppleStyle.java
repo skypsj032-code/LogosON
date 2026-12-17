@@ -217,7 +217,8 @@ public final class AppleStyle {
     public static TextView label(Context c,String title,int sp,int color,boolean bold){
         TextView text=new TextView(c);
         text.setText(title);
-        text.setTextSize(sp);
+        text.setTextSize(sp+1);
+        text.setLineSpacing(0,1.15f);
         text.setTextColor(color);
         text.setIncludeFontPadding(true);
         if(bold)text.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));

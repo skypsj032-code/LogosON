@@ -530,7 +530,7 @@ public final class MobileHomeActivity extends Activity {
     int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     TextView text(String msg,int sp,int color,boolean strong){
         TextView t=new TextView(this);
-        t.setText(msg);t.setTextSize(sp);t.setTextColor(color);
+        t.setText(msg);t.setTextSize(sp+1);t.setTextColor(color);t.setLineSpacing(0,1.15f);
         if(strong)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         return t;
     }
