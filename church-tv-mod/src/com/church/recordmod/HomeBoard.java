@@ -1026,12 +1026,17 @@ final class HomeBoard {
             if(homeSearchBar.getParent() instanceof ViewGroup)
                 ((ViewGroup)homeSearchBar.getParent()).removeView(homeSearchBar);
             home.homePage().addView(homeSearchBar,home.verticalSpace(0,10));
-            Button refresh=home.button("최신 정보 새로고침");
-            refresh.setTextSize(13);
-            AppleStyle.quietAction(refresh,false);
-            refresh.setContentDescription("홈 카드와 목록 새로고침");
-            refresh.setOnClickListener(v->home.refreshHomeContent());
-            home.homePage().addView(refresh,home.verticalSpace(0,6));
+            // Icon-only refresh (spin on tap); label stays for screen readers.
+            android.widget.ImageButton refresh=AppleStyle.circleIcon(home,LogosIcons.Icon.REFRESH,
+                "홈 카드와 목록 새로고침",AppleStyle.glassFill(),AppleStyle.INK);
+            refresh.setOnClickListener(v->{
+                v.animate().rotationBy(360f).setDuration(600).start();
+                home.refreshHomeContent();
+            });
+            LinearLayout refreshRow=home.row();
+            refreshRow.setGravity(android.view.Gravity.END);
+            refreshRow.addView(refresh,new LinearLayout.LayoutParams(home.dp(48),home.dp(48)));
+            home.homePage().addView(refreshRow,home.verticalSpace(0,6));
         }else if(homeSearchHistory!=null)homeSearchHistory.removeAllViews();
         if(homeCards.isEmpty()){
             home.pageHeading("홈 카드가 없어요",homeEditing?"상단의 카드 추가에서 원하는 카드를 골라 주세요.":
