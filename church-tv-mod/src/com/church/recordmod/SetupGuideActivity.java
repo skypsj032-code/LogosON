@@ -75,14 +75,13 @@ public final class SetupGuideActivity extends Activity {
         page.addView(checklist, new LinearLayout.LayoutParams(-1, -2));
         primary = AppleStyle.button(this, "설정하러 가기", true);
         primary.setTextSize(15);
-        primary.setPadding(dp(24), dp(10), dp(24), dp(10));
-        
+
         primary.setOnClickListener(v -> openNextNeeded());
         LinearLayout.LayoutParams primaryP = new LinearLayout.LayoutParams(-1, -2);
         primaryP.topMargin = dp(20);
         page.addView(primary, primaryP);
         later = AppleStyle.button(this, "나중에", false);
-        later.setBackground(null);
+        AppleStyle.quietAction(later, false);
         later.setTextColor(AppleStyle.ACCENT);
         
         later.setContentDescription("이번 실행에서만 나중에");

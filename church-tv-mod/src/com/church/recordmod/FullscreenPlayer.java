@@ -124,7 +124,8 @@ final class FullscreenPlayer {
     }
     private Button button(String text,String description){
         Button b=new Button(activity);b.setText(text);b.setAllCaps(false);b.setTextSize(14);
-        b.setTextColor(Color.WHITE);b.setMinWidth(0);b.setMinimumWidth(0);
+        b.setTextColor(Color.WHITE);b.setTypeface(AppleStyle.font(activity,false));
+        b.setMinWidth(0);b.setMinimumWidth(0);
         b.setMinHeight(dp(40));b.setMinimumHeight(dp(40));
         b.setPadding(dp(7),0,dp(7),0);
         // No setSingleLine here: it makes the layout very wide and LogosIcons.CenteredIcon then pushes the icon outside the button.
@@ -151,6 +152,7 @@ final class FullscreenPlayer {
     }
     private TextView text(String s,int size){
         TextView t=new TextView(activity);t.setText(s);t.setTextColor(Color.WHITE);
+        t.setTypeface(AppleStyle.font(activity,false));
         t.setTextSize(size);t.setGravity(Gravity.CENTER_VERTICAL);return t;
     }
     private LinearLayout row(){
@@ -163,7 +165,7 @@ final class FullscreenPlayer {
     }
     private void buildControls(){
         top=row();top.setPadding(dp(4),dp(2),dp(4),dp(2));
-        top.setBackground(background(0x85100c12,24));
+        top.setBackground(background(0x991c1917,24));
         ImageButton close=plainIcon(LogosIcons.Icon.BACK, "전체화면 나가기");
         close.setOnClickListener(v->exit());addButton(top,close,48);
         if(host.isLive()){
@@ -176,14 +178,14 @@ final class FullscreenPlayer {
             LinearLayout.LayoutParams ds=new LinearLayout.LayoutParams(dp(14),dp(14));
             ds.rightMargin=dp(6);
             chip.addView(dot,ds);
-            TextView live=text("라이브",13);live.setTypeface(null,Typeface.BOLD);
+            TextView live=text("라이브",13);live.setTypeface(AppleStyle.font(activity,true));
             live.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             chip.addView(live);
             LinearLayout.LayoutParams cs=new LinearLayout.LayoutParams(-2,dp(30));
             cs.leftMargin=dp(6);
             top.addView(chip,cs);
         }
-        title=text("",15);title.setTypeface(null,Typeface.BOLD);title.setMaxLines(1);
+        title=text("",15);title.setTypeface(AppleStyle.font(activity,true));title.setMaxLines(1);
         title.setPadding(dp(9),0,dp(9),0);
         top.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
         ImageButton lock=plainIcon(LogosIcons.Icon.LOCK, "화면 잠금");
@@ -195,7 +197,7 @@ final class FullscreenPlayer {
 
         center=row();center.setGravity(Gravity.CENTER);
         center.setPadding(dp(8),dp(2),dp(8),dp(2));
-        center.setBackground(background(0x85100c12,999));
+        center.setBackground(background(0x991c1917,999));
         rewind=plainIcon(LogosIcons.Icon.UNDO,"10초 뒤로");
         rewind.setOnClickListener(v->skip(-10000));center.addView(rewind);
         play=plainIcon(LogosIcons.Icon.PLAY,"재생");
@@ -216,7 +218,7 @@ final class FullscreenPlayer {
 
         bottom=new LinearLayout(activity);bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(12),dp(4),dp(12),dp(6));
-        bottom.setBackground(background(0x85100c12,24));
+        bottom.setBackground(background(0x991c1917,24));
         LinearLayout timeline=row();
         time=text("00:00",12);timeline.addView(time,new LinearLayout.LayoutParams(dp(57),dp(42)));
         seek=new SeekBar(activity);seek.setMax(1000);
@@ -246,7 +248,7 @@ final class FullscreenPlayer {
             red.setCornerRadius(dp(999));
             recordVideo.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x40ffffff),red,null));
-            recordVideo.setTypeface(null,Typeface.BOLD);
+            recordVideo.setTypeface(AppleStyle.font(activity,true));
             recordVideo.setOnClickListener(v->{host.recordVideo();scheduleHide();});addButton(actions,recordVideo,-1);
             recordAudio=button("녹음","음성 녹음 시작 또는 중지");
             LogosIcons.start(recordAudio,LogosIcons.Icon.MIC);
@@ -271,9 +273,9 @@ final class FullscreenPlayer {
         FrameLayout.LayoutParams bottomSize=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
         bottomSize.leftMargin=dp(12);bottomSize.rightMargin=dp(12);bottomSize.bottomMargin=dp(12);
         layer.addView(bottom,bottomSize);
-        feedback=text("",17);feedback.setGravity(Gravity.CENTER);feedback.setTypeface(null,Typeface.BOLD);
+        feedback=text("",17);feedback.setGravity(Gravity.CENTER);feedback.setTypeface(AppleStyle.font(activity,true));
         feedback.setPadding(dp(18),dp(8),dp(18),dp(8));
-        feedback.setBackground(background(0xcc16181d,16));feedback.setVisibility(View.GONE);
+        feedback.setBackground(background(0xd41c1917,16));feedback.setVisibility(View.GONE);
         layer.addView(feedback,new FrameLayout.LayoutParams(-2,dp(52),Gravity.CENTER));
         unlock=button("잠금 해제","화면 잠금 해제");
         LogosIcons.start(unlock,LogosIcons.Icon.UNLOCK);

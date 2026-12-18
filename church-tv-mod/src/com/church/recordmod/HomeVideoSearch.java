@@ -53,6 +53,7 @@ final class HomeVideoSearch {
         field.setTextColor(AppleStyle.INK);
         field.setHintTextColor(AppleStyle.TERTIARY);
         field.setTextSize(15);
+        field.setTypeface(AppleStyle.font(home,false));
         field.setHint(hint);field.setText(value);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
         field.setPadding(home.dp(14),0,home.dp(14),0);
@@ -64,9 +65,7 @@ final class HomeVideoSearch {
     void addVideoSearchSubmit(LinearLayout box,EditText field){
         Button go=home.button("검색");
         go.setContentDescription("검색 실행");
-        android.graphics.drawable.GradientDrawable goBg=AppleStyle.rounded(home,AppleStyle.SOFT_RED,AppleStyle.INPUT);
-        goBg.setStroke(Math.max(1,home.dp(1)),AppleStyle.CARD_BORDER);
-        go.setBackground(AppleStyle.pressable(home,goBg));
+        go.setBackground(AppleStyle.pressable(home,AppleStyle.softAccentBackground(home,AppleStyle.INPUT)));
         go.setTextColor(AppleStyle.ACCENT);
         go.setMinHeight(home.dp(46));
         go.setMinimumHeight(home.dp(46));
@@ -87,10 +86,11 @@ final class HomeVideoSearch {
         EditText field=videoSearchField("검색어 입력",globalQuery);
         box.addView(field,new LinearLayout.LayoutParams(0,home.dp(46),1));
         if(!globalQuery.isEmpty()){
-            Button reset=home.button("");AppleStyle.quietAction(reset,false);
-            LogosIcons.start(reset,LogosIcons.Icon.CLOSE);reset.setContentDescription("검색어 지우기");
-            reset.setPadding(home.dp(16),0,0,0);reset.setMinWidth(0);reset.setMinimumWidth(0);
-            box.addView(reset,new LinearLayout.LayoutParams(home.dp(46),home.dp(46)));
+            android.widget.ImageButton reset=LogosIcons.button(home,LogosIcons.Icon.CLOSE,"검색어 지우기");
+            AppleStyle.quietAction(reset,false);
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(home.dp(44),home.dp(44));
+            rp.leftMargin=home.dp(4);
+            box.addView(reset,rp);
             reset.setOnClickListener(v->resetVideoSearch());
         }
         addVideoSearchSubmit(box,field);
@@ -165,6 +165,7 @@ final class HomeVideoSearch {
         heading.setPadding(home.dp(16),home.dp(14),home.dp(16),0);group.addView(heading);
         TextView period=home.text("최근 24시간",12,AppleStyle.SECONDARY,false);
         period.setPadding(home.dp(16),home.dp(3),home.dp(16),home.dp(8));group.addView(period);
+        AppleStyle.addDivider(group,16);
         trendsField=field;
         trendsList=home.column();group.addView(trendsList,new LinearLayout.LayoutParams(-1,-2));
         trendsList.addView(AppleStyle.spinner(home,"순위를 불러오는 중"));
@@ -254,9 +255,8 @@ final class HomeVideoSearch {
                 field.setText(query);
                 submitVideoSearch(field,query);
             });
-            Button remove=home.button("");AppleStyle.quietAction(remove,false);
-            LogosIcons.start(remove,LogosIcons.Icon.CLOSE);remove.setContentDescription(query+" 검색 기록 삭제");
-            remove.setPadding(home.dp(16),0,0,0);remove.setMinWidth(0);remove.setMinimumWidth(0);
+            android.widget.ImageButton remove=LogosIcons.button(home,LogosIcons.Icon.CLOSE,query+" 검색 기록 삭제");
+            AppleStyle.quietAction(remove,false);
             line.addView(remove,new LinearLayout.LayoutParams(home.dp(48),home.dp(48)));
             remove.setOnClickListener(v->{
                 java.util.List<String> saved=recentSearches();

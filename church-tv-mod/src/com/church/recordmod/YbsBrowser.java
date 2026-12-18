@@ -38,14 +38,14 @@ final class YbsBrowser {
         for(YbsCatalog.Group group:YbsCatalog.groups()){
             LinearLayout card=home.column();
             card.setPadding(home.dp(16),home.dp(14),home.dp(16),home.dp(14));
-            card.setBackground(AppleStyle.cardBackground(home));
+            card.setBackground(AppleStyle.pressable(home,AppleStyle.cardBackground(home)));
             AppleStyle.styleCardElevation(card);
             card.setClickable(true);card.setFocusable(true);
             card.setContentDescription(group.title+" 영상 분류 열기");
             LinearLayout line=home.row();
             TextView title=home.text(group.title,16,AppleStyle.INK,true);
             line.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-            line.addView(LogosIcons.image(home,LogosIcons.Icon.CHEVRON,AppleStyle.ACCENT),
+            line.addView(LogosIcons.image(home,LogosIcons.Icon.CHEVRON,AppleStyle.TERTIARY),
                 new LinearLayout.LayoutParams(home.dp(24),home.dp(24)));
             card.addView(line);
             TextView detail=home.text(group.description+" · "+group.sections.size()+"개 분류",12,AppleStyle.SECONDARY,false);
@@ -71,15 +71,23 @@ final class YbsBrowser {
         home.pageHeading("YBSTV 영상 검색","예배·찬양·행사 등 전체 영상에서 검색해요");
         LinearLayout box=home.row();
         EditText field=new EditText(home);
-        field.setSingleLine(true);field.setTextSize(16);
-        field.setTextColor(AppleStyle.INK);field.setHintTextColor(AppleStyle.SECONDARY);
+        field.setSingleLine(true);field.setTextSize(15);
+        field.setTextColor(AppleStyle.INK);field.setHintTextColor(AppleStyle.TERTIARY);
+        field.setTypeface(AppleStyle.font(home,false));
         field.setHint("제목이나 검색어 입력");field.setText(query);
         field.setPadding(home.dp(14),0,home.dp(14),0);field.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,AppleStyle.INPUT));
+        LogosIcons.start(field,LogosIcons.Icon.SEARCH);
+        android.graphics.drawable.Drawable searchIcon=field.getCompoundDrawablesRelative()[0];
+        if(searchIcon!=null)searchIcon.mutate().setTint(AppleStyle.TERTIARY);
         field.setImeOptions(3);
-        box.addView(field,new LinearLayout.LayoutParams(0,home.dp(50),1));
+        box.addView(field,new LinearLayout.LayoutParams(0,home.dp(46),1));
         Button go=home.button("검색");
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(home.dp(78),home.dp(50));
-        size.leftMargin=home.dp(7);box.addView(go,size);home.homePage().addView(box,home.verticalSpace(3,12));
+        go.setBackground(AppleStyle.pressable(home,AppleStyle.softAccentBackground(home,AppleStyle.INPUT)));
+        go.setTextColor(AppleStyle.ACCENT);
+        go.setMinHeight(home.dp(46));go.setMinimumHeight(home.dp(46));
+        go.setPadding(home.dp(16),0,home.dp(16),0);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,home.dp(46));
+        size.leftMargin=home.dp(8);box.addView(go,size);home.homePage().addView(box,home.verticalSpace(3,12));
         Runnable submit=()->{
             String value=field.getText().toString().trim();
             if(value.isEmpty()){Toast.makeText(home,"검색어를 입력해 주세요",Toast.LENGTH_SHORT).show();return;}
@@ -169,13 +177,10 @@ final class YbsBrowser {
             return;
         }
         home.pageHeading(group.title+" 분류","YBSTV에서 보고 싶은 세부 항목을 선택하세요");
+        LinearLayout menu=home.menuGroup();
         for(YbsCatalog.Section section:group.sections){
-            Button item=home.button(section.title);
-            LogosIcons.end(item,LogosIcons.Icon.CHEVRON);
-            item.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-            item.setContentDescription(section.title+" 영상 목록");
-            home.homePage().addView(item,home.verticalSpace(1,7));
-            item.setOnClickListener(v->showYbsSection(group.key,section.code));
+            home.addMenuAction(menu,section.title,LogosIcons.Icon.PLAY,()->showYbsSection(group.key,section.code))
+                .setContentDescription(section.title+" 영상 목록");
         }
     }
     void fetchYbsPage(YbsCatalog.Group group,YbsCatalog.Section section,int number,Button more){

@@ -69,16 +69,15 @@ public class SettingsActivity extends Activity {
         scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16),dp(6),dp(16),dp(28));
+        root.setPadding(dp(16),dp(8),dp(16),dp(28));
         scroll.addView(root);
         LinearLayout page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(AppleStyle.CANVAS);
+        page.addView(AppleStyle.screenHeader(this,"설정"),full());
         page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(page);
         setContentView(page);
-
-        root.addView(AppleStyle.screenHeader(this,"설정"),full());
 
         section("화면 테마");
         themePicker();
@@ -301,16 +300,17 @@ public class SettingsActivity extends Activity {
             LinearLayout card=new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setGravity(Gravity.CENTER);
+            card.setMinimumHeight(dp(140));
             if(selected){
                 android.graphics.drawable.GradientDrawable activeBg=
                     AppleStyle.rounded(this,AppleStyle.SOFT_RED,AppleStyle.CARD);
                 activeBg.setStroke(Math.max(2,dp(2)),AppleStyle.ACCENT);
-                card.setBackground(activeBg);
+                card.setBackground(AppleStyle.pressable(this,activeBg));
             }else{
-                card.setBackground(AppleStyle.cardBackground(this));
+                card.setBackground(AppleStyle.pressable(this,AppleStyle.cardBackground(this)));
                 AppleStyle.styleCardElevation(card);
             }
-            card.setPadding(dp(8),dp(10),dp(8),dp(10));
+            card.setPadding(dp(10),dp(14),dp(10),dp(14));
             ImageView preview=new ImageView(this);
             String asset=LauncherIconManager.RECORD.equals(id)?
                 "church_launcher_record":"church_launcher_original";
@@ -324,14 +324,15 @@ public class SettingsActivity extends Activity {
             label.setGravity(Gravity.CENTER);
             label.setPadding(0,dp(8),0,0);
             card.addView(label,new LinearLayout.LayoutParams(-1,-2));
-            if(selected){
-                TextView check=makeText("사용 중",12,AppleStyle.ACCENT);
-                check.setTypeface(AppleStyle.font(this,true));
-                check.setGravity(Gravity.CENTER);
-                card.addView(check,new LinearLayout.LayoutParams(-1,-2));
-            }
-            LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,dp(145),1);
-            width.leftMargin=dp(4);width.rightMargin=dp(4);
+            TextView check=makeText("사용 중",12,AppleStyle.ACCENT);
+            check.setTypeface(AppleStyle.font(this,true));
+            check.setGravity(Gravity.CENTER);
+            check.setVisibility(selected?View.VISIBLE:View.INVISIBLE);
+            check.setImportantForAccessibility(selected?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            card.addView(check,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,-2,1);
+            width.leftMargin=0;
+            width.rightMargin=LauncherIconManager.RECORD.equals(id)?dp(10):0;
             pair.addView(card,width);
             View.OnClickListener switcher=v->{
                 android.util.Log.i("ChurchIcon","ICON_UI_CLICK "+id);
@@ -401,6 +402,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16),dp(13),dp(16),dp(13));
+        AppleStyle.quietAction(card,false);
         LinearLayout head=new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -436,6 +438,7 @@ public class SettingsActivity extends Activity {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16),dp(13),dp(16),dp(13));
+        AppleStyle.quietAction(card,false);
         TextView title=AppleStyle.label(this,label,14,AppleStyle.INK,true);
         card.addView(title,full());
         String defaultValue=defaultOption(key);

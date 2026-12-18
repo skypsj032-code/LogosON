@@ -168,9 +168,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
 
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String value,int size){
-        TextView t=new TextView(this);
-        t.setText(value);t.setTextColor(AppleStyle.INK);t.setTextSize(size);
-        return t;
+        return AppleStyle.label(this,value,size,AppleStyle.INK,false);
     }
     private Button button(String label){
         return AppleStyle.button(this,label,false);
@@ -195,24 +193,27 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         miniPlayback.dock(phoneShell);
         wideRoot=FoldableLayout.attach(this,phoneShell);
         setContentView(wideRoot);
+        LinearLayout pageShell=new LinearLayout(this);
+        pageShell.setOrientation(LinearLayout.VERTICAL);
+        frame.addView(pageShell,new FrameLayout.LayoutParams(-1,-1));
+        pageShell.addView(AppleStyle.screenHeader(this,"저장한 파일",null,this::returnToLibrary),
+            new LinearLayout.LayoutParams(-1,-2));
         ScrollView contentScroll=new ScrollView(this);
         contentScroll.setFillViewport(true);
         contentScroll.setVerticalScrollBarEnabled(true);
-        frame.addView(contentScroll,new FrameLayout.LayoutParams(-1,-1));
+        pageShell.addView(contentScroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16),dp(12),dp(16),dp(24));
         contentScroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         if(Build.VERSION.SDK_INT>=23)
             contentScroll.setOnScrollChangeListener((v,x,y,ox,oy)->positionVideo());
-        controls=contentScroll;
-        content.addView(AppleStyle.screenHeader(this,"저장한 파일",null,this::returnToLibrary),
-            new LinearLayout.LayoutParams(-1,-2));
+        controls=pageShell;
         TextView title=text(name,20);
-        title.setTypeface(null,Typeface.BOLD);
+        title.setTypeface(AppleStyle.font(this,true));
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setPadding(0,dp(8),0,dp(12));
+        title.setPadding(0,dp(4),0,dp(12));
         content.addView(title,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout playerPanel=new LinearLayout(this);
         playerPanel.setOrientation(LinearLayout.VERTICAL);
@@ -223,7 +224,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             content.addView(playerPanel,new LinearLayout.LayoutParams(-1,-2));
             TextView icon=text("저장한 음성",14);
             icon.setTextColor(AppleStyle.ACCENT);
-            icon.setTypeface(null,Typeface.BOLD);
+            icon.setTypeface(AppleStyle.font(this,true));
             icon.setPadding(dp(4),dp(6),0,dp(4));
             LogosIcons.start(icon,LogosIcons.Icon.HEADPHONES);
             playerPanel.addView(icon,new LinearLayout.LayoutParams(-2,-2));
@@ -333,13 +334,18 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
             panelParams.topMargin=dp(8);
             content.addView(playerPanel,panelParams);
         }
+        LinearLayout.LayoutParams dividerP=new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)));
+        dividerP.topMargin=dp(8);dividerP.bottomMargin=dp(10);
+        playerPanel.addView(AppleStyle.divider(this),dividerP);
         LinearLayout actions=new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         if(!audioFile){
             Button pip=button("작은 화면");
             LogosIcons.start(pip, LogosIcons.Icon.PIP);
-            AppleStyle.quietAction(pip,false);
+            pip.setMinHeight(dp(44));
+            pip.setMinimumHeight(dp(44));
+            pip.setBackground(AppleStyle.pressable(this,AppleStyle.subCardBackground(this,AppleStyle.BUTTON)));
             pip.setOnClickListener(v->{
                 if(Build.VERSION.SDK_INT<26)return;
                 try{enterPictureInPictureMode(new PictureInPictureParams.Builder()
@@ -347,20 +353,20 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
                 catch(Exception e){Toast.makeText(this,"작은 화면 설정을 확인해 주세요",
                     Toast.LENGTH_SHORT).show();}
             });
-            actions.addView(pip,new LinearLayout.LayoutParams(0,dp(47),1));
+            actions.addView(pip,new LinearLayout.LayoutParams(0,dp(44),1));
         }
         Button menu=button("파일 옵션");
         LogosIcons.start(menu, LogosIcons.Icon.MORE);
-        AppleStyle.quietAction(menu,false);
+        menu.setMinHeight(dp(44));
+        menu.setMinimumHeight(dp(44));
+        menu.setBackground(AppleStyle.pressable(this,AppleStyle.subCardBackground(this,AppleStyle.BUTTON)));
         menu.setOnClickListener(v->fileOptions());
-        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,dp(47),1);
-        if(!audioFile)mp.leftMargin=dp(7);
+        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,dp(44),1);
+        if(!audioFile)mp.leftMargin=dp(8);
         actions.addView(menu,mp);
-        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);
-        ap.topMargin=dp(4);
-        playerPanel.addView(actions,ap);
+        playerPanel.addView(actions,new LinearLayout.LayoutParams(-1,-2));
         if(!audioFile){
-            fullscreen=new FullscreenPlayer(this,frame,contentScroll,video,new FullscreenPlayer.Host(){
+            fullscreen=new FullscreenPlayer(this,frame,pageShell,video,new FullscreenPlayer.Host(){
                 public MediaController.MediaPlayerControl player(){return video;}
                 public MediaPlayer mediaPlayer(){return savedVideoPlayer;}
                 public boolean isLive(){return false;}

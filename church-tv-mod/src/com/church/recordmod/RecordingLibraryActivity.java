@@ -48,6 +48,7 @@ public final class RecordingLibraryActivity extends Activity {
         LinearLayout whole=new LinearLayout(this);
         whole.setOrientation(LinearLayout.VERTICAL);
         whole.setBackgroundColor(AppleStyle.CANVAS);
+        if(notebookSelection)whole.addView(AppleStyle.screenHeader(this,"보낼 파일 선택"),new LinearLayout.LayoutParams(-1,-2));
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
@@ -297,9 +298,8 @@ final class RecordingLibraryScreen extends ContextWrapper {
             AppleStyle.SURFACE,AppleStyle.INK);
         refresh.setOnClickListener(v->show());
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(refresh,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        if(notebookSelection)list.addView(AppleStyle.screenHeader(activity,"보낼 파일 선택"),block(0,4));
-        else list.addView(header,block(0,6));
+        header.addView(refresh,new LinearLayout.LayoutParams(dp(40),dp(40)));
+        if(!notebookSelection)list.addView(header,block(0,6));
         LinearLayout filters=row();
         AppleStyle.segmentBar(filters);
         addFilter(filters,"전체","all");
@@ -321,7 +321,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
             offlineProgress=AppleStyle.label(this,OfflineDownloadService.status(),13,AppleStyle.ACCENT,true);
             offlineProgress.setGravity(Gravity.CENTER);
             offlineProgress.setPadding(dp(12),dp(10),dp(12),dp(10));
-            offlineProgress.setBackground(AppleStyle.bordered(this,AppleStyle.SOFT_RED,12));
+            offlineProgress.setBackground(AppleStyle.softAccentBackground(this,12));
             list.addView(offlineProgress,block(0,10));
         }
         List<OfflineQueue.Job> downloads=showsDownloads?OfflineJobs.list(this):java.util.Collections.emptyList();
@@ -520,7 +520,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
     private void item(LinearLayout entries,Entry entry){
         LinearLayout line=row();
         line.setPadding(dp(12),dp(10),dp(8),dp(10));
-        line.setMinimumHeight(dp(88));
+        line.setMinimumHeight(dp(74));
         AppleStyle.quietAction(line,false);
         line.setClickable(true);
         line.setFocusable(true);
@@ -534,15 +534,15 @@ final class RecordingLibraryScreen extends ContextWrapper {
         android.graphics.Bitmap cached=thumbPath.isEmpty()?null:THUMB_CACHE.get(thumbPath);
         if(cached!=null){
             ImageView image=new ImageView(this);image.setImageBitmap(cached);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),12));
+            image.setBackground(AppleStyle.subCardBackground(this,10));
             image.setClipToOutline(true);
-            line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(46)));
+            line.addView(image,new LinearLayout.LayoutParams(dp(68),dp(46)));
         }else if(!thumbPath.isEmpty()){
             final ImageView image=LogosIcons.image(this,LogosIcons.Icon.PLAY,AppleStyle.SECONDARY);
-            image.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),12));
+            image.setBackground(AppleStyle.subCardBackground(this,10));
             image.setClipToOutline(true);
             image.setTag(thumbPath);
-            line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(46)));
+            line.addView(image,new LinearLayout.LayoutParams(dp(68),dp(46)));
             THUMB_WORKERS.execute(()->{
                 android.graphics.Bitmap decoded=null;
                 try{
@@ -570,11 +570,11 @@ final class RecordingLibraryScreen extends ContextWrapper {
                 LogosIcons.image(this, entry.isAudio()?LogosIcons.Icon.HEADPHONES:LogosIcons.Icon.PLAY, AppleStyle.SECONDARY):
                 tileIcon("logos_record_video",AppleStyle.SECONDARY);
             if(!entry.offline&&entry.isAudio())symbol=tileIcon("logos_ic_mic",AppleStyle.SECONDARY);
-            symbol.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),12));
-            line.addView(symbol,new LinearLayout.LayoutParams(dp(72),dp(46)));
+            symbol.setBackground(AppleStyle.subCardBackground(this,10));
+            line.addView(symbol,new LinearLayout.LayoutParams(dp(68),dp(46)));
         }
 
-        LinearLayout info=col();info.setPadding(dp(7),0,dp(4),0);
+        LinearLayout info=col();info.setPadding(dp(12),0,dp(4),0);
         TextView title=AppleStyle.label(this,titleText,15,AppleStyle.INK,true);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -582,12 +582,25 @@ final class RecordingLibraryScreen extends ContextWrapper {
         String detail=dateText;
         if(entry.durationMs>0)detail+="  ·  "+duration(entry.durationMs);
         detail+="  ·  "+size(entry.bytes);
-        LinearLayout.LayoutParams chipSize=new LinearLayout.LayoutParams(-2,-2);
-        chipSize.topMargin=dp(3);
-        info.addView(kindChip(entry),chipSize);
         TextView meta=AppleStyle.label(this,detail,12,AppleStyle.SECONDARY,false);
-        meta.setPadding(0,dp(2),0,0);
-        info.addView(meta);
+        if(getResources().getConfiguration().fontScale<1.3f){
+            LinearLayout metaRow=row();
+            metaRow.addView(kindChip(entry));
+            meta.setSingleLine(true);
+            meta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(0,-2,1);
+            mp.leftMargin=dp(6);
+            metaRow.addView(meta,mp);
+            LinearLayout.LayoutParams mrs=new LinearLayout.LayoutParams(-1,-2);
+            mrs.topMargin=dp(5);
+            info.addView(metaRow,mrs);
+        }else{
+            LinearLayout.LayoutParams chipSize=new LinearLayout.LayoutParams(-2,-2);
+            chipSize.topMargin=dp(4);
+            info.addView(kindChip(entry),chipSize);
+            meta.setPadding(0,dp(2),0,0);
+            info.addView(meta);
+        }
         line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         final String fileDetails=detail;
         line.setOnClickListener(v->{
@@ -634,6 +647,7 @@ final class RecordingLibraryScreen extends ContextWrapper {
         }else{
             String icon=entry.offline?"logos_ic_download":"logos_ic_mic";
             ImageView mark=tileIcon(icon,entry.offline?AppleStyle.ACCENT:AppleStyle.INK);
+            mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
             LinearLayout.LayoutParams ms=new LinearLayout.LayoutParams(dp(14),dp(14));
             ms.rightMargin=dp(4);
             chip.addView(mark,ms);

@@ -105,17 +105,25 @@ final class SermonBrowser {
         sermonPendingSnapshot=null;
         LinearLayout page=home.homePage();
         page.removeAllViews();
-        page.addView(AppleStyle.screenHeader(home,"예배 다시보기"),verticalSpace(0,10));
+        home.setSubHeader("예배 다시보기");
         LinearLayout searchRow=row();
         EditText search=new EditText(home);
-        search.setSingleLine(true);search.setTextSize(16);search.setTextColor(AppleStyle.INK);
-        search.setHintTextColor(AppleStyle.SECONDARY);search.setHint("말씀 제목 검색");
+        search.setSingleLine(true);search.setTextSize(15);search.setTextColor(AppleStyle.INK);
+        search.setHintTextColor(AppleStyle.TERTIARY);search.setHint("말씀 제목 검색");
+        search.setTypeface(AppleStyle.font(home,false));
         search.setText(sermonQuery);search.setPadding(dp(14),0,dp(14),0);
         search.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,AppleStyle.INPUT));search.setImeOptions(3);
-        searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(50),1));
+        LogosIcons.start(search,LogosIcons.Icon.SEARCH);
+        android.graphics.drawable.Drawable searchIcon=search.getCompoundDrawablesRelative()[0];
+        if(searchIcon!=null)searchIcon.mutate().setTint(AppleStyle.TERTIARY);
+        searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(46),1));
         Button submit=button("검색");
-        LinearLayout.LayoutParams submitSize=new LinearLayout.LayoutParams(dp(76),dp(50));
-        submitSize.leftMargin=dp(7);searchRow.addView(submit,submitSize);
+        submit.setBackground(AppleStyle.pressable(home,AppleStyle.softAccentBackground(home,AppleStyle.INPUT)));
+        submit.setTextColor(AppleStyle.ACCENT);
+        submit.setMinHeight(dp(46));submit.setMinimumHeight(dp(46));
+        submit.setPadding(dp(16),0,dp(16),0);
+        LinearLayout.LayoutParams submitSize=new LinearLayout.LayoutParams(-2,dp(46));
+        submitSize.leftMargin=dp(8);searchRow.addView(submit,submitSize);
         Runnable doSearch=()->{
             String value=search.getText().toString().trim();
             InputMethodManager imm=(InputMethodManager)home.getSystemService(MobileHomeActivity.INPUT_METHOD_SERVICE);
@@ -124,29 +132,31 @@ final class SermonBrowser {
         };
         submit.setOnClickListener(v->doSearch.run());
         search.setOnEditorActionListener((v,action,event)->{doSearch.run();return true;});
-        page.addView(searchRow,verticalSpace(0,13));
+        page.addView(searchRow,verticalSpace(4,10));
         LinearLayout filters=row();
         String year=sermonYear==0?"전체 연도":sermonYear+"년";
         Button yearButton=AppleStyle.button(home,year,false);
         LogosIcons.end(yearButton,LogosIcons.Icon.DOWN);
+        yearButton.setBackground(AppleStyle.pressable(home,AppleStyle.rounded(home,AppleStyle.SURFACE,AppleStyle.BUTTON)));
         yearButton.setTextSize(14);
-        yearButton.setMinHeight(dp(40));
-        yearButton.setPadding(dp(12),0,dp(36),0);
+        yearButton.setMinHeight(dp(44));yearButton.setMinimumHeight(dp(44));
+        yearButton.setPadding(dp(12),0,dp(12),0);
         yearButton.setContentDescription("예배 연도 선택, 현재 "+year);
         yearButton.setOnClickListener(v->pickYear());
         int applied=(sermonTopic.isEmpty()?0:1)+(sermonCategory.isEmpty()?0:1);
         Button filterButton=AppleStyle.button(home,applied==0?"필터":"필터 · "+applied,false);
         LogosIcons.end(filterButton,LogosIcons.Icon.DOWN);
+        filterButton.setBackground(AppleStyle.pressable(home,AppleStyle.rounded(home,AppleStyle.SURFACE,AppleStyle.BUTTON)));
         filterButton.setTextSize(14);
-        filterButton.setMinHeight(dp(40));
-        filterButton.setPadding(dp(12),0,dp(36),0);
+        filterButton.setMinHeight(dp(44));filterButton.setMinimumHeight(dp(44));
+        filterButton.setPadding(dp(12),0,dp(12),0);
         filterButton.setContentDescription("말씀 주제와 예배 종류 필터");
         filterButton.setOnClickListener(v->pickFilters());
-        LinearLayout.LayoutParams yearSize=new LinearLayout.LayoutParams(0,dp(48),1);
+        LinearLayout.LayoutParams yearSize=new LinearLayout.LayoutParams(0,dp(44),1);
         yearSize.setMarginEnd(dp(8));
         filters.addView(yearButton,yearSize);
-        filters.addView(filterButton,new LinearLayout.LayoutParams(0,dp(48),1));
-        page.addView(filters,verticalSpace(0,8));
+        filters.addView(filterButton,new LinearLayout.LayoutParams(0,dp(44),1));
+        page.addView(filters,verticalSpace(0,10));
         if(applied>0){
             String selected=sermonTopic+(applied==2?" · ":"")+sermonCategory;
             page.addView(text(selected,13,AppleStyle.SECONDARY,false),verticalSpace(0,7));
@@ -449,10 +459,7 @@ final class SermonBrowser {
     }
     private int dp(float n){return AppleStyle.dp(home,n);}
     private TextView text(String msg,int sp,int color,boolean strong){
-        TextView t=new TextView(home);
-        t.setText(msg);t.setTextSize(sp);t.setTextColor(color);
-        if(strong)t.setTypeface(null,android.graphics.Typeface.BOLD);
-        return t;
+        return AppleStyle.label(home,msg,sp,color,strong);
     }
     private LinearLayout column(){
         LinearLayout l=new LinearLayout(home);

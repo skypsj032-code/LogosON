@@ -67,9 +67,9 @@ final class AmbientViews {
             track.setStyle(Paint.Style.STROKE);track.setStrokeWidth(3*density);track.setColor(0x55ffffff);
             arc.setStyle(Paint.Style.STROKE);arc.setStrokeWidth(3*density);arc.setStrokeCap(Paint.Cap.ROUND);
             arc.setColor(0xffffffff);
-            fill.setColor(0x85100c12);
+            fill.setColor(0x991c1917);
             text.setColor(0xffffffff);text.setTextAlign(Paint.Align.CENTER);
-            text.setTypeface(Typeface.DEFAULT_BOLD);text.setTextSize(15*c.getResources().getDisplayMetrics().scaledDensity);
+            text.setTypeface(AppleStyle.font(c,true));text.setTextSize(15*c.getResources().getDisplayMetrics().scaledDensity);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         void start(long deadlineElapsed,long totalMs){deadline=deadlineElapsed;total=Math.max(1,totalMs);shown=-1;invalidate();}

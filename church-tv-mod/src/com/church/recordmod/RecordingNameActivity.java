@@ -97,21 +97,25 @@ public final class RecordingNameActivity extends Activity {
             return;
         }
 
+        LinearLayout shell=new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(AppleStyle.CANVAS);
+        shell.addView(AppleStyle.screenHeader(this,"파일 이름 변경",null,this::onBackPressed));
         android.widget.ScrollView scrolling=new android.widget.ScrollView(this);
         scrolling.setFillViewport(true);
         scrolling.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout screen=new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(AppleStyle.CANVAS);
-        screen.setPadding(dp(16),dp(16),dp(16),dp(24));
+        screen.setPadding(dp(16),dp(14),dp(16),dp(24));
         scrolling.addView(screen,new android.widget.ScrollView.LayoutParams(-1,-2));
-        setContentView(scrolling);
-        screen.addView(AppleStyle.screenHeader(this,"파일 이름 변경",null,this::onBackPressed));
+        shell.addView(scrolling,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(shell);
         TextView help=AppleStyle.label(this,
             "파일 형식과 원본 내용은 그대로 유지돼요.",
             14,AppleStyle.SECONDARY,false);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
-        hp.topMargin=dp(8);hp.bottomMargin=dp(24);
+        hp.topMargin=dp(0);hp.bottomMargin=dp(20);
         screen.addView(help,hp);
 
         TextView label=AppleStyle.label(this,"파일 이름",14,AppleStyle.INK,true);
@@ -122,6 +126,7 @@ public final class RecordingNameActivity extends Activity {
         input.setSelection(input.length());
         input.setHint("파일 이름 입력");
         input.setTextSize(16);
+        input.setTypeface(AppleStyle.font(this,false));
         input.setTextColor(AppleStyle.INK);
         input.setPadding(dp(14),0,dp(14),0);
         input.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,AppleStyle.INPUT));
@@ -178,13 +183,12 @@ public final class RecordingNameActivity extends Activity {
         LinearLayout screen=new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(AppleStyle.CANVAS);
-        screen.setPadding(dp(17),dp(6),dp(17),dp(15));
         setContentView(screen);
         screen.addView(AppleStyle.screenHeader(this,"저장 완료"));
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);
         LinearLayout body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(0,dp(15),0,dp(12));
+        body.setPadding(dp(16),dp(16),dp(16),dp(16));
         scroll.addView(body);
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         TextView status=AppleStyle.centerLabel(this,"보관함에 저장됨",14,AppleStyle.GREEN,true);
@@ -236,7 +240,7 @@ public final class RecordingNameActivity extends Activity {
         body.addView(fileCard,fileSpace);
 
         LinearLayout actions=new LinearLayout(this);
-        actions.setPadding(0,dp(8),0,0);
+        actions.setPadding(dp(16),dp(10),dp(16),dp(16));
         Button playButton=AppleStyle.button(this,"재생",true);
         LogosIcons.start(playButton,LogosIcons.Icon.PLAY);
         playButton.setOnClickListener(v->{if(fromQueue)RecordingNames.complete(this,uri);play(uri,filename);});

@@ -124,15 +124,15 @@ public final class AudioEditorActivity extends Activity {
         LinearLayout screen=vertical();
         screen.setBackgroundColor(AppleStyle.CANVAS);
         setContentView(screen);
+        screen.addView(AppleStyle.screenHeader(this,"음악 파형 편집"),space(0,0));
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout root=vertical();
-        root.setPadding(dp(16),dp(10),dp(16),dp(18));
+        root.setPadding(dp(16),dp(12),dp(16),dp(18));
         scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(screen);
-        root.addView(AppleStyle.screenHeader(this,"음악 파형 편집"),space(0,12));
 
         LinearLayout pickerCard=AppleStyle.card(this);
         pickerCard.setPadding(dp(16),dp(18),dp(16),dp(18));
@@ -201,6 +201,7 @@ public final class AudioEditorActivity extends Activity {
         preciseCut.setText("정밀하게 자르기 · 파일 용량이 커질 수 있어요");
         preciseCut.setTextColor(AppleStyle.INK);
         preciseCut.setTextSize(14);
+        preciseCut.setTypeface(AppleStyle.font(this,false));
         preciseCut.setChecked(false);
         preciseCut.setButtonTintList(new android.content.res.ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
@@ -335,6 +336,7 @@ public final class AudioEditorActivity extends Activity {
     private void editTime(boolean start){
         EditText input=new EditText(this);
         input.setSingleLine(true);
+        input.setTypeface(AppleStyle.font(this,false));
         input.setText(time(start?waveform.startMs():waveform.endMs()));
         input.selectAll();
         int padding=dp(20);input.setPadding(padding,dp(12),padding,dp(12));
@@ -579,6 +581,7 @@ public final class AudioEditorActivity extends Activity {
         EditText input=new EditText(this);
         input.setSingleLine(true);input.setText(value==null?"":value);
         input.setTextSize(15);input.setHint(hint);
+        input.setTypeface(AppleStyle.font(this,false));
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(200)});
         form.addView(input,new LinearLayout.LayoutParams(-1,dp(48)));
         return input;

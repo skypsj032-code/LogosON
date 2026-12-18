@@ -25,7 +25,8 @@ public final class NotebookShareActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private TextView status,targetLabel,fileLabel;
     private LinearLayout fileCard;
-    private Button choose,library,resend,saveCopy,edit,cancel;
+    private View choose;
+    private Button library,resend,saveCopy,edit,cancel;
     private Uri source,ready;
     private String sourceName=DEFAULT_FILE_NAME,sourceMime="",readyName="",readyMime="";
     private long readyBytes=-1;
@@ -56,15 +57,15 @@ public final class NotebookShareActivity extends Activity {
     private TextView label(String value,int size,int color,boolean bold){return AppleStyle.label(this,value,size,color,bold);}
     private void build(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(AppleStyle.CANVAS);
-        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(16),dp(6),dp(16),dp(24));
+        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(16),dp(14),dp(16),dp(24));
         scroll.addView(page);
         LinearLayout shell=new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackgroundColor(AppleStyle.CANVAS);
+        shell.addView(AppleStyle.screenHeader(this,"NotebookLM · 말씀 정리"),space(0,0));
         shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(shell);
         setContentView(shell);
-        page.addView(AppleStyle.screenHeader(this,"NotebookLM · 말씀 정리"),space(0,14));
 
         fileCard=AppleStyle.card(this);
         fileCard.setPadding(dp(16),dp(14),dp(16),dp(14));
@@ -121,15 +122,24 @@ public final class NotebookShareActivity extends Activity {
         page.addView(noteBox,space(0,8));
         updateTarget();refreshActions();
     }
-    private Button notebookRow(LinearLayout group,String title,LogosIcons.Icon icon,Runnable action){
-        Button row=AppleStyle.button(this,title,false);
-        AppleStyle.rowButton(row);
-        row.setTextSize(14);
-        row.setTextColor(AppleStyle.INK);
-        row.setTypeface(AppleStyle.font(this,true));
-        LogosIcons.pastelStart(row,icon,AppleStyle.ICON_TILE_BG,AppleStyle.ICON_TILE_INK);
-        row.setOnClickListener(v->action.run());
-        group.addView(row,AppleStyle.fullWidth(this,0,0));
+    private View notebookRow(LinearLayout group,String title,LogosIcons.Icon icon,Runnable action){
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16),0,dp(16),0);
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setContentDescription(title);
+        AppleStyle.quietAction(row,false);
+        TextView label=AppleStyle.label(this,title,14,AppleStyle.INK,true);
+        label.setSingleLine(true);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LogosIcons.pastelStart(label,icon,AppleStyle.ICON_TILE_BG,AppleStyle.ICON_TILE_INK);
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.ImageView chevron=LogosIcons.image(this,LogosIcons.Icon.CHEVRON,AppleStyle.TERTIARY);
+        row.addView(chevron,new LinearLayout.LayoutParams(dp(22),dp(22)));
+        row.setOnClickListener(v->{if(v.isEnabled())action.run();});
+        group.addView(row,new LinearLayout.LayoutParams(-1,dp(54)));
         return row;
     }
     private void updateTarget(){
@@ -139,6 +149,7 @@ public final class NotebookShareActivity extends Activity {
     }
     private void configureNotebook(){
         EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(15);
+        input.setTypeface(AppleStyle.font(this,false));
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         input.setHint("https://notebook.google.com/notebook/…");input.setText(AppSettings.get(this,NOTEBOOK_URL,""));
         int pad=dp(18);input.setPadding(pad,dp(8),pad,dp(8));

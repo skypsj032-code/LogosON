@@ -65,12 +65,18 @@ final class HomeVideoCards {
         card.setTag(new Resume(content,alternate,url,offlineDate,name));
         LinearLayout playTarget=column();
         playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
+        if(android.os.Build.VERSION.SDK_INT>=23){
+            playTarget.setForeground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(AppleStyle.isDark()?0x26ffffff:0x161c1917),
+                null,new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE)));
+        }
         card.addView(playTarget,new LinearLayout.LayoutParams(-1,-2));
         ImageView photo=new ImageView(home);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setBackgroundColor(AppleStyle.CONTROL);
         photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        int poster=dp(largerText?204:172);
+        int cardWidth=Math.min(home.getResources().getDisplayMetrics().widthPixels,dp(520))-dp(32);
+        int poster=Math.max(dp(largerText?196:176),Math.min(dp(236),cardWidth*9/16));
         LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(-1,poster);
         playTarget.addView(photo,imageSize);
         home.loadImage(photo,item.optString("thumbnail",""),Math.max(poster,home.getResources().getDisplayMetrics().widthPixels));
@@ -85,6 +91,7 @@ final class HomeVideoCards {
         TextView date=text(item.optString("date",""),12,AppleStyle.SECONDARY,false);
         LinearLayout meta=row();
         meta.setGravity(Gravity.CENTER_VERTICAL);
+        meta.setPadding(0,dp(4),0,0);
         meta.addView(date,new LinearLayout.LayoutParams(0,-2,1));
         info.addView(meta,new LinearLayout.LayoutParams(-1,-2));
         String topicLabel=item.optString("topic_label","");
@@ -187,9 +194,7 @@ final class HomeVideoCards {
         resumeChip.setPadding(dp(14),0,dp(14),0);
         resumeChip.setTextColor(AppleStyle.ACCENT);
         resumeChip.setContentDescription(meta.name+" 이어듣기");
-        GradientDrawable chipBg=AppleStyle.rounded(home,AppleStyle.SOFT_RED,AppleStyle.BUTTON);
-        chipBg.setStroke(Math.max(1,dp(1)),AppleStyle.CARD_BORDER);
-        resumeChip.setBackground(AppleStyle.pressable(home,chipBg));
+        resumeChip.setBackground(AppleStyle.pressable(home,AppleStyle.softAccentBackground(home,AppleStyle.BUTTON)));
         LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
         LinearLayout chipRow=actionRow(info);
         LinearLayout.LayoutParams chipSize=new LinearLayout.LayoutParams(-2,dp(40));
@@ -310,10 +315,7 @@ final class HomeVideoCards {
     }
     private int dp(float n){return AppleStyle.dp(home,n);}
     private TextView text(String msg,int sp,int color,boolean strong){
-        TextView t=new TextView(home);
-        t.setText(msg);t.setTextSize(sp);t.setTextColor(color);
-        if(strong)t.setTypeface(null,android.graphics.Typeface.BOLD);
-        return t;
+        return AppleStyle.label(home,msg,sp,color,strong);
     }
     private LinearLayout column(){
         LinearLayout l=new LinearLayout(home);

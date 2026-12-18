@@ -455,7 +455,7 @@ final class HomeBoard {
         record.setContentDescription("라이브 녹화");
         Button audio=quick(recordButtons,"녹음",LogosIcons.Icon.MIC,true,()->quickRecord(true));
         audio.setContentDescription("라이브 녹음");
-        Button schedule=quick(recordButtons,"녹화 예약",LogosIcons.Icon.CALENDAR,false,()->
+        Button schedule=quick(recordButtons,"예약",LogosIcons.Icon.CALENDAR,false,()->
             LogosMotion.start(home,new Intent(home,RecordingScheduleActivity.class)));
         schedule.setContentDescription("녹화 예약");
         card.addView(recordButtons,new LinearLayout.LayoutParams(-1,-2));
@@ -498,12 +498,10 @@ final class HomeBoard {
                     if(!home.isForeground()||!"home".equals(home.screenMode())||home.isFinishing())return;
                     homeLiveInfo=live;
                     boolean open=live!=null&&live.open;
-                    signal.setText(open?"방송 중":live==null?"상태 미확인":"방송 대기");
+                    signal.setText(open?"● 방송 중":live==null?"상태 미확인":"방송 대기");
                     signal.setTextColor(open?AppleStyle.ACCENT:AppleStyle.SECONDARY);
                     if(open){
-                        android.graphics.drawable.GradientDrawable liveBg=home.bg(AppleStyle.SOFT_RED,999);
-                        liveBg.setStroke(Math.max(1,home.dp(1)),AppleStyle.CARD_BORDER);
-                        signal.setBackground(liveBg);
+                        signal.setBackground(AppleStyle.softAccentBackground(home,999));
                     }else{
                         signal.setBackground(home.bg(AppleStyle.CONTROL,999));
                     }
@@ -514,7 +512,7 @@ final class HomeBoard {
                     watch.setText("라이브 상태 확인");
                     record.setVisibility(View.VISIBLE);
                     audio.setVisibility(View.VISIBLE);
-                    schedule.setText(open?"예약":"녹화 예약");
+                    schedule.setText("예약");
                     preview.post(()->{
                         if(preview!=homeLivePreview)return;
                         syncHomeLivePreview();
@@ -559,6 +557,8 @@ final class HomeBoard {
         EditText field=home.videoSearch.videoSearchField("설교 제목 검색","");
         home.homeSearchField=field;
         LogosIcons.start(field,LogosIcons.Icon.SEARCH);
+        android.graphics.drawable.Drawable searchIcon=field.getCompoundDrawablesRelative()[0];
+        if(searchIcon!=null)searchIcon.mutate().setTint(AppleStyle.TERTIARY);
         search.addView(field,new LinearLayout.LayoutParams(0,home.dp(46),1));
         home.videoSearch.addVideoSearchSubmit(search,field);
         block.addView(search,new LinearLayout.LayoutParams(-1,-2));
@@ -643,6 +643,7 @@ final class HomeBoard {
     }
     void homeNewspaperCard(LinearLayout church){
         homeNewsHeader(church,"연세뉴스",ChurchGuideActivity.NEWSPAPER);
+        AppleStyle.addDivider(church,16);
         LinearLayout list=home.column();
         church.addView(list,new LinearLayout.LayoutParams(-1,-2));
         loadHomeNewspaper(list);
@@ -738,7 +739,7 @@ final class HomeBoard {
         return addHomeExcerpt(item,2);
     }
     TextView addHomeExcerpt(LinearLayout item,int maxLines){
-        TextView excerpt=home.text("",14,AppleStyle.SECONDARY,false);
+        TextView excerpt=home.text("",13,AppleStyle.SECONDARY,false);
         excerpt.setMaxLines(maxLines);
         excerpt.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);
@@ -902,13 +903,19 @@ final class HomeBoard {
     }
     Button quick(LinearLayout parent,String label,LogosIcons.Icon icon,boolean gapAfter,Runnable action){
         Button b=AppleStyle.button(home,label,false);
+        b.setSingleLine(true);
+        b.setEllipsize(TextUtils.TruncateAt.END);
         b.setTextSize(12.5f);
         b.setMinHeight(home.dp(42));
         b.setMinimumHeight(home.dp(42));
-        b.setPadding(home.dp(6),0,home.dp(6),0);
+        b.setPadding(home.dp(4),0,home.dp(4),0);
         b.setBackground(AppleStyle.pressable(home,AppleStyle.subCardBackground(home,AppleStyle.SUB_CARD)));
         b.setTextColor(AppleStyle.INK);
         LogosIcons.start(b,icon);
+        if(icon==LogosIcons.Icon.RECORD){
+            android.graphics.drawable.Drawable d=b.getCompoundDrawablesRelative()[0];
+            if(d!=null)d.mutate().setTint(AppleStyle.LIVE_DOT);
+        }
         b.setOnClickListener(v->action.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,home.dp(42),1);
         if(gapAfter)lp.setMarginEnd(home.dp(6));
@@ -1010,7 +1017,7 @@ final class HomeBoard {
             case NEWSPAPER: homeNewspaperCard(tile.body); break;
             case NEWS: homeNewsCard(tile,archive); break;
             default:
-                home.pageHeading(tile.body,card.title,null);
+                tile.body.addView(AppleStyle.sectionLabel(home,card.title),home.verticalSpace(0,0));
                 LinearLayout panel=home.menuGroup(tile.body);
                 TextView status=AppleStyle.centerLabel(home,"최근 소식을 확인하는 중…",13,AppleStyle.SECONDARY,false);
                 status.setPadding(home.dp(15),home.dp(11),home.dp(15),home.dp(11));
@@ -1041,22 +1048,30 @@ final class HomeBoard {
                 "화면을 3초 동안 꾹 눌러 카드를 추가할 수 있어요.");
             return;
         }
-        LinearLayout guide=null;
+        LinearLayout compactGuide=null;
+        boolean shownGuideHeading=false;
         for(int index=0;index<homeCards.size();index++){
             HomeLayout.Card card=homeCards.get(index);
             HomeTile tile=homeTiles.get(card);
             tile.showControls(index);
             if(!homeEditing&&card.isChurchGuide()){
-                if(guide==null){
+                if(!shownGuideHeading){
                     if(index+1<homeCards.size()&&homeCards.get(index+1).isChurchGuide())
                         home.homePage().addView(AppleStyle.sectionLabel(home,"교회 안내"),home.verticalSpace(0,0));
-                    guide=home.menuGroup();
-                }else{
-                    AppleStyle.addDivider(guide,64);
+                    shownGuideHeading=true;
                 }
-                guide.addView(tile,new LinearLayout.LayoutParams(-1,-2));
+                if(card==HomeLayout.Card.BULLETIN||card==HomeLayout.Card.WORSHIP){
+                    if(compactGuide==null)compactGuide=home.menuGroup();
+                    else AppleStyle.addDivider(compactGuide,64);
+                    compactGuide.addView(tile,new LinearLayout.LayoutParams(-1,-2));
+                }else{
+                    compactGuide=null;
+                    LinearLayout single=home.menuGroup();
+                    single.addView(tile,new LinearLayout.LayoutParams(-1,-2));
+                }
             }else{
-                guide=null;
+                compactGuide=null;
+                shownGuideHeading=false;
                 home.homePage().addView(tile,home.verticalSpace(0,homeEditing?8:0));
             }
         }
@@ -1073,7 +1088,10 @@ final class HomeBoard {
     }
 
     void loadHomeVideoFeed(LinearLayout parent){
-        home.pageHeading(parent,"최근 예배 · 찬양","최근 영상부터 편하게 이어서 볼 수 있어요");
+        parent.addView(AppleStyle.sectionLabel(home,"최근 예배 · 찬양"),home.verticalSpace(0,0));
+        TextView sub=home.text("최근 영상부터 편하게 이어서 볼 수 있어요",12,AppleStyle.SECONDARY,false);
+        sub.setPadding(home.dp(4),0,home.dp(4),home.dp(4));
+        parent.addView(sub,home.verticalSpace(0,2));
         final LinearLayout feed=home.column();
         feed.addView(AppleStyle.spinner(home,"최근 영상을 불러오는 중"));
         parent.addView(feed,home.verticalSpace(0,4));
@@ -1213,9 +1231,11 @@ final class HomeBoard {
             Button b=home.button("더보기");
             AppleStyle.quietAction(b,false);
             b.setTextColor(AppleStyle.ACCENT);
+            b.setPadding(home.dp(10),0,home.dp(2),0);
             LogosIcons.end(b,LogosIcons.Icon.CHEVRON);
             b.setOnClickListener(v->more.run());
-            b.setMinHeight(home.dp(48));
+            b.setMinHeight(home.dp(40));
+            b.setMinimumHeight(home.dp(40));
             bar.addView(b,new LinearLayout.LayoutParams(-2,-2));
         }
         home.resultsParent().addView(bar,home.verticalSpace(13,7));

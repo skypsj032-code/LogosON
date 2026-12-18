@@ -105,7 +105,7 @@ final class HomeLivePreview extends FrameLayout implements TextureView.SurfaceTe
         button.setMinWidth(touchWidth);
         button.setMinimumWidth(touchWidth);
         RippleDrawable background = new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
-            AppleStyle.rounded(context, 0xe6222835, 16), null);
+            AppleStyle.rounded(context, 0xd91c1917, 999), null);
         button.setBackground(new InsetDrawable(background, 0, verticalInset, 0, verticalInset));
         button.setPaddingRelative(space, verticalInset, space, verticalInset);
         LayoutParams layout = new LayoutParams(-2, -2, edge | Gravity.BOTTOM);

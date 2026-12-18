@@ -113,18 +113,20 @@ public final class LiveWaitHooks {
         LinearLayout group=new LinearLayout(a);
         group.setOrientation(LinearLayout.HORIZONTAL);
         group.setGravity(Gravity.CENTER_VERTICAL);
-        group.setBackgroundColor(Color.argb(220,20,24,31));
+        group.setBackground(AppleStyle.rounded(a,0xdc1c1917,14));
         group.setPadding(dp(a,12),dp(a,7),dp(a,12),dp(a,7));
         TextView hint=new TextView(a);
         hint.setText("방송 대기 중 · 시작되면 자동 입장 ("+
                 (AppSettings.pollMs(a)/1000)+"초 간격 확인)");
         hint.setTextColor(Color.WHITE);
         hint.setTextSize(12);
+        hint.setTypeface(AppleStyle.font(a,false));
         group.addView(hint,new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1));
         Button stop=new Button(a);
         stop.setAllCaps(false);
         stop.setText("대기 취소");
         stop.setTextSize(11);
+        stop.setTypeface(AppleStyle.font(a,true));
         stop.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v){cancel();}
         });

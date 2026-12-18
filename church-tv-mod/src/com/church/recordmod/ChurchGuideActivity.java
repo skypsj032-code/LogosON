@@ -88,7 +88,6 @@ public final class ChurchGuideActivity extends Activity {
         }
         LinearLayout root = column();
         root.setBackgroundColor(AppleStyle.CANVAS);
-        root.setPadding(dp(16), dp(6), dp(16), 0);
         if (bulletin) {
             readingSettings = LogosIcons.button(this, LogosIcons.Icon.SETTINGS, "주보 읽기 설정");
             readingSettings.setOnClickListener(v -> showReadingPanel(readingPanel.getVisibility() != View.VISIBLE));
@@ -98,7 +97,9 @@ public final class ChurchGuideActivity extends Activity {
             readingSettings, this::leaveScreen), full());
         if (readingSettings != null) {
             readingPanel = readingControls();
-            root.addView(readingPanel, full());
+            LinearLayout.LayoutParams rp = full();
+            rp.setMargins(dp(16), dp(10), dp(16), dp(4));
+            root.addView(readingPanel, rp);
             showReadingPanel(saved != null && saved.getBoolean("reader_open"));
         }
         if (news) {
@@ -106,27 +107,36 @@ public final class ChurchGuideActivity extends Activity {
             newsModeBar = new LinearLayout(this);
             AppleStyle.segmentBar(newsModeBar);
             updateNewsMode();
-            root.addView(newsModeBar, full());
+            LinearLayout.LayoutParams np = full();
+            np.setMargins(dp(16), dp(10), dp(16), dp(4));
+            root.addView(newsModeBar, np);
         }
         if (newspaper) {
             newspaperBar = new LinearLayout(this);
             AppleStyle.segmentBar(newspaperBar);
-            root.addView(newspaperBar, full());
+            LinearLayout.LayoutParams np = full();
+            np.setMargins(dp(16), dp(10), dp(16), dp(4));
+            root.addView(newspaperBar, np);
         }
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         content = column();
-        content.setPadding(0, dp(12), 0, dp(22));
+        content.setPadding(dp(16), dp(12), dp(16), dp(22));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         articleScroll = new ScrollView(this);
         articleScroll.setFillViewport(true);
         articleScroll.setVisibility(View.GONE);
         articlePage = column();
-        articlePage.setPadding(0, dp(12), 0, dp(28));
+        articlePage.setPadding(dp(16), dp(14), dp(16), dp(28));
         articleScroll.addView(articlePage, new ScrollView.LayoutParams(-1, -2));
         root.addView(articleScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        if (bulletin) root.addView(pageControls(), full());
+        if (bulletin) {
+            LinearLayout.LayoutParams pp = full();
+            pp.leftMargin = dp(16);
+            pp.rightMargin = dp(16);
+            root.addView(pageControls(), pp);
+        }
         miniPlayback.dock(root);
         setContentView(root);
 
@@ -433,32 +443,42 @@ public final class ChurchGuideActivity extends Activity {
 
     private static LinearLayout addGuideRow(Activity activity, LinearLayout list, String name, String topic, String date, Runnable open) {
         LinearLayout item = new LinearLayout(activity);
-        item.setOrientation(LinearLayout.VERTICAL);
-        int side = AppleStyle.dp(activity, 15);
-        int vertical = AppleStyle.dp(activity, 10);
-        item.setPadding(side, vertical, side, vertical);
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(AppleStyle.dp(activity, 15), AppleStyle.dp(activity, 11),
+            AppleStyle.dp(activity, 12), AppleStyle.dp(activity, 11));
         item.setMinimumHeight(AppleStyle.dp(activity, 48));
         item.setFocusable(true);
         AppleStyle.quietAction(item, false);
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
         if (!topic.isEmpty()) {
             TextView caption = AppleStyle.label(activity, topic, 12, AppleStyle.ACCENT, true);
             caption.setPadding(0, 0, 0, AppleStyle.dp(activity, 3));
-            item.addView(caption, full());
+            textCol.addView(caption, full());
         }
-        TextView title = AppleStyle.label(activity, name, 16, AppleStyle.INK, true);
-        LogosIcons.end(title, LogosIcons.Icon.CHEVRON);
-        item.addView(title, full());
-        TextView dateLabel = AppleStyle.label(activity, date, 12, AppleStyle.SECONDARY, false);
+        TextView title = AppleStyle.label(activity, name, 14, AppleStyle.INK, true);
+        textCol.addView(title, full());
+        TextView dateLabel = AppleStyle.label(activity, date, 12, AppleStyle.TERTIARY, false);
         dateLabel.setPadding(0, AppleStyle.dp(activity, 4), 0, 0);
         dateLabel.setVisibility(date.isEmpty() ? View.GONE : View.VISIBLE);
-        item.addView(dateLabel, full());
+        textCol.addView(dateLabel, full());
+        item.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageView chevron = LogosIcons.image(activity, LogosIcons.Icon.CHEVRON, AppleStyle.TERTIARY);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+            AppleStyle.dp(activity, 20), AppleStyle.dp(activity, 20));
+        cp.leftMargin = AppleStyle.dp(activity, 8);
+        item.addView(chevron, cp);
         item.setOnClickListener(v -> open.run());
         addRow(list, item);
         return item;
     }
 
     static void insertBeforeDate(LinearLayout item, TextView text, LinearLayout.LayoutParams spacing) {
-        item.addView(text, item.getChildCount() - 1, spacing);
+        LinearLayout target = (item.getOrientation() == LinearLayout.HORIZONTAL
+            && item.getChildCount() > 0 && item.getChildAt(0) instanceof LinearLayout)
+            ? (LinearLayout) item.getChildAt(0) : item;
+        target.addView(text, Math.max(0, target.getChildCount() - 1), spacing);
     }
 
     private void openEntry(ChurchGuideData.Entry entry, boolean community) {
@@ -609,7 +629,7 @@ public final class ChurchGuideActivity extends Activity {
         Button select = AppleStyle.button(this, group.title, false);
         select.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         select.setPadding(dp(14), dp(8), dp(14), dp(8));
-        select.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 999));
+        select.setBackground(AppleStyle.pressable(this, AppleStyle.rounded(this, AppleStyle.SURFACE, AppleStyle.INPUT)));
         LogosIcons.end(select, LogosIcons.Icon.DOWN);
         content.addView(select, full());
         select.setOnClickListener(v -> {

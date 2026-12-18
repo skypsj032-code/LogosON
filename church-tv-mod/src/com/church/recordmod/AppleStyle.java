@@ -439,8 +439,16 @@ public final class AppleStyle {
         pressScale(b);
         return b;
     }
+    static int softAccentBorder(){
+        return (ACCENT&0x00ffffff)|(darkMode?0x59000000:0x40000000);
+    }
+    static GradientDrawable softAccentBackground(Context c,float radiusDp){
+        GradientDrawable bg=rounded(c,SOFT_RED,radiusDp);
+        bg.setStroke(Math.max(1,dp(c,1)),softAccentBorder());
+        return bg;
+    }
     static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
-        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,BUTTON);
+        GradientDrawable shape=rounded(c,primary?primaryFill():SURFACE_MUTED,BUTTON);
         if(!primary)shape.setStroke(Math.max(1,dp(c,1)),CARD_BORDER);
         return new RippleDrawable(ColorStateList.valueOf(
             primary||darkMode?Color.argb(46,255,255,255):Color.argb(24,28,25,23)),
@@ -494,17 +502,16 @@ public final class AppleStyle {
     static View screenHeader(Activity activity,String title,View trailing){
         return screenHeader(activity,title,trailing,null);
     }
-    static View screenHeader(Activity activity,String title,View trailing,Runnable backAction){
+    static FrameLayout transparentHeader(Activity activity,String title,View trailing,Runnable backAction){
         FrameLayout header=new FrameLayout(activity);
-        header.setBackgroundColor(CANVAS);
         header.setPadding(dp(activity,8),dp(activity,4),dp(activity,8),dp(activity,4));
         TextView heading=label(activity,title,17,INK,true);
         heading.setGravity(Gravity.CENTER);
         heading.setSingleLine(true);
         heading.setEllipsize(TextUtils.TruncateAt.END);
-        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-2,dp(activity,44),Gravity.CENTER);
-        centered.leftMargin=dp(activity,52);
-        centered.rightMargin=dp(activity,52);
+        FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-2,dp(activity,48),Gravity.CENTER);
+        centered.leftMargin=dp(activity,56);
+        centered.rightMargin=dp(activity,56);
         header.addView(heading,centered);
         View back=LogosIcons.button(activity,LogosIcons.Icon.BACK,"뒤로");
         quietAction(back,false);
@@ -512,13 +519,18 @@ public final class AppleStyle {
             if(backAction!=null)backAction.run();
             else LogosNavigation.backOrHome(activity);
         });
-        header.addView(back,new FrameLayout.LayoutParams(dp(activity,44),dp(activity,44),
+        header.addView(back,new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),
             Gravity.START|Gravity.CENTER_VERTICAL));
         if(trailing!=null){
             quietAction(trailing,false);
-            header.addView(trailing,new FrameLayout.LayoutParams(dp(activity,44),dp(activity,44),
+            header.addView(trailing,new FrameLayout.LayoutParams(dp(activity,48),dp(activity,48),
                 Gravity.END|Gravity.CENTER_VERTICAL));
         }
+        return header;
+    }
+    static View screenHeader(Activity activity,String title,View trailing,Runnable backAction){
+        FrameLayout header=transparentHeader(activity,title,trailing,backAction);
+        header.setBackgroundColor(CANVAS);
         LinearLayout wrapper=new LinearLayout(activity);
         wrapper.setOrientation(LinearLayout.VERTICAL);
         wrapper.addView(header,new LinearLayout.LayoutParams(-1,-2));
@@ -568,6 +580,7 @@ public final class AppleStyle {
     }
     static void segmentBar(LinearLayout bar){
         Context context=bar.getContext();
+        bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(context,3),dp(context,3),dp(context,3),dp(context,3));
         GradientDrawable bg=rounded(context,CONTROL,BUTTON);
         bg.setStroke(Math.max(1,dp(context,1)),CARD_BORDER);
@@ -576,20 +589,22 @@ public final class AppleStyle {
     static Button segment(LinearLayout bar,String title,boolean selected){
         Context context=bar.getContext();
         Button choice=button(context,title,false);
-        choice.setTextSize(13.5f);
+        choice.setSingleLine(true);
+        choice.setEllipsize(TextUtils.TruncateAt.END);
+        choice.setTextSize(12.5f);
         choice.setSelected(selected);
         choice.setGravity(Gravity.CENTER);
         choice.setMinWidth(0);
         choice.setMinimumWidth(0);
-        choice.setMinHeight(dp(context,40));
-        choice.setMinimumHeight(dp(context,40));
-        choice.setPadding(dp(context,6),dp(context,4),dp(context,6),dp(context,4));
+        choice.setMinHeight(dp(context,38));
+        choice.setMinimumHeight(dp(context,38));
+        choice.setPadding(dp(context,4),0,dp(context,4),0);
         choice.setTextColor(selected?Color.WHITE:SECONDARY);
         choice.setTypeface(font(context,selected));
         GradientDrawable shape=rounded(context,primaryFill(),11);
         choice.setBackground(new RippleDrawable(ColorStateList.valueOf(
             darkMode?0x2effffff:0x1a1c1917),selected?shape:null,rounded(context,Color.WHITE,11)));
-        bar.addView(choice,new LinearLayout.LayoutParams(0,-2,1));
+        bar.addView(choice,new LinearLayout.LayoutParams(0,dp(context,38),1));
         return choice;
     }
     public static ColorStateList switchThumb(){

@@ -74,6 +74,8 @@ public final class MobileHomeActivity extends Activity {
     FrameLayout stage(){return contentStage;}
     boolean pipHidden(){return inMiniPip;}
     private LinearLayout appFrame,appHeader;
+    private FrameLayout subHeaderSlot;
+    private String subHeaderTitle;
     private FrameLayout wideRoot;
     private View navDivider;
     private MiniPlaybackBar miniPlayer;
@@ -468,6 +470,7 @@ public final class MobileHomeActivity extends Activity {
         if(inMiniPip&&!pip&&!keepAudioFromPip)miniPipExitPending=true;
         inMiniPip=pip;
         if(appHeader!=null)appHeader.setVisibility(pip?View.GONE:View.VISIBLE);
+        if(subHeaderSlot!=null&&pip)subHeaderSlot.setVisibility(View.GONE);
         if(contentStage!=null)contentStage.setVisibility(pip?View.GONE:View.VISIBLE);
         if(navDivider!=null)navDivider.setVisibility(pip?View.GONE:View.VISIBLE);
         if(bottomTabs!=null)bottomTabs.setVisibility(pip?View.GONE:View.VISIBLE);
@@ -605,11 +608,13 @@ public final class MobileHomeActivity extends Activity {
         head.addView(headerSpace,new LinearLayout.LayoutParams(0,1));
         homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
+        homeEdit.setMinHeight(dp(40));
         homeEdit.setMinimumHeight(dp(40));
         homeEdit.setOnClickListener(v->board.setHomeEditing(false));
         addHomeCard=AppleStyle.button(this,"카드 추가",false);
         AppleStyle.quietAction(addHomeCard,false);
         addHomeCard.setTextSize(13);
+        addHomeCard.setMinHeight(dp(40));
         addHomeCard.setMinimumHeight(dp(40));
         addHomeCard.setOnClickListener(v->board.showHomeCardChoices());
         head.addView(addHomeCard,new LinearLayout.LayoutParams(-2,-2));
@@ -636,6 +641,9 @@ public final class MobileHomeActivity extends Activity {
         head.addView(settings,settingsP);
         head.setMinimumHeight(dp(56));
         all.addView(head,new LinearLayout.LayoutParams(-1,-2));
+        subHeaderSlot=new FrameLayout(this);
+        subHeaderSlot.setVisibility(View.GONE);
+        all.addView(subHeaderSlot,new LinearLayout.LayoutParams(-1,-2));
         HorizontalScrollView hscroll=new HorizontalScrollView(this);
         categoryScroll=hscroll;
         hscroll.setHorizontalScrollBarEnabled(false);
@@ -650,7 +658,7 @@ public final class MobileHomeActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         attachSermonScroll(scroll);
         page=column();
-        page.setPadding(dp(16),dp(8),dp(16),dp(28));
+        page.setPadding(dp(16),dp(4),dp(16),dp(28));
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         // Both old and new pages remain in this stage during 240ms navigation
         // transitions. The persistent app header and tabs never flash.
@@ -741,9 +749,22 @@ public final class MobileHomeActivity extends Activity {
         if(isBrowseMode(current)&&("home".equals(browseBack)||"live".equals(browseBack)))return browseBack;
         return "more";
     }
+    void setSubHeader(String title){
+        subHeaderTitle=title;
+        if(subHeaderSlot==null)return;
+        subHeaderSlot.removeAllViews();
+        if(title!=null&&!title.isEmpty()){
+            subHeaderSlot.addView(AppleStyle.screenHeader(this,title),new FrameLayout.LayoutParams(-1,-2));
+            subHeaderSlot.setVisibility(View.VISIBLE);
+        }else{
+            subHeaderSlot.setVisibility(View.GONE);
+        }
+        if(appHeader!=null)appHeader.setVisibility("library".equals(current)||subHeaderTitle!=null?View.GONE:View.VISIBLE);
+    }
     void rebuildTabs(){
         updateHomeEditHeader();
-        appHeader.setVisibility("library".equals(current)?View.GONE:View.VISIBLE);
+        if(subHeaderSlot!=null)subHeaderSlot.setVisibility(subHeaderTitle!=null?View.VISIBLE:View.GONE);
+        appHeader.setVisibility("library".equals(current)||subHeaderTitle!=null?View.GONE:View.VISIBLE);
         // Home and video lists both need the same category row.
         if(categoryScroll!=null){
             boolean showCategories="home".equals(current)||(isBrowseMode(current)
@@ -889,7 +910,7 @@ public final class MobileHomeActivity extends Activity {
             scroll.setVerticalScrollBarEnabled(false);
             attachSermonScroll(scroll);
             page=column();
-            page.setPadding(dp(16),dp(8),dp(16),dp(28));
+            page.setPadding(dp(16),dp(4),dp(16),dp(28));
             scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         }
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
@@ -954,6 +975,7 @@ public final class MobileHomeActivity extends Activity {
         videoSearch.closeFeed();
         current=mode;
         currentPage=1;
+        setSubHeader(null);
         live.reset();
         transitionContent(forward,restoreHome?cachedHomeScroll:null,bottomTab);
         loadCurrentMode(restoreHome);
@@ -1017,41 +1039,41 @@ public final class MobileHomeActivity extends Activity {
         else if("more".equals(current))renderMore();
     }
     private void renderMore(){
-        pageHeading("교회 안내",null);
+        page.addView(AppleStyle.sectionLabel(this,"교회 안내"),verticalSpace(0,0));
         LinearLayout church=menuGroup();
         addMenuAction(church,"교회주보",LogosIcons.Icon.DOCUMENT,()->openChurchGuide(ChurchGuideActivity.BULLETINS));
         addMenuAction(church,"교우소식",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWS));
         addMenuAction(church,"예배안내",LogosIcons.Icon.CALENDAR,()->openChurchGuide(ChurchGuideActivity.WORSHIP));
         addMenuAction(church,"연세뉴스",LogosIcons.Icon.NEWS,()->openChurchGuide(ChurchGuideActivity.NEWSPAPER));
 
-        pageHeading("영상",null);
+        page.addView(AppleStyle.sectionLabel(this,"영상"),verticalSpace(0,0));
         LinearLayout videos=menuGroup();
         addMenuAction(videos,"영상 검색",LogosIcons.Icon.SEARCH,()->choose("search"));
         addMenuAction(videos,"영상 둘러보기",LogosIcons.Icon.PLAY,()->choose("video_menu"));
 
-        pageHeading("녹음·녹화",null);
+        page.addView(AppleStyle.sectionLabel(this,"녹음·녹화"),verticalSpace(0,0));
         LinearLayout tools=menuGroup();
         addMenuActivity(tools,"녹화·녹음 예약",LogosIcons.Icon.CALENDAR,RecordingScheduleActivity.class);
         addMenuAction(tools,"음성 편집·말씀 정리",LogosIcons.Icon.EDIT,()->choose("audio_tools"));
     }
     private void renderVideoMenu(){
-        page.addView(AppleStyle.screenHeader(this,"영상 둘러보기"),verticalSpace(0,6));
-        pageHeading("예배·찬양",null);
+        setSubHeader("영상 둘러보기");
+        page.addView(AppleStyle.sectionLabel(this,"예배·찬양"),verticalSpace(0,0));
         LinearLayout worship=menuGroup();
-        addMenuAction(worship,"예배 · 연도별 보기",()->choose("sermons"));
-        addMenuAction(worship,"찬양",()->choose("praise"));
-        addMenuAction(worship,"기도음악",()->choose("prayer"));
-        addMenuAction(worship,"다시보기",()->choose("replay"));
-        pageHeading("방송 프로그램",null);
+        addMenuAction(worship,"예배 · 연도별 보기",LogosIcons.Icon.PLAY,()->choose("sermons"));
+        addMenuAction(worship,"찬양",LogosIcons.Icon.HEADPHONES,()->choose("praise"));
+        addMenuAction(worship,"기도음악",LogosIcons.Icon.HEADPHONES,()->choose("prayer"));
+        addMenuAction(worship,"다시보기",LogosIcons.Icon.PLAY,()->choose("replay"));
+        page.addView(AppleStyle.sectionLabel(this,"방송 프로그램"),verticalSpace(0,0));
         LinearLayout programs=menuGroup();
-        addMenuAction(programs,"YBSTV 뉴스 영상",()->choose("news"));
-        addMenuAction(programs,"문화·행사",()->choose("culture"));
-        addMenuAction(programs,"기획·특집",()->choose("special"));
-        addMenuAction(programs,"어린이",()->choose("kids"));
-        addMenuAction(programs,"YBSTV 세부 분류",()->choose("ybstv"));
+        addMenuAction(programs,"YBSTV 뉴스 영상",LogosIcons.Icon.NEWS,()->choose("news"));
+        addMenuAction(programs,"문화·행사",LogosIcons.Icon.CALENDAR,()->choose("culture"));
+        addMenuAction(programs,"기획·특집",LogosIcons.Icon.PLAY,()->choose("special"));
+        addMenuAction(programs,"어린이",LogosIcons.Icon.PLAY,()->choose("kids"));
+        addMenuAction(programs,"YBSTV 세부 분류",LogosIcons.Icon.DOCUMENT,()->choose("ybstv"));
     }
     private void renderAudioTools(){
-        page.addView(AppleStyle.screenHeader(this,"음성 편집·말씀 정리"),verticalSpace(0,6));
+        setSubHeader("음성 편집·말씀 정리");
         LinearLayout tools=menuGroup();
         addMenuActivity(tools,"음성·음악 편집",LogosIcons.Icon.EDIT,AudioEditorActivity.class);
         addMenuActivity(tools,"NotebookLM으로 말씀 정리",LogosIcons.Icon.DOCUMENT,NotebookShareActivity.class);

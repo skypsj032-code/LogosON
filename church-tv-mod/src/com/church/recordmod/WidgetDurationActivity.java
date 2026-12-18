@@ -30,11 +30,7 @@ public final class WidgetDurationActivity extends Activity {
         return (int)(n*getResources().getDisplayMetrics().density+0.5f);
     }
     private TextView label(String message,int size,int color){
-        TextView t=new TextView(this);
-        t.setText(message);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        return t;
+        return AppleStyle.label(this,message,size,color,false);
     }
     private Button action(String name){
         return AppleStyle.button(this,name,false);
@@ -55,6 +51,8 @@ public final class WidgetDurationActivity extends Activity {
         field.setInputType(InputType.TYPE_CLASS_NUMBER);
         field.setTextColor(AppleStyle.INK);
         field.setHintTextColor(AppleStyle.TERTIARY);
+        field.setTextSize(15);
+        field.setTypeface(AppleStyle.font(this,false));
         field.setSelectAllOnFocus(true);
         field.setText(String.valueOf(current));
         field.setHint(hint);
@@ -91,14 +89,17 @@ public final class WidgetDurationActivity extends Activity {
     }
 
     private void showEditor(){
+        LinearLayout shell=vertical();
+        shell.setBackgroundColor(AppleStyle.CANVAS);
+        shell.addView(AppleStyle.screenHeader(this,"위젯 녹화 설정"),margins(0,0));
         ScrollView sc=new ScrollView(this);
         sc.setFillViewport(true);
         sc.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout root=vertical();
-        root.setPadding(dp(16),dp(6),dp(16),dp(28));
+        root.setPadding(dp(16),dp(12),dp(16),dp(28));
         sc.addView(root);
-        setContentView(sc);
-        root.addView(AppleStyle.screenHeader(this,"위젯 녹화 설정"),margins(0,12));
+        shell.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(shell);
         TextView intro=AppleStyle.label(this,
             "홈 위젯에서 시작하는 라이브 녹화와 녹음에 적용돼요.",
             13,AppleStyle.SECONDARY,false);

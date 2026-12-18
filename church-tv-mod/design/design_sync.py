@@ -27,6 +27,12 @@ BANNED_HEX = (
     "fcf6f2",
     "ffe4d6",
     "ece4ff",
+    "4f5ca6",
+    "ffd59c",
+    "222835",
+    "100c12",
+    "101218",
+    "16181d",
 )
 
 STRAY_28_RE = re.compile(

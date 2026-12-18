@@ -251,7 +251,8 @@ public final class AppSettings {
         settings.setAllCaps(false);
         settings.setTextSize(12);
         settings.setTextColor(Color.WHITE);
-        settings.setBackgroundColor(Color.argb(220,36,47,61));
+        settings.setTypeface(AppleStyle.font(a,true));
+        settings.setBackground(AppleStyle.rounded(a,0xdc1c1917,14));
         settings.setPadding(dp(a,12),dp(a,3),dp(a,12),dp(a,3));
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT,

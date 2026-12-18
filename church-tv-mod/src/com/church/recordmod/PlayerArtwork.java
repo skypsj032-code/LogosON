@@ -20,8 +20,8 @@ final class PlayerArtwork {
     private static final ExecutorService WORKERS=Executors.newFixedThreadPool(2);
     private static final LruCache<String,Bitmap> CACHE=new LruCache<>(12);
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
-    /** Fixed ambient colors from the approved A draft (sunrise), used when no image is available. */
-    static final int FALLBACK_TOP=0xff4f5ca6,FALLBACK_BOTTOM=0xffffd59c;
+    /** Fixed ambient colors aligned with Sanctuary Editorial (warm burgundy/sand). */
+    static final int FALLBACK_TOP=0xff8c2338,FALLBACK_BOTTOM=0xffc8a98e;
     private PlayerArtwork(){}
 
     static void load(String url,int targetPx,Result result){

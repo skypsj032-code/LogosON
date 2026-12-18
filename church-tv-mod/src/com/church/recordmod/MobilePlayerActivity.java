@@ -305,10 +305,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     }
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String value,int size,int color,boolean strong){
-        TextView t=new TextView(this);
-        t.setText(value);t.setTextColor(color);t.setTextSize(size);
-        if(strong)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        return t;
+        return AppleStyle.label(this,value,size,color,strong);
     }
     private Button button(String label){
         return AppleStyle.button(this,label,false);
@@ -346,6 +343,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             GradientDrawable circle=new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
             circle.setColor(dark?0x1fffffff:0xffffffff);
+            if(!dark)circle.setStroke(Math.max(1,dp(1)),AppleStyle.CARD_BORDER);
             android.graphics.drawable.Drawable face=new android.graphics.drawable.InsetDrawable(circle,dp(4));
             child.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(dark?0x33ffffff:0x241c1917),face,circle));
@@ -379,7 +377,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         Button b=button(label);
         b.setGravity(Gravity.CENTER);
         b.setTextSize(15);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTypeface(AppleStyle.font(this,true));
         AppleStyle.pill(b,AppleStyle.subtleFill(),AppleStyle.INK);
         LogosIcons.start(b,icon);
         return b;
@@ -392,7 +390,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private LinearLayout chip(String label,int dotColor,boolean breathing){
         LinearLayout chip=row();
         chip.setPadding(dp(10),dp(4),dp(12),dp(4));
-        chip.setBackground(AppleStyle.rounded(this,0x85100c12,999));
+        chip.setBackground(AppleStyle.rounded(this,0x991c1917,999));
         if(dotColor!=0){
             View dot=breathing?new AmbientViews.BreathingDot(this,dotColor):new View(this);
             if(!breathing){
@@ -426,7 +424,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         videoBadges.addView(recChip,tr);
         endedChip=chip("영상이 끝났어요",0,false);
         ImageView check=LogosIcons.image(this,LogosIcons.Icon.CHECK,Color.WHITE);
-        endedChip.addView(check,0,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(18),dp(18));
+        cp.rightMargin=dp(6);
+        endedChip.addView(check,0,cp);
         endedChip.setVisibility(View.GONE);
         videoBadges.addView(endedChip,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         phoneColumn.addView(videoBadges,new FrameLayout.LayoutParams(-1,dp(220)));
@@ -441,7 +441,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         listenPoster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         listenArt.addView(listenPoster,new FrameLayout.LayoutParams(-1,-1));
         View shade=new View(this);
-        shade.setBackgroundColor(0x59100c12);
+        shade.setBackgroundColor(0x591c1917);
         listenArt.addView(shade,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout middle=column();
         middle.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -570,7 +570,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         nextCancel=button("취소");
         nextCancel.setGravity(Gravity.CENTER);
         nextCancel.setTextSize(15);
-        nextCancel.setTypeface(Typeface.DEFAULT_BOLD);
+        nextCancel.setTypeface(AppleStyle.font(this,true));
         AppleStyle.pill(nextCancel,AppleStyle.subtleFill(),AppleStyle.INK);
         LogosIcons.start(nextCancel,LogosIcons.Icon.CLOSE);
         nextCancel.setOnClickListener(v->dismissNext());
@@ -744,14 +744,13 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
 
         android.widget.ImageButton menu=LogosIcons.button(this, LogosIcons.Icon.MORE, "영상 재생 더보기");
         menu.setOnClickListener(v->showPlayerMenu());
-        View bar=AppleStyle.screenHeader(this,live?"라이브 방송":"영상 재생",menu,()->returnToCatalog("‹ button"));
+        FrameLayout bar=AppleStyle.transparentHeader(this,live?"라이브 방송":"영상 재생",menu,()->returnToCatalog("‹ button"));
         topBar=bar;
-        FrameLayout headerFrame=bar instanceof FrameLayout?(FrameLayout)bar:(FrameLayout)((LinearLayout)bar).getChildAt(0);
-        for(int i=0;i<headerFrame.getChildCount();i++){
-            View child=headerFrame.getChildAt(i);
+        for(int i=0;i<bar.getChildCount();i++){
+            View child=bar.getChildAt(i);
             if(child instanceof TextView){playerHeading=(TextView)child;break;}
         }
-        roundHeaderButtons(headerFrame);
+        roundHeaderButtons(bar);
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
 
         FrameLayout area=new FrameLayout(this);
@@ -924,7 +923,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         recordAction=button("녹화");
         recordAction.setGravity(Gravity.CENTER);
         recordAction.setTextSize(15);
-        recordAction.setTypeface(Typeface.DEFAULT_BOLD);
+        recordAction.setTypeface(AppleStyle.font(this,true));
         AppleStyle.recordPill(recordAction);
         recordAction.setOnClickListener(v->{
             if(RecordingService.activeNow)showRecordMenu();else toggleRecord(false);
@@ -938,7 +937,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         recordDiscard.setContentDescription(RecordingDiscardActivity.LABEL);
         recordDiscard.setGravity(Gravity.CENTER);
         recordDiscard.setTextSize(15);
-        recordDiscard.setTypeface(Typeface.DEFAULT_BOLD);
+        recordDiscard.setTypeface(AppleStyle.font(this,true));
         GradientDrawable outline=AppleStyle.rounded(this,Color.TRANSPARENT,999);
         outline.setStroke(dp(1.5f),AppleStyle.CONTROL_BORDER);
         recordDiscard.setBackground(AppleStyle.pressable(this,outline));
@@ -950,7 +949,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         audioLength=RecordingDurationDialog.lengthButton(this);
         audioLength.setGravity(Gravity.CENTER);
         audioLength.setTextSize(15);
-        audioLength.setTypeface(Typeface.DEFAULT_BOLD);
+        audioLength.setTypeface(AppleStyle.font(this,true));
         AppleStyle.pill(audioLength,AppleStyle.subtleFill(),AppleStyle.INK);
         LogosIcons.start(audioLength,LogosIcons.Icon.CLOCK);
         barRow.addView(audioLength,barButton(1f));
@@ -1071,7 +1070,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         center.setGravity(Gravity.CENTER);
         center.setClickable(true);
         center.setPadding(dp(6),dp(2),dp(6),dp(2));
-        center.setBackground(AppleStyle.rounded(this,0xb3101218,AppleStyle.CARD));
+        center.setBackground(AppleStyle.rounded(this,0xb81c1917,AppleStyle.CARD));
         chromeRewind=chromeIcon(LogosIcons.Icon.UNDO,"10초 뒤로");
         chromeRewind.setOnClickListener(v->skipBy(-10000));
         chromePlay=chromeIcon(LogosIcons.Icon.PLAY,"재생");
@@ -1086,7 +1085,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         chromeTimeline.setGravity(Gravity.CENTER_VERTICAL);
         chromeTimeline.setClickable(true);
         chromeTimeline.setPadding(dp(10),dp(2),dp(6),dp(2));
-        chromeTimeline.setBackground(AppleStyle.rounded(this,0xcc101218,18));
+        chromeTimeline.setBackground(AppleStyle.rounded(this,0xd41c1917,18));
         chromePosition=chromeTime("00:00");
         chromeDuration=chromeTime("00:00");
         chromeSeek=new SeekBar(this);
@@ -1334,7 +1333,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }
         if(cancelReplay==null){
             cancelReplay=AppleStyle.button(this,"취소",true);
-            cancelReplay.setBackground(AppleStyle.pressable(this,AppleStyle.rounded(this,0xcc100c12,999)));
+            cancelReplay.setBackground(AppleStyle.pressable(this,AppleStyle.rounded(this,0xd41c1917,999)));
             cancelReplay.setGravity(Gravity.CENTER);
             cancelReplay.setSingleLine(false);
             cancelReplay.setMaxWidth(dp(340));
