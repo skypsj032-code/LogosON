@@ -592,6 +592,7 @@ public final class MobileHomeActivity extends Activity {
         logo.setMaxWidth(dp(230));
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         head.addView(logo,logoParams);
+        TextView homeTitle=text("연세중앙교회 로고스박스",17,AppleStyle.INK,true);homeTitle.setPadding(dp(10),0,0,0);head.addView(homeTitle);
         appTitle=text("홈 편집",24,AppleStyle.INK,true);
         appTitle.setVisibility(View.GONE);
         head.addView(appTitle,new LinearLayout.LayoutParams(0,-2,1));
