@@ -1195,10 +1195,10 @@ public final class MobileHomeActivity extends Activity {
     }
     TextView loadingSkeleton(LinearLayout parent,int rows,String message){
         parent.removeAllViews();
-        parent.setMinimumHeight(dp(rows*52+18));
+        parent.setMinimumHeight(dp(rows*24+18));
         for(int i=0;i<rows;i++){
             View line=new View(this);
-            GradientDrawable placeholder=bg(AppleStyle.SURFACE,8);
+            GradientDrawable placeholder=bg(AppleStyle.SEPARATOR,8);
             placeholder.setStroke(0,0); // card edge is for cards only
             line.setBackground(placeholder);
             // Shimmer pulse replaces the "불러오는 중" caption.
