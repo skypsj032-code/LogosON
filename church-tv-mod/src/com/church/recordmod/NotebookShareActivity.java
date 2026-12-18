@@ -87,17 +87,18 @@ public final class NotebookShareActivity extends Activity {
         resend=AppleStyle.button(this,"NotebookLM에 보내기",true);resend.setOnClickListener(v->sendReady());fileCard.addView(resend,AppleStyle.wrapCenter(this,12,0));
         saveCopy=AppleStyle.button(this,"음성 파일을 직접 저장",false);saveCopy.setOnClickListener(v->chooseSaveLocation());page.addView(saveCopy,AppleStyle.wrapCenter(this,0,6));
         edit=AppleStyle.button(this,"음성 구간 편집하기",false);edit.setOnClickListener(v->openEditor());page.addView(edit,AppleStyle.wrapCenter(this,0,6));
+        LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(14),dp(14),dp(8));group.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,20));page.addView(group,space(0,10));
         library=AppleStyle.button(this,"보관함에서 파일 선택",true);
         library.setOnClickListener(v->{
             Intent intent=new Intent(this,RecordingLibraryActivity.class).putExtra("notebook_select",true);
             startActivityForResult(intent,PICK_LIBRARY);
             LogosMotion.forward(this);
         });
-        page.addView(library,AppleStyle.wrapCenter(this,0,6));
+        group.addView(library,AppleStyle.wrapCenter(this,0,6));
         choose=AppleStyle.button(this,"휴대폰에서 음성·영상 선택",false);
-        choose.setOnClickListener(v->pick());page.addView(choose,AppleStyle.wrapCenter(this,0,6));
-        Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());page.addView(open,AppleStyle.wrapCenter(this,0,6));
-        Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());page.addView(configure,AppleStyle.wrapCenter(this,0,6));
+        choose.setOnClickListener(v->pick());group.addView(choose,AppleStyle.wrapCenter(this,0,6));
+        Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());group.addView(open,AppleStyle.wrapCenter(this,0,6));
+        Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());group.addView(configure,AppleStyle.wrapCenter(this,0,6));
         targetLabel=label("",12,AppleStyle.SECONDARY,false);targetLabel.setPadding(dp(3),dp(0),dp(3),dp(6));page.addView(targetLabel);
         updateTarget();refreshActions();
     }
