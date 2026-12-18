@@ -53,7 +53,14 @@ jobs:
             sleep 9
             adb shell uiautomator dump /sdcard/home.xml || true
             adb shell cat /sdcard/home.xml > mobile-home-ui.xml || true
+            adb shell input tap 540 2100 || true
+            sleep 3
             adb exec-out screencap -p > mobile-home-screen.png
+            adb shell input tap 945 2270 || true
+            sleep 4
+            adb exec-out screencap -p > mobile-search-screen.png
+            adb shell input tap 135 2270 || true
+            sleep 3
             adb shell am start -n 'yonsei_church.yonsei.tv.mod/com.church.recordmod.SettingsActivity'
             sleep 4
             adb shell uiautomator dump /sdcard/options.xml || true
