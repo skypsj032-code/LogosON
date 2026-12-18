@@ -2,7 +2,7 @@ package com.church.recordmod;
 
 /** Accessible surfaces and text colors shared by the native app screens. */
 final class ThemePalette {
-    static final int BRAND=0xff0071e3;
+    static final int BRAND=0xffb51e3b;
     static final int LIGHT_INK=0xff000000;
     static final int LIGHT_ACCENT=0xff0071e3;
     final int canvas,surface,ink,secondary,tertiary,separator,accent,softRed,green;
