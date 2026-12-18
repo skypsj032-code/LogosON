@@ -106,20 +106,21 @@ public final class RecordingScheduleActivity extends Activity {
         scroll.setBackgroundColor(AppleStyle.CANVAS);
         root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(24),dp(6),dp(24),dp(27));
+        root.setPadding(dp(16),dp(6),dp(16),dp(28));
         scroll.addView(root);
         setContentView(scroll);
-        root.addView(AppleStyle.screenHeader(this,"녹화·녹음 예약"),block(0,8));
+        root.addView(AppleStyle.screenHeader(this,"녹화·녹음 예약"),block(0,10));
 
         String lastProblem=ScheduledRecordingManager.lastProblem(this);
         if(lastProblem!=null&&!lastProblem.isEmpty()){
             TextView problem=label("최근 예약 실패\n"+lastProblem,13,AppleStyle.ACCENT);
-            problem.setPadding(dp(9),dp(12),dp(9),dp(12));
-            problem.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
+            problem.setPadding(dp(14),dp(12),dp(14),dp(12));
+            problem.setBackground(AppleStyle.cardBackground(this));
+            AppleStyle.styleCardElevation(problem);
             root.addView(problem,block(1,8));
             Button clearProblem=button("실패 기록 확인했어요");
             clearProblem.setOnClickListener(v->{ScheduledRecordingManager.clearLastProblem(this);render();});
-            root.addView(clearProblem,AppleStyle.wrapCenter(this,0,8));
+            root.addView(clearProblem,AppleStyle.fullWidth(this,0,10));
         }
 
         boolean exact=ScheduledRecordingManager.exactAvailable(this);
@@ -137,42 +138,42 @@ public final class RecordingScheduleActivity extends Activity {
                         Toast.LENGTH_LONG).show();
                 }
             });
-            root.addView(permission,AppleStyle.wrapCenter(this,1,10));
+            root.addView(permission,AppleStyle.fullWidth(this,1,10));
         }
 
-        root.addView(scheduleSummary(),block(5,15));
-        root.addView(AppleStyle.label(this,"녹화 방식",14,AppleStyle.INK,true),block(0,6));
+        root.addView(scheduleSummary(),block(4,14));
+        root.addView(AppleStyle.label(this,"녹화 방식",13,AppleStyle.SECONDARY,true),block(0,6));
         modeBar=new LinearLayout(this);
         AppleStyle.segmentBar(modeBar);
-        root.addView(modeBar,block(0,10));
+        root.addView(modeBar,block(0,12));
         updateModeBar();
-        LinearLayout form=new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
-        form.setClipToOutline(true);
+        LinearLayout form=AppleStyle.card(this);
         summary=formValue(form,"시작 시각",()->chooseDateTime());
         durationView=formValue(form,"녹화 길이",()->chooseDuration());
         durationLabel=(TextView)((LinearLayout)durationView.getParent()).getChildAt(0);
         repeatView=formValue(form,"반복",()->chooseRepeat());
-        root.addView(form,block(0,8));
+        root.addView(form,block(0,10));
         updateLabels();
 
         Switch waiting=new Switch(this);
         waiting.setText("방송 시작까지 기다리기");
         waiting.setTextColor(AppleStyle.INK);
         waiting.setTextSize(14);
-        waiting.setMinimumHeight(dp(40));
-        waiting.setPadding(dp(13),dp(7),dp(13),dp(7));
+        waiting.setTypeface(AppleStyle.font(this,true));
+        waiting.setMinimumHeight(dp(48));
+        waiting.setPadding(dp(16),dp(10),dp(16),dp(10));
         waiting.setSwitchPadding(dp(12));
-        waiting.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
+        waiting.setBackground(AppleStyle.cardBackground(this));
+        AppleStyle.styleCardElevation(waiting);
         waiting.setChecked(wait);
         waiting.setThumbTintList(AppleStyle.switchThumb());
         waiting.setTrackTintList(AppleStyle.switchTrack());
         waiting.setOnCheckedChangeListener((compound,checked)->wait=checked);
-        root.addView(waiting,block(2,5));
+        root.addView(waiting,block(2,6));
         TextView note=label(
             "방송이 늦게 시작돼도 예약한 종료 시각까지만 녹음하거나 녹화해요.",
             12,AppleStyle.SECONDARY);
+        note.setPadding(dp(4),0,dp(4),0);
         root.addView(note,block(0,12));
 
         Button add=button("예약 저장");
@@ -191,30 +192,31 @@ public final class RecordingScheduleActivity extends Activity {
                     .setMessage(e.getMessage()).setPositiveButton("확인",null).show();
             }
         });
-        root.addView(add,AppleStyle.wrapCenter(this,1,17));
-        TextView listTitle=label("등록된 예약",19,AppleStyle.INK);
-        listTitle.setTypeface(null,1);
-        root.addView(listTitle,block(7,8));
+        root.addView(add,AppleStyle.fullWidth(this,2,16));
+        TextView listTitle=AppleStyle.sectionLabel(this,"등록된 예약");
+        root.addView(listTitle,block(2,4));
         List<ScheduledRecordingManager.Job> jobs=ScheduledRecordingManager.list(this);
         if(jobs.isEmpty()){
             TextView empty=AppleStyle.centerLabel(this,"아직 예약된 녹화가 없어요.",13,AppleStyle.SECONDARY,false);
-            empty.setPadding(dp(18),dp(36),dp(18),dp(36));
-            empty.setBackground(AppleStyle.glass(this,28));
+            empty.setPadding(dp(18),dp(30),dp(18),dp(30));
+            empty.setBackground(AppleStyle.cardBackground(this));
+            AppleStyle.styleCardElevation(empty);
             root.addView(empty,block(4,12));
         }
         for(ScheduledRecordingManager.Job job:jobs){
             LinearLayout item=new LinearLayout(this);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(dp(10),dp(10),dp(7),dp(10));
-            item.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
+            item.setPadding(dp(14),dp(12),dp(12),dp(12));
+            item.setBackground(AppleStyle.cardBackground(this));
+            AppleStyle.styleCardElevation(item);
             long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
             String when=next>0?stamp(next):"지난 예약";
-            TextView entry=label((RecordingService.MODE_AUDIO.equals(job.mode)?"음성":"영상")+
+            TextView entry=AppleStyle.label(this,(RecordingService.MODE_AUDIO.equals(job.mode)?"음성":"영상")+
                 " · "+when+"\n"+job.durationMinutes+"분 · "+
                 (ScheduledRecordingManager.ONCE.equals(job.repeat)?"1회":
                 ScheduledRecordingManager.DAILY.equals(job.repeat)?"매일":"매주")+
-                (job.waitForLive?" · 방송 시작 대기":""),13,AppleStyle.INK);
+                (job.waitForLive?" · 방송 시작 대기":""),13,AppleStyle.INK,false);
             item.addView(entry,new LinearLayout.LayoutParams(0,-2,1));
             Button delete=button("삭제");
             delete.setTextSize(13);
@@ -225,13 +227,25 @@ public final class RecordingScheduleActivity extends Activity {
                     ScheduledRecordingManager.delete(this,job.id);
                     render();
                 }).show());
-            item.addView(delete,new LinearLayout.LayoutParams(dp(67),dp(43)));
+            item.addView(delete,new LinearLayout.LayoutParams(dp(64),dp(40)));
             root.addView(item,block(0,8));
         }
+        LinearLayout toolsCard=AppleStyle.card(this);
         Button widget=button("홈 화면 위젯 추가");
+        AppleStyle.rowButton(widget);
+        widget.setTextSize(14);
+        widget.setTextColor(AppleStyle.INK);
+        widget.setTypeface(AppleStyle.font(this,true));
+        LogosIcons.end(widget,LogosIcons.Icon.CHEVRON);
         widget.setOnClickListener(v->requestWidget());
-        root.addView(widget,AppleStyle.wrapCenter(this,14,7));
+        toolsCard.addView(widget,AppleStyle.fullWidth(this,0,0));
+        AppleStyle.addDivider(toolsCard,16);
         Button battery=button("배터리 제한 설정 확인");
+        AppleStyle.rowButton(battery);
+        battery.setTextSize(14);
+        battery.setTextColor(AppleStyle.INK);
+        battery.setTypeface(AppleStyle.font(this,true));
+        LogosIcons.end(battery,LogosIcons.Icon.CHEVRON);
         battery.setOnClickListener(v->{
             try{
                 Intent appDetails=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
@@ -242,26 +256,23 @@ public final class RecordingScheduleActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             }
         });
-        root.addView(battery,AppleStyle.wrapCenter(this,2,7));
-        root.addView(label("Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않아요. 인터넷·배터리 상태와 방송 서버에 따라 늦어질 수 있어요.",
-            12,AppleStyle.SECONDARY),block(7,0));
+        toolsCard.addView(battery,AppleStyle.fullWidth(this,0,0));
+        root.addView(toolsCard,block(8,8));
+        TextView foot=label("Wi-Fi 전용 녹화가 켜져 있으면 모바일 데이터에서 자동 녹화가 시작되지 않아요. 인터넷·배터리 상태와 방송 서버에 따라 늦어질 수 있어요.",
+            12,AppleStyle.SECONDARY);
+        foot.setPadding(dp(4),0,dp(4),0);
+        root.addView(foot,block(4,0));
     }
     private TextView formValue(LinearLayout form,String title,Runnable click){
-        if(form.getChildCount()>0){
-            View divider=new View(this);
-            divider.setBackgroundColor(AppleStyle.SEPARATOR);
-            LinearLayout.LayoutParams dividerSize=new LinearLayout.LayoutParams(-1,1);
-            dividerSize.setMarginStart(dp(13));
-            form.addView(divider,dividerSize);
-        }
+        if(form.getChildCount()>0)AppleStyle.addDivider(form,16);
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(40));
-        row.setPadding(dp(13),dp(7),dp(12),dp(7));
+        row.setMinimumHeight(dp(50));
+        row.setPadding(dp(16),dp(10),dp(12),dp(10));
         row.setFocusable(true);
         AppleStyle.quietAction(row,false);
-        row.addView(label(title,15,AppleStyle.INK),new LinearLayout.LayoutParams(0,-2,2));
-        TextView value=label("",14,AppleStyle.SECONDARY);
+        row.addView(AppleStyle.label(this,title,14,AppleStyle.INK,true),new LinearLayout.LayoutParams(0,-2,2));
+        TextView value=AppleStyle.label(this,"",13,AppleStyle.SECONDARY,false);
         value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         value.setPaddingRelative(dp(6),0,0,0);
         LogosIcons.end(value,LogosIcons.Icon.CHEVRON);
@@ -273,9 +284,11 @@ public final class RecordingScheduleActivity extends Activity {
     private View scheduleSummary(){
         LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16),dp(12),dp(16),dp(13));
-        panel.setBackground(AppleStyle.rounded(this,AppleStyle.accentSurface(),28));
-        slotDate=AppleStyle.label(this,"",15,AppleStyle.INK,true);
+        panel.setPadding(dp(16),dp(14),dp(16),dp(14));
+        android.graphics.drawable.GradientDrawable sumBg=AppleStyle.rounded(this,AppleStyle.SOFT_RED,AppleStyle.CARD);
+        sumBg.setStroke(Math.max(1,dp(1)),AppleStyle.CARD_BORDER);
+        panel.setBackground(sumBg);
+        slotDate=AppleStyle.label(this,"",15,AppleStyle.ACCENT,true);
         panel.addView(slotDate);
         LinearLayout times=new LinearLayout(this);
         for(boolean ending:new boolean[]{false,true}){

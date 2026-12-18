@@ -12,7 +12,7 @@ public final class SplashAppearanceTest {
            !"LogosboxSplashDark".equals(SplashAppearance.systemTheme("dark")))
             throw new AssertionError("Saved theme must choose the matching Android splash theme");
         same(ThemePalette.forDark(false).canvas,SplashAppearance.background(false),"light background");
-        same(0xff000000,SplashAppearance.background(true),"dark background");
+        same(ThemePalette.forDark(true).canvas,SplashAppearance.background(true),"dark background");
         same(0,SplashAppearance.lightPixel(0xff000000),"black background is transparent");
         same(ThemePalette.LIGHT_INK,SplashAppearance.lightPixel(0xffffffff),"white lettering becomes dark");
         same(ThemePalette.BRAND,SplashAppearance.lightPixel(0xffff0020),"red mark keeps the brand color");

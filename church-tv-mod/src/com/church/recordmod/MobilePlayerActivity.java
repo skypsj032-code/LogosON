@@ -348,7 +348,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             circle.setColor(dark?0x1fffffff:0xffffffff);
             android.graphics.drawable.Drawable face=new android.graphics.drawable.InsetDrawable(circle,dp(4));
             child.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x332d2438),face,circle));
+                android.content.res.ColorStateList.valueOf(0x241c1917),face,circle));
         }
     }
     private View captionedCircle(LogosIcons.Icon icon,String caption,String description,View.OnClickListener click){
@@ -527,7 +527,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     private void buildNextCard(){
         nextCard=column();
         nextCard.setPadding(dp(12),dp(12),dp(12),dp(12));
-        nextCard.setBackground(AppleStyle.glass(this,28));
+        nextCard.setBackground(AppleStyle.glass(this,AppleStyle.CARD));
         nextCard.setClickable(true);
         nextCard.setFocusable(true);
         nextCard.setOnClickListener(v->openNextNow());
@@ -541,7 +541,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         nextTile.addView(nextThumb,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout audioTile=row();
         audioTile.setGravity(Gravity.CENTER);
-        audioTile.setBackground(AppleStyle.rounded(this,AppleStyle.isDark()?0x330a84ff:0xffe8f1fd,12));
+        audioTile.setBackground(AppleStyle.rounded(this,AppleStyle.SOFT_RED,12));
         audioTile.addView(LogosIcons.image(this,LogosIcons.Icon.HEADPHONES,AppleStyle.ACCENT),
             new LinearLayout.LayoutParams(dp(24),dp(24)));
         AmbientViews.WaveBars tileWave=new AmbientViews.WaveBars(this,AppleStyle.ACCENT,6);
@@ -646,7 +646,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         nextCard.setContentDescription((counting?message:kind)+". "+nextTitle+". 눌러서 바로 재생");
         nextCancel.setContentDescription(message+". "+nextTitle+". 자동 재생 취소");
         nextCancel.setVisibility(counting?View.VISIBLE:View.GONE);
-        GradientDrawable face=AppleStyle.glass(this,28);
+        GradientDrawable face=AppleStyle.glass(this,AppleStyle.CARD);
         if(counting)face.setStroke(dp(2),AppleStyle.ACCENT);
         nextCard.setBackground(face);
         nextAudioTile.setVisibility(audioOnly?View.VISIBLE:View.GONE);
@@ -737,7 +737,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         scroller=sc;
         sc.setFillViewport(true);
         root=column();
-        root.setPadding(dp(24),dp(12),dp(24),dp(24));
+        root.setPadding(dp(16),dp(12),dp(16),dp(24));
         root.setClipToPadding(false);
         sc.addView(root,new ScrollView.LayoutParams(-1,-2));
         phoneColumn.addView(sc,new FrameLayout.LayoutParams(-1,-1));
@@ -746,7 +746,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         menu.setOnClickListener(v->showPlayerMenu());
         View bar=AppleStyle.screenHeader(this,live?"라이브 방송":"영상 재생",menu,()->returnToCatalog("‹ button"));
         topBar=bar;
-        FrameLayout headerFrame=(FrameLayout)bar;
+        FrameLayout headerFrame=bar instanceof FrameLayout?(FrameLayout)bar:(FrameLayout)((LinearLayout)bar).getChildAt(0);
         for(int i=0;i<headerFrame.getChildCount();i++){
             View child=headerFrame.getChildAt(i);
             if(child instanceof TextView){playerHeading=(TextView)child;break;}
@@ -823,7 +823,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         forwardButton.setOnClickListener(v->skipBy(10000));
         boolean dark=AppleStyle.isDark();
         ImageButton toggle=AppleStyle.circleIcon(this,LogosIcons.Icon.PLAY,"재생",
-            dark?Color.WHITE:AppleStyle.ACCENT,Color.WHITE);
+            AppleStyle.primaryFill(),Color.WHITE);
         toggle.setTag(null);
         LogosIcons.show(toggle,LogosIcons.Icon.PLAY);
         toggle.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -882,7 +882,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(!live&&(uri.startsWith("https://")||uri.startsWith("http://"))){
             LinearLayout downloadCard=column();
             downloadCard.setPadding(dp(12),dp(12),dp(12),dp(12));
-            downloadCard.setBackground(AppleStyle.glass(this,28));
+            downloadCard.setBackground(AppleStyle.cardBackground(this));
+            AppleStyle.styleCardElevation(downloadCard);
             downloadActions=downloadCard;
             TextView downloadTitle=AppleStyle.label(this,"영상 받기",13,AppleStyle.ink2(),true);
             downloadTitle.setPadding(dp(4),0,0,dp(4));
@@ -897,7 +898,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         bottomBar=glassBar;
         recorderActions=glassBar;
         glassBar.setPadding(dp(8),dp(8),dp(8),dp(8));
-        glassBar.setBackground(AppleStyle.glass(this,28));
+        glassBar.setBackground(AppleStyle.glass(this,AppleStyle.CARD));
         glassBar.setClickable(true);
         android.animation.LayoutTransition expand=new android.animation.LayoutTransition();
         expand.enableTransitionType(android.animation.LayoutTransition.CHANGING);
@@ -1070,7 +1071,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         center.setGravity(Gravity.CENTER);
         center.setClickable(true);
         center.setPadding(dp(6),dp(2),dp(6),dp(2));
-        center.setBackground(AppleStyle.rounded(this,0xb3101218,28));
+        center.setBackground(AppleStyle.rounded(this,0xb3101218,AppleStyle.CARD));
         chromeRewind=chromeIcon(LogosIcons.Icon.UNDO,"10초 뒤로");
         chromeRewind.setOnClickListener(v->skipBy(-10000));
         chromePlay=chromeIcon(LogosIcons.Icon.PLAY,"재생");

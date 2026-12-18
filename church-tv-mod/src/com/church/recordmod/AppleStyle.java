@@ -22,22 +22,25 @@ import android.widget.TextView;
 import androidx.core.view.ViewCompat;
 
 /**
- * Clean, accessible, Apple-inspired Android style; NOT an iOS imitation.
+ * Clean, accessible, Sanctuary Editorial (Plan A) native Android style.
  * Native Android widgets, notification controls, and accessibility remain.
  */
 public final class AppleStyle {
     public static final String THEME_MODE="appearance_theme";
-    public static int CANVAS,SURFACE,INK,SECONDARY,TERTIARY,SEPARATOR,ACCENT,SOFT_RED,GREEN,GUIDE_ON_CANVAS;
-    public static int CONTROL,CONTROL_BORDER;
+    public static int CANVAS,SURFACE,SURFACE_MUTED,CARD_BORDER,INK,SECONDARY,TERTIARY,SEPARATOR;
+    public static int ACCENT,PRIMARY_FILL,SOFT_RED,LIVE_DOT,GREEN,GUIDE_ON_CANVAS;
+    public static int CONTROL,CONTROL_BORDER,ICON_TILE_BG,ICON_TILE_INK,SWITCH_OFF_TRACK;
     private static boolean darkMode;
     static { usePalette(false); }
     private AppleStyle(){}
     private static void usePalette(boolean dark){
         ThemePalette p=ThemePalette.forDark(dark);
-        CANVAS=p.canvas;SURFACE=p.surface;INK=p.ink;SECONDARY=p.secondary;
-        TERTIARY=p.tertiary;SEPARATOR=p.separator;ACCENT=p.accent;
-        SOFT_RED=p.softRed;GREEN=p.green;GUIDE_ON_CANVAS=p.guideOnCanvas;
+        CANVAS=p.canvas;SURFACE=p.surface;SURFACE_MUTED=p.surfaceMuted;CARD_BORDER=p.cardBorder;
+        INK=p.ink;SECONDARY=p.secondary;TERTIARY=p.tertiary;SEPARATOR=p.separator;
+        ACCENT=p.accent;PRIMARY_FILL=p.primaryFill;SOFT_RED=p.softRed;LIVE_DOT=p.liveDot;
+        GREEN=p.green;GUIDE_ON_CANVAS=p.guideOnCanvas;
         CONTROL=p.control;CONTROL_BORDER=p.controlBorder;
+        ICON_TILE_BG=p.iconTileBg;ICON_TILE_INK=p.iconTileInk;SWITCH_OFF_TRACK=p.switchOffTrack;
         darkMode=dark;
     }
     public static boolean usesDarkMode(Context c){
@@ -67,45 +70,80 @@ public final class AppleStyle {
     public static int dp(Context c,float value){
         return (int)(value*c.getResources().getDisplayMetrics().density+0.5f);
     }
-    /** soft-A shapes: cards/dialogs 28dp, buttons/inputs/tabs fully rounded. */
-    static final float CARD=20,PILL=999;
+    /** Plan A geometry tokens: 18dp cards/dialogs, 14dp buttons/inputs, 12dp sub-cells, 999dp pills. */
+    static final float CARD=18,BUTTON=14,INPUT=14,SUB_CARD=12,PILL=999;
     public static GradientDrawable rounded(Context c,int color,float radiusDp){
         GradientDrawable bg=new GradientDrawable();
         bg.setColor(color);
         bg.setCornerRadius(dp(c,radiusDp));
-        // soft-A: white cards on the cream page keep a faint warm edge.
-        if(!darkMode&&color==SURFACE)bg.setStroke(dp(c,1),0x1f111114);
+        // Every card surface gets a crisp 1dp border in both light and dark modes for clear cell separation.
+        if(color==SURFACE)bg.setStroke(Math.max(1,dp(c,1)),CARD_BORDER);
         return bg;
     }
-    private static final int[][] PASTEL_LIGHT={
-        {0xffffe4d6,0xffb4532a},{0xffece4ff,0xff5e45b5},{0xffd9f3e8,0xff1f7656},
-        {0xfffff0c4,0xff86600c},{0xffddeeff,0xff2a659f},{0xffffe1e7,0xffb02a48}};
-    private static final int[][] PASTEL_DARK={
-        {0x38ffbea0,0xffffc9ae},{0x38c4b0ff,0xffd8cbff},{0x338ce2be,0xffa9ebcf},
-        {0x33ffde82,0xffffe08e},{0x3696c8ff,0xffb8d9ff},{0x36ffaabe,0xffffc2cd}};
     static final int APRICOT=0,LAVENDER=1,MINT=2,BUTTER=3,SKY=4,ROSE=5;
-    /** soft-A icon color family (soft.js ICOL); label wins where two rows share an icon. */
     static int pastelKind(LogosIcons.Icon icon,String label){
-        if(label!=null&&label.contains("연세뉴스"))return SKY;
-        if(label!=null&&label.contains("생방송 일정"))return MINT; // soft.js ICOL event_available
-        if(icon==null)return LAVENDER;
-        switch(icon){
-            case DOCUMENT:case PLAY:case RECORD:return APRICOT;
-            case NEWS:case HEADPHONES:return LAVENDER;
-            case CALENDAR:case MIC:case FULLSCREEN:return MINT;
-            case EDIT:return BUTTER;
-            case SEARCH:case DOWNLOAD:case PIP:return SKY;
-            case CLOSE:return ROSE;
-            default:return LAVENDER;
-        }
+        return 0;
     }
-    static int pastelFill(int kind){return (darkMode?PASTEL_DARK:PASTEL_LIGHT)[kind][0];}
-    static int pastelInk(int kind){return (darkMode?PASTEL_DARK:PASTEL_LIGHT)[kind][1];}
+    static int pastelFill(int kind){return ICON_TILE_BG;}
+    static int pastelInk(int kind){return ICON_TILE_INK;}
 
     public static GradientDrawable bordered(Context c,int color,float radiusDp){
         GradientDrawable bg=rounded(c,color,radiusDp);
-        bg.setStroke(dp(c,1),SEPARATOR);
+        bg.setStroke(Math.max(1,dp(c,1)),CARD_BORDER);
         return bg;
+    }
+    static GradientDrawable cardBackground(Context c){
+        return rounded(c,SURFACE,CARD);
+    }
+    static LinearLayout card(Context c){
+        LinearLayout layout=new LinearLayout(c);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setBackground(cardBackground(c));
+        layout.setClipToOutline(true);
+        styleCardElevation(layout);
+        return layout;
+    }
+    static GradientDrawable subCardBackground(Context c,float radiusDp){
+        GradientDrawable bg=rounded(c,SURFACE_MUTED,radiusDp);
+        bg.setStroke(Math.max(1,dp(c,1)),SEPARATOR);
+        return bg;
+    }
+    static View divider(Context c){
+        View line=new View(c);
+        line.setBackgroundColor(SEPARATOR);
+        return line;
+    }
+    static void addDivider(LinearLayout parent,int startMarginDp){
+        Context c=parent.getContext();
+        View line=divider(c);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,Math.max(1,dp(c,1)));
+        params.setMarginStart(dp(c,startMarginDp));
+        parent.addView(line,params);
+    }
+    static void addVerticalDivider(LinearLayout parent,int verticalInsetDp){
+        Context c=parent.getContext();
+        View line=divider(c);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(Math.max(1,dp(c,1)),-1);
+        int inset=dp(c,verticalInsetDp);
+        params.topMargin=inset;
+        params.bottomMargin=inset;
+        parent.addView(line,params);
+    }
+    static TextView sectionLabel(Context c,String title){
+        TextView text=label(c,title,13,SECONDARY,true);
+        text.setLetterSpacing(0.03f);
+        text.setPadding(dp(c,4),dp(c,18),dp(c,4),dp(c,7));
+        accessibilityHeading(text);
+        return text;
+    }
+    static LinearLayout.LayoutParams fullWidth(Context c,int topDp,int bottomDp){
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=dp(c,topDp);
+        params.bottomMargin=dp(c,bottomDp);
+        return params;
+    }
+    static void styleCardElevation(View view){
+        view.setElevation(darkMode?0f:dp(view.getContext(),1.5f));
     }
     public static void window(Activity activity){
         syncSystemSplash(activity);
@@ -131,8 +169,8 @@ public final class AppleStyle {
         content.requestApplyInsets();
     }
     static void applySystemBars(Activity activity){
-        activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff20232b:CANVAS);
-        activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff20232b:CANVAS);
+        activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff1c1917:CANVAS);
+        activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff1c1917:CANVAS);
         View decor=activity.getWindow().getDecorView();
         if(Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=decor.getWindowInsetsController();
@@ -204,7 +242,6 @@ public final class AppleStyle {
         text.setGravity(Gravity.CENTER);
         text.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
     }
-    /** Left-aligned row button matching setting/list row text axis. */
     /** Button sized to its text, centered in its parent. */
     public static LinearLayout.LayoutParams wrapCenter(Context c,int top,int bottom){
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);
@@ -215,10 +252,13 @@ public final class AppleStyle {
     public static void rowButton(Button button){
         Context c=button.getContext();
         button.setBackground(new RippleDrawable(
-            ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),null,rounded(c,Color.WHITE,0)));
+            ColorStateList.valueOf(darkMode?0x2effffff:0x1a1c1917),null,rounded(c,Color.WHITE,0)));
         button.setElevation(0);
+        button.setStateListAnimator(null);
         button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        button.setPadding(dp(c,14),button.getPaddingTop(),dp(c,14),button.getPaddingBottom());
+        button.setMinHeight(dp(c,52));
+        button.setMinimumHeight(dp(c,52));
+        button.setPadding(dp(c,16),dp(c,12),dp(c,16),dp(c,12));
     }
     /** Dialog builder with centered title, unified with file-option dialogs. */
     public static AlertDialog.Builder dialogBuilder(Activity activity,String title){
@@ -243,12 +283,12 @@ public final class AppleStyle {
     public static TextView label(Context c,String title,int sp,int color,boolean bold){
         TextView text=new TextView(c);
         text.setText(title);
-        text.setTextSize(sp+1);
-        text.setLineSpacing(0,1.15f);
+        text.setTextSize(sp);
+        text.setLineSpacing(0,1.2f);
         text.setTextColor(color);
         text.setIncludeFontPadding(true);
         text.setTypeface(font(c,bold));
-        text.setLetterSpacing(0.01f);
+        text.setLetterSpacing(-0.01f);
         return text;
     }
     /** File option dialogs: one centered line, ellipsis in the middle. */
@@ -268,7 +308,7 @@ public final class AppleStyle {
     }
     public static void styleFileOptionsDialog(AlertDialog dialog,Activity activity){
         if(dialog.getWindow()!=null)
-            dialog.getWindow().setBackgroundDrawable(rounded(activity,SURFACE,CARD));
+            dialog.getWindow().setBackgroundDrawable(cardBackground(activity));
     }
     public static AlertDialog showFileOptions(Activity activity,String title,String[] items,
                                               DialogInterface.OnClickListener listener){
@@ -282,38 +322,42 @@ public final class AppleStyle {
     }
     /** Filled secondary actions on home cards and search rows. */
     public static void secondaryButton(Button button){
-        Context context=button.getContext();
-        quietAction(button,true);
-        button.setMinHeight(dp(context,40));
-        button.setMinimumHeight(dp(context,48));
+        Context c=button.getContext();
+        GradientDrawable face=rounded(c,SURFACE_MUTED,BUTTON);
+        face.setStroke(Math.max(1,dp(c,1)),CARD_BORDER);
+        button.setBackground(pressable(c,face));
+        button.setTextColor(buttonText(false));
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        button.setMinHeight(dp(c,44));
+        button.setMinimumHeight(dp(c,44));
     }
-    static int primaryFill(){return darkMode?ACCENT:ThemePalette.LIGHT_ACCENT;}
-    static int accentSurface(){return darkMode?CONTROL:0xffe8f1fd;}
-    // A ambient (2026-12) tokens. Glass is translucent; Android 12+ blurs the ambient art behind it,
-    // older versions get a more opaque face instead of blur.
+    static int primaryFill(){return PRIMARY_FILL;}
+    static int accentSurface(){return SOFT_RED;}
     static final int RECORD_RED=0xffd83350,RECORD_RED_END=0xffc62343;
     static boolean isDark(){return darkMode;}
     static int ink2(){return SECONDARY;}
     static int onAccent(){return Color.WHITE;}
-    static int liveDot(){return darkMode?0xffff5a75:0xffd4143c;}
-    static int subtleFill(){return darkMode?0x1affffff:0x102d2438;}
+    static int liveDot(){return LIVE_DOT;}
+    static int subtleFill(){return SURFACE_MUTED;}
     static boolean canBlur(){return Build.VERSION.SDK_INT>=31;}
     static int glassFill(){
-        if(darkMode)return canBlur()?0x852a1d30:0xd92a1d30;
-        return canBlur()?0xbdffffff:0xebffffff;
+        if(darkMode)return canBlur()?0xd9221f1c:0xf2221f1c;
+        return canBlur()?0xebffffff:0xf7ffffff;
     }
     static GradientDrawable glass(Context c,float radiusDp){
         GradientDrawable bg=rounded(c,glassFill(),radiusDp);
-        bg.setStroke(dp(c,1),darkMode?0x14ffffff:0x0f2d2438);
+        bg.setStroke(Math.max(1,dp(c,1)),CARD_BORDER);
         return bg;
     }
     static android.graphics.drawable.Drawable pressable(Context c,GradientDrawable face){
-        return new RippleDrawable(ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),face,null);
+        return new RippleDrawable(ColorStateList.valueOf(darkMode?0x2effffff:0x1a1c1917),face,null);
     }
-    /** Rounded 16dp pill: fill + text color, ripple kept. */
+    /** Rounded pill: fill + text color, ripple kept; adds separator stroke on muted fills. */
     static void pill(Button b,int fill,int text){
         Context c=b.getContext();
         GradientDrawable face=rounded(c,fill,PILL);
+        if(fill==SURFACE_MUTED||fill==CONTROL)face.setStroke(Math.max(1,dp(c,1)),SEPARATOR);
         b.setBackground(pressable(c,face));
         b.setTextColor(text);
         b.setStateListAnimator(null);
@@ -355,16 +399,18 @@ public final class AppleStyle {
         GradientDrawable face=new GradientDrawable();
         face.setShape(GradientDrawable.OVAL);
         face.setColor(fill);
+        if(fill==SURFACE||fill==SURFACE_MUTED||fill==CONTROL)
+            face.setStroke(Math.max(1,dp(c,1)),CARD_BORDER);
         b.setBackground(pressable(c,face));
         b.setImageTintList(ColorStateList.valueOf(tint));
         pressScale(b);
         return b;
     }
     static android.graphics.drawable.Drawable buttonBackground(Context c,boolean primary){
-        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,PILL);
-        if(!primary)shape.setStroke(dp(c,1),CONTROL_BORDER);
+        GradientDrawable shape=rounded(c,primary?primaryFill():CONTROL,BUTTON);
+        if(!primary)shape.setStroke(Math.max(1,dp(c,1)),CARD_BORDER);
         return new RippleDrawable(ColorStateList.valueOf(
-            primary||darkMode?Color.argb(46,255,255,255):Color.argb(24,20,45,75)),
+            primary||darkMode?Color.argb(46,255,255,255):Color.argb(24,28,25,23)),
             shape,null);
     }
     static ColorStateList buttonText(boolean primary){
@@ -376,12 +422,12 @@ public final class AppleStyle {
         Button button=new Button(c);
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextSize(15);
+        button.setTextSize(14.5f);
         button.setTextColor(buttonText(primary));
         button.setTypeface(font(c,true));
         button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(c,44));
-        button.setMinimumHeight(dp(c,44));
+        button.setMinHeight(dp(c,46));
+        button.setMinimumHeight(dp(c,46));
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setPadding(dp(c,18),0,dp(c,18),0);
@@ -399,10 +445,15 @@ public final class AppleStyle {
     }
     static void quietAction(View action,boolean filled){
         Context context=action.getContext();
-        GradientDrawable mask=rounded(context,Color.WHITE,PILL);
+        float radius=filled?BUTTON:PILL;
+        GradientDrawable mask=rounded(context,Color.WHITE,radius);
+        GradientDrawable bg=null;
+        if(filled){
+            bg=rounded(context,SURFACE_MUTED,radius);
+            bg.setStroke(Math.max(1,dp(context,1)),CARD_BORDER);
+        }
         action.setBackground(new RippleDrawable(
-            ColorStateList.valueOf(darkMode?0x2effffff:0x1a142d4b),
-            filled?rounded(context,CANVAS,PILL):null,mask));
+            ColorStateList.valueOf(darkMode?0x2effffff:0x1a1c1917),bg,mask));
     }
     static View screenHeader(Activity activity,String title){
         return screenHeader(activity,title,null,null);
@@ -411,7 +462,6 @@ public final class AppleStyle {
         return screenHeader(activity,title,trailing,null);
     }
     static View screenHeader(Activity activity,String title,View trailing,Runnable backAction){
-        // iOS-style nav bar: centered semibold title, chevron back, hairline divider.
         FrameLayout header=new FrameLayout(activity);
         header.setBackgroundColor(CANVAS);
         header.setPadding(dp(activity,8),dp(activity,4),dp(activity,8),dp(activity,4));
@@ -438,7 +488,7 @@ public final class AppleStyle {
         wrapper.addView(header,new LinearLayout.LayoutParams(-1,-2));
         View divider=new View(activity);
         divider.setBackgroundColor(SEPARATOR);
-        wrapper.addView(divider,new LinearLayout.LayoutParams(-1,Math.max(1,dp(activity,1)/2)));
+        wrapper.addView(divider,new LinearLayout.LayoutParams(-1,Math.max(1,dp(activity,1))));
         return wrapper;
     }
     interface StepAction { void changed(int index); }
@@ -483,23 +533,26 @@ public final class AppleStyle {
     static void segmentBar(LinearLayout bar){
         Context context=bar.getContext();
         bar.setPadding(dp(context,3),dp(context,3),dp(context,3),dp(context,3));
-        bar.setBackground(glass(context,PILL));
+        GradientDrawable bg=rounded(context,CONTROL,BUTTON);
+        bg.setStroke(Math.max(1,dp(context,1)),CARD_BORDER);
+        bar.setBackground(bg);
     }
     static Button segment(LinearLayout bar,String title,boolean selected){
         Context context=bar.getContext();
         Button choice=button(context,title,false);
-        choice.setTextSize(14);
-        choice.setTextColor(selected?INK:SECONDARY);
+        choice.setTextSize(13.5f);
         choice.setSelected(selected);
         choice.setGravity(Gravity.CENTER);
         choice.setMinWidth(0);
         choice.setMinimumWidth(0);
-        choice.setMinimumHeight(dp(context,48));
-        choice.setPadding(dp(context,4),dp(context,5),dp(context,4),dp(context,5));
-        choice.setTextColor(selected?onAccent():SECONDARY);
-        GradientDrawable shape=rounded(context,ACCENT,PILL);
+        choice.setMinHeight(dp(context,40));
+        choice.setMinimumHeight(dp(context,40));
+        choice.setPadding(dp(context,6),dp(context,4),dp(context,6),dp(context,4));
+        choice.setTextColor(selected?Color.WHITE:SECONDARY);
+        choice.setTypeface(font(context,selected));
+        GradientDrawable shape=rounded(context,primaryFill(),11);
         choice.setBackground(new RippleDrawable(ColorStateList.valueOf(
-            darkMode?0x2effffff:0x1a142d4b),selected?shape:null,rounded(context,Color.WHITE,PILL)));
+            darkMode?0x2effffff:0x1a1c1917),selected?shape:null,rounded(context,Color.WHITE,11)));
         bar.addView(choice,new LinearLayout.LayoutParams(0,-2,1));
         return choice;
     }
@@ -511,7 +564,7 @@ public final class AppleStyle {
     public static ColorStateList switchTrack(){
         return new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
-            new int[]{primaryFill(),darkMode?Color.rgb(92,101,115):Color.rgb(161,173,192)});
+            new int[]{primaryFill(),SWITCH_OFF_TRACK});
     }
 }
 

@@ -128,20 +128,23 @@ public final class AudioEditorActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout root=vertical();
-        root.setPadding(dp(24),dp(13),dp(24),dp(18));
+        root.setPadding(dp(16),dp(10),dp(16),dp(18));
         scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
         screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(screen);
         root.addView(AppleStyle.screenHeader(this,"음악 파형 편집"),space(0,12));
 
-        filename=AppleStyle.centerLabel(this,"음성이나 음악 파일을 선택해 주세요",18,AppleStyle.INK,true);
-        filename.setPadding(dp(16),dp(4),dp(16),dp(5));
+        LinearLayout pickerCard=AppleStyle.card(this);
+        pickerCard.setPadding(dp(16),dp(18),dp(16),dp(18));
+        filename=AppleStyle.centerLabel(this,"음성이나 음악 파일을 선택해 주세요",17,AppleStyle.INK,true);
+        filename.setPadding(dp(8),dp(2),dp(8),dp(4));
         filename.setMaxLines(2);
         filename.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        root.addView(filename,space(0,7));
+        pickerCard.addView(filename,space(0,10));
         chooseFile=button("음성 파일 선택",true);
         chooseFile.setOnClickListener(v->pick());
-        root.addView(chooseFile,AppleStyle.wrapCenter(this,0,10));
+        pickerCard.addView(chooseFile,AppleStyle.fullWidth(this,0,0));
+        root.addView(pickerCard,space(0,12));
         editing=vertical();
         root.addView(editing,new LinearLayout.LayoutParams(-1,-2));
         editing.setVisibility(View.GONE);
@@ -150,7 +153,7 @@ public final class AudioEditorActivity extends Activity {
         waveformStatus.setPadding(dp(4),0,dp(4),dp(7));
         editing.addView(waveformStatus);
         waveform=new AudioWaveformView(this);
-        waveform.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
+        waveform.setBackground(AppleStyle.cardBackground(this));
         waveform.setClipToOutline(true);
         waveform.setWaveform(new float[0],1000);
         waveform.setEnabled(false);
@@ -177,7 +180,8 @@ public final class AudioEditorActivity extends Activity {
         editing.addView(zoom,space(9,8));
 
         LinearLayout timing=horizontal();
-        timing.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
+        timing.setBackground(AppleStyle.cardBackground(this));
+        AppleStyle.styleCardElevation(timing);
         startButton=button("",false);
         endButton=button("",false);
         for(Button marker:new Button[]{startButton,endButton}){
@@ -213,7 +217,7 @@ public final class AudioEditorActivity extends Activity {
         View divider=new View(this);
         footerDivider=divider;
         divider.setBackgroundColor(AppleStyle.SEPARATOR);
-        screen.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        screen.addView(divider,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1))));
         status=label("편집할 음성 파일을 선택해 주세요.",12);
         status.setTextColor(AppleStyle.SECONDARY);
         status.setMaxLines(2);

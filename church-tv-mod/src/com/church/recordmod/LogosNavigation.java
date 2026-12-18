@@ -27,9 +27,8 @@ public final class LogosNavigation {
         bar.removeAllViews();
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        // A ambient: glass bar; the selected tab sits on a soft accent face.
-        bar.setBackgroundColor(AppleStyle.glassFill());
-        bar.setPadding(AppleStyle.dp(activity,8),AppleStyle.dp(activity,4),AppleStyle.dp(activity,8),AppleStyle.dp(activity,4));
+        bar.setBackgroundColor(AppleStyle.SURFACE);
+        bar.setPadding(AppleStyle.dp(activity,8),AppleStyle.dp(activity,6),AppleStyle.dp(activity,8),AppleStyle.dp(activity,6));
         for(int i=0;i<IDS.length;i++){
             final String route=IDS[i],text=TITLES[i];
             boolean selected=route.equals(active);
@@ -39,19 +38,22 @@ public final class LogosNavigation {
             item.setClickable(true);
             item.setFocusable(true);
             item.setSelected(selected);
-            item.setMinimumHeight(AppleStyle.dp(activity,56));
-            item.setPadding(0,AppleStyle.dp(activity,5),0,AppleStyle.dp(activity,5));
+            item.setMinimumHeight(AppleStyle.dp(activity,54));
+            item.setPadding(0,AppleStyle.dp(activity,4),0,AppleStyle.dp(activity,4));
             item.setContentDescription(text+" 탭");
-            if(selected)item.setBackground(AppleStyle.pressable(activity,AppleStyle.rounded(activity,
-                (AppleStyle.ACCENT&0x00ffffff)|0x29000000,999)));
-            else AppleStyle.quietAction(item,false);
+            AppleStyle.quietAction(item,false);
+            android.widget.FrameLayout capsule=new android.widget.FrameLayout(activity);
+            if(selected)capsule.setBackground(AppleStyle.rounded(activity,AppleStyle.SOFT_RED,999));
             NavIcon icon=new NavIcon(activity,i,selected);
-            int iconSize=AppleStyle.dp(activity,24);
-            item.addView(icon,new LinearLayout.LayoutParams(iconSize,iconSize));
-            TextView title=AppleStyle.label(activity,text,12,
+            int iconSize=AppleStyle.dp(activity,22);
+            capsule.addView(icon,new android.widget.FrameLayout.LayoutParams(iconSize,iconSize,Gravity.CENTER));
+            item.addView(capsule,new LinearLayout.LayoutParams(AppleStyle.dp(activity,52),AppleStyle.dp(activity,30)));
+            TextView title=AppleStyle.label(activity,text,11,
                 selected?AppleStyle.ACCENT:AppleStyle.SECONDARY,selected);
             title.setGravity(Gravity.CENTER);
-            item.addView(title,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-1,-2);
+            titleParams.topMargin=AppleStyle.dp(activity,2);
+            item.addView(title,titleParams);
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(0,-2,1);
             slot.leftMargin=AppleStyle.dp(activity,4);slot.rightMargin=AppleStyle.dp(activity,4);
             item.setOnClickListener(v->{
@@ -68,7 +70,7 @@ public final class LogosNavigation {
         container.setOrientation(LinearLayout.VERTICAL);
         View border=new View(activity);
         border.setBackgroundColor(AppleStyle.SEPARATOR);
-        container.addView(border,new LinearLayout.LayoutParams(-1,AppleStyle.dp(activity,1)));
+        container.addView(border,new LinearLayout.LayoutParams(-1,Math.max(1,AppleStyle.dp(activity,1))));
         LinearLayout tabs=new LinearLayout(activity);
         fill(activity,tabs,active,null);
         container.addView(tabs,new LinearLayout.LayoutParams(-1,-2));

@@ -39,10 +39,11 @@ final class LiveScreen {
         TextView tip=home.text("라이브 방송 상태를 확인하고 있어요.\n"+
             "자동 대기가 켜져 있으면 방송이 시작될 때 이 화면에서 바로 입장해요.",15,AppleStyle.INK,false);
         tip.setPadding(home.dp(16),home.dp(16),home.dp(16),home.dp(16));
-        tip.setBackground(home.bg(AppleStyle.SURFACE,28));
+        tip.setBackground(AppleStyle.cardBackground(home));
+        AppleStyle.styleCardElevation(tip);
         churchLive.addView(tip,home.verticalSpace(3,12));
-        Button refresh=home.button("지금 방송 확인");
-        churchLive.addView(refresh,home.verticalSpace(0,8));
+        Button refresh=AppleStyle.button(home,"지금 방송 확인",true);
+        churchLive.addView(refresh,home.verticalSpace(0,10));
         refresh.setOnClickListener(v->fetch());
         LinearLayout cts=home.menuGroup(home.homePage());
         home.addMenuAction(cts,MobileHomeActivity.CTS_LIVE_TITLE,LogosIcons.Icon.PLAY,

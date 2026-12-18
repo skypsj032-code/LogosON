@@ -37,8 +37,9 @@ final class YbsBrowser {
         search.setOnClickListener(v->showYbsSearch(""));
         for(YbsCatalog.Group group:YbsCatalog.groups()){
             LinearLayout card=home.column();
-            card.setPadding(home.dp(16),home.dp(13),home.dp(16),home.dp(13));
-            card.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,28));
+            card.setPadding(home.dp(16),home.dp(14),home.dp(16),home.dp(14));
+            card.setBackground(AppleStyle.cardBackground(home));
+            AppleStyle.styleCardElevation(card);
             card.setClickable(true);card.setFocusable(true);
             card.setContentDescription(group.title+" 영상 분류 열기");
             LinearLayout line=home.row();
@@ -73,7 +74,7 @@ final class YbsBrowser {
         field.setSingleLine(true);field.setTextSize(16);
         field.setTextColor(AppleStyle.INK);field.setHintTextColor(AppleStyle.SECONDARY);
         field.setHint("제목이나 검색어 입력");field.setText(query);
-        field.setPadding(home.dp(14),0,home.dp(14),0);field.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,999));
+        field.setPadding(home.dp(14),0,home.dp(14),0);field.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,AppleStyle.INPUT));
         field.setImeOptions(3);
         box.addView(field,new LinearLayout.LayoutParams(0,home.dp(50),1));
         Button go=home.button("검색");

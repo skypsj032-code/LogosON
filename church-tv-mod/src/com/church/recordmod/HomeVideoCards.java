@@ -60,23 +60,24 @@ final class HomeVideoCards {
         boolean largerText=home.getResources().getConfiguration().fontScale>=1.35f;
         card.setPadding(0,0,0,dp(4));
         card.setClipToOutline(true);
-        card.setBackground(bg(AppleStyle.SURFACE,28));
+        card.setBackground(AppleStyle.cardBackground(home));
+        AppleStyle.styleCardElevation(card);
         card.setTag(new Resume(content,alternate,url,offlineDate,name));
         LinearLayout playTarget=column();
         playTarget.setFocusable(true);playTarget.setContentDescription(name+" "+item.optString("date","")+" 재생");
         card.addView(playTarget,new LinearLayout.LayoutParams(-1,-2));
         ImageView photo=new ImageView(home);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        photo.setBackgroundColor(AppleStyle.CANVAS);
+        photo.setBackgroundColor(AppleStyle.CONTROL);
         photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        int poster=dp(largerText?210:176);
+        int poster=dp(largerText?204:172);
         LinearLayout.LayoutParams imageSize=new LinearLayout.LayoutParams(-1,poster);
         playTarget.addView(photo,imageSize);
         home.loadImage(photo,item.optString("thumbnail",""),Math.max(poster,home.getResources().getDisplayMetrics().widthPixels));
         LinearLayout info=column();
         info.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         playTarget.addView(info,new LinearLayout.LayoutParams(-1,-2));
-        info.setPadding(dp(14),dp(12),dp(8),dp(4));
+        info.setPadding(dp(14),dp(12),dp(14),dp(8));
         TextView title=AppleStyle.label(home,name,16,AppleStyle.INK,true);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -96,14 +97,14 @@ final class HomeVideoCards {
             LinearLayout actions=card;
             if(customAudio!=null){
                 actions=largerText?column():row();
-                card.addView(actions,verticalSpace(8,0));
+                actions.setPadding(dp(14),0,dp(14),dp(8));
+                card.addView(actions,verticalSpace(4,0));
             }
             Button download=bindDownload(customAudio!=null?actions:actionRow,name,offlineDate,url,content,alternate,false,customAudio!=null);
             if(customAudio==null){
-                download.setMinimumHeight(dp(40));
+                download.setMinimumHeight(dp(38));
                 download.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(48));
-                size.leftMargin=dp(8);
+                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(40));
                 download.setLayoutParams(size);
                 actionRow.setVisibility(View.VISIBLE);
             }
@@ -114,11 +115,11 @@ final class HomeVideoCards {
             if(customAudio!=null){
                 Button audio=bindDownload(actions,name,offlineDate,url,content,alternate,true,true);
                 LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)audio.getLayoutParams();
-                if(largerText)size.topMargin=dp(4);else size.leftMargin=dp(6);
+                if(largerText)size.topMargin=dp(6);else size.leftMargin=dp(8);
                 audio.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,true,customAudio));
             }
         }
-        home.resultsParent().addView(card,verticalSpace(6,6));
+        home.resultsParent().addView(card,verticalSpace(0,12));
         playTarget.setOnClickListener(v->playSavedOr(content,name,alternate,offlineDate,url,false,()->
             confirmResume(content,name,alternate,offlineDate,url,()->{
                 if(customAction!=null)customAction.run();
@@ -165,7 +166,7 @@ final class HomeVideoCards {
         LinearLayout actions=row();
         actions.setTag(ACTION_ROW_TAG);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setPadding(0,dp(6),0,0);
+        actions.setPadding(0,dp(10),0,0);
         actions.setVisibility(View.GONE);
         info.addView(actions,new LinearLayout.LayoutParams(-1,-2));
         return actions;
@@ -178,13 +179,20 @@ final class HomeVideoCards {
         if(hasResumeChip(info))return;
         Button resumeChip=button("이어듣기");
         resumeChip.setTag(RESUME_CHIP_TAG);
-        resumeChip.setTextSize(14);
-        resumeChip.setMinimumHeight(dp(40));
+        resumeChip.setTextSize(13.5f);
+        resumeChip.setMinHeight(dp(38));
+        resumeChip.setMinimumHeight(dp(38));
+        resumeChip.setPadding(dp(14),0,dp(14),0);
+        resumeChip.setTextColor(AppleStyle.ACCENT);
         resumeChip.setContentDescription(meta.name+" 이어듣기");
-        AppleStyle.quietAction(resumeChip,false);
+        GradientDrawable chipBg=AppleStyle.rounded(home,AppleStyle.SOFT_RED,AppleStyle.BUTTON);
+        chipBg.setStroke(Math.max(1,dp(1)),AppleStyle.CARD_BORDER);
+        resumeChip.setBackground(AppleStyle.pressable(home,chipBg));
         LogosIcons.start(resumeChip,LogosIcons.Icon.PLAY);
         LinearLayout chipRow=actionRow(info);
-        chipRow.addView(resumeChip,0,new LinearLayout.LayoutParams(-2,dp(48)));
+        LinearLayout.LayoutParams chipSize=new LinearLayout.LayoutParams(-2,dp(40));
+        chipSize.setMarginEnd(dp(8));
+        chipRow.addView(resumeChip,0,chipSize);
         chipRow.setVisibility(View.VISIBLE);
         final String key=SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date);
         resumeChip.setOnClickListener(v->home.openStream(meta.url,meta.name,meta.date,thumbnail,
@@ -203,16 +211,17 @@ final class HomeVideoCards {
     private Button bindDownload(LinearLayout parent,String name,String date,String url,String content,
                                 String alternate,boolean audio,boolean split){
         String label=audio?"음성 받기":"영상 받기";
-        Button action=button(label);action.setTextSize(14);
-        action.setTextColor(AppleStyle.ACCENT);
-        action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        Button action=button(label);action.setTextSize(13.5f);
+        action.setTextColor(AppleStyle.INK);
+        action.setGravity(Gravity.CENTER);
         LogosIcons.start(action,LogosIcons.Icon.DOWNLOAD);
         action.setContentDescription(name+" "+label);
         action.setMinWidth(0);action.setMinimumWidth(0);
-        action.setMinimumHeight(dp(40));
-        AppleStyle.quietAction(action,false);
+        action.setMinHeight(dp(38));action.setMinimumHeight(dp(38));
+        action.setPadding(dp(14),0,dp(14),0);
+        action.setBackground(AppleStyle.pressable(home,AppleStyle.subCardBackground(home,AppleStyle.BUTTON)));
         parent.addView(action,split&&parent.getOrientation()==LinearLayout.HORIZONTAL?
-            new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-2,-2));
+            new LinearLayout.LayoutParams(0,dp(40),1):new LinearLayout.LayoutParams(-2,dp(40)));
         downloadButtons.add(new DownloadBinding(action,name,date,url,content,alternate,audio));
         Handler handler=home.uiHandler();
         handler.removeCallbacks(refreshDownloadLabels);handler.postDelayed(refreshDownloadLabels,150);

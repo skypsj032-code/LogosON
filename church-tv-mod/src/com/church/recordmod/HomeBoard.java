@@ -193,7 +193,8 @@ final class HomeBoard {
             body.setVisibility(homeEditing?View.GONE:View.VISIBLE);
             up.setEnabled(index>0);
             down.setEnabled(index<homeCards.size()-1);
-            setBackground(homeEditing?AppleStyle.bordered(home,AppleStyle.SURFACE,28):null);
+            setBackground(homeEditing?AppleStyle.cardBackground(home):null);
+            if(homeEditing)AppleStyle.styleCardElevation(this);else setElevation(0f);
             setClipToOutline(homeEditing);
         }
     }
@@ -420,14 +421,16 @@ final class HomeBoard {
 
     void renderHomeLiveCard(LinearLayout parent){
         LinearLayout card=home.column();
-        card.setPadding(home.dp(14),home.dp(12),home.dp(14),home.dp(5));
-        card.setBackground(AppleStyle.rounded(home,AppleStyle.SURFACE,28));
+        card.setPadding(home.dp(16),home.dp(14),home.dp(16),home.dp(14));
+        card.setBackground(AppleStyle.cardBackground(home));
+        AppleStyle.styleCardElevation(card);
+        card.setClipToOutline(true);
         LinearLayout heading=home.row();
-        TextView title=home.text("라이브 예배",19,AppleStyle.INK,true);
+        TextView title=home.text("라이브 예배",17,AppleStyle.INK,true);
         heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView signal=home.text("상태 확인 중",12,AppleStyle.SECONDARY,true);
-        signal.setPadding(home.dp(9),home.dp(5),home.dp(9),home.dp(5));
-        signal.setBackground(home.bg(AppleStyle.CANVAS,999));
+        signal.setPadding(home.dp(10),home.dp(4),home.dp(10),home.dp(4));
+        signal.setBackground(home.bg(AppleStyle.CONTROL,999));
         heading.addView(signal);
         card.addView(heading);
         TextView description=home.text("",13,AppleStyle.SECONDARY,false);
@@ -445,22 +448,21 @@ final class HomeBoard {
         Button watch=AppleStyle.button(home,"라이브 화면 열기",false);
         AppleStyle.secondaryButton(watch);
         watch.setOnClickListener(v->home.choose("live"));
-        card.addView(watch,home.verticalSpace(8,0));
+        card.addView(watch,home.verticalSpace(10,0));
+        card.addView(AppleStyle.divider(home),home.verticalSpace(12,10));
         LinearLayout recordButtons=home.row();
-        Button record=quick(recordButtons,"녹화",LogosIcons.Icon.RECORD,()->quickRecord(false));
+        Button record=quick(recordButtons,"녹화",LogosIcons.Icon.RECORD,true,()->quickRecord(false));
         record.setContentDescription("라이브 녹화");
-        Button audio=quick(recordButtons,"녹음",LogosIcons.Icon.MIC,()->quickRecord(true));
+        Button audio=quick(recordButtons,"녹음",LogosIcons.Icon.MIC,true,()->quickRecord(true));
         audio.setContentDescription("라이브 녹음");
-        Button schedule=quick(recordButtons,"녹화 예약",LogosIcons.Icon.CALENDAR,()->
+        Button schedule=quick(recordButtons,"녹화 예약",LogosIcons.Icon.CALENDAR,false,()->
             LogosMotion.start(home,new Intent(home,RecordingScheduleActivity.class)));
         schedule.setContentDescription("녹화 예약");
-        LinearLayout.LayoutParams recordButtonSpace=new LinearLayout.LayoutParams(-1,-2);
-        recordButtonSpace.topMargin=home.dp(3);
-        card.addView(recordButtons,recordButtonSpace);
+        card.addView(recordButtons,new LinearLayout.LayoutParams(-1,-2));
         TextView recordStatus=home.text(RecordingService.activeNow?
             RecordingService.publicStatus():"",12,AppleStyle.SECONDARY,false);
         recordStatus.setVisibility(recordStatus.length()>0?View.VISIBLE:View.GONE);
-        recordStatus.setPadding(0,home.dp(4),0,0);
+        recordStatus.setPadding(0,home.dp(6),0,0);
         quickRecordStatus=recordStatus;
         card.addView(recordStatus);
         LinearLayout finish=home.row();
@@ -481,8 +483,8 @@ final class HomeBoard {
         quickRecordStop=stop;
         quickRecordDiscard=discard;
         quickRecordFinish=finish;
-        card.addView(finish,home.verticalSpace(5,5));
-        parent.addView(card,home.verticalSpace(0,10));
+        card.addView(finish,home.verticalSpace(8,2));
+        parent.addView(card,home.verticalSpace(0,14));
         homeLiveCheck=()->{
             if(!home.isForeground()||!"home".equals(home.screenMode())||preview!=homeLivePreview||homeLiveChecking||home.isFinishing())return;
             homeLiveChecking=true;
@@ -498,7 +500,13 @@ final class HomeBoard {
                     boolean open=live!=null&&live.open;
                     signal.setText(open?"방송 중":live==null?"상태 미확인":"방송 대기");
                     signal.setTextColor(open?AppleStyle.ACCENT:AppleStyle.SECONDARY);
-                    signal.setBackground(home.bg(open?AppleStyle.SOFT_RED:AppleStyle.CANVAS,999));
+                    if(open){
+                        android.graphics.drawable.GradientDrawable liveBg=home.bg(AppleStyle.SOFT_RED,999);
+                        liveBg.setStroke(Math.max(1,home.dp(1)),AppleStyle.CARD_BORDER);
+                        signal.setBackground(liveBg);
+                    }else{
+                        signal.setBackground(home.bg(AppleStyle.CONTROL,999));
+                    }
                     description.setText(live==null?"방송 연결을 확인해 주세요.":"지금 진행 중인 예배 방송이 없어요.");
                     description.setVisibility(open?View.GONE:View.VISIBLE);
                     preview.setVisibility(open?View.VISIBLE:View.GONE);
@@ -551,7 +559,7 @@ final class HomeBoard {
         EditText field=home.videoSearch.videoSearchField("설교 제목 검색","");
         home.homeSearchField=field;
         LogosIcons.start(field,LogosIcons.Icon.SEARCH);
-        search.addView(field,new LinearLayout.LayoutParams(0,home.dp(51),1));
+        search.addView(field,new LinearLayout.LayoutParams(0,home.dp(46),1));
         home.videoSearch.addVideoSearchSubmit(search,field);
         block.addView(search,new LinearLayout.LayoutParams(-1,-2));
         homeSearchHistory=home.videoSearch.addRecentSearches(block,field);
@@ -849,11 +857,7 @@ final class HomeBoard {
                         }
                         preview.removeAllViews();
                         preview.setMinimumHeight(0);
-                        View separator=new View(home);
-                        separator.setBackgroundColor(AppleStyle.SEPARATOR);
-                        LinearLayout.LayoutParams inset=new LinearLayout.LayoutParams(-1,1);
-                        inset.setMarginStart(home.dp(15));
-                        preview.addView(separator,inset);
+                        AppleStyle.addDivider(preview,16);
                         LinearLayout list=home.column();
                         preview.addView(list,new LinearLayout.LayoutParams(-1,-2));
                         for(int i=0;i<recent.entries.size();i++)
@@ -895,15 +899,19 @@ final class HomeBoard {
             }
         });
     }
-    Button quick(LinearLayout parent,String label,LogosIcons.Icon icon,Runnable action){
+    Button quick(LinearLayout parent,String label,LogosIcons.Icon icon,boolean gapAfter,Runnable action){
         Button b=AppleStyle.button(home,label,false);
-        b.setTextSize(13);
-        b.setMinimumHeight(home.dp(48));
-        b.setPadding(home.dp(5),home.dp(5),home.dp(5),home.dp(5));
-        AppleStyle.quietAction(b,false);
+        b.setTextSize(12.5f);
+        b.setMinHeight(home.dp(42));
+        b.setMinimumHeight(home.dp(42));
+        b.setPadding(home.dp(6),0,home.dp(6),0);
+        b.setBackground(AppleStyle.pressable(home,AppleStyle.subCardBackground(home,AppleStyle.SUB_CARD)));
+        b.setTextColor(AppleStyle.INK);
         LogosIcons.start(b,icon);
         b.setOnClickListener(v->action.run());
-        parent.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,home.dp(42),1);
+        if(gapAfter)lp.setMarginEnd(home.dp(6));
+        parent.addView(b,lp);
         return b;
     }
     void quickRecord(boolean audio){
@@ -1025,18 +1033,7 @@ final class HomeBoard {
             if(homeSearchBar==null)homeSearchBar=createHomeSearchBar();
             if(homeSearchBar.getParent() instanceof ViewGroup)
                 ((ViewGroup)homeSearchBar.getParent()).removeView(homeSearchBar);
-            home.homePage().addView(homeSearchBar,home.verticalSpace(0,10));
-            // Icon-only refresh (spin on tap); label stays for screen readers.
-            android.widget.ImageButton refresh=AppleStyle.circleIcon(home,LogosIcons.Icon.REFRESH,
-                "홈 카드와 목록 새로고침",AppleStyle.glassFill(),AppleStyle.INK);
-            refresh.setOnClickListener(v->{
-                v.animate().rotationBy(360f).setDuration(600).start();
-                home.refreshHomeContent();
-            });
-            LinearLayout refreshRow=home.row();
-            refreshRow.setGravity(android.view.Gravity.END);
-            refreshRow.addView(refresh,new LinearLayout.LayoutParams(home.dp(48),home.dp(48)));
-            home.homePage().addView(refreshRow,home.verticalSpace(0,6));
+            home.homePage().addView(homeSearchBar,home.verticalSpace(0,12));
         }else if(homeSearchHistory!=null)homeSearchHistory.removeAllViews();
         if(homeCards.isEmpty()){
             home.pageHeading("홈 카드가 없어요",homeEditing?"상단의 카드 추가에서 원하는 카드를 골라 주세요.":
@@ -1051,14 +1048,10 @@ final class HomeBoard {
             if(!homeEditing&&card.isChurchGuide()){
                 if(guide==null){
                     if(index+1<homeCards.size()&&homeCards.get(index+1).isChurchGuide())
-                        home.homePage().addView(home.text("교회 안내",18,AppleStyle.INK,true),home.verticalSpace(0,0));
+                        home.homePage().addView(AppleStyle.sectionLabel(home,"교회 안내"),home.verticalSpace(0,0));
                     guide=home.menuGroup();
                 }else{
-                    View separator=new View(home);
-                    separator.setBackgroundColor(AppleStyle.SEPARATOR);
-                    LinearLayout.LayoutParams inset=new LinearLayout.LayoutParams(-1,home.dp(1));
-                    inset.setMarginStart(home.dp(16));
-                    guide.addView(separator,inset);
+                    AppleStyle.addDivider(guide,64);
                 }
                 guide.addView(tile,new LinearLayout.LayoutParams(-1,-2));
             }else{
@@ -1194,11 +1187,13 @@ final class HomeBoard {
         String url=banner.optString("url","");
         if(image.isEmpty()||url.isEmpty())return;
         LinearLayout panel=home.column();
-        panel.setBackground(home.bg(AppleStyle.SURFACE,28));
+        panel.setBackground(AppleStyle.cardBackground(home));
+        AppleStyle.styleCardElevation(panel);
+        panel.setClipToOutline(true);
         panel.setPadding(home.dp(10),home.dp(10),home.dp(10),home.dp(12));
         ImageView cover=new ImageView(home);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cover.setBackground(home.bg(AppleStyle.CANVAS,14));
+        cover.setBackground(home.bg(AppleStyle.CONTROL,12));
         cover.setClipToOutline(true);
         panel.addView(cover,new LinearLayout.LayoutParams(-1,home.dp(170)));
         home.loadImage(cover,image,650);
@@ -1206,7 +1201,7 @@ final class HomeBoard {
         LogosIcons.start(desc,LogosIcons.Icon.PLAY);
         desc.setPadding(home.dp(5),home.dp(10),0,0);
         panel.addView(desc);
-        home.resultsParent().addView(panel,home.verticalSpace(5,15));
+        home.resultsParent().addView(panel,home.verticalSpace(4,14));
         panel.setOnClickListener(v->home.openStream(url));
     }
     void sectionHeader(String title,Runnable more){

@@ -30,9 +30,11 @@ public final class ThemePaletteTest {
             readable(p.guideOnCanvas,p.canvas,"live guidance on background");
             readable(p.accent,p.softRed,"accent on highlight");
             readable(0xffffffff,ThemePalette.BRAND,"primary action");
+            readable(0xffffffff,p.primaryFill,"white on primary button");
             readable(p.ink,p.control,"secondary control text");
-            // soft-A light: white cards on cream #FCF6F2 also get a faint warm 1dp edge (AppleStyle.rounded).
-            distinct(p.surface,p.canvas,"card and page",dark?1.15:1.05);
+            distinct(p.surface,p.canvas,"card and page",1.20);
+            distinct(p.cardBorder,p.surface,"card border and card",1.50);
+            distinct(p.separator,p.surface,"row separator and card",1.35);
             distinct(p.control,p.surface,"control and card");
             distinct(p.control,p.canvas,"control and page");
             double borderRatio=(Math.max(luminance(p.controlBorder),luminance(p.canvas))+.05)/

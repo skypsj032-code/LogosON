@@ -111,7 +111,7 @@ final class SermonBrowser {
         search.setSingleLine(true);search.setTextSize(16);search.setTextColor(AppleStyle.INK);
         search.setHintTextColor(AppleStyle.SECONDARY);search.setHint("말씀 제목 검색");
         search.setText(sermonQuery);search.setPadding(dp(14),0,dp(14),0);
-        search.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,999));search.setImeOptions(3);
+        search.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,AppleStyle.INPUT));search.setImeOptions(3);
         searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(50),1));
         Button submit=button("검색");
         LinearLayout.LayoutParams submitSize=new LinearLayout.LayoutParams(dp(76),dp(50));

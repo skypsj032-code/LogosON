@@ -201,7 +201,7 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         frame.addView(contentScroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24),dp(12),dp(24),dp(24));
+        content.setPadding(dp(16),dp(12),dp(16),dp(24));
         contentScroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         if(Build.VERSION.SDK_INT>=23)
             contentScroll.setOnScrollChangeListener((v,x,y,ox,oy)->positionVideo());
@@ -217,7 +217,8 @@ public final class RecordedMediaActivity extends Activity implements FullscreenP
         LinearLayout playerPanel=new LinearLayout(this);
         playerPanel.setOrientation(LinearLayout.VERTICAL);
         playerPanel.setPadding(dp(12),dp(8),dp(12),dp(12));
-        playerPanel.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
+        playerPanel.setBackground(AppleStyle.cardBackground(this));
+        AppleStyle.styleCardElevation(playerPanel);
         if(audioFile){
             content.addView(playerPanel,new LinearLayout.LayoutParams(-1,-2));
             TextView icon=text("저장한 음성",14);

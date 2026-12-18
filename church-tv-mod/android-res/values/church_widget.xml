@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="church_widget_surface">#F4ECEA</color>
-    <color name="church_widget_control">#FFFAF7</color>
-    <color name="church_widget_footer_surface">#ECEEFA</color>
-    <color name="church_widget_divider">#EADFDD</color>
-    <color name="church_widget_text">#2D2438</color>
-    <color name="church_widget_secondary">#6B5F70</color>
-    <color name="church_widget_accent">#4A5BC4</color>
-    <color name="church_widget_accent_surface">#ECEEFA</color>
-    <color name="church_widget_live_highlight">#4A5BC4</color>
-    <color name="church_widget_live_shadow">#3B4AA8</color>
+    <color name="church_widget_surface">#EBE4DA</color>
+    <color name="church_widget_control">#FFFFFF</color>
+    <color name="church_widget_footer_surface">#F5F0E9</color>
+    <color name="church_widget_divider">#CFC6B8</color>
+    <color name="church_widget_text">#1C1917</color>
+    <color name="church_widget_secondary">#57504A</color>
+    <color name="church_widget_accent">#A61B34</color>
+    <color name="church_widget_accent_surface">#FCEBEF</color>
+    <color name="church_widget_live_highlight">#A61B34</color>
+    <color name="church_widget_live_shadow">#841428</color>
     <color name="church_widget_on_live">#FFFFFF</color>
-    <color name="church_widget_on_live_secondary">#ECEEFA</color>
-    <color name="church_widget_press">#181C1C21</color>
+    <color name="church_widget_on_live_secondary">#FCEBEF</color>
+    <color name="church_widget_press">#1A1C1917</color>
     <string name="church_widget_live_label">라이브</string>
     <style name="ChurchWidgetShell">
         <item name="android:layout_width">match_parent</item>

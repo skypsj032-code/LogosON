@@ -112,7 +112,8 @@ public final class MobileHomeActivity extends Activity {
     private LinearLayout cachedHomePage;
     private int cachedHomeScrollY;
     private Button addHomeCard;
-    private View homeSettings;
+    private View homeSettings,homeRefresh;
+    private TextView homeTitle;
     private final SermonBrowser sermons=new SermonBrowser(this);
     private final YbsBrowser ybs=new YbsBrowser(this);
     final HomeVideoSearch videoSearch=new HomeVideoSearch(this);
@@ -530,8 +531,8 @@ public final class MobileHomeActivity extends Activity {
     int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     TextView text(String msg,int sp,int color,boolean strong){
         TextView t=new TextView(this);
-        t.setText(msg);t.setTextSize(sp+1);t.setTextColor(color);t.setLineSpacing(0,1.15f);
-        t.setTypeface(AppleStyle.font(this,strong));t.setLetterSpacing(0.01f);
+        t.setText(msg);t.setTextSize(sp);t.setTextColor(color);t.setLineSpacing(0,1.2f);
+        t.setTypeface(AppleStyle.font(this,strong));t.setLetterSpacing(-0.01f);
         return t;
     }
     LinearLayout column(){
@@ -563,7 +564,7 @@ public final class MobileHomeActivity extends Activity {
         all.setBackgroundColor(AppleStyle.CANVAS);
         LinearLayout head=row();
         appHeader=head;
-        head.setPadding(dp(19),dp(8),dp(12),dp(8));
+        head.setPadding(dp(16),dp(8),dp(12),dp(8));
         android.widget.ImageView logo=new android.widget.ImageView(this);
         appLogo=logo;
         logo.setContentDescription("연세중앙교회");
@@ -588,12 +589,12 @@ public final class MobileHomeActivity extends Activity {
                 return super.performAccessibilityAction(view,action,args);
             }
         });
-        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(-2,dp(34));
+        LinearLayout.LayoutParams logoParams=new LinearLayout.LayoutParams(-2,dp(32));
         logo.setMaxWidth(dp(230));
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         head.addView(logo,logoParams);
-        TextView homeTitle=text("연세중앙교회 로고스박스",17,AppleStyle.INK,true);homeTitle.setPadding(dp(10),0,0,0);head.addView(homeTitle);
-        appTitle=text("홈 편집",24,AppleStyle.INK,true);
+        homeTitle=text("연세중앙교회 로고스박스",16,AppleStyle.INK,true);homeTitle.setPadding(dp(10),0,0,0);head.addView(homeTitle);
+        appTitle=text("홈 편집",22,AppleStyle.INK,true);
         appTitle.setVisibility(View.GONE);
         head.addView(appTitle,new LinearLayout.LayoutParams(0,-2,1));
         headerSpace=new View(this);
@@ -609,32 +610,43 @@ public final class MobileHomeActivity extends Activity {
         addHomeCard.setOnClickListener(v->board.showHomeCardChoices());
         head.addView(addHomeCard,new LinearLayout.LayoutParams(-2,-2));
         head.addView(homeEdit,new LinearLayout.LayoutParams(-2,-2));
+        android.widget.ImageButton refresh=LogosIcons.button(this,LogosIcons.Icon.REFRESH,"홈 카드와 목록 새로고침");
+        homeRefresh=refresh;
+        AppleStyle.quietAction(refresh,false);
+        refresh.setImageTintList(android.content.res.ColorStateList.valueOf(AppleStyle.INK));
+        refresh.setOnClickListener(v->{
+            v.animate().rotationBy(360f).setDuration(600).start();
+            refreshHomeContent();
+        });
+        LinearLayout.LayoutParams refreshP=new LinearLayout.LayoutParams(dp(44),dp(44));
+        refreshP.leftMargin=dp(2);
+        head.addView(refresh,refreshP);
         // Reservation belongs in tools, not in a second oversized header action.
         // Keep a single, predictable settings shortcut here.
         android.widget.ImageButton settings=LogosIcons.button(this,LogosIcons.Icon.SETTINGS,"설정 열기");
         homeSettings=settings;
         AppleStyle.quietAction(settings,false);
         settings.setOnClickListener(v->LogosMotion.start(this,new Intent(this,SettingsActivity.class)));
-        LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(48),dp(48));
-        settingsP.leftMargin=dp(8);
+        LinearLayout.LayoutParams settingsP=new LinearLayout.LayoutParams(dp(44),dp(44));
+        settingsP.leftMargin=dp(2);
         head.addView(settings,settingsP);
-        head.setMinimumHeight(dp(60));
+        head.setMinimumHeight(dp(56));
         all.addView(head,new LinearLayout.LayoutParams(-1,-2));
         HorizontalScrollView hscroll=new HorizontalScrollView(this);
         categoryScroll=hscroll;
         hscroll.setHorizontalScrollBarEnabled(false);
         hscroll.setFillViewport(false);
         tabs=row();
-        tabs.setPadding(dp(12),dp(4),dp(12),dp(8));
-        hscroll.addView(tabs,new HorizontalScrollView.LayoutParams(-2,dp(62)));
-        all.addView(hscroll,new LinearLayout.LayoutParams(-1,dp(62)));
+        tabs.setPadding(dp(16),dp(2),dp(16),dp(6));
+        hscroll.addView(tabs,new HorizontalScrollView.LayoutParams(-2,dp(48)));
+        all.addView(hscroll,new LinearLayout.LayoutParams(-1,dp(48)));
 
         scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         attachSermonScroll(scroll);
         page=column();
-        page.setPadding(dp(24),dp(8),dp(24),dp(28));
+        page.setPadding(dp(16),dp(8),dp(16),dp(28));
         scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         // Both old and new pages remain in this stage during 240ms navigation
         // transitions. The persistent app header and tabs never flash.
@@ -649,10 +661,10 @@ public final class MobileHomeActivity extends Activity {
         View divider=new View(this);
         navDivider=divider;
         divider.setBackgroundColor(AppleStyle.SEPARATOR);
-        all.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        all.addView(divider,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1))));
         bottomTabs=row();
         bottomTabs.setBackgroundColor(AppleStyle.SURFACE);
-        bottomTabs.setPadding(dp(8),dp(6),dp(8),dp(8));
+        bottomTabs.setPadding(dp(8),dp(4),dp(8),dp(4));
         all.addView(bottomTabs,new LinearLayout.LayoutParams(-1,-2));
         rebuildTabs();
         wideRoot=FoldableLayout.attach(this,all);
@@ -763,10 +775,17 @@ public final class MobileHomeActivity extends Activity {
         boolean selected=categorySelected(code);
         Button b=AppleStyle.button(this,title,selected);
         b.setTextSize(13);
+        b.setMinHeight(dp(36));
+        b.setMinimumHeight(dp(36));
+        b.setPadding(dp(14),0,dp(14),0);
         b.setContentDescription(title+(selected?" 선택됨":"")+" 상단 메뉴");
-        if(!selected)b.setBackground(bg(AppleStyle.SURFACE,999));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(48));
-        p.leftMargin=dp(4);p.rightMargin=dp(4);
+        GradientDrawable chipBg=AppleStyle.rounded(this,selected?AppleStyle.SOFT_RED:AppleStyle.SURFACE,999);
+        chipBg.setStroke(Math.max(1,dp(1)),selected?AppleStyle.ACCENT:AppleStyle.CARD_BORDER);
+        b.setBackground(AppleStyle.pressable(this,chipBg));
+        b.setTextColor(selected?AppleStyle.ACCENT:AppleStyle.SECONDARY);
+        b.setTypeface(AppleStyle.font(this,selected));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(36));
+        p.leftMargin=0;p.rightMargin=dp(7);
         tabs.addView(b,p);
         b.setOnClickListener(v->choose(code));
     }
@@ -866,7 +885,7 @@ public final class MobileHomeActivity extends Activity {
             scroll.setVerticalScrollBarEnabled(false);
             attachSermonScroll(scroll);
             page=column();
-            page.setPadding(dp(24),dp(14),dp(24),dp(28));
+            page.setPadding(dp(16),dp(8),dp(16),dp(28));
             scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         }
         contentStage.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
@@ -1088,8 +1107,11 @@ public final class MobileHomeActivity extends Activity {
         return menuGroup(page);
     }
     LinearLayout menuGroup(LinearLayout parent){
-        LinearLayout group=column();group.setBackground(bg(AppleStyle.SURFACE,28));
-        group.setClipToOutline(true);parent.addView(group,verticalSpace(3,12));
+        LinearLayout group=column();
+        group.setBackground(AppleStyle.cardBackground(this));
+        AppleStyle.styleCardElevation(group);
+        group.setClipToOutline(true);
+        parent.addView(group,verticalSpace(4,14));
         return group;
     }
 
@@ -1105,6 +1127,7 @@ public final class MobileHomeActivity extends Activity {
             if(!board.editing())refreshHeaderLogo();
             appLogo.setVisibility(board.editing()?View.GONE:View.VISIBLE);
         }
+        if(homeTitle!=null)homeTitle.setVisibility(board.editing()?View.GONE:View.VISIBLE);
         if(appTitle!=null){
             appTitle.setVisibility(board.editing()?View.VISIBLE:View.GONE);
             if(board.editing())appTitle.setText("홈 편집");
@@ -1113,6 +1136,8 @@ public final class MobileHomeActivity extends Activity {
         homeEdit.setVisibility(board.editing()?View.VISIBLE:View.GONE);
         addHomeCard.setVisibility(board.editing()?View.VISIBLE:View.GONE);
         addHomeCard.setEnabled(board.cards().size()<HomeLayout.Card.values().length);
+        if(homeRefresh!=null)
+            homeRefresh.setVisibility("home".equals(current)&&!board.editing()?View.VISIBLE:View.GONE);
         homeSettings.setVisibility(board.editing()?View.GONE:View.VISIBLE);
     }
 
@@ -1127,17 +1152,13 @@ public final class MobileHomeActivity extends Activity {
         addMenuAction(group,label,null,action);
     }
     LinearLayout addMenuAction(LinearLayout group,String label,LogosIcons.Icon icon,Runnable action){
-        if(group.getChildCount()>0){
-            View separator=new View(this);separator.setBackgroundColor(AppleStyle.SEPARATOR);
-            LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
-            line.leftMargin=dp(icon!=null?64:16);group.addView(separator,line);
-        }
+        if(group.getChildCount()>0)AppleStyle.addDivider(group,icon!=null?64:16);
         LinearLayout item=row();item.setPadding(dp(16),0,dp(16),0);
         item.setContentDescription(label);item.setClickable(true);item.setFocusable(true);
         android.util.TypedValue value=new android.util.TypedValue();
         if(getTheme().resolveAttribute(android.R.attr.selectableItemBackground,value,true))
             item.setBackgroundResource(value.resourceId);
-        TextView title=text(label,15,AppleStyle.INK,false);title.setSingleLine(true);
+        TextView title=text(label,15,AppleStyle.INK,true);title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         if(icon!=null){
             int kind=AppleStyle.pastelKind(icon,label);
@@ -1146,7 +1167,7 @@ public final class MobileHomeActivity extends Activity {
         item.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         item.addView(LogosIcons.image(this,LogosIcons.Icon.CHEVRON,AppleStyle.TERTIARY),
             new LinearLayout.LayoutParams(dp(24),dp(24)));
-        group.addView(item,new LinearLayout.LayoutParams(-1,dp(56)));
+        group.addView(item,new LinearLayout.LayoutParams(-1,dp(54)));
         item.setOnClickListener(v->action.run());
         return item;
     }
@@ -1198,7 +1219,7 @@ public final class MobileHomeActivity extends Activity {
         parent.setMinimumHeight(dp(rows*24+18));
         for(int i=0;i<rows;i++){
             View line=new View(this);
-            GradientDrawable placeholder=bg(AppleStyle.SEPARATOR,8);
+            GradientDrawable placeholder=bg(AppleStyle.CONTROL,8);
             placeholder.setStroke(0,0); // card edge is for cards only
             line.setBackground(placeholder);
             // Shimmer pulse replaces the "불러오는 중" caption.
@@ -1213,7 +1234,9 @@ public final class MobileHomeActivity extends Activity {
                 @Override public void onViewDetachedFromWindow(View v){pulse.cancel();}
             });
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-1,dp(14));
-            slot.topMargin=dp(i==0?0:10);
+            slot.leftMargin=dp(16);
+            slot.rightMargin=dp(16);
+            slot.topMargin=dp(i==0?6:10);
             parent.addView(line,slot);
         }
         parent.setContentDescription(message);

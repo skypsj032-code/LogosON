@@ -204,7 +204,7 @@ final class FullscreenPlayer {
         play.setPadding(dp(22),dp(22),dp(22),dp(22));
         GradientDrawable playFace=new GradientDrawable();
         playFace.setShape(GradientDrawable.OVAL);
-        playFace.setColor(AppleStyle.isDark()?0xf20a84ff:0xf20071e3);
+        playFace.setColor((AppleStyle.primaryFill()&0x00ffffff)|0xf2000000);
         play.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x40ffffff),playFace,null));
         play.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));

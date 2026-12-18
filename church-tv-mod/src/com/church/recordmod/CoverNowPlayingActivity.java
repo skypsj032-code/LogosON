@@ -78,7 +78,7 @@ public final class CoverNowPlayingActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(24), dp(18), dp( 24), dp(18));
+        root.setPadding(dp(16), dp(18), dp(16), dp(18));
         root.setBackgroundColor(AppleStyle.CANVAS);
         TextView heading = AppleStyle.label(this, "지금 재생 중", 17, AppleStyle.INK, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) AppleStyle.accessibilityHeading(heading);
@@ -99,7 +99,8 @@ public final class CoverNowPlayingActivity extends Activity {
         LinearLayout transport = new LinearLayout(this);
         transport.setGravity(Gravity.CENTER);
         transport.setPadding(dp(8),dp(4),dp(8),dp(4));
-        transport.setBackground(AppleStyle.rounded(this,AppleStyle.SURFACE,28));
+        transport.setBackground(AppleStyle.cardBackground(this));
+        AppleStyle.styleCardElevation(transport);
         ImageButton back = coverIconButton(LogosIcons.Icon.UNDO, "10초 뒤로");
         ImageButton toggle = coverIconButton(LogosIcons.Icon.PAUSE, "재생·일시정지");
         ImageButton forward = coverIconButton(LogosIcons.Icon.REDO, "10초 앞으로");

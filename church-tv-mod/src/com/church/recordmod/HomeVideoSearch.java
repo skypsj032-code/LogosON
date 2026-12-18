@@ -51,12 +51,12 @@ final class HomeVideoSearch {
         EditText field=new EditText(home);
         field.setSingleLine(true);
         field.setTextColor(AppleStyle.INK);
-        field.setHintTextColor(AppleStyle.SECONDARY);
-        field.setTextSize(16);
+        field.setHintTextColor(AppleStyle.TERTIARY);
+        field.setTextSize(15);
         field.setHint(hint);field.setText(value);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
         field.setPadding(home.dp(14),0,home.dp(14),0);
-        field.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,999));
+        field.setBackground(AppleStyle.bordered(home,AppleStyle.SURFACE,AppleStyle.INPUT));
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         field.setContentDescription(hint);
         return field;
@@ -64,9 +64,15 @@ final class HomeVideoSearch {
     void addVideoSearchSubmit(LinearLayout box,EditText field){
         Button go=home.button("검색");
         go.setContentDescription("검색 실행");
-        AppleStyle.secondaryButton(go);
-        LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(-2,-2);
-        goParams.leftMargin=home.dp(7);
+        android.graphics.drawable.GradientDrawable goBg=AppleStyle.rounded(home,AppleStyle.SOFT_RED,AppleStyle.INPUT);
+        goBg.setStroke(Math.max(1,home.dp(1)),AppleStyle.CARD_BORDER);
+        go.setBackground(AppleStyle.pressable(home,goBg));
+        go.setTextColor(AppleStyle.ACCENT);
+        go.setMinHeight(home.dp(46));
+        go.setMinimumHeight(home.dp(46));
+        go.setPadding(home.dp(16),0,home.dp(16),0);
+        LinearLayout.LayoutParams goParams=new LinearLayout.LayoutParams(-2,home.dp(46));
+        goParams.leftMargin=home.dp(8);
         box.addView(go,goParams);
         Runnable search=()->submitVideoSearch(field,field.getText().toString());
         go.setOnClickListener(v->search.run());
@@ -79,12 +85,12 @@ final class HomeVideoSearch {
         LinearLayout searchColumn=home.column();
         LinearLayout box=home.row();
         EditText field=videoSearchField("검색어 입력",globalQuery);
-        box.addView(field,new LinearLayout.LayoutParams(0,home.dp(51),1));
+        box.addView(field,new LinearLayout.LayoutParams(0,home.dp(46),1));
         if(!globalQuery.isEmpty()){
             Button reset=home.button("");AppleStyle.quietAction(reset,false);
             LogosIcons.start(reset,LogosIcons.Icon.CLOSE);reset.setContentDescription("검색어 지우기");
             reset.setPadding(home.dp(16),0,0,0);reset.setMinWidth(0);reset.setMinimumWidth(0);
-            box.addView(reset,new LinearLayout.LayoutParams(home.dp(48),home.dp(51)));
+            box.addView(reset,new LinearLayout.LayoutParams(home.dp(46),home.dp(46)));
             reset.setOnClickListener(v->resetVideoSearch());
         }
         addVideoSearchSubmit(box,field);
@@ -154,9 +160,9 @@ final class HomeVideoSearch {
     void renderSearchTrends(EditText field){
         LinearLayout group=home.menuGroup(home.homePage());
         TextView heading=home.text("실시간 검색 순위",16,AppleStyle.INK,true);
-        heading.setPadding(home.dp(14),home.dp(12),home.dp(14),0);group.addView(heading);
+        heading.setPadding(home.dp(16),home.dp(14),home.dp(16),0);group.addView(heading);
         TextView period=home.text("최근 24시간",12,AppleStyle.SECONDARY,false);
-        period.setPadding(home.dp(14),home.dp(4),home.dp(14),home.dp(4));group.addView(period);
+        period.setPadding(home.dp(16),home.dp(3),home.dp(16),home.dp(8));group.addView(period);
         trendsField=field;
         trendsList=home.column();group.addView(trendsList,new LinearLayout.LayoutParams(-1,-2));
         trendsList.addView(AppleStyle.spinner(home,"순위를 불러오는 중"));
@@ -183,9 +189,11 @@ final class HomeVideoSearch {
                 if(terms==null)showTrendsMessage(list,"지금 순위를 불러오지 못했어요");
                 else if(terms.isEmpty())showTrendsMessage(list,"아직 집계된 검색어가 없어요");
                 else for(int i=0;i<terms.size();i++){
+                    if(i>0)AppleStyle.addDivider(list,16);
                     String term=terms.get(i);
-                    Button action=home.button((i+1)+"   "+term);AppleStyle.quietAction(action,false);
-                    action.setTextSize(14);action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                    Button action=home.button((i+1)+"   "+term);AppleStyle.rowButton(action);
+                    action.setTextSize(14);
+                    action.setMinimumHeight(home.dp(48));action.setMinHeight(home.dp(48));
                     action.setContentDescription((i+1)+"위 "+term+" 검색");
                     list.addView(action,new LinearLayout.LayoutParams(-1,home.dp(48)));
                     action.setOnClickListener(v->submitVideoSearch(field,term,false));

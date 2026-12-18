@@ -38,11 +38,11 @@ final class LogosIcons {
         label(view, icon, false);
     }
 
-    /** soft-A list icon: 36dp pastel square (14dp corners) as the leading compound drawable. */
+    /** Plan A list icon: 36dp monochrome tinted tile (11dp corners) as the leading compound drawable. */
     static void pastelStart(TextView view, Icon icon, int fill, int tint) {
         Context context = view.getContext();
         int size = AppleStyle.dp(context, 36), inset = AppleStyle.dp(context, 8);
-        android.graphics.drawable.GradientDrawable tile = AppleStyle.rounded(context, fill, 14);
+        android.graphics.drawable.GradientDrawable tile = AppleStyle.rounded(context, fill, 11);
         Drawable glyph = drawable(context, icon, 20);
         glyph.setTint(tint);
         android.graphics.drawable.LayerDrawable layers =

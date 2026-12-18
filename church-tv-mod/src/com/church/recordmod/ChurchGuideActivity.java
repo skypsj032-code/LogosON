@@ -87,7 +87,7 @@ public final class ChurchGuideActivity extends Activity {
         }
         LinearLayout root = column();
         root.setBackgroundColor(AppleStyle.CANVAS);
-        root.setPadding(dp(24), dp(6), dp( 24), 0);
+        root.setPadding(dp(16), dp(6), dp(16), 0);
         if (bulletin) {
             readingSettings = LogosIcons.button(this, LogosIcons.Icon.SETTINGS, "주보 읽기 설정");
             readingSettings.setOnClickListener(v -> showReadingPanel(readingPanel.getVisibility() != View.VISIBLE));
@@ -775,18 +775,15 @@ public final class ChurchGuideActivity extends Activity {
 
     private LinearLayout surface() {
         LinearLayout card = column();
-        card.setBackground(AppleStyle.rounded(this, AppleStyle.SURFACE, 28));
+        card.setBackground(AppleStyle.cardBackground(this));
         card.setClipToOutline(true);
+        AppleStyle.styleCardElevation(card);
         return card;
     }
 
     private static void addRow(LinearLayout list, View row) {
         if (list.getChildCount() > 0) {
-            View line = new View(list.getContext());
-            line.setBackgroundColor(AppleStyle.SEPARATOR);
-            LinearLayout.LayoutParams inset = new LinearLayout.LayoutParams(-1, 1);
-            inset.setMarginStart(AppleStyle.dp(list.getContext(), 15));
-            list.addView(line, inset);
+            AppleStyle.addDivider(list, 16);
         }
         list.addView(row, full());
     }

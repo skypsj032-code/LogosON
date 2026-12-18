@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="LogosboxSplashAutomatic" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowSplashScreenBackground">#0B0A09</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/logos_splash_icon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
-        <item name="android:windowBackground">#1C1322</item>
+        <item name="android:windowBackground">#0B0A09</item>
     </style>
     <style name="LogosboxSplashLight" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowSplashScreenBackground">#EBE4DA</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/logos_splash_icon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
         <item name="android:windowBackground">@color/logos_splash_light</item>
     </style>
     <style name="LogosboxSplashDark" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowSplashScreenBackground">#0B0A09</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/logos_splash_icon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
-        <item name="android:windowBackground">#1C1322</item>
+        <item name="android:windowBackground">#0B0A09</item>
     </style>
 </resources>

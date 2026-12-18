@@ -55,7 +55,7 @@ public final class NotebookShareActivity extends Activity {
     private TextView label(String value,int size,int color,boolean bold){return AppleStyle.label(this,value,size,color,bold);}
     private void build(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(AppleStyle.CANVAS);
-        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(24),dp(8),dp(24),dp(25));
+        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(dp(16),dp(6),dp(16),dp(24));
         scroll.addView(page);
         LinearLayout shell=new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -63,15 +63,14 @@ public final class NotebookShareActivity extends Activity {
         shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         miniPlayback.dock(shell);
         setContentView(shell);
-        page.addView(AppleStyle.screenHeader(this,"NotebookLM · 말씀 정리"),space(0,16));
-        fileCard=new LinearLayout(this);
-        fileCard.setOrientation(LinearLayout.VERTICAL);
-        fileCard.setPadding(dp(14),dp(12),dp(14),dp(12));
-        fileCard.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,28));
-        page.addView(fileCard,space(0,16));
+        page.addView(AppleStyle.screenHeader(this,"NotebookLM · 말씀 정리"),space(0,14));
+
+        fileCard=AppleStyle.card(this);
+        fileCard.setPadding(dp(16),dp(14),dp(16),dp(14));
+        page.addView(fileCard,space(0,12));
         fileLabel=label("",15,AppleStyle.INK,true);
         fileCard.addView(fileLabel,space(0,5));
-        status=label("",14,AppleStyle.SECONDARY,false);
+        status=label("",13,AppleStyle.SECONDARY,false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         fileCard.addView(status,space(0,0));
         status.setVisibility(View.GONE);
@@ -83,24 +82,54 @@ public final class NotebookShareActivity extends Activity {
             }
             public void afterTextChanged(android.text.Editable text){}
         });
-        cancel=AppleStyle.button(this,"진행 취소",false);cancel.setOnClickListener(v->cancelWork());fileCard.addView(cancel,AppleStyle.wrapCenter(this,12,0));
-        resend=AppleStyle.button(this,"NotebookLM에 보내기",true);resend.setOnClickListener(v->sendReady());fileCard.addView(resend,AppleStyle.wrapCenter(this,12,0));
-        saveCopy=AppleStyle.button(this,"음성 파일을 직접 저장",false);saveCopy.setOnClickListener(v->chooseSaveLocation());page.addView(saveCopy,AppleStyle.wrapCenter(this,0,6));
-        edit=AppleStyle.button(this,"음성 구간 편집하기",false);edit.setOnClickListener(v->openEditor());page.addView(edit,AppleStyle.wrapCenter(this,0,6));
-        LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);group.setPadding(dp(14),dp(14),dp(14),dp(8));group.setBackground(AppleStyle.bordered(this,AppleStyle.SURFACE,20));page.addView(group,space(0,10));
+        cancel=AppleStyle.button(this,"진행 취소",false);cancel.setOnClickListener(v->cancelWork());fileCard.addView(cancel,AppleStyle.fullWidth(this,12,0));
+        resend=AppleStyle.button(this,"NotebookLM에 보내기",true);resend.setOnClickListener(v->sendReady());fileCard.addView(resend,AppleStyle.fullWidth(this,12,0));
+        saveCopy=AppleStyle.button(this,"음성 파일을 직접 저장",false);saveCopy.setOnClickListener(v->chooseSaveLocation());page.addView(saveCopy,AppleStyle.fullWidth(this,0,8));
+        edit=AppleStyle.button(this,"음성 구간 편집하기",false);edit.setOnClickListener(v->openEditor());page.addView(edit,AppleStyle.fullWidth(this,0,10));
+
+        LinearLayout hero=AppleStyle.card(this);
+        hero.setPadding(dp(16),dp(16),dp(16),dp(16));
+        TextView heroTitle=label("설교 말씀을 바로 노트북으로",16,AppleStyle.INK,true);
+        LogosIcons.pastelStart(heroTitle,LogosIcons.Icon.DOCUMENT,AppleStyle.ICON_TILE_BG,AppleStyle.ICON_TILE_INK);
+        hero.addView(heroTitle,space(0,6));
+        TextView heroDesc=label("녹음·영상에서 음성을 추출해 200MB 이하로 보내요.",13,AppleStyle.SECONDARY,false);
+        hero.addView(heroDesc,space(0,14));
         library=AppleStyle.button(this,"보관함에서 파일 선택",true);
         library.setOnClickListener(v->{
             Intent intent=new Intent(this,RecordingLibraryActivity.class).putExtra("notebook_select",true);
             startActivityForResult(intent,PICK_LIBRARY);
             LogosMotion.forward(this);
         });
-        group.addView(library,AppleStyle.wrapCenter(this,0,6));
-        choose=AppleStyle.button(this,"휴대폰에서 음성·영상 선택",false);
-        choose.setOnClickListener(v->pick());group.addView(choose,AppleStyle.wrapCenter(this,0,6));
-        Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());group.addView(open,AppleStyle.wrapCenter(this,0,6));
-        Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());group.addView(configure,AppleStyle.wrapCenter(this,0,6));
-        targetLabel=label("",12,AppleStyle.SECONDARY,false);targetLabel.setPadding(dp(3),dp(0),dp(3),dp(6));page.addView(targetLabel);
+        hero.addView(library,AppleStyle.fullWidth(this,0,0));
+        page.addView(hero,space(0,12));
+
+        LinearLayout group=AppleStyle.card(this);
+        choose=notebookRow(group,"휴대폰에서 음성·영상 선택",LogosIcons.Icon.HEADPHONES,()->pick());
+        AppleStyle.addDivider(group,64);
+        notebookRow(group,"NotebookLM 열기",LogosIcons.Icon.DOCUMENT,()->openNotebook());
+        AppleStyle.addDivider(group,64);
+        notebookRow(group,"내 노트북 주소 연결",LogosIcons.Icon.EDIT,()->configureNotebook());
+        page.addView(group,space(0,12));
+
+        LinearLayout noteBox=new LinearLayout(this);
+        noteBox.setOrientation(LinearLayout.VERTICAL);
+        noteBox.setPadding(dp(14),dp(12),dp(14),dp(12));
+        noteBox.setBackground(AppleStyle.subCardBackground(this,AppleStyle.SUB_CARD));
+        targetLabel=label("",12,AppleStyle.SECONDARY,false);
+        noteBox.addView(targetLabel,space(0,0));
+        page.addView(noteBox,space(0,8));
         updateTarget();refreshActions();
+    }
+    private Button notebookRow(LinearLayout group,String title,LogosIcons.Icon icon,Runnable action){
+        Button row=AppleStyle.button(this,title,false);
+        AppleStyle.rowButton(row);
+        row.setTextSize(14);
+        row.setTextColor(AppleStyle.INK);
+        row.setTypeface(AppleStyle.font(this,true));
+        LogosIcons.pastelStart(row,icon,AppleStyle.ICON_TILE_BG,AppleStyle.ICON_TILE_INK);
+        row.setOnClickListener(v->action.run());
+        group.addView(row,AppleStyle.fullWidth(this,0,0));
+        return row;
     }
     private void updateTarget(){
         if(targetLabel==null)return;
