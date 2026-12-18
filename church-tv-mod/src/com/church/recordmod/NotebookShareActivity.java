@@ -99,14 +99,12 @@ public final class NotebookShareActivity extends Activity {
         Button open=AppleStyle.button(this,"NotebookLM 열기",false);open.setOnClickListener(v->openNotebook());page.addView(open,AppleStyle.wrapCenter(this,0,10));
         Button configure=AppleStyle.button(this,"내 노트북 주소 연결",false);configure.setOnClickListener(v->configureNotebook());page.addView(configure,AppleStyle.wrapCenter(this,0,10));
         targetLabel=label("",12,AppleStyle.SECONDARY,false);targetLabel.setPadding(dp(3),dp(6),dp(3),dp(10));page.addView(targetLabel);
-        TextView note=label("파일은 200MB까지 보낼 수 있어요. 영상에 소리가 있어야 해요.",12,AppleStyle.SECONDARY,false);
-        note.setPadding(dp(3),dp(0),dp(3),dp(10));page.addView(note);updateTarget();refreshActions();
+        updateTarget();refreshActions();
     }
     private void updateTarget(){
         if(targetLabel==null)return;
         String saved=AppSettings.get(this,NOTEBOOK_URL,"");
-        targetLabel.setText(NotebookPolicy.notebookUrl(saved).isEmpty()?"주소를 연결하지 않으면 NotebookLM 첫 화면이 열려요.":
-            "이 기기에서 연결한 내 노트북이 열려요.");
+        targetLabel.setText((NotebookPolicy.notebookUrl(saved).isEmpty()?"주소를 연결하지 않으면 NotebookLM 첫 화면이 열려요.":"이 기기에서 연결한 내 노트북이 열려요.")+" 파일은 200MB까지 보낼 수 있어요. 영상에 소리가 있어야 해요.");
     }
     private void configureNotebook(){
         EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(15);
