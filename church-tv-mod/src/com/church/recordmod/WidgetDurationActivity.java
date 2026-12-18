@@ -80,6 +80,10 @@ public final class WidgetDurationActivity extends Activity {
                 waitInput.setText(state.getString("theme_widget_wait",""));
         }
     }
+    @Override protected void onResume(){
+        super.onResume();
+        AppleStyle.refreshIfChanged(this,renderedDark);
+    }
     @Override protected void onSaveInstanceState(Bundle out){
         if(durationInput!=null)out.putString("theme_widget_duration",durationInput.getText().toString());
         if(waitInput!=null)out.putString("theme_widget_wait",waitInput.getText().toString());

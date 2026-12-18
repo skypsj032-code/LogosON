@@ -145,6 +145,9 @@ public final class LogosMotion {
         STACK.add(new WeakReference<>(a));
     }
     private static void forget(Activity a){
+        Window window=a.getWindow();
+        if(window!=null&&window.getCallback() instanceof EdgeSwipe)
+            ((EdgeSwipe)window.getCallback()).cleanup();
         for(int i=STACK.size()-1;i>=0;i--){Activity x=STACK.get(i).get();if(x==null||x==a)STACK.remove(i);}
     }
     static Activity below(Activity top){
@@ -185,6 +188,7 @@ public final class LogosMotion {
         private boolean armed,dragging,settling;
         private float downX,downY,dx;
         private VelocityTracker velocity;
+        private android.animation.ValueAnimator activeAnimator;
         private Activity under;
         private Drawable underForeground;
         private ColorDrawable dim;
@@ -193,6 +197,9 @@ public final class LogosMotion {
             this.activity=activity;this.base=base;
             density=activity.getResources().getDisplayMetrics().density;
             slop=ViewConfiguration.get(activity).getScaledTouchSlop();
+        }
+        private void releaseVelocity(){
+            if(velocity!=null){velocity.recycle();velocity=null;}
         }
         private View decor(){return activity.getWindow().getDecorView();}
         private int edgeZone(){
@@ -208,7 +215,7 @@ public final class LogosMotion {
                 armed=!activity.isTaskRoot()&&decor().getLayoutDirection()!=View.LAYOUT_DIRECTION_RTL&&
                     ev.getRawX()<=edgeZone()&&!conflicts(decor(),ev.getRawX(),ev.getRawY());
                 dragging=false;downX=ev.getRawX();downY=ev.getRawY();
-                if(armed){if(velocity!=null)velocity.recycle();velocity=VelocityTracker.obtain();velocity.addMovement(ev);}
+                if(armed){releaseVelocity();velocity=VelocityTracker.obtain();velocity.addMovement(ev);}
                 return base.dispatchTouchEvent(ev);
             }
             if(!armed)return base.dispatchTouchEvent(ev);
@@ -223,14 +230,14 @@ public final class LogosMotion {
                         base.dispatchTouchEvent(cancel);
                         cancel.recycle();
                         begin();
-                    }else if(Math.abs(moveY)>slop||moveX<-slop)armed=false;
-                }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)armed=false;
+                    }else if(Math.abs(moveY)>slop||moveX<-slop){armed=false;releaseVelocity();}
+                }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){armed=false;releaseVelocity();}
                 if(!dragging)return base.dispatchTouchEvent(ev);
             }
             if(action==MotionEvent.ACTION_MOVE){move(Math.max(0f,moveX));return true;}
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
                 float vx=0;
-                if(velocity!=null){velocity.computeCurrentVelocity(1000);vx=velocity.getXVelocity();velocity.recycle();velocity=null;}
+                if(velocity!=null){velocity.computeCurrentVelocity(1000);vx=velocity.getXVelocity();releaseVelocity();}
                 armed=false;dragging=false;
                 int width=decor().getWidth();
                 boolean complete=action==MotionEvent.ACTION_UP&&
@@ -299,12 +306,15 @@ public final class LogosMotion {
             final float from=dx;
             int width=Math.max(1,decor().getWidth());
             long ms=(long)Math.max(120,PUSH_MS*Math.abs(target-from)/width);
+            if(activeAnimator!=null){activeAnimator.cancel();activeAnimator=null;}
             android.animation.ValueAnimator a=android.animation.ValueAnimator.ofFloat(from,target);
+            activeAnimator=a;
             a.setDuration(ms);
             a.setInterpolator(ios());
             a.addUpdateListener(v->move((float)v.getAnimatedValue()));
             a.addListener(new android.animation.AnimatorListenerAdapter(){
                 @Override public void onAnimationEnd(android.animation.Animator animation){
+                    if(activeAnimator==a)activeAnimator=null;
                     settling=false;
                     if(end!=null)end.run();
                     else{restoreUnder();translucent(false);
@@ -327,6 +337,12 @@ public final class LogosMotion {
                     settle(0f,null);
                 }
             });
+        }
+        void cleanup(){
+            settling=false;armed=false;dragging=false;
+            if(activeAnimator!=null){activeAnimator.cancel();activeAnimator=null;}
+            releaseVelocity();
+            restoreUnder();
         }
         private void restoreUnder(){
             if(under!=null){

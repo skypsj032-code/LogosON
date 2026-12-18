@@ -44,27 +44,60 @@ public final class SplashMotion {
     public static void install(Activity activity){
         try{
             hideOriginalIntro(activity);
-            int background=0xff000000;
+            boolean dark=AppleStyle.usesDarkMode(activity);
+            int background=SplashAppearance.background(dark);
             activity.getWindow().setStatusBarColor(background);
             activity.getWindow().setNavigationBarColor(background);
             activity.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(background));
             int id=activity.getResources().getIdentifier("intro","drawable",activity.getPackageName());
             if(id==0)return;
             BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;
-            Bitmap bitmap=BitmapFactory.decodeResource(activity.getResources(),id,options);
-            if(bitmap==null)return;
+            Bitmap source=BitmapFactory.decodeResource(activity.getResources(),id,options);
+            if(source==null)return;
             ViewGroup root=activity.findViewById(android.R.id.content);
-            if(root==null)return;
-            Rect logoBounds=LogoReveal.findLogo(bitmap);
+            if(root==null){source.recycle();return;}
+            Rect logoBounds=LogoReveal.findLogo(source);
+            Bitmap bitmap=dark?clearDarkBackdrop(source):lightLogo(source);
+            if(bitmap!=source&&!source.isRecycled())source.recycle();
             View decor=activity.getWindow().getDecorView();
-            int flags=decor.getSystemUiVisibility();
-            if(Build.VERSION.SDK_INT>=23)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if(Build.VERSION.SDK_INT>=26)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            decor.setSystemUiVisibility(flags);
+            if(Build.VERSION.SDK_INT>=30){
+                android.view.WindowInsetsController ic=decor.getWindowInsetsController();
+                if(ic!=null){
+                    int mask=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
+                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    ic.setSystemBarsAppearance(dark?0:mask,mask);
+                }
+            }else{
+                int flags=decor.getSystemUiVisibility();
+                if(Build.VERSION.SDK_INT>=23){
+                    if(dark)flags&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    else flags|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                }
+                if(Build.VERSION.SDK_INT>=26){
+                    if(dark)flags&=~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    else flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+                decor.setSystemUiVisibility(flags);
+            }
             LogoReveal logo=new LogoReveal(activity,bitmap,logoBounds,background);
             logo.setTag(TAG);logo.setContentDescription("연세중앙교회 시작 화면");
             root.addView(logo,new ViewGroup.LayoutParams(-1,-1));
         }catch(Exception ignored){/* keep the original launch screen as fallback */}
+    }
+    private static Bitmap clearDarkBackdrop(Bitmap original){
+        int width=original.getWidth(),height=original.getHeight();
+        Bitmap output=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        int[] row=new int[width];
+        for(int y=0;y<height;y++){
+            original.getPixels(row,0,width,0,y,width,1);
+            for(int x=0;x<width;x++){
+                int p=row[x];
+                int r=(p>>>16)&255,g=(p>>>8)&255,b=p&255;
+                if(Math.max(r,Math.max(g,b))<42)row[x]=0;
+            }
+            output.setPixels(row,0,width,0,y,width,1);
+        }
+        return output;
     }
     private static Bitmap lightLogo(Bitmap original){
         int width=original.getWidth(),height=original.getHeight();

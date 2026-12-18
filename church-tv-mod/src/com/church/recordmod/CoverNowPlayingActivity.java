@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,6 +25,7 @@ public final class CoverNowPlayingActivity extends Activity {
     private static final String LAST_LIVE = "last_stream_live";
 
     private boolean renderedDark;
+    private boolean resumed;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LinearLayout root;
     private LinearLayout playing;
@@ -50,14 +52,21 @@ public final class CoverNowPlayingActivity extends Activity {
     @Override public void onResume() {
         super.onResume();
         if (AppleStyle.refreshIfChanged(this, renderedDark)) return;
+        resumed = true;
         handler.removeCallbacks(refreshUi);
         handler.post(refreshUi);
-        handler.postDelayed(refreshUi, UiPolling.MINI_PLAYER_MS);
     }
 
     @Override public void onPause() {
+        resumed = false;
         handler.removeCallbacks(refreshUi);
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        resumed = false;
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     @Override public void onConfigurationChanged(Configuration configuration) {
@@ -160,6 +169,7 @@ public final class CoverNowPlayingActivity extends Activity {
     }
 
     private void render() {
+        if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) return;
         PlaybackSessionService session = PlaybackSessionService.get();
         boolean active = session != null && PlaybackSessionService.hasSession();
         playing.setVisibility(active ? View.VISIBLE : View.GONE);
@@ -181,7 +191,7 @@ public final class CoverNowPlayingActivity extends Activity {
         View transport = playing.getChildAt(2);
         transport.setVisibility(live ? View.GONE : View.VISIBLE);
         handler.removeCallbacks(refreshUi);
-        handler.postDelayed(refreshUi, UiPolling.MINI_PLAYER_MS);
+        if (resumed) handler.postDelayed(refreshUi, UiPolling.MINI_PLAYER_MS);
     }
 
     private void seekBy(int delta) {
@@ -196,13 +206,17 @@ public final class CoverNowPlayingActivity extends Activity {
             try {
                 LiveBroadcastApi.LiveInfo info = LiveBroadcastApi.current(CoverNowPlayingActivity.this);
                 handler.post(() -> {
+                    if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) return;
                     if (info != null && info.open && info.url != null && !info.url.isEmpty())
                         PlaybackSessionService.start(this, info.url, "라이브 생방송", true, null);
                     render();
                 });
             } catch (Exception error) {
-                handler.post(() -> android.widget.Toast.makeText(this,
-                    "라이브를 확인하지 못했어요. 펼쳐서 다시 시도해 주세요.", android.widget.Toast.LENGTH_SHORT).show());
+                handler.post(() -> {
+                    if (isFinishing() || (Build.VERSION.SDK_INT >= 17 && isDestroyed())) return;
+                    android.widget.Toast.makeText(this,
+                        "라이브를 확인하지 못했어요. 펼쳐서 다시 시도해 주세요.", android.widget.Toast.LENGTH_SHORT).show();
+                });
             }
         }, "cover-live").start();
     }

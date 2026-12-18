@@ -70,10 +70,11 @@ public final class ChurchGuideActivity extends Activity {
     private int newsPageIndex, nextNewsBody;
     private int pageRequest;
     private int worshipIndex, pageIndex;
+    private boolean renderedDark;
     private final MiniPlaybackShell miniPlayback = new MiniPlaybackShell(this);
 
     @Override public void onCreate(Bundle saved) {
-        AppleStyle.prepare(this);
+        renderedDark = AppleStyle.prepare(this);
         super.onCreate(saved);
         AppleStyle.window(this);
         String screen = getIntent().getStringExtra(EXTRA_SCREEN);
@@ -188,6 +189,7 @@ public final class ChurchGuideActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (AppleStyle.refreshIfChanged(this, renderedDark)) return;
         miniPlayback.onResume();
     }
 
@@ -323,7 +325,7 @@ public final class ChurchGuideActivity extends Activity {
         // ponytail: Keep appended rows mounted for this visit so the mode switch never resets the list.
         for (ChurchGuideData.Entry entry : entries) {
             LinearLayout item = addNewsRow(this, newsList, entry, () -> openEntry(entry, true));
-            TextView body = AppleStyle.label(this, "", 14, AppleStyle.SECONDARY, false); body.setMinHeight(dp(42)); body.setContentDescription("본문을 불러오는 중"); AppleStyle.pulse(body);
+            TextView body = AppleStyle.label(this, "", 14, AppleStyle.SECONDARY, false); body.setMinHeight(dp(42)); body.setContentDescription("본문을 불러오는 중");
             body.setTag(entry.id);
             body.setVisibility(showNewsBody ? View.VISIBLE : View.GONE);
             body.setLineSpacing(dp(3), 1.04f);
@@ -339,6 +341,7 @@ public final class ChurchGuideActivity extends Activity {
         if (!showNewsBody) return;
         while (nextNewsBody < newsBodies.size()) {
             TextView view = newsBodies.get(nextNewsBody++);
+            AppleStyle.pulse(view);
             String id = (String) view.getTag();
             ChurchGuideData.fetches().execute(() -> {
                 String body;
@@ -350,7 +353,9 @@ public final class ChurchGuideActivity extends Activity {
                 String text = body;
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    AppleStyle.stopPulse(view);
                     view.setText(text.isEmpty() ? "제목을 눌러 원문을 확인해 주세요." : text);
+                    view.setContentDescription(null);
                     if (!text.isEmpty()) view.setTextColor(AppleStyle.INK);
                 });
             });

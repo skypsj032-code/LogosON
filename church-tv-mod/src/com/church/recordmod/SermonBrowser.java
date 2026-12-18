@@ -118,7 +118,8 @@ final class SermonBrowser {
         submitSize.leftMargin=dp(7);searchRow.addView(submit,submitSize);
         Runnable doSearch=()->{
             String value=search.getText().toString().trim();
-            ((InputMethodManager)home.getSystemService(MobileHomeActivity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);
+            InputMethodManager imm=(InputMethodManager)home.getSystemService(MobileHomeActivity.INPUT_METHOD_SERVICE);
+            if(imm!=null)imm.hideSoftInputFromWindow(search.getWindowToken(),0);
             if(!value.equals(sermonQuery)){sermonQuery=value;home.bumpGeneration();show();}
         };
         submit.setOnClickListener(v->doSearch.run());

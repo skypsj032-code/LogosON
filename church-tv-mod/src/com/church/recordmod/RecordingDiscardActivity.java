@@ -14,8 +14,7 @@ public final class RecordingDiscardActivity extends Activity {
     static final String LABEL="저장 없이 취소";
 
     @Override protected void onCreate(Bundle state){
-        setTheme(AppleStyle.usesDarkMode(this)?android.R.style.Theme_Material_Dialog_NoActionBar:
-            android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+        AppleStyle.prepareTranslucent(this);
         super.onCreate(state);
         if(!confirm(this,getIntent().getLongExtra(RecordingService.EXTRA_CAPTURE_TOKEN,0),this::finish))
             finish();

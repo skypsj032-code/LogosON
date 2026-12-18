@@ -124,11 +124,11 @@ public final class SetupGuideActivity extends Activity {
         LinearLayout.LayoutParams rowP = new LinearLayout.LayoutParams(-1, -2);
         rowP.bottomMargin = dp(10);
         TextView mark = AppleStyle.label(this, done ? "✓" : "•", 15,
-            done ? AppleStyle.GREEN : AppleStyle.TERTIARY, true);
+            done ? AppleStyle.GREEN : AppleStyle.SECONDARY, true);
         mark.setGravity(Gravity.CENTER);
         android.graphics.drawable.GradientDrawable badge = new android.graphics.drawable.GradientDrawable();
         badge.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        badge.setColor(done ? AppleStyle.SOFT_RED : AppleStyle.CONTROL);
+        badge.setColor(done ? (AppleStyle.isDark() ? 0xFF193224 : 0xFFE6F4EC) : AppleStyle.SURFACE_MUTED);
         badge.setStroke(Math.max(1, dp(1)), done ? AppleStyle.GREEN : AppleStyle.CARD_BORDER);
         mark.setBackground(badge);
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

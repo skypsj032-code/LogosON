@@ -67,7 +67,9 @@ final class CategoryBrowser {
         Button details=home.button("YBSTV 세부 분류 보기");
         AppleStyle.rowButton(details);
         LogosIcons.end(details,LogosIcons.Icon.CHEVRON);
-        home.homePage().addView(details,home.verticalSpace(0,12));
+        android.widget.LinearLayout card=AppleStyle.card(home);
+        card.addView(details,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        home.homePage().addView(card,home.verticalSpace(0,12));
         details.setOnClickListener(v->home.openYbsGroup(group.key));
     }
 

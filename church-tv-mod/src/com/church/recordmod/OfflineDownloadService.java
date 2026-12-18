@@ -379,6 +379,14 @@ public final class OfflineDownloadService extends Service {
         }else b.setAutoCancel(true);
         return b.build();
     }
+    @Override public void onTimeout(int startId,int fgsType){
+        AppLog.w("LogosboxOffline","FGS_TIMEOUT type="+fgsType);
+        shuttingDown=true;cancelled=true;Thread running=task;
+        if(running!=null)running.interrupt();
+        if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
+        stopDownloadService(startId);
+    }
     @Override public void onDestroy(){
         shuttingDown=true;cancelled=true;Thread running=task;
         if(running!=null)running.interrupt();else active=false;

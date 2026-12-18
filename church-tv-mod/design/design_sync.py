@@ -164,12 +164,26 @@ def sync_xml_resources(tokens: dict) -> None:
 <resources>
     <style name="LogosIvoryTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">{xml_hex(light["accent"])}</item>
+        <item name="android:windowBackground">{xml_hex(light["canvas"])}</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:alertDialogTheme">@style/LogosDialogLight</item>
     </style>
     <style name="LogosPlumTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">{xml_hex(dark["accent"])}</item>
+        <item name="android:windowBackground">{xml_hex(dark["canvas"])}</item>
         <item name="android:alertDialogTheme">@style/LogosDialogDark</item>
+    </style>
+    <style name="LogosTranslucentLight" parent="@style/LogosIvoryTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <style name="LogosTranslucentDark" parent="@style/LogosPlumTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
     <style name="LogosDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">{xml_hex(light["accent"])}</item>
@@ -344,6 +358,17 @@ def sync_xml_resources(tokens: dict) -> None:
             "church_widget_live_shadow": dark["widgetLiveShadow"],
             "church_widget_press": dark["widgetPress"],
         },
+    )
+
+    (RES_DIR / "drawable" / "church_widget_bg.xml").write_text(
+        f"""<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/church_widget_surface" />
+    <stroke android:width="{stroke_dp}dp" android:color="@color/church_widget_divider" />
+    <corners android:radius="{card_dp}dp" />
+</shape>
+""",
+        encoding="utf-8",
     )
 
 
@@ -554,12 +579,12 @@ def generate_preview_html(tokens: dict, output_path: Path) -> None:
       ["home", "홈"],
       ["live", "라이브"],
       ["library", "보관함"],
-      ["search", "영상 검색"]
+      ["more", "더보기"]
     ];
     return `<div style="background:${{p.surface}};border-top:1px solid ${{p.separator}};padding:6px 8px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;flex-shrink:0;">
       ${{items.map(([id, lbl]) => {{
         const on = id === active;
-        return `<button data-nav="${{id === "search" ? "home" : id}}" style="border:none;background:transparent;color:${{on ? p.accent : p.secondary}};padding:3px 0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;">
+        return `<button data-nav="${{id === "more" ? "home" : id}}" style="border:none;background:transparent;color:${{on ? p.accent : p.secondary}};padding:3px 0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;">
           <div style="width:50px;height:26px;border-radius:999px;background:${{on ? p.softRed : "transparent"}};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;">●</div>
           <span style="font-size:11px;font-weight:${{on ? "700" : "500"}};">${{lbl}}</span>
         </button>`;

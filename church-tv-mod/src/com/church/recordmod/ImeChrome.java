@@ -15,7 +15,7 @@ final class ImeChrome {
                         java.util.function.Consumer<Boolean> onImeVisible) {
         View decor = activity.getWindow().getDecorView();
         decor.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (pipActive.getAsBoolean()) return insets;
+            if (pipActive.getAsBoolean()) return v.onApplyWindowInsets(insets);
             // ponytail: The decor already fits system bars and adjustResize fits the IME.
             boolean ime = Build.VERSION.SDK_INT >= 30 ? insets.isVisible(WindowInsets.Type.ime())
                 : insets.getSystemWindowInsetBottom() > estimateImeThreshold(v);
@@ -23,7 +23,7 @@ final class ImeChrome {
             if (bottomTabs != null) bottomTabs.setVisibility(visibility);
             if (navDivider != null) navDivider.setVisibility(visibility);
             if (onImeVisible != null) onImeVisible.accept(ime);
-            return insets;
+            return v.onApplyWindowInsets(insets);
         });
         decor.requestApplyInsets();
     }

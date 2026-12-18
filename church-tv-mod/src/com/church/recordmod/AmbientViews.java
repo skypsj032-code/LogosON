@@ -110,7 +110,7 @@ final class AmbientViews {
             arc.setStyle(Paint.Style.STROKE);arc.setStrokeWidth(4*density);arc.setStrokeCap(Paint.Cap.ROUND);
             arc.setColor(AppleStyle.RECORD_RED);
             dot.setColor(AppleStyle.RECORD_RED);
-            track.setColor(AppleStyle.subtleFill()|0x22000000);
+            track.setColor(AppleStyle.CARD_BORDER);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         /** fraction<0 means no automatic stop: a full ring. */

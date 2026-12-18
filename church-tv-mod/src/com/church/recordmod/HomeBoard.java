@@ -850,7 +850,7 @@ final class HomeBoard {
                 java.util.concurrent.CountDownLatch rowsReady=new java.util.concurrent.CountDownLatch(1);
                 home.uiHandler().post(()->{
                     try{
-                        if(home.isFinishing()||job!=home.pageGeneration()||!preview.isAttachedToWindow())return;
+                        if(home.isFinishing()||job!=home.pageGeneration()||request!=homeNewsRequest||!preview.isAttachedToWindow())return;
                         if(recent.entries.isEmpty()){
                             home.showSkeletonStatus(preview,status,"아직 올라온 교우소식이 없어요.");
                             return;
@@ -894,6 +894,7 @@ final class HomeBoard {
             }catch(java.io.IOException error){
                 AppLog.w("LogosboxHome","member news failed",error);
                 home.uiHandler().post(()->{
+                    if(home.isFinishing()||job!=home.pageGeneration()||request!=homeNewsRequest||!preview.isAttachedToWindow())return;
                     home.showSkeletonStatus(preview,status,"최근 교우소식을 불러오지 못했어요.");
                 });
             }

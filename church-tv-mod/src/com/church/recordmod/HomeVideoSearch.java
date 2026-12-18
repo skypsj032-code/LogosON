@@ -111,7 +111,8 @@ final class HomeVideoSearch {
                 String query=VideoSearch.clean(field.getText().toString());
                 if(key.equals(globalGroup)&&query.equals(globalQuery))return;
                 globalGroup=key;
-                ((InputMethodManager)home.getSystemService(Activity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(),0);
+                InputMethodManager imm=(InputMethodManager)home.getSystemService(Activity.INPUT_METHOD_SERVICE);
+                if(imm!=null)imm.hideSoftInputFromWindow(field.getWindowToken(),0);
                 if(!query.isEmpty()){searchResults(query);return;}
                 resetVideoSearch();
             });
@@ -148,7 +149,8 @@ final class HomeVideoSearch {
             java.util.List<String> entries=recentSearches();
             VideoSearch.remember(entries,query);saveRecentSearches(entries);
         }
-        ((InputMethodManager)home.getSystemService(Activity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(field.getWindowToken(),0);
+        InputMethodManager imm=(InputMethodManager)home.getSystemService(Activity.INPUT_METHOD_SERVICE);
+        if(imm!=null)imm.hideSoftInputFromWindow(field.getWindowToken(),0);
         if(fromHome){
             field.clearFocus();
             globalGroup="B139";globalQuery=query;

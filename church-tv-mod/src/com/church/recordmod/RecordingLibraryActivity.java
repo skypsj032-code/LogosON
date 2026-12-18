@@ -99,6 +99,8 @@ final class RecordingLibraryScreen extends ContextWrapper {
     private final boolean notebookSelection;
     private final Runnable refreshPlayback;
     private static final int DELETE_REQUEST=781;
+    private static final android.util.LruCache<String,android.graphics.Bitmap> THUMB_CACHE=new android.util.LruCache<>(24);
+    private static final java.util.concurrent.ExecutorService THUMB_WORKERS=java.util.concurrent.Executors.newFixedThreadPool(2);
     private static final class Entry {
         final Uri uri;final String name,mime,sourceDate,thumbnailPath;final long bytes,date,durationMs;final boolean offline;
         Entry(Uri uri,String name,String mime,long bytes,long date,long durationMs){
@@ -528,20 +530,40 @@ final class RecordingLibraryScreen extends ContextWrapper {
             dates.format(new Date(RecordingLibraryDates.displayInstant(
                 this,entry.uri.toString(),entry.name,entry.date)));
         line.setContentDescription(titleText+" "+dateText+(notebookSelection?" 선택":" 재생"));
-        android.graphics.Bitmap thumbnail=null;
-        if(!entry.isAudio()&&!entry.thumbnailPath.isEmpty())try{
-            android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-            android.graphics.BitmapFactory.decodeFile(entry.thumbnailPath,bounds);
-            android.graphics.BitmapFactory.Options scaled=new android.graphics.BitmapFactory.Options();
-            scaled.inSampleSize=1;
-            while(bounds.outWidth/scaled.inSampleSize>256||bounds.outHeight/scaled.inSampleSize>256)scaled.inSampleSize*=2;
-            thumbnail=android.graphics.BitmapFactory.decodeFile(entry.thumbnailPath,scaled);
-        }catch(Exception ignored){}
-        if(thumbnail!=null){
-            ImageView image=new ImageView(this);image.setImageBitmap(thumbnail);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        String thumbPath=!entry.isAudio()&&!entry.thumbnailPath.isEmpty()?entry.thumbnailPath:"";
+        android.graphics.Bitmap cached=thumbPath.isEmpty()?null:THUMB_CACHE.get(thumbPath);
+        if(cached!=null){
+            ImageView image=new ImageView(this);image.setImageBitmap(cached);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             image.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),12));
             image.setClipToOutline(true);
             line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(46)));
+        }else if(!thumbPath.isEmpty()){
+            final ImageView image=LogosIcons.image(this,LogosIcons.Icon.PLAY,AppleStyle.SECONDARY);
+            image.setBackground(AppleStyle.rounded(this,AppleStyle.subtleFill(),12));
+            image.setClipToOutline(true);
+            image.setTag(thumbPath);
+            line.addView(image,new LinearLayout.LayoutParams(dp(72),dp(46)));
+            THUMB_WORKERS.execute(()->{
+                android.graphics.Bitmap decoded=null;
+                try{
+                    android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                    android.graphics.BitmapFactory.decodeFile(thumbPath,bounds);
+                    android.graphics.BitmapFactory.Options scaled=new android.graphics.BitmapFactory.Options();
+                    scaled.inSampleSize=1;
+                    while(bounds.outWidth/scaled.inSampleSize>256||bounds.outHeight/scaled.inSampleSize>256)scaled.inSampleSize*=2;
+                    decoded=android.graphics.BitmapFactory.decodeFile(thumbPath,scaled);
+                }catch(Exception ignored){}
+                if(decoded==null)return;
+                THUMB_CACHE.put(thumbPath,decoded);
+                final android.graphics.Bitmap ready=decoded;
+                activity.runOnUiThread(()->{
+                    if(activity.isFinishing()||(Build.VERSION.SDK_INT>=17&&activity.isDestroyed()))return;
+                    if(!thumbPath.equals(image.getTag())||!image.isAttachedToWindow())return;
+                    image.setImageTintList(null);
+                    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    image.setImageBitmap(ready);
+                });
+            });
         }else{
             // Icon tile by kind: received audio = headphones, recording = camera, voice note = mic.
             ImageView symbol=entry.offline||entry.isAudio()?

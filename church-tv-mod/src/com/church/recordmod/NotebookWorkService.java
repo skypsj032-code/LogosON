@@ -97,9 +97,9 @@ public final class NotebookWorkService extends Service {
         NotebookMedia.Prepared prepared = job.ready;
         String message;
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
-        PowerManager.WakeLock wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Logosbox:NotebookFile");
+        PowerManager.WakeLock wake = power == null ? null : power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Logosbox:NotebookFile");
         try {
-            wake.acquire(30 * 60 * 1000L);
+            if (wake != null) wake.acquire(30 * 60 * 1000L);
             if (job.destination != null) {
                 NotebookMedia.saveCopy(this, prepared.uri, job.destination);
                 message = "음성 파일을 저장했어요. NotebookLM에서 ‘소스 추가’를 눌러 선택해 주세요.";
@@ -120,7 +120,7 @@ public final class NotebookWorkService extends Service {
             message = job.destination != null ? "저장을 완료하지 못했어요. 선택한 위치의 파일을 확인해 주세요."
                 : "음성을 준비하지 못했어요. 다른 영상이나 녹음을 선택해 주세요.";
         } finally {
-            if (wake.isHeld()) wake.release();
+            if (wake != null && wake.isHeld()) wake.release();
         }
         NotebookMedia.Prepared result = prepared;
         String status = message;
@@ -169,6 +169,19 @@ public final class NotebookWorkService extends Service {
             .setContentText(job == null ? "음성 파일을 확인하고 있어요." : job.message)
             .setContentIntent(action).setOnlyAlertOnce(true).setOngoing(running).setAutoCancel(!running)
             .setVisibility(Notification.VISIBILITY_PRIVATE).build();
+    }
+
+    @Override public void onTimeout(int startId, int fgsType) {
+        AppLog.w("LogosboxNotebook", "FGS_TIMEOUT type=" + fgsType);
+        Job job = latest;
+        if (job != null && !job.done) {
+            job.cancelled = true;
+            Thread thread = job.thread;
+            if (thread != null) thread.interrupt();
+        }
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
+        stopSelf(startId);
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }

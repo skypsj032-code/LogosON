@@ -32,10 +32,11 @@ public final class NotebookShareActivity extends Activity {
     private NotebookWorkService.Job job,rendered;
     private boolean resumed,sendWhenReady;
     private final Runnable jobTick=this::syncWork;
+    private boolean renderedDark;
     private final MiniPlaybackShell miniPlayback=new MiniPlaybackShell(this);
 
     @Override public void onCreate(Bundle state){
-        AppleStyle.prepare(this);super.onCreate(state);AppSettings.base(this);AppleStyle.window(this);build();
+        renderedDark=AppleStyle.prepare(this);super.onCreate(state);AppSettings.base(this);AppleStyle.window(this);build();
         if(state!=null){
             String s=state.getString("source"),r=state.getString("ready");
             source=s==null?null:Uri.parse(s);ready=r==null?null:Uri.parse(r);
@@ -200,7 +201,7 @@ public final class NotebookShareActivity extends Activity {
             status.setText(job.message);
             refreshActions();
             PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
-            boolean send=ready!=null&&sendWhenReady&&resumed&&power.isInteractive();
+            boolean send=ready!=null&&sendWhenReady&&resumed&&(power==null||power.isInteractive());
             sendWhenReady=false;
             if(send)sendReady();
         }
@@ -320,6 +321,7 @@ public final class NotebookShareActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        if(AppleStyle.refreshIfChanged(this,renderedDark))return;
         resumed=true;
         miniPlayback.onResume();
         syncWork();

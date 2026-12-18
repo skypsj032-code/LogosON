@@ -2,12 +2,26 @@
 <resources>
     <style name="LogosIvoryTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">#A61B34</item>
+        <item name="android:windowBackground">#EBE4DA</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:alertDialogTheme">@style/LogosDialogLight</item>
     </style>
     <style name="LogosPlumTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:colorAccent">#F2748B</item>
+        <item name="android:windowBackground">#0B0A09</item>
         <item name="android:alertDialogTheme">@style/LogosDialogDark</item>
+    </style>
+    <style name="LogosTranslucentLight" parent="@style/LogosIvoryTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <style name="LogosTranslucentDark" parent="@style/LogosPlumTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
     <style name="LogosDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">#A61B34</item>

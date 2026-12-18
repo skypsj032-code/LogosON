@@ -49,6 +49,10 @@ public final class RecordingNameActivity extends Activity {
     private boolean showsResult(){
         return fromQueue||getIntent().getBooleanExtra(EXTRA_SHOW_RESULT,false);
     }
+    @Override protected void onResume(){
+        super.onResume();
+        AppleStyle.refreshIfChanged(this,renderedDark);
+    }
     @Override public void onCreate(Bundle state){
         renderedDark=AppleStyle.prepare(this);
         super.onCreate(state);
@@ -139,7 +143,7 @@ public final class RecordingNameActivity extends Activity {
                     item.put("name",renamed);
                     editingName=false;
                     draw();
-                }else showResult(renamed,uri);
+                }else showResult(renamed,item.optString("uri",uri));
             }catch(Exception error){
                 input.setError(error.getMessage()==null?
                     "이름을 확인해 주세요":error.getMessage());
@@ -151,8 +155,9 @@ public final class RecordingNameActivity extends Activity {
         playP.topMargin=dp(10);
         screen.addView(play,playP);
         play.setOnClickListener(v->{
+            String currentUri=item.optString("uri",uri);
             if(fromQueue)RecordingNames.complete(this,uri);
-            play(uri,filename);
+            play(currentUri,filename);
         });
         Button library=AppleStyle.button(this,"보관함으로",false);
         LinearLayout.LayoutParams libP=new LinearLayout.LayoutParams(-1,dp(46));
@@ -381,6 +386,11 @@ final class RecordingNames {
                 File destination=new File(previous.getParentFile(),target);
                 if(!previous.exists()||destination.exists()||!previous.renameTo(destination))
                     throw new IOException("기존 파일을 찾거나 이름을 변경할 수 없어요");
+                String updatedUri=Uri.fromFile(destination).toString();
+                try{pending.put("uri",updatedUri);}catch(Exception ignored){}
+                if(preserve!=null&&preserve>0)RecordingLibraryDates.remember(c,updatedUri,preserve);
+                complete(c,key);
+                return target;
             }else throw new IOException("지원하지 않는 저장 경로예요");
         }
         if(preserve!=null&&preserve>0)RecordingLibraryDates.remember(c,key,preserve);

@@ -20,7 +20,7 @@ public final class LogosNavigation {
     static final String EXTRA_BOTTOM_TAB="bottom_tab";
     public interface Handler {void open(String tab);}
     private static final String[] IDS={"home","live","library","more"};
-    private static final String[] TITLES={"홈","라이브","보관함","영상 검색"};
+    private static final String[] TITLES={"홈","라이브","보관함","더보기"};
     private LogosNavigation(){}
 
     public static void fill(Activity activity,LinearLayout bar,String active,Handler handler){
@@ -164,10 +164,11 @@ public final class LogosNavigation {
                 p.setStyle(Paint.Style.FILL);
                 canvas.drawRect(11,14,17,17,p);
             }else{
-                // 영상 검색: magnifier
-                p.setStyle(Paint.Style.STROKE);
-                canvas.drawCircle(12.5f,12.5f,7f,p);
-                line(canvas,17.6f,17.6f,23.5f,23.5f);
+                // 더보기: three horizontal dots
+                p.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(7f,14f,2.2f,p);
+                canvas.drawCircle(14f,14f,2.2f,p);
+                canvas.drawCircle(21f,14f,2.2f,p);
             }
             canvas.restore();
         }

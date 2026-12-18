@@ -41,6 +41,11 @@ public class BackgroundAudioService extends Service {
         final String url=intent.getStringExtra(EXTRA_URL);
         if(!ACTION_PLAY.equals(intent.getAction())||url==null||
            !(url.startsWith("https://")||url.startsWith("http://"))) {
+            if(Build.VERSION.SDK_INT>=26){
+                ForegroundServiceNotifications.promote(this, ID, notification(),
+                    ForegroundServiceNotifications.TYPE_MEDIA_PLAYBACK);
+                stopForeground(true);
+            }
             stopSelf();return START_NOT_STICKY;
         }
         ForegroundServiceNotifications.promote(this, ID, notification(),

@@ -348,7 +348,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             circle.setColor(dark?0x1fffffff:0xffffffff);
             android.graphics.drawable.Drawable face=new android.graphics.drawable.InsetDrawable(circle,dp(4));
             child.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x241c1917),face,circle));
+                android.content.res.ColorStateList.valueOf(dark?0x33ffffff:0x241c1917),face,circle));
         }
     }
     private View captionedCircle(LogosIcons.Icon icon,String caption,String description,View.OnClickListener click){
@@ -1091,8 +1091,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         chromeDuration=chromeTime("00:00");
         chromeSeek=new SeekBar(this);
         chromeSeek.setContentDescription("영상 재생 위치");
-        chromeSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
-        chromeSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(AppleStyle.ACCENT));
+        chromeSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        chromeSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
         chromeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar bar){
                 draggingChromeSeek=true;
@@ -1176,7 +1176,8 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
            displayRoot==null || videoFrame==null || video==null)return;
         if(videoFrame.getWidth()<=0 || videoFrame.getHeight()<=0)return;
         int[] framePos=new int[2],areaPos=new int[2];
-        displayRoot.getLocationInWindow(framePos);
+        View host=phoneColumn!=null?phoneColumn:displayRoot;
+        host.getLocationInWindow(framePos);
         videoFrame.getLocationInWindow(areaPos);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
             videoFrame.getWidth(),videoFrame.getHeight());
@@ -1344,6 +1345,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             displayRoot.addView(cancelReplay,centered);
         }
         String nextTitle=pendingReplay.getStringExtra("offline_title");
+        if(nextTitle==null||nextTitle.trim().isEmpty())nextTitle="다음 영상";
         int width=Math.min(cancelReplay.getMaxWidth(),displayRoot.getWidth()-dp(32))-dp(32);
         CharSequence fitted=TextUtils.ellipsize(nextTitle.replace('\n',' ').replace('\r',' '),
             cancelReplay.getPaint(),Math.max(0,width),TextUtils.TruncateAt.END);
@@ -1494,7 +1496,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         if(listenPoster==null)return;
         GradientDrawable fallback=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{PlayerArtwork.FALLBACK_TOP,PlayerArtwork.FALLBACK_BOTTOM});
-        fallback.setCornerRadius(dp(28));
+        fallback.setCornerRadius(dp(AppleStyle.CARD));
         listenArt.setBackground(fallback);
         listenPoster.setImageDrawable(null);
         Bitmap shot=MiniPlaybackThumbnail.get(uri);
@@ -1811,7 +1813,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
     @Override public void onPause(){
         PlaybackSessionService.trace("PLAYER_SCREEN_PAUSE","cause=lifecycle finishing="+isFinishing()+" inPip="+inPip);
         clearMiniHandoff();
-        if(!RecordingService.activeNow)handler.removeCallbacks(recorderUi);
+        handler.removeCallbacks(recorderUi);
         appPaused=true;
         cancelAutoplay();
         refreshPreviousReplay();

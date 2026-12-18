@@ -58,6 +58,16 @@ public final class AppleStyle {
         usePalette(dark);
         return dark;
     }
+    /** Theme translucent dialog-host activities while inheriting Plan A alertDialogTheme and palette. */
+    public static boolean prepareTranslucent(Activity activity){
+        boolean dark=usesDarkMode(activity);
+        int light=activity.getResources().getIdentifier("LogosTranslucentLight","style",activity.getPackageName());
+        int darkTheme=activity.getResources().getIdentifier("LogosTranslucentDark","style",activity.getPackageName());
+        activity.setTheme(dark?(darkTheme!=0?darkTheme:android.R.style.Theme_Material_Dialog_NoActionBar):
+            (light!=0?light:android.R.style.Theme_Material_Light_Dialog_NoActionBar));
+        usePalette(dark);
+        return dark;
+    }
     /** Refresh a previously visible screen after a theme choice elsewhere. */
     public static boolean refreshIfChanged(Activity activity,boolean renderedDark){
         if(usesDarkMode(activity)==renderedDark)return false;
@@ -163,7 +173,8 @@ public final class AppleStyle {
         content.setOnApplyWindowInsetsListener((view,insets)->{
             android.graphics.Insets bars=insets.getInsets(
                 android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
-            view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            android.graphics.Insets ime=insets.getInsets(android.view.WindowInsets.Type.ime());
+            view.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));
             return insets;
         });
         content.requestApplyInsets();
@@ -171,6 +182,7 @@ public final class AppleStyle {
     static void applySystemBars(Activity activity){
         activity.getWindow().setStatusBarColor(Build.VERSION.SDK_INT<23?0xff1c1917:CANVAS);
         activity.getWindow().setNavigationBarColor(Build.VERSION.SDK_INT<26?0xff1c1917:CANVAS);
+        activity.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(CANVAS));
         View decor=activity.getWindow().getDecorView();
         if(Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=decor.getWindowInsetsController();
@@ -216,17 +228,35 @@ public final class AppleStyle {
         wrap.setLayoutParams(new android.widget.LinearLayout.LayoutParams(-1,-2));
         return wrap;
     }
+    private static final java.util.WeakHashMap<android.view.View,android.animation.ObjectAnimator> PULSES=
+        new java.util.WeakHashMap<>();
     /** Shimmer pulse for placeholder views while content loads. */
     public static void pulse(android.view.View view){
+        stopPulse(view);
         android.animation.ObjectAnimator anim=android.animation.ObjectAnimator.ofFloat(view,"alpha",0.35f,1f);
         anim.setDuration(700);
         anim.setRepeatCount(android.animation.ValueAnimator.INFINITE);
         anim.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        anim.start();
+        PULSES.put(view,anim);
         view.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener(){
-            @Override public void onViewAttachedToWindow(android.view.View v){}
-            @Override public void onViewDetachedFromWindow(android.view.View v){anim.cancel();}
+            @Override public void onViewAttachedToWindow(android.view.View v){
+                if(PULSES.get(v)==anim&&!anim.isStarted())anim.start();
+            }
+            @Override public void onViewDetachedFromWindow(android.view.View v){
+                anim.cancel();
+                v.setAlpha(1f);
+                v.removeOnAttachStateChangeListener(this);
+                if(PULSES.get(v)==anim)PULSES.remove(v);
+            }
         });
+        if(view.isAttachedToWindow())anim.start();
+    }
+    /** Stop a shimmer pulse cleanly and restore opaque alpha. */
+    public static void stopPulse(android.view.View view){
+        if(view==null)return;
+        android.animation.ObjectAnimator anim=PULSES.remove(view);
+        if(anim!=null)anim.cancel();
+        view.setAlpha(1f);
     }
     /** Centered status/empty/title text: full width so gravity actually centers. */
     public static TextView centerLabel(Context c,String title,int sp,int color,boolean bold){
@@ -307,8 +337,11 @@ public final class AppleStyle {
         return new AlertDialog.Builder(activity).setCustomTitle(wrap);
     }
     public static void styleFileOptionsDialog(AlertDialog dialog,Activity activity){
-        if(dialog.getWindow()!=null)
-            dialog.getWindow().setBackgroundDrawable(cardBackground(activity));
+        if(dialog.getWindow()!=null){
+            int inset=dp(activity,16);
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(
+                cardBackground(activity),inset,inset,inset,inset));
+        }
     }
     public static AlertDialog showFileOptions(Activity activity,String title,String[] items,
                                               DialogInterface.OnClickListener listener){
@@ -468,7 +501,10 @@ public final class AppleStyle {
         TextView heading=label(activity,title,17,INK,true);
         heading.setGravity(Gravity.CENTER);
         heading.setSingleLine(true);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams centered=new FrameLayout.LayoutParams(-2,dp(activity,44),Gravity.CENTER);
+        centered.leftMargin=dp(activity,52);
+        centered.rightMargin=dp(activity,52);
         header.addView(heading,centered);
         View back=LogosIcons.button(activity,LogosIcons.Icon.BACK,"뒤로");
         quietAction(back,false);

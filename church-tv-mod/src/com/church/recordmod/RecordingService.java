@@ -1138,6 +1138,15 @@ public class RecordingService extends Service {
         nm.notify(ID,notifyBuild(state,true));
         ChurchQuickWidget.updateAll(this);
     }
+    @Override public void onTimeout(int startId,int fgsType) {
+        AppLog.w("ChurchRecorder","FGS_TIMEOUT type="+fgsType+" active="+activeNow);
+        if(task!=null&&currentEnd!=null){
+            finishCapture(captureToken(),false);
+        }else{
+            stopForeground(true);
+            stopSelf(startId);
+        }
+    }
     @Override public void onDestroy() {
         if(instance==this)instance=null;
         progressHandler.removeCallbacksAndMessages(null);

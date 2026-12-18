@@ -593,12 +593,16 @@ public final class MobileHomeActivity extends Activity {
         logo.setMaxWidth(dp(230));
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         head.addView(logo,logoParams);
-        homeTitle=text("연세중앙교회 로고스박스",16,AppleStyle.INK,true);homeTitle.setPadding(dp(10),0,0,0);head.addView(homeTitle);
+        homeTitle=text("연세중앙교회 로고스박스",16,AppleStyle.INK,true);
+        homeTitle.setPadding(dp(10),0,dp(4),0);
+        homeTitle.setSingleLine(true);
+        homeTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.addView(homeTitle,new LinearLayout.LayoutParams(0,-2,1));
         appTitle=text("홈 편집",22,AppleStyle.INK,true);
         appTitle.setVisibility(View.GONE);
         head.addView(appTitle,new LinearLayout.LayoutParams(0,-2,1));
         headerSpace=new View(this);
-        head.addView(headerSpace,new LinearLayout.LayoutParams(0,1,1));
+        head.addView(headerSpace,new LinearLayout.LayoutParams(0,1));
         homeEdit=AppleStyle.button(this,"완료",true);
         homeEdit.setTextSize(13);
         homeEdit.setMinimumHeight(dp(40));
@@ -1222,17 +1226,7 @@ public final class MobileHomeActivity extends Activity {
             GradientDrawable placeholder=bg(AppleStyle.CONTROL,8);
             placeholder.setStroke(0,0); // card edge is for cards only
             line.setBackground(placeholder);
-            // Shimmer pulse replaces the "불러오는 중" caption.
-            android.animation.ObjectAnimator pulse=android.animation.ObjectAnimator.ofFloat(line,"alpha",0.35f,1f);
-            pulse.setDuration(700);
-            pulse.setStartDelay(i*120L);
-            pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-            pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-            pulse.start();
-            line.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-                @Override public void onViewAttachedToWindow(View v){}
-                @Override public void onViewDetachedFromWindow(View v){pulse.cancel();}
-            });
+            AppleStyle.pulse(line);
             LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-1,dp(14));
             slot.leftMargin=dp(16);
             slot.rightMargin=dp(16);

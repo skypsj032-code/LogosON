@@ -5,7 +5,7 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.155. A안(따뜻한 성소 · 칸 대비 강화) GUI 개편. 색/토큰/모서리는 `church-tv-mod/design/tokens.json`을 수정하고 `python3 church-tv-mod/design/design_sync.py`로 `ThemePalette`와 XML을 동기화한다.
+- 최신 수정: `logosbox/android` 5.26.156. A안(따뜻한 성소 · 칸 대비 강화) GUI 개편 + 전체 점검 결함 일괄 수정. 색/토큰/모서리는 `church-tv-mod/design/tokens.json`을 수정하고 `python3 church-tv-mod/design/design_sync.py`로 `ThemePalette`와 XML을 동기화한다.
 - 서명 고정 규칙: 앞으로 모든 로고스박스 폰·워치 빌드는 **원래 키 `66280b273e979dda66da5fa96d3d1db9f04fdf075cde35e85ff034a7e1cac1aa` 단일 서명(v1/v2/v3)**으로만 만든다. 12월 9일 시험 키(`10b8a781…`)와 v3 서명 회전(proof-of-rotation/lineage)은 쓰지 않는다.
 - 2026-12-13 실기기 검증 (Galaxy S23+ 폰 + 워치 5.26.25):
   - 5.26.109 (서명 회전: v1/v2 `10b8a781…` → v3 `66280b27…`): 워치에 "휴대폰에 로고스박스를 설치하고 연결해 주세요."가 그대로 떠서 워치 연동 복구 **실패**.

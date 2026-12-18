@@ -24,8 +24,9 @@ final class MiniPlaybackShell {
 
   /** Pin the bar at the bottom of a vertical root column. */
     void dock(LinearLayout root) {
-        if (bar != null) return;
-        bar = new MiniPlaybackBar(activity);
+        if (bar == null) bar = new MiniPlaybackBar(activity);
+        if (bar.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) bar.getParent()).removeView(bar);
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         bar.refresh();
     }

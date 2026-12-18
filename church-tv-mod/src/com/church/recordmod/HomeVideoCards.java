@@ -133,17 +133,19 @@ final class HomeVideoCards {
         refreshResumeChipsIn(home.searchList());
         if(home.forcedContent()==null)refreshResumeChipsIn(home.homePage());
     }
-    private void refreshResumeChipsIn(LinearLayout parent){
+    private void refreshResumeChipsIn(android.view.ViewGroup parent){
         if(parent==null)return;
         for(int i=0;i<parent.getChildCount();i++){
-            View card=parent.getChildAt(i);
-            if(!(card.getTag() instanceof Resume))continue;
-            Resume meta=(Resume)card.getTag();
-            if(SermonPlaybackResume.read(home,SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date))<=0)
-                continue;
-            LinearLayout info=findVideoCardInfo(card);
-            if(info==null||hasResumeChip(info))continue;
-            attachResumeChip(info,meta,"");
+            View child=parent.getChildAt(i);
+            if(child.getTag() instanceof Resume){
+                Resume meta=(Resume)child.getTag();
+                if(SermonPlaybackResume.read(home,SermonPlaybackResume.key(meta.content,meta.alternate,meta.url,meta.date))>0){
+                    LinearLayout info=findVideoCardInfo(child);
+                    if(info!=null&&!hasResumeChip(info))attachResumeChip(info,meta,"");
+                }
+            }else if(child instanceof android.view.ViewGroup){
+                refreshResumeChipsIn((android.view.ViewGroup)child);
+            }
         }
     }
     private LinearLayout findVideoCardInfo(View card){

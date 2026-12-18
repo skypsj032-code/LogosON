@@ -9,9 +9,7 @@ import android.widget.Toast;
 /** Launcher entry points. Recording requires a visible user action. */
 public final class ShortcutActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
-        AppleStyle.prepare(this);
-        setTheme(AppleStyle.usesDarkMode(this) ? android.R.style.Theme_Material_Dialog_NoActionBar
-            : android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+        AppleStyle.prepareTranslucent(this);
         super.onCreate(state);
         String action = getIntent().getAction();
         if ("com.church.recordmod.shortcut.LIVE".equals(action)) {

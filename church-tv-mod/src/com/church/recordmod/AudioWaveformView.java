@@ -129,9 +129,10 @@ public final class AudioWaveformView extends View {
         if(w<=0||h<=0)return;
         float top=dp(31),bottom=h-dp(35),center=(top+bottom)/2;
         float half=Math.max(dp(10),(bottom-top)/2-dp(8));
+        float inset=Math.max(1f,dp(1));
         paint.setColor(AppleStyle.CANVAS);
-        c.drawRect(0,top,w,bottom,paint);
-        line(c,AppleStyle.SEPARATOR,dp(1),0,center,w,center);
+        c.drawRect(inset,top,w-inset,bottom,paint);
+        line(c,AppleStyle.SEPARATOR,dp(1),inset,center,w-inset,center);
         if(peaks.length>0 && totalPeaks>0){
             for(int x=0;x<w;x+=2){
                 double left=(offsetMs+(double)x/w*viewportMs)/durationMs*totalPeaks;

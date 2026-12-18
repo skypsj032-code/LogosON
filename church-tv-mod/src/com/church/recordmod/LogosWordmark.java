@@ -9,10 +9,20 @@ import android.widget.ImageView;
 
 /** Header wordmark from the original APK {@code intro} asset (not TextView redraw). */
 final class LogosWordmark {
+    private static Bitmap cachedLight, cachedDark;
     private LogosWordmark() {}
 
     static void bindHeader(ImageView view, Activity activity) {
         if (view == null || activity == null) return;
+        boolean dark = AppleStyle.usesDarkMode(activity);
+        Bitmap cached = dark ? cachedDark : cachedLight;
+        if (cached != null && !cached.isRecycled()) {
+            view.setImageBitmap(cached);
+            view.setBackgroundColor(Color.TRANSPARENT);
+            view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            view.setAdjustViewBounds(true);
+            return;
+        }
         int intro = activity.getResources().getIdentifier("intro", "drawable", activity.getPackageName());
         if (intro == 0) return;
         BitmapFactory.Options options = new BitmapFactory.Options();
@@ -22,7 +32,6 @@ final class LogosWordmark {
         Bitmap work = source;
         Bitmap displayed = null;
         try {
-            boolean dark = AppleStyle.usesDarkMode(activity);
             if (!dark) {
                 work = lightPixels(source);
                 source.recycle();
@@ -34,6 +43,8 @@ final class LogosWordmark {
             if (w <= 0 || h <= 0) return;
             Bitmap cropped = Bitmap.createBitmap(work, bounds.left, bounds.top, w, h);
             displayed = dark ? clearBackdrop(cropped) : cropped;
+            if (dark) cachedDark = displayed;
+            else cachedLight = displayed;
             view.setImageBitmap(displayed);
             view.setBackgroundColor(Color.TRANSPARENT);
             view.setScaleType(ImageView.ScaleType.FIT_CENTER);
