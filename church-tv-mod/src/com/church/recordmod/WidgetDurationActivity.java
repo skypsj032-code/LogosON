@@ -143,7 +143,7 @@ public final class WidgetDurationActivity extends Activity {
         TextView currently=label(
             "현재 위젯: "+AppSettings.widgetDurationLabel(AppSettings.widgetDuration(this))+
             " 녹화 · 방송 시작 대기 "+AppSettings.widgetWaitMinutes(this)+"분",
-            13,AppleStyle.ACCENT);
+            13,AppleStyle.SECONDARY);
         root.addView(currently,margins(0,12));
         if(RecordingService.activeNow){
             root.addView(label(
