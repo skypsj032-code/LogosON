@@ -1,0 +1,382 @@
+import 'package:flutter/foundation.dart';
+
+class ApiException implements Exception {
+  const ApiException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+@immutable
+class VideoItem {
+  const VideoItem({
+    required this.title,
+    required this.date,
+    required this.url,
+    this.thumbnail = '',
+    this.seq = '',
+    this.category = '',
+    this.detailUrl = '',
+    this.source = 'logos',
+  });
+
+  final String title;
+  final String date;
+  final String url;
+  final String thumbnail;
+  final String seq;
+  final String category;
+  final String detailUrl;
+  final String source;
+
+  /// Matches Android SermonPlaybackResume.key & iOS ChurchFeed.resumeKey format.
+  String get resumeKey {
+    if (seq.isNotEmpty) return 'id:logos:$seq';
+    if (detailUrl.isNotEmpty) return 'url:$detailUrl|$date';
+    return 'url:$url|$date';
+  }
+
+  VideoItem copyWith({
+    String? title,
+    String? date,
+    String? url,
+    String? thumbnail,
+    String? seq,
+    String? category,
+    String? detailUrl,
+    String? source,
+  }) {
+    return VideoItem(
+      title: title ?? this.title,
+      date: date ?? this.date,
+      url: url ?? this.url,
+      thumbnail: thumbnail ?? this.thumbnail,
+      seq: seq ?? this.seq,
+      category: category ?? this.category,
+      detailUrl: detailUrl ?? this.detailUrl,
+      source: source ?? this.source,
+    );
+  }
+}
+
+@immutable
+class HomeSection {
+  const HomeSection({
+    required this.key,
+    required this.title,
+    required this.videos,
+  });
+
+  final String key;
+  final String title;
+  final List<VideoItem> videos;
+}
+
+@immutable
+class HomeFeedData {
+  const HomeFeedData({
+    required this.sections,
+    this.bannerImageUrl = '',
+    this.bannerStreamUrl = '',
+    this.bannerTitle = '',
+  });
+
+  final List<HomeSection> sections;
+  final String bannerImageUrl;
+  final String bannerStreamUrl;
+  final String bannerTitle;
+}
+
+@immutable
+class LiveStatus {
+  const LiveStatus({
+    required this.open,
+    required this.url,
+    required this.message,
+  });
+
+  final bool open;
+  final String url;
+  final String message;
+}
+
+@immutable
+class GuideEntry {
+  const GuideEntry({
+    required this.id,
+    required this.title,
+    required this.date,
+    required this.url,
+    this.excerpt = '',
+  });
+
+  final String id;
+  final String title;
+  final String date;
+  final String url;
+  final String excerpt;
+
+  GuideEntry copyWith({String? excerpt}) {
+    return GuideEntry(
+      id: id,
+      title: title,
+      date: date,
+      url: url,
+      excerpt: excerpt ?? this.excerpt,
+    );
+  }
+}
+
+@immutable
+class GuidePage {
+  const GuidePage({
+    required this.entries,
+    required this.hasMore,
+  });
+
+  final List<GuideEntry> entries;
+  final bool hasMore;
+}
+
+@immutable
+class ArticlePiece {
+  const ArticlePiece({
+    this.text = '',
+    this.imageUrl = '',
+  });
+
+  final String text;
+  final String imageUrl;
+
+  bool get isImage => imageUrl.isNotEmpty;
+}
+
+enum NewspaperSection {
+  events('교회 행사', '344r354'),
+  testimonies('간증', '348r371'),
+  sermons('설교', '346r362');
+
+  const NewspaperSection(this.label, this.code);
+
+  final String label;
+  final String code;
+
+  String get url => 'https://news.yonsei.or.kr/mc/page/subp.html?cd=$code';
+}
+
+enum NewsTopic {
+  condolence,
+  wedding,
+  birth,
+  business,
+  other,
+}
+
+@immutable
+class WorshipEvent {
+  const WorshipEvent({
+    required this.name,
+    required this.time,
+    required this.place,
+  });
+
+  final String name;
+  final String time;
+  final String place;
+}
+
+@immutable
+class WorshipGroup {
+  const WorshipGroup({
+    required this.title,
+    required this.events,
+  });
+
+  final String title;
+  final List<WorshipEvent> events;
+}
+
+@immutable
+class YbsSection {
+  const YbsSection(this.title, this.code);
+
+  final String title;
+  final String code;
+}
+
+@immutable
+class YbsGroup {
+  const YbsGroup({
+    required this.key,
+    required this.title,
+    required this.description,
+    required this.sections,
+  });
+
+  final String key;
+  final String title;
+  final String description;
+  final List<YbsSection> sections;
+}
+
+@immutable
+class YbsVideo {
+  const YbsVideo({
+    required this.title,
+    required this.pageUrl,
+    required this.thumbnail,
+    required this.date,
+  });
+
+  final String title;
+  final String pageUrl;
+  final String thumbnail;
+  final String date;
+}
+
+@immutable
+class ResumeRecord {
+  const ResumeRecord({
+    required this.key,
+    required this.title,
+    required this.url,
+    required this.date,
+    required this.thumbnail,
+    required this.positionMs,
+    required this.durationMs,
+    required this.updatedAtMs,
+    this.audioOnly = false,
+  });
+
+  final String key;
+  final String title;
+  final String url;
+  final String date;
+  final String thumbnail;
+  final int positionMs;
+  final int durationMs;
+  final int updatedAtMs;
+  final bool audioOnly;
+
+  double get progress {
+    if (durationMs <= 0) return 0;
+    return (positionMs / durationMs).clamp(0.0, 1.0);
+  }
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'title': title,
+        'url': url,
+        'date': date,
+        'thumbnail': thumbnail,
+        'positionMs': positionMs,
+        'durationMs': durationMs,
+        'updatedAtMs': updatedAtMs,
+        'audioOnly': audioOnly,
+      };
+
+  factory ResumeRecord.fromJson(Map<String, dynamic> json) {
+    return ResumeRecord(
+      key: (json['key'] as String?) ?? '',
+      title: (json['title'] as String?) ?? '',
+      url: (json['url'] as String?) ?? '',
+      date: (json['date'] as String?) ?? '',
+      thumbnail: (json['thumbnail'] as String?) ?? '',
+      positionMs: (json['positionMs'] as num?)?.toInt() ?? 0,
+      durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
+      updatedAtMs: (json['updatedAtMs'] as num?)?.toInt() ?? 0,
+      audioOnly: (json['audioOnly'] as bool?) ?? false,
+    );
+  }
+
+  VideoItem toVideoItem() => VideoItem(
+        title: title,
+        date: date,
+        url: url,
+        thumbnail: thumbnail,
+      );
+}
+
+enum AppThemePreference {
+  system('system', '시스템'),
+  light('light', '라이트'),
+  dark('dark', '다크');
+
+  const AppThemePreference(this.storageValue, this.label);
+
+  final String storageValue;
+  final String label;
+
+  static AppThemePreference fromStorage(String? value) {
+    for (final mode in values) {
+      if (mode.storageValue == value) return mode;
+    }
+    return AppThemePreference.system;
+  }
+}
+
+enum HomeCardId {
+  live('live', '실시간 방송 · 빠른 실행'),
+  search('search', '영상 검색'),
+  guide('guide', '주보 · 예배안내'),
+  news('news', '교우소식'),
+  newspaper('newspaper', '연세뉴스'),
+  topics('topics', '주제별 말씀'),
+  feed('feed', '최신 영상');
+
+  const HomeCardId(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static HomeCardId? fromId(String id) {
+    for (final item in values) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+}
+
+@immutable
+class HomeCardSetting {
+  const HomeCardSetting({
+    required this.id,
+    required this.visible,
+  });
+
+  final HomeCardId id;
+  final bool visible;
+
+  HomeCardSetting copyWith({bool? visible}) {
+    return HomeCardSetting(id: id, visible: visible ?? this.visible);
+  }
+}
+
+@immutable
+class NativeCapabilities {
+  const NativeCapabilities({
+    required this.platform,
+    required this.supportsPip,
+    required this.supportsBackgroundRecording,
+    required this.supportsWearSync,
+    required this.engineStage,
+    this.sdkInt = 0,
+  });
+
+  final String platform;
+  final bool supportsPip;
+  final bool supportsBackgroundRecording;
+  final bool supportsWearSync;
+  final String engineStage;
+  final int sdkInt;
+
+  static const fallback = NativeCapabilities(
+    platform: 'cross-platform',
+    supportsPip: false,
+    supportsBackgroundRecording: false,
+    supportsWearSync: false,
+    engineStage: 'phase1',
+  );
+}

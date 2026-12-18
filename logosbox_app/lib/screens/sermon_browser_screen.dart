@@ -1,0 +1,295 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../data/sermon_topics.dart';
+import '../data/video_search_utils.dart';
+import '../services/app_state.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
+import 'playback_launcher.dart';
+
+class SermonBrowserScreen extends StatefulWidget {
+  const SermonBrowserScreen({
+    super.key,
+    this.initialTopic = '',
+  });
+
+  final String initialTopic;
+
+  @override
+  State<SermonBrowserScreen> createState() => _SermonBrowserScreenState();
+}
+
+class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
+  final TextEditingController _queryCtrl = TextEditingController();
+  final List<VideoItem> _loaded = [];
+  int _nextPage = 1;
+  bool _loading = false;
+  bool _hasMore = true;
+  String? _error;
+  String _selectedTopic = '';
+  String _selectedYear = '전체';
+  String _filterQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedTopic = widget.initialTopic;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitial());
+  }
+
+  @override
+  void dispose() {
+    _queryCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadInitial() async {
+    setState(() {
+      _loaded.clear();
+      _nextPage = 1;
+      _hasMore = true;
+      _error = null;
+    });
+    await _loadNextPage();
+  }
+
+  Future<void> _loadNextPage() async {
+    if (_loading || !_hasMore) return;
+    final state = AppStateScope.of(context);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final batch = await state.api.fetchCategoryPage(
+        'B139',
+        page: _nextPage,
+        size: 50,
+      );
+      if (!mounted) return;
+      final seen = _loaded.map((e) => e.url).toSet();
+      final fresh = batch.where((v) => !seen.contains(v.url)).toList();
+      setState(() {
+        _loaded.addAll(fresh);
+        _nextPage++;
+        _hasMore = batch.length >= 25 && fresh.isNotEmpty;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '예배 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
+      });
+    }
+  }
+
+  List<String> get _years {
+    final years = <String>{'전체'};
+    for (final v in _loaded) {
+      if (v.date.length >= 4) {
+        final y = v.date.substring(0, 4);
+        if (RegExp(r'^\d{4}$').hasMatch(y)) years.add(y);
+      }
+    }
+    return years.toList(growable: false);
+  }
+
+  List<VideoItem> get _filtered {
+    return _loaded.where((v) {
+      if (_selectedTopic.isNotEmpty &&
+          !SermonTopics.matches(_selectedTopic, v.title)) {
+        return false;
+      }
+      if (_selectedYear != '전체' && !v.date.startsWith(_selectedYear)) {
+        return false;
+      }
+      if (_filterQuery.isNotEmpty &&
+          !VideoSearchUtils.matches(v.title, _filterQuery)) {
+        return false;
+      }
+      return true;
+    }).toList(growable: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final state = AppStateScope.of(context);
+    final items = _filtered;
+
+    return Scaffold(
+      backgroundColor: c.canvas,
+      body: Column(
+        children: [
+          SanctuaryHeader(
+            title: '예배 다시보기',
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 880),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _queryCtrl,
+                                onChanged: (val) =>
+                                    setState(() => _filterQuery = val.trim()),
+                                decoration: InputDecoration(
+                                  hintText: '설교 제목으로 거르기',
+                                  prefixIcon: Icon(
+                                    Icons.search_rounded,
+                                    color: c.tertiary,
+                                  ),
+                                  suffixIcon: _filterQuery.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          onPressed: () {
+                                            _queryCtrl.clear();
+                                            setState(() => _filterQuery = '');
+                                          },
+                                          icon: Icon(
+                                            Icons.close_rounded,
+                                            color: c.tertiary,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 38,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: SanctuaryFilterChip(
+                                  label: '전체 주제',
+                                  selected: _selectedTopic.isEmpty,
+                                  onTap: () =>
+                                      setState(() => _selectedTopic = ''),
+                                ),
+                              ),
+                              ...SermonTopics.labels.map(
+                                (topic) => Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: SanctuaryFilterChip(
+                                    label: topic,
+                                    selected: _selectedTopic == topic,
+                                    onTap: () => setState(
+                                      () => _selectedTopic =
+                                          _selectedTopic == topic ? '' : topic,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_years.length > 1) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 36,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              children: _years
+                                  .map(
+                                    (year) => Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: SanctuaryFilterChip(
+                                        label: year,
+                                        selected: _selectedYear == year,
+                                        onTap: () =>
+                                            setState(() => _selectedYear = year),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(growable: false),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        if (_error != null && _loaded.isEmpty)
+                          SanctuaryCard(
+                            child: Column(
+                              children: [
+                                Text(
+                                  _error!,
+                                  style: TextStyle(color: c.secondary),
+                                ),
+                                const SizedBox(height: 12),
+                                FilledButton(
+                                  onPressed: _loadInitial,
+                                  child: const Text('다시 불러오기'),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (items.isEmpty && !_loading)
+                          SanctuaryCard(
+                            child: Column(
+                              children: [
+                                Text(
+                                  '선택한 조건에 맞는 예배 영상이 아직 없습니다.',
+                                  style: TextStyle(color: c.secondary),
+                                ),
+                                if (_hasMore) ...[
+                                  const SizedBox(height: 12),
+                                  OutlinedButton(
+                                    onPressed: _loadNextPage,
+                                    child: const Text('이전 예배 더 불러오기'),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          )
+                        else
+                          ...items.map(
+                            (v) => Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: VideoPosterCard(
+                                video: v,
+                                resume: state.resumeFor(v),
+                                onPlay: () => openPlaybackScreen(context, v),
+                                onListen: () => openPlaybackScreen(
+                                  context,
+                                  v,
+                                  audioOnly: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 18),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_hasMore)
+                          OutlinedButton(
+                            onPressed: _loadNextPage,
+                            child: const Text('예배 영상 더 불러오기'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

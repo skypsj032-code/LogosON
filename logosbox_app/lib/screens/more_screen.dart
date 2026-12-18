@@ -1,0 +1,233 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../services/app_state.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
+import 'category_browser_screen.dart';
+import 'church_guide_screen.dart';
+import 'home_screen.dart';
+import 'sermon_browser_screen.dart';
+import 'video_search_screen.dart';
+import 'ybs_browser_screen.dart';
+
+class MoreScreen extends StatelessWidget {
+  const MoreScreen({super.key});
+
+  void _push(BuildContext context, Widget page) {
+    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppStateScope.of(context);
+    final c = context.logos;
+
+    return Column(
+      children: [
+        const SanctuaryHeader(title: '더보기'),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 860),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SanctuarySectionHeader(title: '교회 안내', compact: true),
+                      SanctuaryMenuGroup(
+                        children: [
+                          SanctuaryMenuRow(
+                            icon: Icons.menu_book_rounded,
+                            title: '교회 주보',
+                            onTap: () => _push(
+                              context,
+                              const ChurchGuideScreen(
+                                section: ChurchGuideSection.bulletins,
+                              ),
+                            ),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.campaign_rounded,
+                            title: '교우소식',
+                            onTap: () => _push(
+                              context,
+                              const ChurchGuideScreen(
+                                section: ChurchGuideSection.news,
+                              ),
+                            ),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.schedule_rounded,
+                            title: '예배안내',
+                            onTap: () => _push(
+                              context,
+                              const ChurchGuideScreen(
+                                section: ChurchGuideSection.worship,
+                              ),
+                            ),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.newspaper_rounded,
+                            title: '연세뉴스',
+                            onTap: () => _push(
+                              context,
+                              const ChurchGuideScreen(
+                                section: ChurchGuideSection.newspaper,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SanctuarySectionHeader(title: '영상', compact: true),
+                      SanctuaryMenuGroup(
+                        children: [
+                          SanctuaryMenuRow(
+                            icon: Icons.search_rounded,
+                            title: '영상 검색',
+                            onTap: () => _push(context, const VideoSearchScreen()),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.play_circle_outline_rounded,
+                            title: '예배 다시보기',
+                            onTap: () => _push(context, const SermonBrowserScreen()),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.music_note_rounded,
+                            title: '찬양',
+                            onTap: () => _push(
+                              context,
+                              const CategoryBrowserScreen(
+                                title: '찬양',
+                                categoryKey: 'B140',
+                              ),
+                            ),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.headphones_rounded,
+                            title: '기도음악',
+                            onTap: () => _push(
+                              context,
+                              const CategoryBrowserScreen(
+                                title: '기도음악',
+                                categoryKey: 'P000',
+                              ),
+                            ),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.replay_rounded,
+                            title: '다시보기',
+                            onTap: () => _push(
+                              context,
+                              const CategoryBrowserScreen(
+                                title: '다시보기',
+                                categoryKey: 'R000',
+                                isReplay: true,
+                              ),
+                            ),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.video_library_rounded,
+                            title: 'YBSTV 세부 분류',
+                            onTap: () => _push(context, const YbsBrowserScreen()),
+                          ),
+                        ],
+                      ),
+                      const SanctuarySectionHeader(title: '화면 · 설정', compact: true),
+                      SanctuaryCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '화면 테마',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SanctuarySegmentBar<AppThemePreference>(
+                              options: AppThemePreference.values
+                                  .map(
+                                    (m) => SanctuarySegmentOption(
+                                      value: m,
+                                      label: m.label,
+                                    ),
+                                  )
+                                  .toList(growable: false),
+                              selected: state.themeMode,
+                              onChanged: state.setThemeMode,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SanctuaryMenuGroup(
+                        children: [
+                          SanctuaryMenuRow(
+                            icon: Icons.tune_rounded,
+                            title: '홈 화면 카드 구성',
+                            onTap: () => showHomeLayoutEditor(context),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.history_toggle_off_rounded,
+                            title: '최근 검색어 지우기',
+                            subtitle: '${state.recentSearches.length}개 저장됨',
+                            onTap: () async {
+                              await state.clearSearches();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('최근 검색어를 모두 지웠습니다.'),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.delete_sweep_outlined,
+                            title: '이어보기 기록 지우기',
+                            subtitle: '${state.sortedResumeList.length}개 저장됨',
+                            onTap: () async {
+                              await state.clearResumeHistory();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('이어보기 기록을 모두 지웠습니다.'),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      const SanctuarySectionHeader(title: '앱 정보', compact: true),
+                      SanctuaryMenuGroup(
+                        children: [
+                          const SanctuaryMenuRow(
+                            icon: Icons.verified_outlined,
+                            title: '로고스박스 독립 앱',
+                            subtitle: '버전 5.26.157 · A안 따뜻한 성소',
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.devices_rounded,
+                            title: '실행 플랫폼 · 엔진',
+                            subtitle:
+                                '${state.nativeBridge.platformLabel} · PIP ${state.capabilities.supportsPip ? "지원" : "대기"} · ${state.capabilities.engineStage}',
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

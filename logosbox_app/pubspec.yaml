@@ -1,0 +1,29 @@
+name: logosbox_app
+description: "로고스박스 독립 멀티플랫폼 앱 (Android · iOS · Windows · macOS · Linux · Web)"
+publish_to: 'none'
+version: 5.26.157+11015
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  http: ^1.7.0
+  shared_preferences: ^2.5.6
+  video_player: ^2.14.1
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Pretendard
+      fonts:
+        - asset: assets/fonts/pretendard.ttf

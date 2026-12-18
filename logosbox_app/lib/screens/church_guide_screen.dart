@@ -1,0 +1,559 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data/church_guide_api.dart';
+import '../data/models.dart';
+import '../services/app_state.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
+
+enum ChurchGuideSection {
+  bulletins('교회 주보'),
+  news('교우소식'),
+  worship('예배안내'),
+  newspaper('연세뉴스');
+
+  const ChurchGuideSection(this.title);
+
+  final String title;
+}
+
+class ChurchGuideScreen extends StatefulWidget {
+  const ChurchGuideScreen({
+    super.key,
+    required this.section,
+    this.initialEntry,
+  });
+
+  final ChurchGuideSection section;
+  final GuideEntry? initialEntry;
+
+  @override
+  State<ChurchGuideScreen> createState() => _ChurchGuideScreenState();
+}
+
+class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
+  NewspaperSection _newsSection = NewspaperSection.events;
+  int _page = 1;
+  bool _hasMore = false;
+  bool _loading = true;
+  String? _error;
+
+  List<GuideEntry> _entries = const [];
+  List<WorshipGroup> _worshipGroups = const [];
+  int _selectedWorshipGroup = 0;
+
+  GuideEntry? _openedEntry;
+  bool _articleLoading = false;
+  String? _articleError;
+  List<ArticlePiece> _pieces = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.initialEntry != null) {
+        _openEntry(widget.initialEntry!);
+      } else {
+        _loadList();
+      }
+    });
+  }
+
+  Future<void> _loadList({int page = 1}) async {
+    final state = AppStateScope.of(context);
+    setState(() {
+      _page = page;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      switch (widget.section) {
+        case ChurchGuideSection.bulletins:
+          final res = await state.guideApi.bulletins(page);
+          if (!mounted) return;
+          setState(() {
+            _entries = res.entries;
+            _hasMore = res.hasMore;
+            _loading = false;
+          });
+        case ChurchGuideSection.news:
+          final res = await state.guideApi.news(page);
+          if (!mounted) return;
+          setState(() {
+            _entries = res.entries;
+            _hasMore = res.hasMore;
+            _loading = false;
+          });
+        case ChurchGuideSection.newspaper:
+          final res = await state.guideApi.newspaper(_newsSection, page);
+          if (!mounted) return;
+          setState(() {
+            _entries = res.entries;
+            _hasMore = res.hasMore;
+            _loading = false;
+          });
+        case ChurchGuideSection.worship:
+          final groups = await state.guideApi.worship();
+          if (!mounted) return;
+          setState(() {
+            _worshipGroups = groups;
+            _selectedWorshipGroup = 0;
+            _loading = false;
+          });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '${widget.section.title} 내용을 불러오지 못했어요. 다시 시도해 주세요.';
+      });
+    }
+  }
+
+  Future<void> _openEntry(GuideEntry entry) async {
+    final state = AppStateScope.of(context);
+    setState(() {
+      _openedEntry = entry;
+      _articleLoading = true;
+      _articleError = null;
+      _pieces = const [];
+    });
+    try {
+      late final List<ArticlePiece> loaded;
+      switch (widget.section) {
+        case ChurchGuideSection.bulletins:
+          final text = await state.guideApi.issue(entry.id);
+          loaded = text.isEmpty ? const [] : [ArticlePiece(text: text)];
+        case ChurchGuideSection.news:
+          loaded = await state.guideApi.newsPieces(entry.id);
+        case ChurchGuideSection.newspaper:
+          loaded = await state.guideApi.newspaperPieces(entry.url);
+        case ChurchGuideSection.worship:
+          loaded = const [];
+      }
+      if (!mounted) return;
+      setState(() {
+        _pieces = loaded;
+        _articleLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _articleLoading = false;
+        _articleError = '본문을 불러오지 못했어요.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppStateScope.of(context);
+    final c = context.logos;
+
+    return PopScope(
+      canPop: _openedEntry == null || widget.initialEntry != null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _openedEntry != null) {
+          setState(() => _openedEntry = null);
+          if (_entries.isEmpty && _worshipGroups.isEmpty) {
+            _loadList();
+          }
+        }
+      },
+      child: Scaffold(
+        backgroundColor: c.canvas,
+        body: Column(
+          children: [
+            SanctuaryHeader(
+              title: _openedEntry == null
+                  ? widget.section.title
+                  : (widget.section == ChurchGuideSection.bulletins
+                      ? ChurchGuideApi.bulletinHeading(_openedEntry!.title)
+                      : ChurchGuideApi.newsDisplayTitle(_openedEntry!.title)),
+              onBack: () {
+                if (_openedEntry != null && widget.initialEntry == null) {
+                  setState(() => _openedEntry = null);
+                  if (_entries.isEmpty) _loadList();
+                } else {
+                  Navigator.of(context).maybePop();
+                }
+              },
+              trailing: _openedEntry != null
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          onPressed: () =>
+                              state.setGuideFontSize(state.guideFontSize - 1.5),
+                          tooltip: '글자 작게',
+                          icon: Icon(Icons.text_decrease_rounded, color: c.ink),
+                        ),
+                        IconButton(
+                          onPressed: () =>
+                              state.setGuideFontSize(state.guideFontSize + 1.5),
+                          tooltip: '글자 크게',
+                          icon: Icon(Icons.text_increase_rounded, color: c.ink),
+                        ),
+                      ],
+                    )
+                  : null,
+            ),
+            Expanded(
+              child: _openedEntry != null
+                  ? _buildArticle(state, c)
+                  : _buildBody(c),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(LogosColors c) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 860),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.section == ChurchGuideSection.newspaper) ...[
+                  SanctuarySegmentBar<NewspaperSection>(
+                    options: NewspaperSection.values
+                        .map(
+                          (s) => SanctuarySegmentOption(
+                            value: s,
+                            label: s.label,
+                          ),
+                        )
+                        .toList(growable: false),
+                    selected: _newsSection,
+                    onChanged: (next) {
+                      setState(() => _newsSection = next);
+                      _loadList(page: 1);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_error != null)
+                  SanctuaryCard(
+                    child: Column(
+                      children: [
+                        Text(_error!, style: TextStyle(color: c.secondary)),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: () => _loadList(page: _page),
+                          child: const Text('다시 시도'),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (widget.section == ChurchGuideSection.worship)
+                  ..._buildWorship(c)
+                else
+                  ..._buildEntries(c),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildWorship(LogosColors c) {
+    if (_worshipGroups.isEmpty) {
+      return [
+        SanctuaryCard(
+          child: Text('예배 안내 정보가 없습니다.', style: TextStyle(color: c.secondary)),
+        ),
+      ];
+    }
+    final active = _worshipGroups[_selectedWorshipGroup.clamp(
+      0,
+      _worshipGroups.length - 1,
+    )];
+    return [
+      SizedBox(
+        height: 40,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: _worshipGroups.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, idx) => SanctuaryFilterChip(
+            label: _worshipGroups[idx].title,
+            selected: idx == _selectedWorshipGroup,
+            onTap: () => setState(() => _selectedWorshipGroup = idx),
+          ),
+        ),
+      ),
+      const SizedBox(height: 14),
+      SanctuaryCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (var i = 0; i < active.events.length; i++) ...[
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (active.events[i].name.isNotEmpty) ...[
+                      Text(
+                        active.events[i].name,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    if (active.events[i].time.isNotEmpty)
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 15,
+                            color: c.accent,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              active.events[i].time,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: c.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (active.events[i].place.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.place_outlined,
+                            size: 15,
+                            color: c.secondary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              active.events[i].place,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: c.secondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (i < active.events.length - 1)
+                Divider(height: 1, color: c.separator),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildEntries(LogosColors c) {
+    if (_entries.isEmpty) {
+      return [
+        SanctuaryCard(
+          child: Text('등록된 게시물이 없습니다.', style: TextStyle(color: c.secondary)),
+        ),
+      ];
+    }
+    return [
+      SanctuaryCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            for (var i = 0; i < _entries.length; i++) ...[
+              InkWell(
+                onTap: () => _openEntry(_entries[i]),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.section == ChurchGuideSection.bulletins
+                                  ? ChurchGuideApi.bulletinHeading(
+                                      _entries[i].title,
+                                    )
+                                  : ChurchGuideApi.newsDisplayTitle(
+                                      _entries[i].title,
+                                    ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.32,
+                                color: c.ink,
+                              ),
+                            ),
+                            if (_entries[i].date.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                _entries[i].date,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.tertiary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(Icons.chevron_right_rounded, color: c.tertiary),
+                    ],
+                  ),
+                ),
+              ),
+              if (i < _entries.length - 1)
+                Divider(height: 1, indent: 16, endIndent: 16, color: c.separator),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          OutlinedButton(
+            onPressed: _page > 1 ? () => _loadList(page: _page - 1) : null,
+            child: const Text('이전'),
+          ),
+          Text(
+            '$_page 페이지',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: c.secondary,
+            ),
+          ),
+          OutlinedButton(
+            onPressed: _hasMore ? () => _loadList(page: _page + 1) : null,
+            child: const Text('다음'),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Widget _buildArticle(AppState state, LogosColors c) {
+    final entry = _openedEntry!;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: SanctuaryCard(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.section == ChurchGuideSection.bulletins
+                        ? ChurchGuideApi.bulletinHeading(entry.title)
+                        : ChurchGuideApi.newsDisplayTitle(entry.title),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      height: 1.35,
+                      color: c.ink,
+                    ),
+                  ),
+                  if (entry.date.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      entry.date,
+                      style: TextStyle(fontSize: 12.5, color: c.tertiary),
+                    ),
+                  ],
+                  Divider(height: 24, color: c.separator),
+                  if (_articleLoading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 30),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_articleError != null)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_articleError!, style: TextStyle(color: c.secondary)),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            final uri = Uri.tryParse(entry.url);
+                            if (uri != null) {
+                              launchUrl(uri, mode: LaunchMode.externalApplication);
+                            }
+                          },
+                          icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                          label: const Text('웹에서 원문 보기'),
+                        ),
+                      ],
+                    )
+                  else if (_pieces.isEmpty)
+                    Text('본문 내용이 없습니다.', style: TextStyle(color: c.secondary))
+                  else
+                    ..._pieces.map(
+                      (p) => Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: p.isImage
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  LogosGeometry.subCardRadius,
+                                ),
+                                child: Image.network(
+                                  p.imageUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) =>
+                                      const SizedBox.shrink(),
+                                ),
+                              )
+                            : SelectableText(
+                                p.text,
+                                style: TextStyle(
+                                  fontSize: state.guideFontSize,
+                                  height: 1.68,
+                                  color: c.ink,
+                                ),
+                              ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,209 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'logos_tokens.dart';
+
+abstract final class LogosTheme {
+  static ThemeData build(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final colors = isDark ? LogosColors.dark : LogosColors.light;
+
+    final scheme = ColorScheme(
+      brightness: brightness,
+      primary: colors.primaryFill,
+      onPrimary: Colors.white,
+      primaryContainer: colors.softRed,
+      onPrimaryContainer: colors.accent,
+      secondary: colors.iconTileInk,
+      onSecondary: Colors.white,
+      secondaryContainer: colors.iconTileBg,
+      onSecondaryContainer: colors.iconTileInk,
+      surface: colors.surface,
+      onSurface: colors.ink,
+      surfaceContainerHighest: colors.surfaceMuted,
+      onSurfaceVariant: colors.secondary,
+      outline: colors.cardBorder,
+      outlineVariant: colors.separator,
+      error: colors.liveDot,
+      onError: Colors.white,
+    );
+
+    final baseText = ThemeData(
+      brightness: brightness,
+      fontFamily: 'Pretendard',
+    ).textTheme.apply(
+          fontFamily: 'Pretendard',
+          bodyColor: colors.ink,
+          displayColor: colors.ink,
+        );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      colorScheme: scheme,
+      fontFamily: 'Pretendard',
+      scaffoldBackgroundColor: colors.canvas,
+      canvasColor: colors.canvas,
+      textTheme: baseText,
+      extensions: [colors],
+      dividerTheme: DividerThemeData(
+        color: colors.separator,
+        thickness: 1,
+        space: 1,
+      ),
+      cardTheme: CardThemeData(
+        color: colors.surface,
+        elevation: isDark ? 0 : LogosGeometry.cardElevation,
+        shadowColor: Colors.black.withValues(alpha: 0.08),
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+          side: BorderSide(color: colors.cardBorder, width: LogosGeometry.cardStroke),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: colors.primaryFill,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: colors.surfaceMuted,
+          foregroundColor: colors.ink,
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          side: BorderSide(color: colors.cardBorder),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: colors.accent,
+          minimumSize: const Size(40, 40),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.surface,
+        hintStyle: TextStyle(color: colors.tertiary, fontSize: 14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(LogosGeometry.inputRadius),
+          borderSide: BorderSide(color: colors.cardBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(LogosGeometry.inputRadius),
+          borderSide: BorderSide(color: colors.cardBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(LogosGeometry.inputRadius),
+          borderSide: BorderSide(color: colors.accent, width: 1.5),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+          side: BorderSide(color: colors.cardBorder),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        height: 68,
+        indicatorColor: colors.softRed,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? colors.accent : colors.tertiary,
+            size: 22,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? colors.accent : colors.secondary,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: colors.surface,
+        indicatorColor: colors.softRed,
+        selectedIconTheme: IconThemeData(color: colors.accent, size: 22),
+        unselectedIconTheme: IconThemeData(color: colors.tertiary, size: 22),
+        selectedLabelTextStyle: TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: colors.accent,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+          color: colors.secondary,
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? Colors.white : colors.surface,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colors.primaryFill
+              : colors.switchOffTrack,
+        ),
+        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: colors.overlay,
+        contentTextStyle: const TextStyle(
+          fontFamily: 'Pretendard',
+          color: Colors.white,
+          fontSize: 13.5,
+        ),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LogosGeometry.subCardRadius),
+        ),
+      ),
+    );
+  }
+}

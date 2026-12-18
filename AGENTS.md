@@ -44,7 +44,7 @@
 | `patch.py` | 디코드된 원본 APK의 smali·매니페스트·버전 |
 | `build_linux.sh` | apktool → patch → javac → d8 |
 
-`ios/`는 `LogosBox.xcodeproj`. 폰 APK에 넣지 않는다. `search-trends/`는 Worker이고 운영 주소는 그 폴더 README에 있다.
+`ios/`는 `LogosBox.xcodeproj`. 폰 APK에 넣지 않는다. `search-trends/`는 Worker이고 운영 주소는 그 폴더 README에 있다. `logosbox_app/`은 원본 APK 의존 없는 독립 멀티플랫폼 Flutter 앱(1단계)이며, `church-tv-mod/`(`5.26.157`)와 병행 유지한다.
 
 ## 플레이어 규칙
 

@@ -1,0 +1,171 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/church_api.dart';
+import '../data/church_guide_api.dart';
+import '../data/models.dart';
+import 'local_store.dart';
+import 'native_bridge.dart';
+import 'playback_controller.dart';
+
+class AppState extends ChangeNotifier {
+  AppState({
+    required this.store,
+    required this.api,
+    required this.guideApi,
+    required this.playback,
+    this.nativeBridge = const NativeBridge(),
+  }) {
+    _themeMode = store.loadThemeMode();
+    _homeLayout = store.loadHomeLayout();
+    _recentSearches = store.loadRecentSearches();
+    _resumeRecords = store.loadResumeMap();
+    _guideFontSize = store.loadGuideFontSize();
+    playback.addListener(_onPlaybackChanged);
+  }
+
+  final LocalStore store;
+  final ChurchApi api;
+  final ChurchGuideApi guideApi;
+  final PlaybackController playback;
+  final NativeBridge nativeBridge;
+
+  late AppThemePreference _themeMode;
+  late List<HomeCardSetting> _homeLayout;
+  late List<String> _recentSearches;
+  late Map<String, ResumeRecord> _resumeRecords;
+  late double _guideFontSize;
+  NativeCapabilities _capabilities = NativeCapabilities.fallback;
+
+  AppThemePreference get themeMode => _themeMode;
+  List<HomeCardSetting> get homeLayout => List.unmodifiable(_homeLayout);
+  List<String> get recentSearches => List.unmodifiable(_recentSearches);
+  Map<String, ResumeRecord> get resumeMap => Map.unmodifiable(_resumeRecords);
+  double get guideFontSize => _guideFontSize;
+  NativeCapabilities get capabilities => _capabilities;
+
+  ThemeMode get materialThemeMode {
+    switch (_themeMode) {
+      case AppThemePreference.system:
+        return ThemeMode.system;
+      case AppThemePreference.light:
+        return ThemeMode.light;
+      case AppThemePreference.dark:
+        return ThemeMode.dark;
+    }
+  }
+
+  List<ResumeRecord> get sortedResumeList {
+    final list = _resumeRecords.values.toList(growable: false);
+    list.sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
+    return list;
+  }
+
+  Future<void> initCapabilities() async {
+    _capabilities = await nativeBridge.getCapabilities();
+    notifyListeners();
+  }
+
+  Future<void> setThemeMode(AppThemePreference mode) async {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    await store.saveThemeMode(mode);
+    notifyListeners();
+  }
+
+  Future<void> cycleThemeMode() async {
+    final next = switch (_themeMode) {
+      AppThemePreference.system => AppThemePreference.light,
+      AppThemePreference.light => AppThemePreference.dark,
+      AppThemePreference.dark => AppThemePreference.system,
+    };
+    await setThemeMode(next);
+  }
+
+  Future<void> setGuideFontSize(double value) async {
+    _guideFontSize = value.clamp(13.0, 24.0);
+    await store.saveGuideFontSize(_guideFontSize);
+    notifyListeners();
+  }
+
+  Future<void> updateHomeLayout(List<HomeCardSetting> next) async {
+    _homeLayout = List<HomeCardSetting>.from(next);
+    await store.saveHomeLayout(_homeLayout);
+    notifyListeners();
+  }
+
+  Future<void> resetHomeLayout() async {
+    final defaults = HomeCardId.values
+        .map((id) => HomeCardSetting(id: id, visible: true))
+        .toList(growable: false);
+    await updateHomeLayout(defaults);
+  }
+
+  bool isCardVisible(HomeCardId id) {
+    for (final item in _homeLayout) {
+      if (item.id == id) return item.visible;
+    }
+    return true;
+  }
+
+  Future<void> rememberSearch(String query) async {
+    _recentSearches = await store.addSearchQuery(query);
+    notifyListeners();
+  }
+
+  Future<void> removeSearch(String query) async {
+    _recentSearches = await store.removeSearchQuery(query);
+    notifyListeners();
+  }
+
+  Future<void> clearSearches() async {
+    await store.clearRecentSearches();
+    _recentSearches = const [];
+    notifyListeners();
+  }
+
+  ResumeRecord? resumeFor(VideoItem video) => _resumeRecords[video.resumeKey];
+
+  Future<void> removeResume(String key) async {
+    await store.removeResumeRecord(key);
+    _resumeRecords = store.loadResumeMap();
+    notifyListeners();
+  }
+
+  Future<void> clearResumeHistory() async {
+    await store.clearResumeRecords();
+    _resumeRecords = {};
+    notifyListeners();
+  }
+
+  Future<void> refreshResumeMap() async {
+    await playback.persistCurrentProgress();
+    _resumeRecords = store.loadResumeMap();
+    notifyListeners();
+  }
+
+  void _onPlaybackChanged() {
+    _resumeRecords = store.loadResumeMap();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    playback.removeListener(_onPlaybackChanged);
+    playback.dispose();
+    super.dispose();
+  }
+}
+
+class AppStateScope extends InheritedNotifier<AppState> {
+  const AppStateScope({
+    super.key,
+    required AppState state,
+    required super.child,
+  }) : super(notifier: state);
+
+  static AppState of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<AppStateScope>();
+    assert(scope != null, 'AppStateScope not found in widget tree');
+    return scope!.notifier!;
+  }
+}

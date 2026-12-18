@@ -1,0 +1,738 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../theme/logos_tokens.dart';
+
+class SanctuaryCard extends StatelessWidget {
+  const SanctuaryCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.backgroundColor,
+    this.borderColor,
+    this.radius = LogosGeometry.cardRadius,
+    this.onTap,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color? backgroundColor;
+  final Color? borderColor;
+  final double radius;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(
+        color: borderColor ?? c.cardBorder,
+        width: LogosGeometry.cardStroke,
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: backgroundColor ?? c.surface,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? Padding(padding: padding, child: child)
+            : InkWell(
+                onTap: onTap,
+                child: Padding(padding: padding, child: child),
+              ),
+      ),
+    );
+  }
+}
+
+class SanctuaryHeader extends StatelessWidget {
+  const SanctuaryHeader({
+    super.key,
+    required this.title,
+    this.onBack,
+    this.trailing,
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(bottom: BorderSide(color: c.separator, width: 1)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 54,
+          child: Row(
+            children: [
+              if (onBack != null)
+                IconButton(
+                  onPressed: onBack,
+                  tooltip: '뒤로',
+                  icon: Icon(Icons.arrow_back_ios_new_rounded, size: 19, color: c.ink),
+                )
+              else
+                const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                    letterSpacing: -0.25,
+                  ),
+                ),
+              ),
+              if (trailing != null) ...[
+                trailing!,
+                const SizedBox(width: 8),
+              ] else
+                const SizedBox(width: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SanctuarySectionHeader extends StatelessWidget {
+  const SanctuarySectionHeader({
+    super.key,
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+    this.compact = false,
+  });
+
+  final String title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Padding(
+      padding: EdgeInsets.only(top: compact ? 8 : 14, bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 13.5 : 16,
+                fontWeight: FontWeight.w700,
+                color: compact ? c.guideOnCanvas : c.ink,
+                letterSpacing: -0.2,
+              ),
+            ),
+          ),
+          if (actionLabel != null && onAction != null)
+            InkWell(
+              onTap: onAction,
+              borderRadius: BorderRadius.circular(10),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 36),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        actionLabel!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: c.accent,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(Icons.chevron_right_rounded, size: 17, color: c.accent),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class SanctuarySegmentOption<T> {
+  const SanctuarySegmentOption({
+    required this.value,
+    required this.label,
+  });
+
+  final T value;
+  final String label;
+}
+
+class SanctuarySegmentBar<T> extends StatelessWidget {
+  const SanctuarySegmentBar({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<SanctuarySegmentOption<T>> options;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.surfaceMuted,
+        borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+        border: Border.all(color: c.cardBorder, width: 1),
+      ),
+      child: Row(
+        children: options.map((opt) {
+          final isSelected = opt.value == selected;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () => onChanged(opt.value),
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: isSelected ? c.surface : Colors.transparent,
+                  borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius - 3),
+                  border: isSelected ? Border.all(color: c.cardBorder, width: 0.8) : null,
+                ),
+                child: Text(
+                  opt.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected ? c.ink : c.secondary,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+class SanctuaryIconTile extends StatelessWidget {
+  const SanctuaryIconTile({
+    super.key,
+    required this.icon,
+    this.size = 36,
+    this.backgroundColor,
+    this.iconColor,
+  });
+
+  final IconData icon;
+  final double size;
+  final Color? backgroundColor;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: backgroundColor ?? c.iconTileBg,
+        borderRadius: BorderRadius.circular(LogosGeometry.iconTileRadius),
+      ),
+      child: Icon(
+        icon,
+        size: size * 0.52,
+        color: iconColor ?? c.iconTileInk,
+      ),
+    );
+  }
+}
+
+class SanctuaryMenuRow extends StatelessWidget {
+  const SanctuaryMenuRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              SanctuaryIconTile(icon: icon),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: c.secondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailing != null)
+                trailing!
+              else if (onTap != null)
+                Icon(Icons.chevron_right_rounded, size: 21, color: c.tertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SanctuaryMenuGroup extends StatelessWidget {
+  const SanctuaryMenuGroup({
+    super.key,
+    required this.children,
+  });
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final items = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      items.add(children[i]);
+      if (i < children.length - 1) {
+        items.add(
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: 62,
+            endIndent: 14,
+            color: c.separator,
+          ),
+        );
+      }
+    }
+    return SanctuaryCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: items,
+      ),
+    );
+  }
+}
+
+class SanctuaryStatusBadge extends StatelessWidget {
+  const SanctuaryStatusBadge({
+    super.key,
+    required this.label,
+    this.highlighted = false,
+    this.showDot = false,
+    this.dotColor,
+  });
+
+  final String label;
+  final bool highlighted;
+  final bool showDot;
+  final Color? dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: highlighted ? c.softRed : c.surfaceMuted,
+        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+        border: Border.all(
+          color: highlighted ? c.softAccentBorder : c.cardBorder,
+          width: 1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showDot) ...[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: dotColor ?? (highlighted ? c.liveDot : c.tertiary),
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: highlighted ? c.accent : c.secondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SanctuaryFilterChip extends StatelessWidget {
+  const SanctuaryFilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Material(
+      color: selected ? c.softRed : c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+        side: BorderSide(
+          color: selected ? c.accent.withValues(alpha: 0.45) : c.cardBorder,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? c.accent : c.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class VideoPosterCard extends StatelessWidget {
+  const VideoPosterCard({
+    super.key,
+    required this.video,
+    required this.onPlay,
+    this.onListen,
+    this.resume,
+    this.compact = false,
+  });
+
+  final VideoItem video;
+  final VoidCallback onPlay;
+  final VoidCallback? onListen;
+  final ResumeRecord? resume;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final hasThumb = video.thumbnail.isNotEmpty;
+    final resumePos = resume != null && resume!.positionMs > 1000 ? resume : null;
+
+    return SanctuaryCard(
+      padding: EdgeInsets.zero,
+      onTap: onPlay,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(LogosGeometry.cardRadius - 1),
+            ),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _PosterArtwork(
+                    imageUrl: hasThumb ? video.thumbnail : '',
+                    startColor: c.posterFallbackStart,
+                    endColor: c.posterFallbackEnd,
+                  ),
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: c.overlay.withValues(alpha: 0.84),
+                        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.play_arrow_rounded, size: 16, color: Colors.white),
+                          SizedBox(width: 3),
+                          Text(
+                            '재생',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (resumePos != null && resumePos.durationMs > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: resumePos.progress,
+                        minHeight: 3.5,
+                        backgroundColor: Colors.black.withValues(alpha: 0.35),
+                        valueColor: AlwaysStoppedAnimation<Color>(c.liveDot),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (resumePos != null) ...[
+                  SanctuaryStatusBadge(
+                    label: '이어보기 ${formatDurationMs(resumePos.positionMs)}',
+                    highlighted: true,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text(
+                  video.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 14.5 : 15.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.32,
+                    color: c.ink,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    if (video.date.isNotEmpty)
+                      Text(
+                        video.date,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: c.secondary,
+                        ),
+                      ),
+                    if (video.date.isNotEmpty && video.category.isNotEmpty)
+                      Text(
+                        '  ·  ',
+                        style: TextStyle(fontSize: 12.5, color: c.tertiary),
+                      ),
+                    if (video.category.isNotEmpty)
+                      Flexible(
+                        child: Text(
+                          video.category,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.tertiary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (onListen != null) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onPlay,
+                          icon: const Icon(Icons.play_circle_outline_rounded, size: 17),
+                          label: const Text('영상 보기'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onListen,
+                          icon: const Icon(Icons.headphones_rounded, size: 17),
+                          label: const Text('듣기 모드'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PosterArtwork extends StatelessWidget {
+  const _PosterArtwork({
+    required this.imageUrl,
+    required this.startColor,
+    required this.endColor,
+  });
+
+  final String imageUrl;
+  final Color startColor;
+  final Color endColor;
+
+  Widget _fallback() {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [startColor, endColor],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.menu_book_rounded,
+        size: 42,
+        color: Colors.white.withValues(alpha: 0.42),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (imageUrl.isEmpty) return _fallback();
+    return Image.network(
+      imageUrl,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => _fallback(),
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            _fallback(),
+            Container(color: Colors.black.withValues(alpha: 0.08)),
+          ],
+        );
+      },
+    );
+  }
+}
+
+String formatDurationMs(int ms) {
+  final clamped = ms < 0 ? 0 : ms;
+  final totalSec = clamped ~/ 1000;
+  final hours = totalSec ~/ 3600;
+  final minutes = (totalSec % 3600) ~/ 60;
+  final seconds = totalSec % 60;
+  String two(int n) => n.toString().padLeft(2, '0');
+  if (hours > 0) return '$hours:${two(minutes)}:${two(seconds)}';
+  return '${two(minutes)}:${two(seconds)}';
+}
