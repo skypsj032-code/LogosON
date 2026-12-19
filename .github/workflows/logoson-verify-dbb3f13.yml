@@ -1,0 +1,31 @@
+name: LogosOn Android integration check
+on:
+  push:
+    branches: [logosbox/android]
+    paths: [.github/workflows/logoson-verify-dbb3f13.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.before == 'dbb3f13f7946bb13d9d9e624bd6858431699bcd1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: logosbox_app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Flutter stable
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build apk --debug
+        if: success() || failure()
