@@ -1404,8 +1404,12 @@ public final class MobileHomeActivity extends Activity {
     static final String CTS_LIVE_URL="https://video.cdn.cts.tv/index.m3u8";
     static final String CTS_LIVE_TITLE="CTS 기독교TV";
 
+    static boolean hasTvEngine(){
+        try { Class.forName("yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity",false,MobileHomeActivity.class.getClassLoader()); return true; }
+        catch (ClassNotFoundException unavailable) { return false; }
+    }
     String playbackActivityName(){
-        if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")))
+        if("tv".equals(AppSettings.get(this,AppSettings.PLAYBACK_ENGINE,"mobile")) && hasTvEngine())
             return "yonsei_church.yonsei.tv.view.playback.activity.PlaybackActivity";
         return "com.church.recordmod.MobilePlayerActivity";
     }
@@ -1439,9 +1443,23 @@ public final class MobileHomeActivity extends Activity {
                 PlaybackSessionService.command(this,PlaybackSessionService.ACTION_STOP);
         }catch(Exception e){Toast.makeText(this,"영상 재생 오류",Toast.LENGTH_LONG).show();}
     }
+    public static final class StandaloneItem implements Serializable {
+        private static final long serialVersionUID=1L;
+        public String date,nextseq,nexttitle,nexturl,seq,thumbnail,title,url;
+        public String getUrl(){return url;}
+        public String getTitle(){return title;}
+        public String getDate(){return date;}
+        public String getSeq(){return seq;}
+        public String getThumbnail(){return thumbnail;}
+        public String getNexturl(){return nexturl;}
+        public String getNexttitle(){return nexttitle;}
+        public String getNextseq(){return nextseq;}
+    }
     static Intent videoIntent(Context context,Class<?> player,JSONObject data,String key,String group,int index)
             throws ReflectiveOperationException{
-        Class<?> cl=Class.forName("yonsei_church.yonsei.tv.api.vo.VideoItem");
+        Class<?> cl;
+        try { cl=Class.forName("yonsei_church.yonsei.tv.api.vo.VideoItem"); }
+        catch (ClassNotFoundException standalone) { cl=StandaloneItem.class; }
         Object obj=cl.newInstance();
         String[] names={"date","nextseq","nexttitle","nexturl","seq","thumbnail","title","url"};
         for(String name:names){

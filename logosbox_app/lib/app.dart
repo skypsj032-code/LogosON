@@ -26,7 +26,7 @@ class LogosBoxApp extends StatelessWidget {
         animation: appState,
         builder: (context, _) {
           return MaterialApp(
-            title: '로고스박스',
+            title: '로고스온',
             debugShowCheckedModeBanner: false,
             theme: LogosTheme.build(Brightness.light),
             darkTheme: LogosTheme.build(Brightness.dark),

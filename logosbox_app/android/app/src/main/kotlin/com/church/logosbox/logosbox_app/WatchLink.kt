@@ -1,6 +1,9 @@
 package com.church.logosbox.logosbox_app
 
 import android.content.Context
+import com.church.recordmod.RecordingService
+import com.church.recordmod.PlaybackSessionService
+import com.church.recordmod.WearRecordingService
 import android.os.*
 import com.google.android.gms.tasks.*
 import com.google.android.gms.wearable.*
@@ -34,6 +37,11 @@ class WatchLink : WearableListenerService() {
         val main = Handler(Looper.getMainLooper())
         main.post {
             try {
+                val nativePlayer = PlaybackSessionService.hasSession()
+                if (RecordingService.activeNow || (nativePlayer && !LiveCaptureService.isBusy() && cmd != "start")) {
+                    answer.trySetResult(WearRecordingService.handleCommand(this,cmd))
+                    return@post
+                }
                 val supported = Build.VERSION.SDK_INT >= 29
                 var queued = false
                 var detail = "휴대폰 연결됨"
@@ -43,12 +51,15 @@ class WatchLink : WearableListenerService() {
                 } else if (cmd.startsWith("save:") && supported) {
                     queued = LiveCaptureService.watchSave(this,cmd.substring(5).toLongOrNull() ?: 0L)
                     detail = if (queued) "저장 중" else "녹음 상태를 다시 확인해 주세요."
-                } else if (cmd.startsWith("discard:")) detail = "휴대폰에서 확인해 주세요."
+                } else if (cmd.startsWith("discard:") && supported) {
+                    queued = LiveCaptureService.discard(cmd.substringAfter(':').toLongOrNull() ?: 0L)
+                    detail = if (queued) "저장 없이 취소 중" else "현재 녹음 상태를 다시 확인해 주세요."
+                }
                 fun respond(data: Map<*,*>?) {
                     if (answer.task.isComplete) return
                     val reply = JSONObject().put("state",LiveCaptureService.watchState())
                         .put("detail",detail).put("token",LiveCaptureService.token())
-                        .put("queued",queued).put("canDiscard",false).put("canList",supported)
+                        .put("queued",queued).put("canDiscard",LiveCaptureService.watchState() == "audio").put("canList",supported)
                         .put("player",data?.get("player") ?: "idle")
                         .put("title",data?.get("title") ?: "")
                         .put("seekable",data?.get("seekable") == true)

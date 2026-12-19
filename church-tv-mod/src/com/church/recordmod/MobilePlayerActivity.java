@@ -156,7 +156,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             recordAction.setTag(icon);
         }
         LogosIcons.start(recordAction,icon);
-        recordAudio.setVisibility(active?View.GONE:View.VISIBLE);
+        recordAudio.setVisibility(active||(!live&&!MobileHomeActivity.hasTvEngine())?View.GONE:View.VISIBLE);
         recordDiscard.setVisibility(active&&!saving?View.VISIBLE:View.GONE);
         // One length for video and audio (audio_duration_minutes); hidden while recording.
         boolean captureEnabled=AppSettings.enabled(this,AppSettings.AUDIO_RECORD)||
@@ -1201,7 +1201,7 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         prepared=false;
         refreshPlaybackButton();
         if(!PlaybackSource.supported(uri)){
-            showProblem("이 화면에서 영상을 열 수 없어요. 재생 옵션에서 기존 TV 화면으로 열어 보세요.");
+            showProblem(MobileHomeActivity.hasTvEngine()?"이 화면에서 영상을 열 수 없어요. 재생 옵션에서 기존 TV 화면으로 열어 보세요.":"이 영상을 열 수 없어요. 방송 상태를 확인해 주세요.");
             return;
         }
         try{
@@ -1405,6 +1405,9 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
         }catch(Exception e){Toast.makeText(this,"기존 TV 화면을 열지 못했어요",Toast.LENGTH_SHORT).show();}
     }
     private boolean canRecord(boolean voice){
+        if(voice && !live && !MobileHomeActivity.hasTvEngine()){
+            toast("라이브 방송에서만 녹음할 수 있어요");return false;
+        }
         if(!AppSettings.enabled(this,voice?AppSettings.AUDIO_RECORD:AppSettings.VIDEO_RECORD)){
             toast("설정에서 해당 녹화 기능이 꺼져 있어요");return false;
         }
@@ -1619,11 +1622,15 @@ public final class MobilePlayerActivity extends Activity implements FullscreenPl
             .setNegativeButton("취소",null).show();
     }
     private void showPlayerMenu(){
+        final boolean tvAvailable=MobileHomeActivity.hasTvEngine();
         String[] items=live?new String[]{"화면 회전","기존 TV 화면으로 열기","재생 설정","재생 종료"}:
             new String[]{"화면 회전","10초 뒤로","기존 TV 화면으로 열기","재생 설정","재생 종료"};
+        if(!tvAvailable)items=live?new String[]{"화면 회전","재생 설정","재생 종료"}:
+            new String[]{"화면 회전","10초 뒤로","재생 설정","재생 종료"};
         AppleStyle.dialogBuilder(this,"재생 옵션")
             .setItems(items,(dialog,which)->{
                 if(live&&which>0)which++;
+                if(!tvAvailable&&which>=2)which++;
                 if(which==0)AppSettings.switchOrientation(this);
                 else if(which==1){
                     if(video!=null)video.seekTo(Math.max(0,video.getCurrentPosition()-10000));

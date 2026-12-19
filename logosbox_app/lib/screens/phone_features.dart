@@ -1,0 +1,54 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import '../data/models.dart';
+import '../services/app_state.dart';
+
+const _bridge = MethodChannel('com.church.logosbox/native_engine');
+
+Map<String, Object> _metadata(VideoItem item) => {
+  'url': item.url, 'title': item.title, 'date': item.date, 'seq': item.seq,
+  'alternate': item.detailUrl, 'thumbnail': item.thumbnail,
+};
+
+Future<void> phonePage(BuildContext context, String page, {Uri? uri, String? title}) async {
+  final playback = AppStateScope.of(context).playback;
+  final item = playback.currentVideo;
+  final resume = playback.isPlaying && (page == 'player' || page == 'home' || page == 'saved');
+  try {
+    if (resume) await playback.togglePlayPause();
+    if (!context.mounted) return;
+    await _bridge.invokeMethod<bool>('phonePage', {
+      'page': page,
+      if (uri != null) 'uri': uri.toString(),
+      if (title != null) 'title': title,
+      if (page == 'player' && item != null) ...{
+        ..._metadata(item), 'position': playback.position.inMilliseconds,
+        'duration': playback.duration.inMilliseconds, 'live': playback.isLive,
+      },
+    });
+  } catch (_) {
+    if (resume && item == playback.currentVideo && !playback.isPlaying) await playback.togglePlayPause();
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('화면을 열지 못했어요. 다시 시도해 주세요.')));
+  }
+}
+
+Future<void> queueMedia(BuildContext context, VideoItem video) async {
+  final choice = await showDialog<String>(context: context, builder: (d) => AlertDialog(
+    title: const Text('백그라운드 다운로드'),
+    content: Text('${video.title}\n\n화면을 닫아도 계속 받아요. Wi-Fi 전용 설정은 더보기에서, 진행 상황과 다시 시도는 보관함의 파일 관리에서 확인하세요.'),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+      TextButton(onPressed: () => Navigator.pop(d,'audio'), child: const Text('음성만')),
+      TextButton(onPressed: () => Navigator.pop(d,'video'), child: const Text('영상')),
+    ],
+  ));
+  if (choice == null || !context.mounted) return;
+  String? message;
+  try {
+    message = await _bridge.invokeMethod<String>('queueDownload',
+        {..._metadata(video), 'audio': choice == 'audio'});
+  } on PlatformException { message = null; }
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message ?? '다운로드를 시작하지 못했어요.')));
+}

@@ -59,6 +59,8 @@ public class RecordingService extends Service {
     static final String AUDIO_FOLDER="연세중앙교회 녹음";
     static final String OWNED_FINISHED_MEDIA=MediaStore.MediaColumns.RELATIVE_PATH+" = ? AND "+
         MediaStore.MediaColumns.OWNER_PACKAGE_NAME+" = ? AND "+MediaStore.MediaColumns.IS_PENDING+" = 0";
+    public interface CaptureGuard { boolean otherCaptureActive(); }
+    public static volatile CaptureGuard captureGuard;
     public static volatile boolean activeNow=false;
     public static volatile boolean recordingAudioNow=false;
     public static volatile boolean finishingNow=false;
@@ -196,7 +198,7 @@ public class RecordingService extends Service {
         if(!ACTION_START.equals(intent.getAction()))return START_NOT_STICKY;
         // Stopping capture starts a potentially long finalization. Do not let
         // another request reuse this service while that worker still owns it.
-        if(running||activeNow||task!=null){
+        if(running||activeNow||task!=null||(captureGuard!=null&&captureGuard.otherCaptureActive())){
             int skipped=intent.getIntExtra(EXTRA_SCHEDULE_ID,-1);
             if(skipped>=0)ScheduledRecordingManager.reportSkipped(this,skipped,
                 "다른 녹화가 진행 중이거나 저장 중이어서 예약을 시작하지 못했어요");
@@ -212,6 +214,10 @@ public class RecordingService extends Service {
         fromQuickWidget=intent.hasExtra(EXTRA_WIDGET_DURATION_MINUTES);
         int configured=intent.getIntExtra(EXTRA_WIDGET_DURATION_MINUTES,0);
         String recordMode=intent.getStringExtra(EXTRA_MODE);
+        if(!sourceIsLive && MODE_AUDIO.equals(recordMode) && !MobileHomeActivity.hasTvEngine()){
+            abortStartWithoutCapture("라이브 방송에서만 녹음할 수 있어요");
+            return START_NOT_STICKY;
+        }
         captureLimitMinutes=RecordingLimitPolicy.resolveMinutes(scheduleId>=0,fromQuickWidget,configured,
             MODE_AUDIO.equals(recordMode),AppSettings.audioDuration(this),AppSettings.widgetDuration(this));
         // Calendar reservations stop at their own absolute end time.

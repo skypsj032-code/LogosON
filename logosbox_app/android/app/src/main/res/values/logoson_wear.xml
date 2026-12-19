@@ -1,5 +1,3 @@
 <resources>
-    <string-array name="android_wear_capabilities" translatable="false">
-        <item>logosbox_phone_recording</item>
-    </string-array>
+    <!-- android_wear_capabilities is shared with the native phone resources in values/wear.xml. -->
 </resources>

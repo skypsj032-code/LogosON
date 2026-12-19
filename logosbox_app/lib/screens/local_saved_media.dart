@@ -1,3 +1,4 @@
+import 'phone_features.dart';
 import 'media_tools.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -72,6 +73,14 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                           )
                         else
                           const Icon(Icons.headphones, size: 60),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.more_horiz),
+                          label: const Text('이름 변경·공유·다른 앱으로 열기'),
+                          onPressed: () async {
+                            await _player.pause();
+                            if (context.mounted) await phonePage(context, 'saved', uri: widget.uri, title: widget.title);
+                          },
+                        ),
                         if (!widget.video && end > 0)
                           OutlinedButton.icon(
                             icon: const Icon(Icons.content_cut),

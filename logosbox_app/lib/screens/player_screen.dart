@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'phone_features.dart';
 import 'media_tools.dart';
 import 'scheduled_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +24,45 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _showOverlay = true;
   bool _fullscreen = false;
   double? _scrubMs;
+  static const _channel = MethodChannel('com.church.logosbox/native_engine');
+  bool _locked = false, _gestures = true, _left = false, _changedLight = false;
+  int _jump = 0;
+  double _level = 1;
+  String? _hint;
+  Timer? _hide;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _gestures = p.getBool('videoGestures') ?? true);
+    });
+  }
+
+  void _notice(String value) {
+    if (!mounted) return;
+    setState(() => _hint = value);
+    _hide?.cancel();
+    _hide = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _hint = null);
+    });
+  }
+
+  Future<void> _light(double? step) async {
+    try {
+      _changedLight = step != null;
+      final value = await _channel.invokeMethod<int>('videoBrightness', {'step': step});
+      if (value != null && mounted) _notice('밝기 $value%');
+    } on PlatformException { _notice('밝기를 조절하지 못했어요.'); }
+      on MissingPluginException { return; }
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    if (_changedLight) unawaited(_light(null));
+    super.dispose();
+  }
 
   static const _speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -65,6 +108,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final captureSource = playback.liveAudioSource;
     final ctrl = playback.controller;
     final ready = ctrl != null && ctrl.value.isInitialized;
+    final allowDrag = _fullscreen && !_locked && _gestures && ready &&
+        !playback.audioOnly && state.capabilities.sdkInt >= 24;
     final durMs = playback.duration.inMilliseconds;
     final rawPosMs = playback.position.inMilliseconds;
     final displayPosMs =
@@ -72,7 +117,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     return Scaffold(
       backgroundColor: _fullscreen ? c.overlay : c.canvas,
-      body: Column(
+      body: Stack(fit: StackFit.expand, children: [
+        AbsorbPointer(absorbing: _locked, child: Column(
         children: [
           Container(
             color: c.overlay,
@@ -185,8 +231,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                       child: AspectRatio(
                         aspectRatio: 16 / 9,
-                        child: GestureDetector(
-                          onTap: () =>
+                        child: LayoutBuilder(builder: (context, box) => GestureDetector(
+                          onDoubleTapDown: _gestures && !_locked && ready && !playback.isLive
+                            ? (d) => _jump = d.localPosition.dx < box.maxWidth/2 ? -10 : 10 : null,
+                          onDoubleTap: _gestures && !_locked && ready && !playback.isLive ? () {
+                            playback.skipBy(Duration(seconds: _jump));
+                            _notice(_jump < 0 ? '10초 뒤로' : '10초 앞으로');
+                          } : null,
+                          onVerticalDragStart: allowDrag ? (d) {
+                            _left = d.localPosition.dx < box.maxWidth/2;
+                            _level = ctrl?.value.volume ?? 1.0;
+                          } : null,
+                          onVerticalDragUpdate: allowDrag ? (d) {
+                            final step = -d.delta.dy / box.maxHeight;
+                            if (_left) {
+                              _light(step);
+                            } else {
+                              _level = (_level + step).clamp(0.0,1.0).toDouble();
+                              ctrl?.setVolume(_level);
+                              _notice('영상 소리 ${(_level * 100).round()}%');
+                            }
+                          } : null,
+                          onTap: _locked ? null : () =>
                               setState(() => _showOverlay = !_showOverlay),
                           child: Container(
                             color: Colors.black,
@@ -358,10 +424,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                           ] else
                                             const Spacer(),
                                           IconButton(
-                                            onPressed: () => setState(
-                                              () =>
-                                                  _fullscreen = !_fullscreen,
-                                            ),
+                                            onPressed: () {
+                                              if (_changedLight) _light(null);
+                                              setState(() => _fullscreen = !_fullscreen);
+                                            },
                                             tooltip: _fullscreen
                                                 ? '기본 화면'
                                                 : '전체화면',
@@ -382,10 +448,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                       ),
                                     ),
                                   ),
+                                if (_hint != null)
+                                  IgnorePointer(child: Center(child: Container(
+                                    color: Colors.black87, padding: const EdgeInsets.all(10),
+                                    child: Text(_hint!,style: const TextStyle(color: Colors.white))))),
                               ],
                             ),
                           ),
-                        ),
+                        )),
                       ),
                     ),
                   ),
@@ -498,6 +568,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 ),
                               ],
                             ),
+                            SwitchListTile(
+                              title: const Text('재생 제스처'),
+                              subtitle: const Text('두 번 눌러 10초 이동 · 전체화면 왼쪽 밝기, 오른쪽 소리'),
+                              value: _gestures,
+                              onChanged: (value) async {
+                                setState(() => _gestures = value);
+                                final prefs = await SharedPreferences.getInstance();
+                                await prefs.setBool('videoGestures',value);
+                              },
+                            ),
+                            if (state.capabilities.sdkInt >= 24)
+                              OutlinedButton.icon(
+                                onPressed: () => phonePage(context, 'player'),
+                                icon: const Icon(Icons.fullscreen),
+                                label: const Text('고급 플레이어 · 제스처와 화면 잠금'),
+                              ),
+                            if (!playback.isLive && state.capabilities.sdkInt >= 24)
+                              OutlinedButton.icon(
+                                onPressed: () => queueMedia(context, video),
+                                icon: const Icon(Icons.download),
+                                label: const Text('백그라운드 다운로드'),
+                              ),
                             if (!playback.isLive && state.capabilities.sdkInt >= 29)
                               OfflineButton(key: ValueKey(video.url), url: video.url, title: video.title),
                             if (state.capabilities.sdkInt >= 29 && captureSource != null)
@@ -511,7 +603,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
         ],
-      ),
+        )),
+        if (_fullscreen && (_locked || _showOverlay))
+          Positioned(left: 8, top: 60, child: SafeArea(child: Material(
+            color: Colors.black54, shape: const CircleBorder(),
+            child: IconButton(
+              tooltip: _locked ? '화면 잠금 해제' : '화면 잠금',
+              icon: Icon(_locked ? Icons.lock : Icons.lock_open, color: Colors.white),
+              onPressed: () => setState(() {
+                _locked = !_locked;
+                _showOverlay = !_locked;
+              }),
+            ),
+          ))),
+      ]),
     );
   }
 }

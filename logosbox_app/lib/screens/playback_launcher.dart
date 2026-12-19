@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -14,7 +15,17 @@ Future<void> openPlaybackScreen(
 }) async {
   final state = AppStateScope.of(context);
   final saved = isLive ? null : state.resumeFor(video);
-  final effectiveStart = startAtMs ?? saved?.positionMs;
+  var effectiveStart = startAtMs ?? saved?.positionMs;
+  if (!isLive && effectiveStart == null && state.capabilities.sdkInt >= 24) {
+    try {
+      effectiveStart = await const MethodChannel('com.church.logosbox/native_engine')
+          .invokeMethod<int>('phoneResume', {
+            'seq': video.seq, 'alternate': video.detailUrl, 'url': video.url, 'date': video.date,
+          });
+    } on PlatformException { effectiveStart = null; }
+      on MissingPluginException { effectiveStart = null; }
+    if (!context.mounted) return;
+  }
   // Open route immediately so feedback feels instant while stream loads.
   final navigator = Navigator.of(context);
   final openFuture = state.playback.open(

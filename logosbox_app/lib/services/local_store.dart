@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +20,34 @@ class LocalStore {
   static const _kGuideFontSize = 'logosbox.guide_font_size';
 
   static Future<LocalStore> open() async {
-    return LocalStore(await SharedPreferences.getInstance());
+    final prefs = await SharedPreferences.getInstance();
+    const done = 'logoson.phone_options_imported_v1';
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
+        prefs.getBool(done) != true) {
+      try {
+        const channel = MethodChannel('com.church.logosbox/native_engine');
+        final old = await channel.invokeMapMethod<String,dynamic>('oldPhoneOptions');
+        final cards = (old?['cards'] as List?)?.whereType<String>().toList();
+        final history = (old?['history'] as List?)?.whereType<String>().toList();
+        if (cards != null && cards.isNotEmpty && !prefs.containsKey(_kHomeOrder) &&
+            !prefs.containsKey(_kHomeHidden)) {
+          await prefs.setStringList(_kHomeOrder, cards);
+          await prefs.setStringList(_kHomeHidden, [
+            for (final id in ['live','guide','news','newspaper','feed'])
+              if (!cards.contains(id)) id,
+          ]);
+        }
+        if (history != null && history.isNotEmpty && !prefs.containsKey(_kRecentSearches)) {
+          await prefs.setStringList(_kRecentSearches, history);
+        }
+        if (old != null) await prefs.setBool(done, true);
+      } on MissingPluginException {
+        // An older host can still open its current preferences.
+      } on PlatformException {
+        // Retry on the next launch without changing native preferences.
+      }
+    }
+    return LocalStore(prefs);
   }
 
   AppThemePreference loadThemeMode() {

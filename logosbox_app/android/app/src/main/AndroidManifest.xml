@@ -9,9 +9,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <application
         android:label="로고스온"
-        android:name="${applicationName}"
+        android:name="com.church.recordmod.LogosApp"
         android:icon="@mipmap/ic_launcher">
         <service android:name=".ScheduledAudio" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
@@ -47,14 +50,199 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+
         </activity>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <receiver android:name="com.church.recordmod.RecordingAlarmReceiver"
+                  android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name="com.church.recordmod.ChurchWidgetActionReceiver"
+                  android:exported="false" />
+        <receiver android:name="com.church.recordmod.ChurchQuickWidget"
+                  android:exported="true"
+                  android:label="로고스온 빠른 실행">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                       android:resource="@xml/church_widget_info"/>
+        </receiver>
+        <receiver android:name="com.church.recordmod.ChurchWatchWidget"
+                  android:exported="true" android:label="로고스온 시청">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                       android:resource="@xml/church_widget_watch_info"/>
+        </receiver>
+        <receiver android:name="com.church.recordmod.ChurchRecordingWidget"
+                  android:exported="true" android:label="로고스온 녹화·녹음">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                       android:resource="@xml/church_widget_recording_info"/>
+        </receiver>
+        <activity android:name="com.church.recordmod.WidgetDurationActivity"
+                  android:exported="false"
+                  android:taskAffinity="${applicationId}.widget"
+                  android:screenOrientation="portrait"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="위젯 녹화시간" />
+        <activity android:name="com.church.recordmod.RecordingScheduleActivity"
+                  android:exported="false"
+                  android:taskAffinity="${applicationId}.widget"
+                  android:screenOrientation="portrait"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="자동 예약 녹화" />
+
+        <service android:name="com.church.recordmod.RecordingService"
+                 android:exported="false" android:foregroundServiceType="mediaProcessing" />
+        <activity android:name="com.church.recordmod.RecordingDiscardActivity"
+                  android:exported="false"
+                  android:taskAffinity="${applicationId}.recordingConfirm"
+                  android:excludeFromRecents="true"
+                  android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+                  android:label="저장 없이 취소" />
+        <service android:name="com.church.recordmod.OfflineDownloadService"
+                 android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="com.church.recordmod.NotebookWorkService"
+                 android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="com.church.recordmod.BackgroundAudioService"
+                 android:exported="false" android:foregroundServiceType="mediaPlayback" />
+
+        <service android:name="com.church.recordmod.PlaybackSessionService"
+                 android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name="com.church.recordmod.RecordingNameActivity"
+                 android:exported="false"
+                 android:resizeableActivity="true"
+                 android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                 android:screenOrientation="unspecified"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                 android:label="녹화 파일 이름 정하기" />
+        <activity android:name="com.church.recordmod.RecordingLibraryActivity"
+                 android:exported="false"
+                 android:taskAffinity="${applicationId}.widget"
+                 android:resizeableActivity="true"
+                 android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                 android:screenOrientation="unspecified"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                 android:label="녹화 보관함" />
+        <activity android:name="com.church.recordmod.NotebookShareActivity"
+                 android:exported="false"
+                 android:resizeableActivity="true"
+                 android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                 android:screenOrientation="unspecified"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                 android:label="NotebookLM 말씀 정리" />
+        <provider android:name="com.church.recordmod.SavedPlaybackProvider"
+                  android:authorities="${applicationId}.savedplayback"
+                  android:exported="false"
+                  android:grantUriPermissions="true" />
+        <provider android:name="com.church.recordmod.AppLogProvider"
+                  android:authorities="${applicationId}.logprovider"
+                  android:exported="false"
+                  android:grantUriPermissions="true" />
+        <receiver android:name="com.church.recordmod.PipCloseReceiver"
+                  android:exported="false" />
+        <activity android:name="com.church.recordmod.AudioEditorActivity"
+                 android:exported="false"
+                 android:resizeableActivity="true"
+                 android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                 android:screenOrientation="unspecified"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                 android:label="음악 파형 편집" />
+        <activity android:name="com.church.recordmod.RecordedMediaActivity"
+                 android:launchMode="singleTop"
+                 android:exported="false" android:supportsPictureInPicture="true"
+                 android:resizeableActivity="true"
+                 android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                 android:screenOrientation="unspecified"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                 android:label="저장 영상 재생" />
+        <activity android:name="com.church.recordmod.MobilePlayerActivity"
+                  android:launchMode="singleTop"
+                  android:exported="false"
+                  android:screenOrientation="unspecified"
+                  android:supportsPictureInPicture="true"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="영상 재생" />
+        <activity android:name="com.church.recordmod.SetupGuideActivity"
+                  android:exported="false"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:screenOrientation="unspecified"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="기본 설정" />
+        <activity android:name="com.church.recordmod.CoverNowPlayingActivity"
+                  android:launchMode="singleTop"
+                  android:exported="false"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:screenOrientation="unspecified"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="지금 재생 중" />
+        <activity android:name="com.church.recordmod.MobileHomeActivity"
+                  android:launchMode="singleTop"
+                  android:exported="false"
+                  android:screenOrientation="unspecified"
+                  android:supportsPictureInPicture="true"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:windowSoftInputMode="adjustResize"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="로고스온" />
+        <activity android:name="com.church.recordmod.SettingsActivity"
+                  android:exported="false"
+                  android:resizeableActivity="true"
+                  android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+                  android:screenOrientation="unspecified"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="설정" />
+        <activity android:name="com.church.recordmod.ChurchGuideActivity"
+                  android:exported="false"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="교회 안내" />
+        <activity android:name="com.church.recordmod.ShortcutActivity"
+                  android:exported="true" android:excludeFromRecents="true"
+                  android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+                  android:label="로고스온 바로가기" />
+
+        <activity-alias android:name="com.church.recordmod.IconRecord"
+            android:targetActivity="com.church.logosbox.logosbox_app.MainActivity"
+            android:enabled="true" android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="로고스온">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/logos_shortcuts" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.church.recordmod.IconOriginal"
+            android:targetActivity="com.church.logosbox.logosbox_app.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="로고스온">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/logos_shortcuts" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
     <queries>
         <intent>

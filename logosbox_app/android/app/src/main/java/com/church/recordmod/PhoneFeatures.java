@@ -1,0 +1,71 @@
+package com.church.recordmod;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import java.util.Map;
+
+/** Android feature entry points. Only known components and app-owned downloads are accepted. */
+public final class PhoneFeatures {
+    private PhoneFeatures() {}
+    private static String text(Map<?,?> args,String key) {
+        Object value=args.get(key);
+        return value instanceof String?(String)value:"";
+    }
+    private static int ms(Map<?,?> args,String key) {
+        Object value=args.get(key);
+        return value instanceof Number? (int)Math.max(0L,Math.min(Integer.MAX_VALUE,((Number)value).longValue())):0;
+    }
+    private static String remote(Map<?,?> args) {
+        String url=text(args,"url");
+        Uri uri=Uri.parse(url);
+        if(!("https".equals(uri.getScheme())||"http".equals(uri.getScheme()))||uri.getHost()==null)
+            throw new IllegalArgumentException("Invalid media URL");
+        return url;
+    }
+    public static String download(Context c,Map<?,?> args) {
+        return OfflineDownloadService.request(c,remote(args),text(args,"title"),text(args,"date"),
+            text(args,"thumbnail"),text(args,"seq"),text(args,"alternate"),Boolean.TRUE.equals(args.get("audio")));
+    }
+    public static void open(Activity c,Map<?,?> args) {
+        Intent intent;
+        switch(text(args,"page")) {
+            case "home": intent=new Intent(c,MobileHomeActivity.class); break;
+            case "settings": intent=new Intent(c,SettingsActivity.class); break;
+            case "library": intent=new Intent(c,RecordingLibraryActivity.class); break;
+            case "notebook": intent=new Intent(c,RecordingLibraryActivity.class).putExtra("notebook_select",true); break;
+            case "timer": intent=new Intent(c,RecordingScheduleActivity.class); break;
+            case "saved": {
+                Uri uri=Uri.parse(text(args,"uri"));
+                if(!"content".equals(uri.getScheme())) throw new IllegalArgumentException();
+                if((c.getPackageName()+".savedmedia").equals(uri.getAuthority())) {
+                    uri=uri.buildUpon().authority(SavedPlaybackProvider.AUTHORITY).build();
+                    if(OfflineStore.find(c,uri)==null) throw new IllegalArgumentException();
+                } else if(!"media".equals(uri.getAuthority())) throw new IllegalArgumentException();
+                intent=new Intent(c,RecordedMediaActivity.class)
+                    .putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,uri.toString())
+                    .putExtra(RecordedMediaActivity.EXTRA_FILENAME,text(args,"title"))
+                    .putExtra(RecordedMediaActivity.EXTRA_MIME,c.getContentResolver().getType(uri));
+                break;
+            }
+            case "player": {
+                String url=remote(args),title=text(args,"title"),date=text(args,"date");
+                boolean live=Boolean.TRUE.equals(args.get("live"));
+                intent=new Intent(c,MobilePlayerActivity.class)
+                    .putExtra(live?"liveUrl":"bannerUrl",url)
+                    .putExtra("session_title",title).putExtra("session_date",date)
+                    .putExtra("offline_title",title).putExtra("offline_thumbnail",text(args,"thumbnail"))
+                    .putExtra("offline_id",text(args,"seq")).putExtra("offline_alt",text(args,"alternate"));
+                int pos=ms(args,"position"), duration=ms(args,"duration");
+                if(!live && SermonPlaybackResume.meaningful(pos,duration)) {
+                    String key=SermonPlaybackResume.key(text(args,"seq"),text(args,"alternate"),url,date);
+                    if(!key.isEmpty()) SermonPlaybackResume.save(c,key,pos,duration);
+                }
+                break;
+            }
+            default: throw new IllegalArgumentException("Unknown page");
+        }
+        c.startActivity(intent);
+    }
+}

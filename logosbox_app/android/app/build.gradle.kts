@@ -19,6 +19,13 @@ val resolvedVersionName = sharedVersionProps.getProperty("versionName")
     ?: flutter.versionName
 
 android {
+    // Compile the same native features as the phone APK, without apktool or the TV APK.
+    val phone = rootProject.file("../../church-tv-mod")
+    sourceSets.getByName("main") {
+        java.srcDir(phone.resolve("src"))
+        java.srcDir(phone.resolve("wear/src/shared/java"))
+        res.srcDir(phone.resolve("android-res"))
+    }
     namespace = "com.church.logosbox.logosbox_app"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
@@ -52,16 +59,21 @@ android {
                 storePassword = keystorePassword
                 keyAlias = keyAliasName
                 keyPassword = keyAliasPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
 
     buildTypes {
         release {
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("logosboxRelease")
             } else {
-                signingConfigs.getByName("debug")
+                null // Never sign an upgrade with a development certificate.
             }
         }
     }
@@ -78,5 +90,8 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
 }

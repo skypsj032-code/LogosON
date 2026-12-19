@@ -32,6 +32,7 @@ class _OfflineButtonState extends State<OfflineButton> {
     setState(() => busy = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(switch (result) {
       'ok' => '저장 완료 · 보관함에서 새로고침해 주세요.',
+      'wifiOnly' => 'Wi-Fi에 연결한 뒤 다시 시도해 주세요.',
       'unsupported' => '다운로드 가능한 파일 형식이 아니에요.',
       'size' => '2GB를 넘는 파일은 저장할 수 없어요.',
       _ => '저장하지 못했어요. 연결 상태와 저장 공간을 확인해 주세요.',
@@ -39,7 +40,7 @@ class _OfflineButtonState extends State<OfflineButton> {
   }
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
-    icon: const Icon(Icons.download), label: Text(busy ? '저장 중…' : '오프라인 저장'),
+    icon: const Icon(Icons.download), label: Text(busy ? '저장 중…' : '바로 저장 · 앱을 연 상태에서'),
     onPressed: busy ? null : save);
 }
 

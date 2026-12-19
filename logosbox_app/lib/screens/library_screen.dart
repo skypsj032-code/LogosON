@@ -1,3 +1,4 @@
+import 'phone_features.dart';
 import 'live_alarm.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,6 +59,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           TextButton.icon(onPressed: () => Navigator.of(context).push<void>(
                             MaterialPageRoute(builder: (_) => ScheduleList(live: state.capabilities.sdkInt >= 29))),
                             icon: const Icon(Icons.alarm), label: const Text('예약 관리')),
+                        TextButton(onPressed: () => phonePage(context, 'library'),
+                          child: const Text('파일 관리')),
                         const Spacer(),
                         IconButton(tooltip: '저장 파일 새로고침', icon: const Icon(Icons.refresh),
                           onPressed: () => setState(() => _local = state.nativeBridge.listRecordings())),

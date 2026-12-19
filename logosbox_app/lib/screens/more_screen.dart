@@ -1,3 +1,4 @@
+import 'phone_features.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -36,6 +37,22 @@ class MoreScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (state.capabilities.sdkInt >= 24) ...[
+                        const SanctuarySectionHeader(title: '재생 및 저장', compact: true),
+                        SanctuaryMenuGroup(children: [
+                          SanctuaryMenuRow(icon: Icons.home_rounded, title: '기존 로고스박스 홈 열기',
+                            onTap: () => phonePage(context, 'home')),
+                          SanctuaryMenuRow(icon: Icons.settings, title: '플레이어·녹음·다운로드 설정',
+                            onTap: () => phonePage(context, 'settings')),
+                          SanctuaryMenuRow(icon: Icons.folder_open, title: '파일 관리·다운로드 상태',
+                            onTap: () => phonePage(context, 'library')),
+                          SanctuaryMenuRow(icon: Icons.alarm, title: '기존 녹화 예약 관리',
+                            onTap: () => phonePage(context, 'timer')),
+                          SanctuaryMenuRow(icon: Icons.share, title: 'NotebookLM으로 보내기',
+                            onTap: () => phonePage(context, 'notebook')),
+                        ]),
+                        const SizedBox(height: 16),
+                      ],
                       const SanctuarySectionHeader(title: '교회 안내', compact: true),
                       SanctuaryMenuGroup(
                         children: [

@@ -39,6 +39,7 @@ internal object MediaTools {
     }
 
     fun download(c: Context, address: String, title: String): String {
+        if (!com.church.recordmod.AppSettings.downloadWifiAllowed(c)) return "wifiOnly"
         var url = URL(address)
         repeat(5) {
             require(url.protocol == "https" && url.userInfo == null)
@@ -76,6 +77,8 @@ internal object MediaTools {
                         while (true) {
                             val n = input.read(bytes)
                             if (n < 0) break
+                            if (total / 1048576 != (total + n) / 1048576)
+                                check(com.church.recordmod.AppSettings.downloadWifiAllowed(c))
                             total += n
                             check(total <= cap && total <= space)
                             out.write(bytes,0,n)

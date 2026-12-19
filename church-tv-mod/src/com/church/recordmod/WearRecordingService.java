@@ -29,7 +29,7 @@ public final class WearRecordingService extends WearableListenerService {
         TaskCompletionSource<byte[]> reply = new TaskCompletionSource<>();
         main.post(() -> {
             try {
-                reply.setResult(handleCommand(command));
+                reply.setResult(handleCommand(this, command));
             } catch (Exception error) {
                 reply.setException(error);
             }
@@ -42,13 +42,13 @@ public final class WearRecordingService extends WearableListenerService {
         super.onDestroy();
     }
 
-    private byte[] handleCommand(String command) throws Exception {
+    public static byte[] handleCommand(android.content.Context context, String command) throws Exception {
         boolean queued = false;
         String detail = "";
         PlaybackSessionService player = PlaybackSessionService.hasSession() ? PlaybackSessionService.get() : null;
         if (RecordingLink.START.equals(command)) {
             if (!RecordingService.activeNow) {
-                queued = ChurchQuickWidget.handleQuickAction(this, new Intent(ChurchQuickWidget.ACTION_AUDIO));
+                queued = ChurchQuickWidget.handleQuickAction(context, new Intent(ChurchQuickWidget.ACTION_AUDIO));
                 detail = queued ? "휴대폰에 녹음 시작을 요청했어요." : "휴대폰에서 녹음을 시작하지 못했어요.";
             }
         } else if (command.startsWith(RecordingLink.SAVE) || command.startsWith(RecordingLink.DISCARD)) {
@@ -93,7 +93,7 @@ public final class WearRecordingService extends WearableListenerService {
         return reply.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private boolean canSeek(PlaybackSessionService player) {
+    private static boolean canSeek(PlaybackSessionService player) {
         return player != null && player.isPrepared() && !player.isLive() && player.getDuration() > 0;
     }
 }

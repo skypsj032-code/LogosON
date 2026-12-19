@@ -164,7 +164,7 @@ public class SettingsActivity extends Activity {
         root=advanced;
         group=null;
         groupOpen=true;
-        selection("영상 재생 방식","playback_engine",
+        if (MobileHomeActivity.hasTvEngine()) selection("영상 재생 방식","playback_engine",
             new String[]{"휴대폰 전용 플레이어 (권장)","기존 TV용 플레이어"},
             new String[]{"mobile","tv"},
             "TV용 플레이어는 모바일 화면과 일부 녹화 기능이 다를 수 있어요.");

@@ -11,6 +11,7 @@ public final class LogosApp extends Application {
         AppLog.init(this);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity activity, Bundle saved) {
+                if (!activity.getClass().getName().startsWith("com.church.recordmod.")) return;
                 activity.getWindow().getDecorView().post(() -> {
                     boolean fullscreen = activity instanceof FullscreenPlayer.OrientationOwner
                         && ((FullscreenPlayer.OrientationOwner) activity).isFullscreenPlayerActive();

@@ -1,6 +1,7 @@
 package com.church.logosbox.logosbox_app
 
 import android.app.PictureInPictureParams
+import com.church.recordmod.PhoneFeatures
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
@@ -10,6 +11,15 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private var previousBrightness: Float? = null
+    private fun restoreBrightness() {
+        val original = previousBrightness ?: return
+        val params = window.attributes
+        params.screenBrightness = original
+        window.attributes = params
+        previousBrightness = null
+    }
+
     private fun supportsPip(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -22,6 +32,55 @@ class MainActivity : FlutterActivity() {
             CHANNEL_NAME,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "videoBrightness" -> {
+                    val step = call.argument<Number>("step")?.toFloat()
+                    if (step == null) {
+                        restoreBrightness()
+                        result.success(null)
+                    } else {
+                        val params = window.attributes
+                        if (previousBrightness == null) previousBrightness = params.screenBrightness
+                        val base = if (params.screenBrightness < 0f)
+                            android.provider.Settings.System.getInt(contentResolver,
+                                android.provider.Settings.System.SCREEN_BRIGHTNESS,128) / 255f
+                            else params.screenBrightness
+                        params.screenBrightness = (base + step).coerceIn(0.03f,1f)
+                        window.attributes = params
+                        result.success((params.screenBrightness * 100).toInt())
+                    }
+                }
+                "phoneResume" -> {
+                    val key = com.church.recordmod.SermonPlaybackResume.key(
+                        call.argument<String>("seq"),call.argument<String>("alternate"),
+                        call.argument<String>("url"),call.argument<String>("date"))
+                    result.success(com.church.recordmod.SermonPlaybackResume.read(this,key))
+                }
+                "oldPhoneOptions" -> {
+                    val prefs = com.church.recordmod.AppSettings.prefs(this)
+                    val rows = mutableMapOf<String, Any>()
+                    runCatching { prefs.getString("home_cards", null) }.getOrNull()?.let {
+                        rows["cards"] = com.church.recordmod.HomeTransfer.cards(it)
+                    }
+                    runCatching {
+                        val arr = org.json.JSONArray(prefs.getString("video_search_history", "[]") ?: "[]")
+                        rows["history"] = (0 until arr.length()).mapNotNull { arr.opt(it) as? String }
+                            .filter { it.isNotBlank() }.distinct().take(30)
+                    }
+                    result.success(rows)
+                }
+                "phonePage" -> {
+                    try {
+                        PhoneFeatures.open(this, call.arguments as Map<*,*>)
+                        result.success(true)
+                    } catch (_: Exception) { result.error("open_failed","화면을 열 수 없어요.",null) }
+                }
+                "queueDownload" -> {
+                    val app = applicationContext
+                    queries.execute {
+                        try { result.success(PhoneFeatures.download(app, call.arguments as Map<*,*>)) }
+                        catch (_: Exception) { result.error("queue_failed","저장을 시작하지 못했어요.",null) }
+                    }
+                }
                 "liveAlarm" -> result.success(
                     if (Build.VERSION.SDK_INT < 26) mapOf("status" to "error")
                     else try { LiveAlarm.command(this, call) }
