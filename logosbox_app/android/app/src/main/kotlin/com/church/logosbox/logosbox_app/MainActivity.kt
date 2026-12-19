@@ -21,6 +21,11 @@ class MainActivity : FlutterActivity() {
             CHANNEL_NAME,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "scheduledAudio" -> result.success(ScheduledAudio.command(
+                    this, call.argument<String>("op") ?: "",
+                    call.argument<Number>("at")?.toLong() ?: 0L,
+                    call.argument<String>("title") ?: "", call.argument<String>("url") ?: ""
+                ))
                 "getCapabilities" -> {
                     result.success(
                         mapOf(

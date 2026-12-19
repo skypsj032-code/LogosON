@@ -1,3 +1,4 @@
+import 'scheduled_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
@@ -128,6 +129,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ],
                           ),
                         ),
+                        if (!playback.isLive && state.capabilities.sdkInt >= 26)
+                          IconButton(
+                            tooltip: '예약 재생',
+                            onPressed: () => scheduleAudio(context, video.title, video.url),
+                            icon: const Icon(Icons.alarm, color: Colors.white, size: 20),
+                          ),
                         if (!playback.isLive)
                           TextButton(
                             onPressed: () => _cycleSpeed(state),
