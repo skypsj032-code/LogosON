@@ -10,42 +10,100 @@ import java.util.UUID
 
 class LiveAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (Build.VERSION.SDK_INT < 29) return
-        val p = context.getSharedPreferences(KEY, Context.MODE_PRIVATE)
-        val token = p.getString("token", null) ?: return
-        val at = p.getLong("at", 0L)
-        val days = p.getInt("days", 0)
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-            intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
-            intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
-            val next = LiveWeek.restore(System.currentTimeMillis(), at, days,
-                p.getInt("minute", -1), java.time.ZoneId.systemDefault())
-            if (next > 0) install(context, p, next)
-            else p.edit().remove("at").remove("token").putString("last", "late").apply()
+        if (Build.VERSION.SDK_INT < 26) return
+        migratePlayback(context)
+        val now = System.currentTimeMillis()
+        val action = intent.action ?: return
+        val restoring = action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)
+        for (id in ids(context)) {
+            val p = prefs(context, id)
+            val token = p.getString("token", null) ?: continue
+            val at = p.getLong("at", 0L)
+            val days = p.getInt("days", 0)
+            val minute = p.getInt("minute", -1)
+            if (restoring) {
+                val next = LiveWeek.restore(now, at, days, minute, java.time.ZoneId.systemDefault())
+                if (next > 0) install(context, p, next)
+                else p.edit().remove("at").remove("token").putString("last", "late").apply()
+                continue
+            }
+            if (action != token) continue
+            val audio = p.getString("kind", "") == "play"
+            val decision = CapturePlan.decision(at, intent.getLongExtra("at", 0L), now,
+                !audio && LiveCaptureService.isBusy())
+            if (decision == "ignore") return
+            if (days == 0) p.edit().remove("at").remove("token").apply()
+            else install(context, p, LiveWeek.next(now, days, minute, java.time.ZoneId.systemDefault()))
+            p.edit().putString("last", decision).putString("lastToken", token).apply()
+            if (decision != "start") return
+            val status = try {
+                if (audio) {
+                    context.startForegroundService(Intent(context, ScheduledAudio::class.java)
+                        .setAction("queued").putExtra("token", token)
+                        .putExtra("title", p.getString("title", ""))
+                        .putExtra("url", p.getString("url", "")))
+                    "starting"
+                } else {
+                    val source = CaptureSource.parse(p.getString("source", null)) ?: return
+                    val kind = p.getString("kind", "") ?: return
+                    val minutes = p.getInt("minutes", 0)
+                    if (CapturePlan.valid(source.id, kind, minutes))
+                        LiveCaptureService.command(context, source, "start", kind, minutes, token)
+                    else "failed"
+                }
+            } catch (_: Exception) { "failed" }
+            p.edit().putString("last", status).apply()
             return
         }
-        if (intent.action != token) return
-        val source = CaptureSource.parse(p.getString("source", null)) ?: return
-        val kind = p.getString("kind", null) ?: return
-        val minutes = p.getInt("minutes", 0)
-        val action = CapturePlan.decision(at, intent.getLongExtra("at", 0L),
-            System.currentTimeMillis(), LiveCaptureService.isBusy())
-        if (action == "ignore") return
-        if (days != 0) {
-            val next = LiveWeek.next(System.currentTimeMillis(), days,
-                p.getInt("minute", -1), java.time.ZoneId.systemDefault())
-            install(context, p, next)
-        } else p.edit().remove("at").remove("token").apply()
-        p.edit().putString("last", action).apply()
-        if (action != "start") return
-        val status = if (CapturePlan.valid(source.id, kind, minutes))
-            LiveCaptureService.command(context, source, "start", kind, minutes, token)
-        else "failed"
-        p.edit().putString("lastToken", token).putString("last", status).apply()
     }
 
     companion object {
         private const val KEY = "live_alarm_v1"
+        private fun prefs(c: Context, id: String) =
+            c.getSharedPreferences(if (id == "legacy") KEY else "schedule_" + id, Context.MODE_PRIVATE)
+        private fun index(c: Context) = c.getSharedPreferences("schedule_ids", Context.MODE_PRIVATE)
+        private fun ids(c: Context) = index(c).all.keys + "legacy"
+
+        private fun migratePlayback(c: Context) {
+            if (Build.VERSION.SDK_INT < 26) return
+            val legacy = c.getSharedPreferences("scheduled_audio", Context.MODE_PRIVATE)
+            val at = legacy.getLong("at", 0L)
+            if (at <= System.currentTimeMillis()) return
+            val am = c.getSystemService(AlarmManager::class.java)
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) return
+            val id = "previous_playback"
+            val token = UUID.randomUUID().toString()
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, request(c,token,at))
+            } catch (_: RuntimeException) { return }
+            prefs(c,id).edit().clear().putLong("at",at).putString("token",token)
+                .putString("title",legacy.getString("title","")).putString("url",legacy.getString("url",""))
+                .putString("kind","play").putInt("days",0).apply()
+            index(c).edit().putBoolean(id,true).apply()
+            legacy.edit().clear().apply()
+            PendingIntent.getForegroundService(c,42,
+                Intent(c,ScheduledAudio::class.java).setAction("play:" + at),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it) }
+        }
+
+        fun list(c: Context): List<Map<String, Any>> {
+            migratePlayback(c)
+            return ids(c).mapNotNull { id ->
+            val p = prefs(c, id)
+            if (!p.contains("at") && !p.contains("last")) return@mapNotNull null
+            val row = mutableMapOf<String, Any>("id" to id)
+            p.all.forEach { (key, v) ->
+                if (key in setOf("title","url","source","kind","at","days","minute","minutes","last","restoreFailed")
+                    && v != null) row[key] = v
+            }
+            if (p.contains("at") && Build.VERSION.SDK_INT >= 31 &&
+                !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) row["restoreFailed"] = true
+            row.toMap()
+        }.sortedBy { (it["at"] as? Long) ?: Long.MAX_VALUE }
+
+        }
+
         private fun request(c: Context, token: String, at: Long): PendingIntent =
             PendingIntent.getBroadcast(c, 9815, Intent(c, LiveAlarm::class.java)
                 .setAction(token).putExtra("at", at), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -67,14 +125,19 @@ class LiveAlarm : BroadcastReceiver() {
             }
         }
 
-        fun finish(c: Context, token: String, result: String) {
-            val p = c.getSharedPreferences(KEY, Context.MODE_PRIVATE)
-            if (p.getString("lastToken", null) == token)
-                p.edit().putString("last", result).remove("lastToken").apply()
+        @JvmStatic fun finish(c: Context, token: String, result: String) {
+            for (id in ids(c)) {
+                val p = prefs(c, id)
+                if (p.getString("lastToken", null) == token)
+                    p.edit().putString("last", result).remove("lastToken").apply()
+            }
         }
 
         fun command(c: Activity, call: MethodCall): Map<String, Any> {
-            val p = c.getSharedPreferences(KEY, Context.MODE_PRIVATE)
+            val requested = call.argument<String>("id")
+            if (requested != null && requested !in ids(c)) return mapOf("status" to "invalid")
+            val id = requested ?: UUID.randomUUID().toString()
+            val p = prefs(c, id)
             val am = c.getSystemService(AlarmManager::class.java)
             val old = p.getString("token", null)
             val at = p.getLong("at", 0L)
@@ -83,23 +146,9 @@ class LiveAlarm : BroadcastReceiver() {
             val allowed = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
             fun reply(status: String) = mapOf<String, Any>("status" to status)
             when (call.argument<String>("op")) {
-                "get" -> {
-                    val data = mutableMapOf<String, Any>("status" to "ok",
-                        "last" to (p.getString("last", "") ?: ""))
-                    data["restoreFailed"] = old != null && (p.getBoolean("restoreFailed", false) || !allowed)
-                    if (old != null && at > now && allowed && boot == p.getInt("boot", -2)) {
-                        data["days"] = p.getInt("days", 0)
-                        data["at"] = at
-                        data["source"] = p.getString("source", "") ?: ""
-                        data["kind"] = p.getString("kind", "") ?: ""
-                        data["minutes"] = p.getInt("minutes", 0)
-                    } else if (old != null && (at + 300000 <= now || !allowed || boot != p.getInt("boot", -2))) {
-                        data["last"] = "late"
-                    }
-                    return data
-                }
                 "cancel" -> {
-                    p.edit().remove("at").remove("token").remove("restoreFailed").apply()
+                    p.edit().clear().apply()
+                    index(c).edit().remove(id).apply()
                     if (old != null) am.cancel(request(c, old, at))
                     return reply("ok")
                 }
@@ -112,8 +161,18 @@ class LiveAlarm : BroadcastReceiver() {
                     val minute = call.argument<Int>("minute") ?: -1
                     val validTime = if (days == 0) PlaybackWindow.future(time, now)
                         else time > now && time == LiveWeek.next(now, days, minute, java.time.ZoneId.systemDefault())
-                    if (!CapturePlan.valid(source, kind, minutes) || !validTime)
+                    val url = call.argument<String>("url") ?: ""
+                    val title = call.argument<String>("title") ?: ""
+                    val valid = if (kind == "play") Uri.parse(url).let {
+                        it.scheme in setOf("https","http") && !it.host.isNullOrEmpty()
+                    } else Build.VERSION.SDK_INT >= 29 && CapturePlan.valid(source, kind, minutes)
+                    if (!valid || !validTime)
                         return reply("invalid")
+                    if (list(c).any { row ->
+                        val other = row["at"] as? Long ?: return@any false
+                        row["id"] != id && MediaPolicy.overlaps(row["days"] as? Int ?: 0, days,
+                            row["minute"] as? Int ?: -1, minute, other, time, row["kind"] == "play", kind == "play")
+                    }) return reply("conflict")
                     if (!allowed) {
                         c.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                             Uri.parse("package:" + c.packageName)))
@@ -128,7 +187,8 @@ class LiveAlarm : BroadcastReceiver() {
                     }
                     val token = UUID.randomUUID().toString()
                     am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, request(c, token, time))
-                    p.edit().putString("token", token).putLong("at", time).putInt("boot", boot)
+                    index(c).edit().putBoolean(id, true).apply()
+                    p.edit().clear().putString("title", title).putString("url", url).putString("token", token).putLong("at", time).putInt("boot", boot)
                         .putInt("days", days).putInt("minute", minute).remove("restoreFailed")
                         .putString("source", source).putString("kind", kind).putInt("minutes", minutes).apply()
                     if (old != null) am.cancel(request(c, old, at))

@@ -1,3 +1,4 @@
+import 'media_tools.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
@@ -71,6 +72,17 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                           )
                         else
                           const Icon(Icons.headphones, size: 60),
+                        if (!widget.video && end > 0)
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.content_cut),
+                            label: const Text('파형·구간 편집'),
+                            onPressed: () async {
+                              await _player.pause();
+                              if (!context.mounted) return;
+                              await Navigator.of(context).push<void>(MaterialPageRoute(
+                                builder: (_) => AudioEditor(uri: widget.uri, title: widget.title, duration: end)));
+                            },
+                          ),
                         if (end > 0)
                           Slider(
                             value: pos.toDouble(),

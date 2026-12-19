@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/church_api.dart';
@@ -60,8 +61,31 @@ class AppState extends ChangeNotifier {
     return list;
   }
 
+  static const _watch = MethodChannel('logoson/watch');
+
   Future<void> initCapabilities() async {
     _capabilities = await nativeBridge.getCapabilities();
+    if (_capabilities.supportsWearSync) {
+      _watch.setMethodCallHandler((call) async {
+        if (call.method != 'watchPlayer') return null;
+        final cmd = call.arguments;
+        final ready = playback.controller?.value.isInitialized == true;
+        final seekable = ready && !playback.isLive && playback.duration > Duration.zero;
+        if (ready && ((cmd == 'pause' && playback.isPlaying) ||
+            (cmd == 'resume' && !playback.isPlaying))) {
+          await playback.togglePlayPause();
+        }
+        if (seekable && (cmd == 'back' || cmd == 'forward')) {
+          await playback.skipBy(Duration(seconds: cmd == 'back' ? -15 : 15));
+        }
+        return {
+          'player': !playback.hasSession ? 'idle' : !ready ? 'loading' :
+              playback.isPlaying ? 'playing' : 'paused',
+          'title': playback.currentVideo?.title ?? '',
+          'seekable': seekable,
+        };
+      });
+    }
     notifyListeners();
   }
 
@@ -150,6 +174,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_capabilities.supportsWearSync) _watch.setMethodCallHandler(null);
     playback.removeListener(_onPlaybackChanged);
     playback.dispose();
     super.dispose();

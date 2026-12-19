@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
-Future<void> manageLiveAlarm(BuildContext context) async {
+Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved = const {}}) async {
   void tell(String text) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
@@ -16,13 +16,13 @@ Future<void> manageLiveAlarm(BuildContext context) async {
 
   Future<Map<String, dynamic>> send(String op, [Map<String, dynamic>? fields]) async {
     final data = await _bridge.invokeMapMethod<String, dynamic>(
-      'liveAlarm', {'op': op, ...?fields});
+      'liveAlarm', {'op': op, 'id': saved['id'], ...?fields});
     if (data == null || data['status'] == 'error') throw PlatformException(code: 'liveAlarm');
     return data;
   }
 
   try {
-    final saved = await send('get');
+    final play = saved['kind'] == 'play';
     if (!context.mounted) return;
     final at = saved['at'] as int?;
     var source = saved['source'] as String? ?? 'church';
@@ -33,10 +33,13 @@ Future<void> manageLiveAlarm(BuildContext context) async {
     final failed = saved['restoreFailed'] == true;
     String repeatLabel() => days == 0 ? '한 번' : days == 127 ? '매일' :
         '매주 ${[for (var i = 0; i < 7; i++) if ((days & (1 << i)) != 0) names[i]].join("·")}';
-    String summary() => "${source == 'cts' ? 'CTS' : '연세중앙교회'} · ${kind == 'video' ? '녹화' : '녹음'} · ${minutes}분 · ${repeatLabel()}";
+    String summary() => play ? "${saved['title']} · ${repeatLabel()}" : "${source == 'cts' ? 'CTS' : '연세중앙교회'} · ${kind == 'video' ? '녹화' : '녹음'} · ${minutes}분 · ${repeatLabel()}";
     final current = failed ? '예약 복원 실패 · 권한을 확인하고 다시 예약해 주세요.' : at == null ? '예약 없음' :
         '${stamp(DateTime.fromMillisecondsSinceEpoch(at))}\n${summary()}';
     final last = switch (saved['last']) {
+      'played' => '재생을 마쳤어요.',
+      'interrupted' => '재생이 중단됐어요.',
+      'busy' when play => '다른 예약 재생 중이라 건너뛰었어요.',
       'busy' => '다른 녹음이나 녹화가 진행 중이라 건너뛰었어요.',
       'offline' => '방송이 시작되지 않아 저장하지 못했어요.',
       'saved' => '저장했어요. 보관함에서 확인해 주세요.',
@@ -52,11 +55,13 @@ Future<void> manageLiveAlarm(BuildContext context) async {
       builder: (dialog) => StatefulBuilder(builder: (_, update) {
         return AlertDialog(
           scrollable: true,
-          title: const Text('라이브 저장 예약'),
+          title: Text(play ? '말씀·찬양 예약 재생' : '라이브 저장 예약'),
           content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (play) Text(saved['title'].toString()),
             Text('현재 예약 · $current'),
             if (last.isNotEmpty) Text('최근 결과 · $last'),
             const SizedBox(height: 16),
+            if (!play) ...[
             Wrap(spacing: 8, children: [
               for (final id in ['church', 'cts'])
                 ChoiceChip(label: Text(id == 'church' ? '연세중앙교회' : 'CTS'),
@@ -73,6 +78,7 @@ Future<void> manageLiveAlarm(BuildContext context) async {
                   onSelected: (_) => update(() => minutes = n)),
             ]),
             const SizedBox(height: 12),
+            ],
             Text('반복 · ${repeatLabel()}'),
             Wrap(spacing: 4, children: [
               for (var i = 0; i < names.length; i++)
@@ -86,12 +92,12 @@ Future<void> manageLiveAlarm(BuildContext context) async {
               TextButton(onPressed: () => update(() => days = 0), child: const Text('한 번만')),
               TextButton(onPressed: () => update(() => days = 127), child: const Text('매일')),
             ]),
-            const Text('방송 소리만 녹음해요. 녹화는 영상도 함께 저장해요. 방송이 없거나 이미 저장 중이면 건너뛰어요. 최대 512MB까지 저장하며 모바일 데이터가 사용될 수 있어요.'),
+            if (play) const Text('인터넷에 연결되어 있으면 처음부터 소리로 재생해요.') else const Text('방송 소리만 녹음해요. 녹화는 영상도 함께 저장해요. 방송이 없거나 이미 저장 중이면 건너뛰어요. 최대 512MB까지 저장하며 모바일 데이터가 사용될 수 있어요.'),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('닫기')),
-            if (at != null || failed)
-              TextButton(onPressed: () => Navigator.pop(dialog, 'cancel'), child: const Text('예약 취소')),
+            if (saved['id'] != null)
+              TextButton(onPressed: () => Navigator.pop(dialog, 'cancel'), child: Text(at == null ? '기록 삭제' : '예약 취소')),
             TextButton(onPressed: () => Navigator.pop(dialog, 'set'), child: const Text('시간 선택')),
           ],
         );
@@ -100,7 +106,7 @@ Future<void> manageLiveAlarm(BuildContext context) async {
     if (op == null || !context.mounted) return;
     if (op == 'cancel') {
       await send('cancel');
-      tell('라이브 저장 예약을 취소했어요.');
+      tell('목록에서 삭제했어요.');
       return;
     }
     final time = await showTimePicker(context: context,
@@ -115,7 +121,7 @@ Future<void> manageLiveAlarm(BuildContext context) async {
     final label = stamp(date);
     final confirm = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
       title: Text(label),
-      content: Text('${summary()}\n\n${at == null ? '이 일정으로 예약할까요?' : '기존 라이브 예약을 교체해요.'} 앱을 강제 종료하면 다시 예약해 주세요.'),
+      content: Text('${summary()}\n\n${at == null ? '이 일정으로 예약할까요?' : '기존 예약을 교체해요.'} 앱을 강제 종료하면 다시 예약해 주세요.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('돌아가기')),
         TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('예약하기')),
@@ -124,9 +130,10 @@ Future<void> manageLiveAlarm(BuildContext context) async {
     if (!context.mounted || confirm != true) return;
     final reply = await send('set', {'source': source, 'kind': kind,
       'days': days, 'minute': time.hour * 60 + time.minute,
-      'at': date.millisecondsSinceEpoch, 'minutes': minutes});
+      'title': saved['title'], 'url': saved['url'], 'at': date.millisecondsSinceEpoch, 'minutes': minutes});
     tell(switch (reply['status']) {
       'ok' => '$label · ${summary()} 예약 완료',
+      'conflict' => '같은 시각에 등록한 예약이 있어요. 다른 시간을 골라 주세요.',
       'permission' => '알람 및 리마인더를 허용한 뒤 다시 예약해 주세요.',
       'notify' => '알림을 허용한 뒤 다시 예약해 주세요.',
       _ => '예약 시간을 다시 선택해 주세요.',
@@ -135,5 +142,64 @@ Future<void> manageLiveAlarm(BuildContext context) async {
     tell('예약을 처리하지 못했어요. 앱 권한을 확인해 주세요.');
   } on MissingPluginException {
     tell('이 버전에서는 예약할 수 없어요.');
+  }
+}
+
+class ScheduleList extends StatefulWidget {
+  const ScheduleList({super.key, required this.live});
+  final bool live;
+  @override
+  State<ScheduleList> createState() => _ScheduleListState();
+}
+
+class _ScheduleListState extends State<ScheduleList> {
+  List<Map<String,dynamic>>? items;
+  bool failed = false;
+  @override
+  void initState() { super.initState(); refresh(); }
+  Future<void> refresh() async {
+    try {
+      final rows = await _bridge.invokeListMethod<dynamic>('scheduleList');
+      if (mounted) setState(() {
+        items = [for (final row in rows ?? const []) Map<String,dynamic>.from(row as Map)];
+        failed = false;
+      });
+    } catch (_) { if (mounted) setState(() => failed = true); }
+  }
+  Future<void> edit([Map<String,dynamic> row = const {}]) async {
+    await manageLiveAlarm(context, saved: row);
+    if (mounted) await refresh();
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('예약 관리'), actions: [
+      IconButton(icon: const Icon(Icons.refresh), tooltip: '새로고침', onPressed: refresh),
+    ]),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      if (widget.live) OutlinedButton.icon(onPressed: () => edit(), icon: const Icon(Icons.add),
+        label: const Text('라이브 녹음·녹화 추가')),
+      const Text('말씀·찬양은 플레이어의 알람 버튼에서 추가하세요. 항목을 누르면 변경하거나 취소할 수 있어요.'),
+      if (failed) const Text('목록을 불러오지 못했어요.')
+      else if (items == null) const LinearProgressIndicator()
+      else if (items!.isEmpty) const Text('등록한 예약이 없어요.')
+      else for (final row in items!) _tile(row),
+    ]),
+  );
+  Widget _tile(Map<String,dynamic> row) {
+    final at = row['at'] as int?;
+    final date = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+    final play = row['kind'] == 'play';
+    final days = row['days'] as int? ?? 0;
+    final repeat = days == 0 ? '한 번' : days == 127 ? '매일' :
+        '매주 ${[for (int i=0;i<7;i++) if ((days & (1<<i)) != 0) '월화수목금토일'[i]].join('·')}';
+    final status = row['restoreFailed'] == true ? '권한 확인 필요' : date == null ? '지난 예약' :
+        '${date.month}월 ${date.day}일 ${TimeOfDay.fromDateTime(date).format(context)}';
+    return ListTile(
+      leading: Icon(play ? Icons.headphones : Icons.videocam_outlined),
+      title: Text(play ? row['title'].toString() :
+        "${row['source']=='cts' ? 'CTS':'연세중앙교회'} ${row['kind']=='audio'?'녹음':'녹화'} · ${row['minutes']}분"),
+      subtitle: Text('$status · $repeat'),
+      onTap: () => edit(row),
+    );
   }
 }

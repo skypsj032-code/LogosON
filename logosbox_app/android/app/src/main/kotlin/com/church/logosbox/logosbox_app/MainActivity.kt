@@ -16,30 +16,40 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        WatchLink.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/watch")
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "liveAlarm" -> result.success(
-                    if (Build.VERSION.SDK_INT < 29) mapOf("status" to "error")
+                    if (Build.VERSION.SDK_INT < 26) mapOf("status" to "error")
                     else try { LiveAlarm.command(this, call) }
                     catch (_: Exception) { mapOf("status" to "error") }
                 )
-                "scheduledAudio" -> result.success(ScheduledAudio.command(
-                    this, call.argument<String>("op") ?: "",
-                    call.argument<Number>("at")?.toLong() ?: 0L,
-                    call.argument<String>("title") ?: "", call.argument<String>("url") ?: ""
-                ))
+                "scheduleList" -> result.success(LiveAlarm.list(this))
+                "downloadMedia", "audioPeaks", "trimAudio" -> {
+                    val app = applicationContext
+                    mediaJobs.execute {
+                        try {
+                            check(Build.VERSION.SDK_INT >= 29)
+                            val title = call.argument<String>("title") ?: ""
+                            if (call.method == "downloadMedia")
+                                result.success(MediaTools.download(app,call.argument<String>("url") ?: "",title))
+                            else result.success(MediaTools.audio(app,call.argument<String>("uri") ?: "",title,
+                                call.argument<Number>("start")?.toLong(),call.argument<Number>("end")?.toLong()))
+                        } catch (_: Exception) { result.error("media_error","Could not process media",null) }
+                    }
+                }
                 "getCapabilities" -> {
                     result.success(
                         mapOf(
                             "platform" to "android",
                             "sdkInt" to Build.VERSION.SDK_INT,
                             "supportsPip" to supportsPip(),
-                            "supportsBackgroundRecording" to false,
-                            "supportsWearSync" to false,
-                            "engineStage" to "phase1",
+                            "supportsBackgroundRecording" to (Build.VERSION.SDK_INT >= 29),
+                            "supportsWearSync" to (Build.VERSION.SDK_INT >= 29),
+                            "engineStage" to "phase2",
                         ),
                     )
                 }
@@ -95,7 +105,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        WatchLink.channel = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     private companion object {
+        val mediaJobs = Executors.newSingleThreadExecutor()
         val queries = Executors.newSingleThreadExecutor()
         const val CHANNEL_NAME = "com.church.logosbox/native_engine"
     }

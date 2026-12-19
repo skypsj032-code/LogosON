@@ -1,3 +1,4 @@
+import 'live_alarm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
@@ -53,6 +54,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (state.capabilities.sdkInt >= 26) Row(children: [
+                          TextButton.icon(onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(builder: (_) => ScheduleList(live: state.capabilities.sdkInt >= 29))),
+                            icon: const Icon(Icons.alarm), label: const Text('예약 관리')),
+                        const Spacer(),
+                        IconButton(tooltip: '저장 파일 새로고침', icon: const Icon(Icons.refresh),
+                          onPressed: () => setState(() => _local = state.nativeBridge.listRecordings())),
+                      ]),
                       SanctuarySegmentBar<_LibraryFilter>(
                         options: _LibraryFilter.values
                             .map(
@@ -231,6 +240,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                           title: row['name']?.toString() ?? '저장 파일',
                                           video: row['kind'] == 'video'),
                                       ));
+                                      if (mounted) setState(() => _local = state.nativeBridge.listRecordings());
                                     },
                                   ),
                               ],

@@ -60,6 +60,7 @@ class LiveCaptureService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "로고스온 라이브 저장", NotificationManager.IMPORTANCE_LOW))
             startForeground(ID, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            WatchLink.publish(this, true)
             job = thread(name = "logoson-live-capture") {
                 val result = try {
                     if (intent?.action == "recover") recover(source) else capture(source, kind, duration)
@@ -79,6 +80,7 @@ class LiveCaptureService : Service() {
     }
 
     private fun finish(result: String) {
+        WatchLink.publish(this, false)
         alarmToken?.let { LiveAlarm.finish(this, it, result) }
         alarmToken = null
         job = null
@@ -253,6 +255,20 @@ class LiveCaptureService : Service() {
         private const val LIMIT = 512L * 1024 * 1024
         private const val CHANNEL = "logoson_live_capture"
         private const val ID = 9812
+        private var watchToken = 0L
+        private var recordingAudio = false
+        fun watchState(): String = when {
+            state == "saving" -> "finishing"
+            state !in busy -> "idle"
+            recordingAudio -> "audio"
+            else -> "video"
+        }
+        fun token() = if (state in busy) watchToken else 0L
+        fun watchSave(context: Context, expected: Long): Boolean {
+            val source = activeSource ?: return false
+            if (!MediaPolicy.canSave(expected, token(), watchState())) return false
+            return command(context, source, "stop", null) == "saving"
+        }
         private val busy = setOf("starting", "audio", "video", "saving")
         @Volatile private var state = "idle"
         @Volatile private var activeSource: CaptureSource? = null
@@ -284,6 +300,8 @@ class LiveCaptureService : Service() {
             if (state in busy) return if (activeSource == source) state else "busyOther"
             if (command != "start" && command != "recover") return "failed"
             if (command == "start" && kind !in setOf("audio", "video")) return "failed"
+            watchToken = maxOf(watchToken + 1, System.currentTimeMillis())
+            recordingAudio = kind == "audio"
             activeSource = source
             state = if (command == "recover") "saving" else "starting"
             return try {

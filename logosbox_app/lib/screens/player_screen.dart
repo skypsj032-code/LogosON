@@ -1,3 +1,4 @@
+import 'media_tools.dart';
 import 'scheduled_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -497,6 +498,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 ),
                               ],
                             ),
+                            if (!playback.isLive && state.capabilities.sdkInt >= 29)
+                              OfflineButton(key: ValueKey(video.url), url: video.url, title: video.title),
                             if (state.capabilities.sdkInt >= 29 && captureSource != null)
                               LiveCaptureControl(key: ValueKey(captureSource), source: captureSource),
                           ],

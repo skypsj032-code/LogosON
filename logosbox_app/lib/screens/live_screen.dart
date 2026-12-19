@@ -72,7 +72,8 @@ class _LiveScreenState extends State<LiveScreen> {
                       children: [
                         if (state.capabilities.sdkInt >= 29)
                           OutlinedButton.icon(
-                            onPressed: () => manageLiveAlarm(context),
+                            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                              builder: (_) => const ScheduleList(live: true))),
                             icon: const Icon(Icons.alarm),
                             label: const Text('라이브 녹음·녹화 예약'),
                           ),

@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
-        android:label="로고스박스"
+        android:label="로고스온"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <service android:name=".ScheduledAudio" android:exported="false"
@@ -18,10 +18,17 @@
         <receiver android:name=".LiveAlarm" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <service android:name=".WatchLink" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/logosbox/recording" />
+            </intent-filter>
+        </service>
         <provider android:name=".SavedDownloadProvider"
             android:authorities="${applicationId}.savedmedia"
             android:exported="false" android:grantUriPermissions="false" />

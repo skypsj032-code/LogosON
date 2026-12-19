@@ -1,0 +1,70 @@
+package com.church.logosbox.logosbox_app
+
+import android.content.Context
+import android.os.*
+import com.google.android.gms.tasks.*
+import com.google.android.gms.wearable.*
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+class WatchLink : WearableListenerService() {
+    companion object {
+        var channel: MethodChannel? = null
+        private val files = Executors.newSingleThreadExecutor()
+        fun publish(c: Context, active: Boolean) {
+            runCatching {
+                val data = PutDataMapRequest.create("/logosbox/capture-state")
+                data.dataMap.putBoolean("active",active)
+                data.dataMap.putLong("updated",System.currentTimeMillis())
+                Wearable.getDataClient(c).putDataItem(data.asPutDataRequest().setUrgent())
+            }
+        }
+    }
+
+    override fun onRequest(nodeId: String, path: String, payload: ByteArray): Task<ByteArray> {
+        if (path != "/logosbox/recording" || payload.size > 72)
+            return Tasks.forException(IllegalArgumentException("Invalid request"))
+        val cmd = payload.toString(Charsets.UTF_8)
+        if (cmd == "saved" || cmd.startsWith("delete:")) return Tasks.call(files) {
+            WearSavedRecordings.read(this, if (cmd == "saved") null else cmd.substring(7))
+                .toString().toByteArray()
+        }
+        val answer = TaskCompletionSource<ByteArray>()
+        val main = Handler(Looper.getMainLooper())
+        main.post {
+            try {
+                val supported = Build.VERSION.SDK_INT >= 29
+                var queued = false
+                var detail = "휴대폰 연결됨"
+                if (cmd == "start" && supported && !LiveCaptureService.isBusy()) {
+                    queued = LiveCaptureService.command(this,CaptureSource.CHURCH,"start","audio") == "starting"
+                    detail = if (queued) "교회 라이브 녹음 요청" else "휴대폰에서 녹음을 시작해 주세요."
+                } else if (cmd.startsWith("save:") && supported) {
+                    queued = LiveCaptureService.watchSave(this,cmd.substring(5).toLongOrNull() ?: 0L)
+                    detail = if (queued) "저장 중" else "녹음 상태를 다시 확인해 주세요."
+                } else if (cmd.startsWith("discard:")) detail = "휴대폰에서 확인해 주세요."
+                fun respond(data: Map<*,*>?) {
+                    if (answer.task.isComplete) return
+                    val reply = JSONObject().put("state",LiveCaptureService.watchState())
+                        .put("detail",detail).put("token",LiveCaptureService.token())
+                        .put("queued",queued).put("canDiscard",false).put("canList",supported)
+                        .put("player",data?.get("player") ?: "idle")
+                        .put("title",data?.get("title") ?: "")
+                        .put("seekable",data?.get("seekable") == true)
+                    answer.trySetResult(reply.toString().toByteArray())
+                }
+                val bridge = channel
+                if (bridge == null) respond(null) else {
+                    main.postDelayed({ respond(null) },1500L)
+                    bridge.invokeMethod("watchPlayer",cmd,object : MethodChannel.Result {
+                        override fun success(result: Any?) = respond(result as? Map<*,*>)
+                        override fun error(code: String, message: String?, details: Any?) = respond(null)
+                        override fun notImplemented() = respond(null)
+                    })
+                }
+            } catch (e: Exception) { answer.trySetException(e) }
+        }
+        return answer.task
+    }
+}
