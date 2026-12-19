@@ -143,7 +143,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           ),
                         if (state.capabilities.supportsPip)
                           IconButton(
-                            onPressed: () => state.nativeBridge.enterPip(),
+                            onPressed: () async {
+                              final entered = await state.nativeBridge.enterPip();
+                              if (entered || !context.mounted) return;
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  const SnackBar(
+                                    content: Text('작은 화면으로 전환하지 못했어요. 앱 설정에서 작은 화면 권한을 확인해 주세요.'),
+                                  ),
+                                );
+                            },
                             tooltip: '작은 화면(PIP)',
                             icon: const Icon(
                               Icons.picture_in_picture_alt_rounded,
