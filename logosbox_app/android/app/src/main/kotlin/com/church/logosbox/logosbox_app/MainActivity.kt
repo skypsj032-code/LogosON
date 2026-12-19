@@ -21,6 +21,11 @@ class MainActivity : FlutterActivity() {
             CHANNEL_NAME,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "liveAlarm" -> result.success(
+                    if (Build.VERSION.SDK_INT < 29) mapOf("status" to "error")
+                    else try { LiveAlarm.command(this, call) }
+                    catch (_: Exception) { mapOf("status" to "error") }
+                )
                 "scheduledAudio" -> result.success(ScheduledAudio.command(
                     this, call.argument<String>("op") ?: "",
                     call.argument<Number>("at")?.toLong() ?: 0L,

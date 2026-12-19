@@ -32,6 +32,7 @@ internal enum class CaptureSource(val id: String, val title: String) {
 
 class LiveCaptureService : Service() {
     private val main = Handler(Looper.getMainLooper())
+    private var alarmToken: String? = null
     private var job: Thread? = null
     @Volatile private var stopping = false
 
@@ -48,6 +49,8 @@ class LiveCaptureService : Service() {
             return START_NOT_STICKY
         }
         if (job != null) return START_NOT_STICKY
+        alarmToken = intent?.getStringExtra("alarmToken")
+        val duration = (intent?.getIntExtra("minutes", 60) ?: 60).coerceIn(1, 60)
         val kind = if (intent?.getStringExtra("kind") == "video") LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
         if (source == null || Build.VERSION.SDK_INT < 29) {
             finish("failed")
@@ -59,7 +62,7 @@ class LiveCaptureService : Service() {
             startForeground(ID, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             job = thread(name = "logoson-live-capture") {
                 val result = try {
-                    if (intent?.action == "recover") recover(source) else capture(source, kind)
+                    if (intent?.action == "recover") recover(source) else capture(source, kind, duration)
                 } catch (_: NoBroadcast) {
                     "offline"
                 } catch (_: IllegalArgumentException) {
@@ -76,6 +79,8 @@ class LiveCaptureService : Service() {
     }
 
     private fun finish(result: String) {
+        alarmToken?.let { LiveAlarm.finish(this, it, result) }
+        alarmToken = null
         job = null
         state = result
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -106,7 +111,7 @@ class LiveCaptureService : Service() {
         return LiveRecordingPlaylist.https(URI.create(response.getString("url").trim()))
     }
 
-    private fun capture(source: CaptureSource, kind: LiveCaptureFiles.Kind): String {
+    private fun capture(source: CaptureSource, kind: LiveCaptureFiles.Kind, minutes: Int): String {
         if (stopping) return "empty"
         var playlist = sourceUri(source)
         val staging = root(this).also { check(it.isDirectory || it.mkdirs()) }
@@ -114,7 +119,7 @@ class LiveCaptureService : Service() {
         val part = File("${base.path}.part")
         val mark = File("${base.path}.checkpoint")
         val journal = CaptureJournal(part.toPath(), mark.toPath(), LIMIT)
-        val deadline = SystemClock.elapsedRealtime() + 60 * 60 * 1000L
+        val deadline = SystemClock.elapsedRealtime() + minutes * 60 * 1000L
         var committed = 0L
         var failures = 0
         var emptyPolls = 0
@@ -148,7 +153,7 @@ class LiveCaptureService : Service() {
                         }
                         val chunk = fetch(segment.uri(), 24 * 1024 * 1024).second
                         if (chunk.isEmpty()) throw IOException("Empty segment")
-                        if (committed + chunk.size > LIMIT) break@loop
+                        if (committed + chunk.size > LIMIT) { partial = true; break@loop }
                         journal.append(chunk)
                         committed += chunk.size
                         wrote = true
@@ -267,7 +272,8 @@ class LiveCaptureService : Service() {
             "state" to (if (activeSource == source) state else if (state in busy) "busyOther" else "idle"),
             "canRecover" to (state !in busy && recoverable(context, source) != null),
         )
-        fun command(context: Context, source: CaptureSource, command: String, kind: String?): String {
+        fun isBusy(): Boolean = state in busy
+        fun command(context: Context, source: CaptureSource, command: String, kind: String?, minutes: Int = 60, alarmToken: String? = null): String {
             if (command == "stop") {
                 if (activeSource == source && state in setOf("starting", "audio", "video")) {
                     context.startService(Intent(context, LiveCaptureService::class.java).setAction("stop").putExtra("source", source.id))
@@ -282,7 +288,8 @@ class LiveCaptureService : Service() {
             state = if (command == "recover") "saving" else "starting"
             return try {
                 context.startForegroundService(Intent(context, LiveCaptureService::class.java)
-                    .setAction(command).putExtra("source", source.id).putExtra("kind", kind))
+                    .setAction(command).putExtra("source", source.id).putExtra("kind", kind)
+                    .putExtra("minutes", minutes).putExtra("alarmToken", alarmToken))
                 state
             } catch (_: Exception) {
                 state = "failed"

@@ -1,3 +1,4 @@
+import 'live_alarm.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/church_api.dart';
@@ -69,6 +70,12 @@ class _LiveScreenState extends State<LiveScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (state.capabilities.sdkInt >= 29)
+                          OutlinedButton.icon(
+                            onPressed: () => manageLiveAlarm(context),
+                            icon: const Icon(Icons.alarm),
+                            label: const Text('라이브 녹음·녹화 예약'),
+                          ),
                         SanctuaryCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
