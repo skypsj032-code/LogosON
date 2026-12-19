@@ -7,6 +7,7 @@ import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private fun supportsPip(): Boolean =
@@ -54,7 +55,29 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "listRecordings" -> {
-                    result.success(emptyList<Map<String, Any>>())
+                    val app = applicationContext
+                    queries.execute {
+                        try { result.success(SavedMedia.list(app)) }
+                        catch (_: Exception) { result.error("recordings_unavailable", "Could not read saved media", null) }
+                    }
+                }
+
+                "liveCaptureStatus" -> {
+                    val source = CaptureSource.parse(call.argument<String>("source"))
+                    if (source == null || Build.VERSION.SDK_INT < 29) result.success(mapOf("state" to "unsupported"))
+                    else {
+                        val app = applicationContext
+                        queries.execute { result.success(LiveCaptureService.status(app, source)) }
+                    }
+                }
+
+                "liveCaptureCommand" -> {
+                    val source = CaptureSource.parse(call.argument<String>("source"))
+                    val command = call.argument<String>("command")
+                    val reply = if (source == null || command == null || Build.VERSION.SDK_INT < 29 || isFinishing || isDestroyed) "failed"
+                    else try { LiveCaptureService.command(this, source, command, call.argument<String>("kind")) }
+                    catch (_: Exception) { "failed" }
+                    result.success(reply)
                 }
 
                 else -> result.notImplemented()
@@ -63,6 +86,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        val queries = Executors.newSingleThreadExecutor()
         const val CHANNEL_NAME = "com.church.logosbox/native_engine"
     }
 }

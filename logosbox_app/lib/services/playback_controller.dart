@@ -17,6 +17,7 @@ class PlaybackController extends ChangeNotifier {
 
   VideoItem? _currentVideo;
   bool _isLive = false;
+  LiveAudioSource? _liveAudioSource;
   bool _audioOnly = false;
   bool _loading = false;
   bool _isPlaying = false;
@@ -31,6 +32,7 @@ class PlaybackController extends ChangeNotifier {
   VideoItem? get currentVideo => _currentVideo;
   bool get hasSession => _currentVideo != null;
   bool get isLive => _isLive;
+  LiveAudioSource? get liveAudioSource => isLive ? _liveAudioSource : null;
   bool get audioOnly => _audioOnly;
   bool get loading => _loading;
   bool get isPlaying => _isPlaying;
@@ -43,6 +45,7 @@ class PlaybackController extends ChangeNotifier {
   Future<void> open(
     VideoItem video, {
     bool isLive = false,
+    LiveAudioSource? liveAudioSource,
     bool audioOnly = false,
     int? startAtMs,
   }) async {
@@ -50,6 +53,7 @@ class PlaybackController extends ChangeNotifier {
     await _teardownController();
     _currentVideo = video;
     _isLive = isLive;
+    _liveAudioSource = isLive ? liveAudioSource : null;
     _audioOnly = audioOnly;
     _loading = true;
     _isPlaying = false;

@@ -354,6 +354,8 @@ class HomeCardSetting {
   }
 }
 
+enum LiveAudioSource { church, cts }
+
 @immutable
 class NativeCapabilities {
   const NativeCapabilities({

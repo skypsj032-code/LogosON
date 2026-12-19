@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+
+class LiveCaptureControl extends StatefulWidget {
+  const LiveCaptureControl({super.key, required this.source});
+  final LiveAudioSource source;
+
+  @override
+  State<LiveCaptureControl> createState() => _LiveCaptureControlState();
+}
+
+class _LiveCaptureControlState extends State<LiveCaptureControl> {
+  static const _channel = MethodChannel('com.church.logosbox/native_engine');
+  String _state = 'idle';
+  bool _recover = false;
+  bool _busy = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_busy) unawaited(_read());
+    });
+  }
+
+  Future<void> _read() async {
+    try {
+      final next = await _channel.invokeMapMethod<String, dynamic>(
+        'liveCaptureStatus',
+        {'source': widget.source.name},
+      );
+      if (!mounted || _busy || next == null) return;
+      final state = next['state'] as String? ?? 'idle';
+      final recovery = next['canRecover'] == true;
+      if (state != _state || recovery != _recover) {
+        setState(() {
+          _state = state;
+          _recover = recovery;
+        });
+      }
+    } on PlatformException {
+      // A failed poll cannot turn a recording into a successful one.
+    } on MissingPluginException {
+      // Android only.
+    }
+  }
+
+  Future<void> _command(String command, {String? kind}) async {
+    setState(() => _busy = true);
+    var state = 'failed';
+    try {
+      state =
+          await _channel.invokeMethod<String>('liveCaptureCommand', {
+            'source': widget.source.name,
+            'command': command,
+            'kind': ?kind,
+          }) ??
+          'failed';
+    } on PlatformException {
+      // The visible status remains failed.
+    } on MissingPluginException {
+      // The visible status remains failed.
+    }
+    if (!mounted) return;
+    setState(() {
+      _state = state;
+      _busy = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = {'starting', 'audio', 'video'}.contains(_state);
+    final available = !_busy && !{'busyOther', 'saving'}.contains(_state);
+    final status = switch (_state) {
+      'starting' => '라이브 연결 중…',
+      'audio' => '라이브 녹음 중',
+      'video' => '라이브 녹화 중',
+      'saving' => '파일 확인 및 저장 중…',
+      'saved' => '저장 완료 · 보관함에서 확인',
+      'partial' => '연결이 끊기기 전까지 저장했어요.',
+      'recovered' => '중단된 파일 복구 완료',
+      'recoverable' => '저장하지 못한 분량을 복구할 수 있어요.',
+      'busyOther' => '다른 라이브를 저장 중이에요.',
+      'unsupported' => '이 방송 형식은 저장할 수 없어요.',
+      'empty' => '저장할 방송 데이터가 없어요.',
+      'offline' => '현재 방송 중이 아니에요.',
+      'failed' => '저장하지 못했어요.',
+      _ => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            if (active)
+              OutlinedButton.icon(
+                onPressed: available ? () => _command('stop') : null,
+                icon: const Icon(Icons.stop),
+                label: const Text('중지·저장'),
+              )
+            else ...[
+              OutlinedButton.icon(
+                onPressed: available
+                    ? () => _command('start', kind: 'audio')
+                    : null,
+                icon: const Icon(Icons.mic_none),
+                label: const Text('라이브 녹음'),
+              ),
+              OutlinedButton.icon(
+                onPressed: available
+                    ? () => _command('start', kind: 'video')
+                    : null,
+                icon: const Icon(Icons.videocam_outlined),
+                label: const Text('라이브 녹화'),
+              ),
+              if (_recover)
+                OutlinedButton(
+                  onPressed: available ? () => _command('recover') : null,
+                  child: const Text('중단된 파일 복구'),
+                ),
+            ],
+          ],
+        ),
+        if (status != null) Semantics(liveRegion: true, child: Text(status)),
+      ],
+    );
+  }
+}

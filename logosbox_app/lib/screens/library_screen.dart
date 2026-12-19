@@ -4,6 +4,7 @@ import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
+import 'local_saved_media.dart';
 
 enum _LibraryFilter {
   all('전체'),
@@ -25,10 +26,12 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   _LibraryFilter _filter = _LibraryFilter.all;
+  Future<List<Map<Object?, Object?>>?>? _local;
 
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
+    _local ??= state.nativeBridge.listRecordings();
     final c = context.logos;
     final resumeList = state.sortedResumeList;
 
@@ -183,51 +186,57 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             ),
                           ),
                       ],
-                      if (showOffline) ...[
-                        const SanctuarySectionHeader(
-                          title: '저장된 녹화 · 오프라인 파일',
-                          compact: true,
-                        ),
-                        SanctuaryCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  SanctuaryIconTile(
-                                    icon: _filter == _LibraryFilter.audio
-                                        ? Icons.mic_rounded
-                                        : Icons.folder_copy_rounded,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      state.capabilities
-                                              .supportsBackgroundRecording
-                                          ? '저장된 파일 목록을 불러오는 중'
-                                          : '로컬 녹화·오프라인 보관함 (2단계 연결 예정)',
-                                      style: TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '현재는 1단계 독립 Flutter 앱(탐색 · 재생 · 이어보기 · 교회 안내)이며, 오프라인 다운로드 · 녹화 보관함 · 파형 구간 편집은 Android 네이티브 엔진 브릿지(2단계)에서 연결됩니다.',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  height: 1.45,
-                                  color: c.secondary,
+                      if (showOffline)
+                        FutureBuilder<List<Map<Object?, Object?>>?>(
+                          future: _local,
+                          builder: (_, result) {
+                            final rows = (result.data ?? const <Map<Object?, Object?>>[])
+                                .where((row) {
+                                  final kind = row['kind'];
+                                  return _filter == _LibraryFilter.video ? kind == 'video'
+                                      : _filter == _LibraryFilter.audio ? kind == 'audio'
+                                      : kind == 'audio' || kind == 'video';
+                                }).toList();
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SanctuarySectionHeader(
+                                  title: '저장된 녹화·녹음',
+                                  compact: true,
+                                  actionLabel: '새로고침',
+                                  onAction: () => setState(() => _local = state.nativeBridge.listRecordings()),
                                 ),
-                              ),
-                            ],
-                          ),
+                                if (result.connectionState != ConnectionState.done)
+                                  const Text('저장 파일을 불러오는 중…')
+                                else if (result.hasError)
+                                  const Text('저장 파일을 불러오지 못했어요.')
+                                else if (result.data == null)
+                                  const Text('이 기기에서는 저장 파일을 볼 수 없어요.')
+                                else if (rows.isEmpty)
+                                  const Text('저장된 녹화·녹음이 없어요.'),
+                                for (final row in rows)
+                                  ListTile(
+                                    leading: Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
+                                    title: Text(row['name']?.toString() ?? '저장 파일'),
+                                    onTap: () async {
+                                      final uri = Uri.tryParse(row['uri']?.toString() ?? '');
+                                      if (uri == null || uri.scheme != 'content' ||
+                                          !{'media', 'yonsei_church.yonsei.tv.mod.savedmedia'}.contains(uri.authority)) {
+                                        return;
+                                      }
+                                      await state.playback.stop();
+                                      if (!context.mounted) return;
+                                      await Navigator.of(context).push<void>(MaterialPageRoute(
+                                        builder: (_) => LocalSavedMedia(uri: uri,
+                                          title: row['name']?.toString() ?? '저장 파일',
+                                          video: row['kind'] == 'video'),
+                                      ));
+                                    },
+                                  ),
+                              ],
+                            );
+                          },
                         ),
-                      ],
                     ],
                   ),
                 ),

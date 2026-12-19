@@ -55,6 +55,11 @@ class NativeBridge {
     }
   }
 
+  Future<List<Map<Object?, Object?>>?> listRecordings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    return _channel.invokeListMethod<Map<Object?, Object?>>('listRecordings');
+  }
+
   Future<bool> enterPip() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return false;

@@ -1,0 +1,335 @@
+package com.church.logosbox.logosbox_app;
+
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+import android.content.Context;
+import android.net.Uri;
+import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+
+/**
+ * Converts unprotected H264/H265 + AAC MPEG-TS recordings to MP4, or extracts
+ * their audio to M4A, without re-encoding or using shell commands/FFmpeg.
+ * Unsupported codecs are reported to the caller; no DRM/key bypass.
+ */
+public final class StreamFinalizer {
+    private StreamFinalizer() { }
+
+    public static void remux(File source, File destination, boolean audioOnly)
+            throws IOException {
+        remux(source,destination,audioOnly,Long.MAX_VALUE);
+    }
+    static void remux(File source, File destination, boolean audioOnly, long limitUs)
+            throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try{extractor.setDataSource(source.getAbsolutePath());}
+        catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
+        remux(extractor,destination,audioOnly,limitUs);
+    }
+    /** Extract directly from a content URI without copying a large video first. */
+    public static void remux(Context context,Uri source,File destination,boolean audioOnly)
+            throws IOException {
+        MediaExtractor extractor=new MediaExtractor();
+        try{extractor.setDataSource(context,source,null);}
+        catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
+        remux(extractor,destination,audioOnly,Long.MAX_VALUE);
+    }
+    private static void remux(MediaExtractor extractor,File destination,boolean audioOnly,long limitUs)
+            throws IOException {
+        MediaMuxer muxer = null;
+        boolean started = false;
+        boolean sourceHasAudio=false;
+        IOException stopError=null;
+        try {
+            int count = extractor.getTrackCount();
+            if (count == 0) throw new IOException("영상/음성 트랙이 없습니다");
+            int[] mapped = new int[count];
+            Arrays.fill(mapped, -1);
+            boolean[] aacTrack=new boolean[count];
+            int[] adtsMode=new int[count];
+            Arrays.fill(adtsMode,-1);
+            AdtsFrames.Timeline[] adtsTimes=new AdtsFrames.Timeline[count];
+            int audioCount = 0;
+            int videoCount = 0;
+            muxer = new MediaMuxer(destination.getAbsolutePath(),
+                    MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            for (int i = 0; i < count; i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime == null) continue;
+                boolean audio = mime.startsWith("audio/");
+                boolean video = mime.startsWith("video/");
+                if(audio)sourceHasAudio=true;
+                if (audio && "audio/mp4a-latm".equals(mime)) {
+                    aacTrack[i]=true;
+                    mapped[i] = muxer.addTrack(format);
+                    extractor.selectTrack(i);
+                    audioCount++;
+                } else if (!audioOnly && video
+                        && ("video/avc".equals(mime) || "video/hevc".equals(mime)
+                        || "video/mp4v-es".equals(mime))) {
+                    mapped[i] = muxer.addTrack(format);
+                    extractor.selectTrack(i);
+                    videoCount++;
+                }
+            }
+            if (audioOnly && audioCount == 0) throw new IOException("AAC 음성 트랙이 없습니다");
+            if (!audioOnly && videoCount == 0) throw new IOException("MP4 호환 영상 트랙이 없습니다");
+            if (!audioOnly && sourceHasAudio && audioCount == 0)
+                throw new IOException("원본 음성 형식을 MP4로 저장할 수 없어 원본을 보관합니다");
+            muxer.start();
+            started = true;
+            ByteBuffer buffer = ByteBuffer.allocateDirect(4 * 1024 * 1024);
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            long[] previousPts = new long[count];
+            long[] previousSourcePts = new long[count];
+            long[] firstSourcePts = new long[count];
+            long[] timeShift = new long[count];
+            long[] nominalStep = new long[count];
+            Arrays.fill(previousPts, -1L);
+            Arrays.fill(previousSourcePts, -1L);
+            Arrays.fill(firstSourcePts, Long.MIN_VALUE);
+            Arrays.fill(nominalStep, 23000L); // AAC 1024 samples at 44.1/48kHz
+            for(int i=0;i<count;i++){
+                if(mapped[i]<0)continue;
+                MediaFormat fmt=extractor.getTrackFormat(i);
+                String trackMime=fmt.getString(MediaFormat.KEY_MIME);
+                if(trackMime!=null && trackMime.startsWith("audio/") &&
+                    fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)){
+                    int rate=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    if(rate>0){
+                        nominalStep[i]=Math.max(1L,1024000000L/rate);
+                        adtsTimes[i]=new AdtsFrames.Timeline(rate);
+                    }
+                }else if(trackMime!=null && trackMime.startsWith("video/") &&
+                    fmt.containsKey(MediaFormat.KEY_FRAME_RATE)){
+                    int fps=fmt.getInteger(MediaFormat.KEY_FRAME_RATE);
+                    if(fps>0)nominalStep[i]=1000000L/fps;
+                }
+            }
+            int samples = 0;
+            long audioFirstPts=-1,audioLastPts=-1,videoFirstPts=-1,videoLastPts=-1;
+            while (true) {
+                if(Thread.currentThread().isInterrupted())throw new IOException("음성 준비가 중단되었습니다");
+                int originalTrack = extractor.getSampleTrackIndex();
+                if (originalTrack < 0) break;
+                if (originalTrack >= mapped.length || mapped[originalTrack] < 0) {
+                    if (!extractor.advance()) break;
+                    continue;
+                }
+                buffer.clear();
+                if ((extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+                    throw new IOException("보호된 방송은 저장할 수 없습니다.");
+                }
+                int size = extractor.readSampleData(buffer, 0);
+                if (size < 0) break;
+                if (size == 0) {
+                    if (!extractor.advance()) break;
+                    continue;
+                }
+                // A valid decoded sample can have a negative priming timestamp.
+                // readSampleData already confirmed this is not end-of-stream.
+                long samplePts = extractor.getSampleTime();
+                buffer.position(0);buffer.limit(size);
+                if(aacTrack[originalTrack]&&adtsMode[originalTrack]<0)
+                    adtsMode[originalTrack]=AdtsFrames.isCompleteSequence(buffer,0,size)?1:0;
+                boolean grouped=adtsMode[originalTrack]==1;
+                if(grouped&&!AdtsFrames.isCompleteSequence(buffer,0,size))
+                    throw new IOException("손상된 AAC 프레임이 있어 원본을 보관합니다");
+                if(grouped&&adtsTimes[originalTrack]==null)
+                    throw new IOException("AAC 샘플 속도를 알 수 없어 원본을 보관합니다");
+                int offset=0,index=0;
+                do {
+                    int header=grouped?AdtsFrames.headerLength(buffer,offset):0;
+                    int frame=grouped?AdtsFrames.frameLength(buffer,offset):size;
+                    long sourcePts=grouped?adtsTimes[originalTrack].adjust(
+                        samplePts+index*adtsTimes[originalTrack].step()):samplePts;
+                    if(firstSourcePts[originalTrack]==Long.MIN_VALUE)
+                        firstSourcePts[originalTrack]=sourcePts;
+                    long pts=sourcePts-firstSourcePts[originalTrack]+timeShift[originalTrack];
+                    // Restore a full frame interval for reset/repeated segment PTS.
+                    if(previousPts[originalTrack]>=0){
+                        long sourceDelta=sourcePts-previousSourcePts[originalTrack];
+                        if(sourceDelta<=0 || pts<=previousPts[originalTrack]){
+                            long corrected=previousPts[originalTrack]+nominalStep[originalTrack];
+                            timeShift[originalTrack]+=corrected-pts;pts=corrected;
+                        }
+                    }
+                    previousSourcePts[originalTrack]=sourcePts;
+                    previousPts[originalTrack]=pts;
+                    if(pts<=limitUs-nominalStep[originalTrack]){
+                        buffer.position(0);buffer.limit(size);
+                        info.set(offset+header,frame-header,pts,extractor.getSampleFlags() & 1);
+                        muxer.writeSampleData(mapped[originalTrack],buffer,info);
+                        samples++;
+                        String trackMime=extractor.getTrackFormat(originalTrack).getString(MediaFormat.KEY_MIME);
+                        if(trackMime!=null&&trackMime.startsWith("audio/")){
+                            if(audioFirstPts<0)audioFirstPts=pts;
+                            audioLastPts=pts;
+                        }else if(trackMime!=null&&trackMime.startsWith("video/")){
+                            if(videoFirstPts<0)videoFirstPts=pts;
+                            videoLastPts=pts;
+                        }
+                    }
+                    offset+=frame;index++;
+                }while(offset<size);
+                if (!extractor.advance()) break;
+            }
+            if (samples == 0) throw new IOException("변환할 샘플이 없습니다");
+            long audioSpanUs=audioFirstPts>=0&&audioLastPts>=audioFirstPts?audioLastPts-audioFirstPts:-1;
+            long videoSpanUs=videoFirstPts>=0&&videoLastPts>=videoFirstPts?videoLastPts-videoFirstPts:-1;
+            long deltaUs=(audioLastPts>=0&&videoLastPts>=0)?Math.abs(audioLastPts-videoLastPts):-1;
+            java.util.logging.Logger.getLogger("ChurchRecorder").info("REC_AV_SYNC remux audioPts="+audioFirstPts+".."+audioLastPts
+                +"us="+audioSpanUs+" videoPts="+videoFirstPts+".."+videoLastPts+"us="+videoSpanUs
+                +" endDeltaUs="+deltaUs+" samples="+samples);
+        } catch (RuntimeException error) {
+            throw new IOException("MP4/M4A 컨테이너 변환 실패: " + error.getMessage(), error);
+        } finally {
+            extractor.release();
+            if (muxer != null) {
+                try { if (started) muxer.stop(); }
+                catch (Exception ex) {
+                    // Previously ignored: could leave a non-playable M4A that
+                    // passed the old "larger than 512 bytes" check.
+                    stopError=new IOException("M4A/MP4 파일 종료 처리 실패",ex);
+                }
+                try { muxer.release(); } catch (Exception ignored) { }
+            }
+        }
+        if(stopError!=null)throw stopError;
+        if (!destination.isFile() || destination.length() < 512)
+            throw new IOException("MP4/M4A 출력 파일이 비어 있습니다");
+        verifyPlayable(destination,audioOnly,!audioOnly&&sourceHasAudio);
+    }
+
+    /**
+     * Safe lossless alternative if an Android device cannot mux a discontinuous
+     * live TS into M4A: store its existing AAC access units as playable ADTS
+     * .aac frames (no decoder/re-encoder or DRM bypass).
+     */
+    public static void extractAdtsAac(File source, File destination)throws IOException {
+        MediaExtractor extractor=new MediaExtractor();
+        try{
+            extractor.setDataSource(source.getAbsolutePath());
+            int track=-1;
+            int sampling=0,channels=0;
+            for(int i=0;i<extractor.getTrackCount();i++){
+                MediaFormat fmt=extractor.getTrackFormat(i);
+                if("audio/mp4a-latm".equals(fmt.getString(MediaFormat.KEY_MIME))){
+                    track=i;
+                    sampling=fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    channels=fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                    break;
+                }
+            }
+            if(track<0)throw new IOException("AAC 오디오 트랙이 없습니다");
+            final int[] rates={96000,88200,64000,48000,44100,32000,24000,
+                22050,16000,12000,11025,8000,7350};
+            int rateIndex=-1;
+            for(int i=0;i<rates.length;i++)if(rates[i]==sampling){rateIndex=i;break;}
+            if(rateIndex<0||channels<1||channels>7)
+                throw new IOException("AAC 샘플 주파수 또는 채널을 지원하지 않습니다");
+            extractor.selectTrack(track);
+            ByteBuffer buffer=ByteBuffer.allocateDirect(4*1024*1024);
+            int written=0;
+            try(java.io.FileOutputStream output=new java.io.FileOutputStream(destination)){
+                while(true){
+                    buffer.clear();
+                    int size=extractor.readSampleData(buffer,0);
+                    if(size<0)break;
+                    if(size==0){if(!extractor.advance())break;continue;}
+                    buffer.position(0);buffer.limit(size);
+                    boolean alreadyAdts=AdtsFrames.isCompleteSequence(buffer,0,size);
+                    if(!alreadyAdts&&size>8191-7)
+                        throw new IOException("AAC 프레임이 너무 큽니다");
+                    int frame=size+7;
+                    byte[] header=new byte[7];
+                    header[0]=(byte)0xff;
+                    header[1]=(byte)0xf1;
+                    header[2]=(byte)((1<<6)|(rateIndex<<2)|(channels>>2));
+                    header[3]=(byte)(((channels&3)<<6)|((frame>>11)&3));
+                    header[4]=(byte)((frame>>3)&255);
+                    header[5]=(byte)(((frame&7)<<5)|0x1f);
+                    header[6]=(byte)0xfc;
+                    if(!alreadyAdts)output.write(header);
+                    byte[] payload=new byte[size];
+                    buffer.position(0);
+                    buffer.get(payload);
+                    output.write(payload);
+                    written++;
+                    if(!extractor.advance())break;
+                }
+            }
+            if(written<2)throw new IOException("녹음된 AAC 샘플이 부족합니다");
+        }catch(IOException ex){throw ex;}
+        catch(Exception ex){throw new IOException("원본 AAC 음성 분리 실패",ex);}
+        finally{try{extractor.release();}catch(Exception ignored){}}
+        verifyPlayable(destination,true);
+    }
+
+    /** Verify that the completed container has readable encoded samples.
+     * This catches M4A files with an MP4 header but no playable audio track.
+     */
+    public static void verifyPlayable(File file,boolean audioOnly) throws IOException {
+        verifyPlayable(file,audioOnly,false);
+    }
+    public static boolean hasTrack(File file,String prefix)throws IOException{
+        MediaExtractor extractor=new MediaExtractor();
+        try{
+            extractor.setDataSource(file.getAbsolutePath());
+            for(int i=0;i<extractor.getTrackCount();i++){
+                String mime=extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if(mime!=null&&mime.startsWith(prefix))return true;
+            }
+            return false;
+        }catch(IOException error){throw error;}
+        catch(Exception error){throw new IOException("원본 트랙을 확인하지 못했습니다",error);}
+        finally{extractor.release();}
+    }
+    /** Checks encoded data; it does not claim device-specific decoding succeeded. */
+    public static void verifyPlayable(File file,boolean audioOnly,boolean requireAudio) throws IOException {
+        MediaExtractor check=new MediaExtractor();
+        boolean foundAudio=false,foundVideo=false;
+        try{
+            check.setDataSource(file.getAbsolutePath());
+            int count=check.getTrackCount();
+            for(int i=0;i<count;i++){
+                MediaFormat format=check.getTrackFormat(i);
+                String mime=format.getString(MediaFormat.KEY_MIME);
+                if(mime==null)continue;
+                boolean wanted=mime.startsWith("audio/")||(!audioOnly&&mime.startsWith("video/"));
+                if(!wanted)continue;
+                check.selectTrack(i);
+                check.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                ByteBuffer buf=ByteBuffer.allocateDirect(4*1024*1024);
+                int sampleSize=check.readSampleData(buf,0);
+                if(sampleSize<=0)
+                    throw new IOException("미디어 트랙은 있으나 재생할 샘플이 없습니다");
+                buf.position(0);buf.limit(sampleSize);
+                String filename=file.getName().toLowerCase(java.util.Locale.US);
+                if("audio/mp4a-latm".equals(mime)&&
+                    (filename.endsWith(".m4a")||filename.endsWith(".mp4"))&&
+                    AdtsFrames.isCompleteSequence(buf,0,sampleSize))
+                    throw new IOException("AAC 데이터가 MP4에 맞지 않아 원본을 보관합니다");
+                if(mime.startsWith("audio/"))foundAudio=true;
+                if(mime.startsWith("video/"))foundVideo=true;
+                check.unselectTrack(i);
+            }
+            if(audioOnly&&!foundAudio)
+                throw new IOException("M4A 파일에 재생 가능한 음성 트랙이 없습니다");
+            if(!audioOnly&&!foundVideo)
+                throw new IOException("MP4 파일에 재생 가능한 영상 트랙이 없습니다");
+            if(!audioOnly&&requireAudio&&!foundAudio)
+                throw new IOException("원본에 있던 음성 트랙이 저장본에 없습니다");
+        }catch(IOException ex){throw ex;}
+        catch(Exception ex){
+            throw new IOException("저장된 MP4/M4A를 다시 열어 검증하지 못했습니다",ex);
+        }finally{
+            try{check.release();}catch(Exception ignored){}
+        }
+    }
+}

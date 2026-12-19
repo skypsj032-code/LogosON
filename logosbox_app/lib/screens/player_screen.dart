@@ -5,6 +5,7 @@ import 'package:video_player/video_player.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/live_capture_control.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
@@ -59,6 +60,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       );
     }
 
+    final captureSource = playback.liveAudioSource;
     final ctrl = playback.controller;
     final ready = ctrl != null && ctrl.value.isInitialized;
     final durMs = playback.duration.inMilliseconds;
@@ -488,6 +490,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 ),
                               ],
                             ),
+                            if (state.capabilities.sdkInt >= 29 && captureSource != null)
+                              LiveCaptureControl(key: ValueKey(captureSource), source: captureSource),
                           ],
                         ),
                       ),

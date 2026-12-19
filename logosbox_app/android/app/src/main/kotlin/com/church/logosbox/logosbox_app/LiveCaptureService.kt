@@ -1,0 +1,293 @@
+package com.church.logosbox.logosbox_app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+import kotlin.concurrent.thread
+import org.json.JSONObject
+
+internal enum class CaptureSource(val id: String, val title: String) {
+    CHURCH("church", "연세중앙교회"), CTS("cts", "CTS 기독교TV");
+    companion object { fun parse(id: String?) = entries.firstOrNull { it.id == id } }
+}
+
+class LiveCaptureService : Service() {
+    private val main = Handler(Looper.getMainLooper())
+    private var job: Thread? = null
+    @Volatile private var stopping = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val source = CaptureSource.parse(intent?.getStringExtra("source"))
+        if (intent?.action == "stop") {
+            if (source == activeSource && job != null) {
+                stopping = true
+                state = "saving"
+            }
+            if (job == null) stopSelf()
+            return START_NOT_STICKY
+        }
+        if (job != null) return START_NOT_STICKY
+        val kind = if (intent?.getStringExtra("kind") == "video") LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
+        if (source == null || Build.VERSION.SDK_INT < 29) {
+            finish("failed")
+            return START_NOT_STICKY
+        }
+        try {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "로고스온 라이브 저장", NotificationManager.IMPORTANCE_LOW))
+            startForeground(ID, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            job = thread(name = "logoson-live-capture") {
+                val result = try {
+                    if (intent?.action == "recover") recover(source) else capture(source, kind)
+                } catch (_: NoBroadcast) {
+                    "offline"
+                } catch (_: IllegalArgumentException) {
+                    "unsupported"
+                } catch (_: Exception) {
+                    if (recoverable(this, source) != null) "recoverable" else "failed"
+                }
+                main.post { finish(result) }
+            }
+        } catch (_: Exception) {
+            finish("failed")
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun finish(result: String) {
+        job = null
+        state = result
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        stopping = true
+        super.onDestroy()
+    }
+
+    private fun notification(source: CaptureSource): Notification {
+        val stop = PendingIntent.getService(this, 1, Intent(this, javaClass).setAction("stop").putExtra("source", source.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("${source.title} 라이브 저장")
+            .setContentText("로고스온 방송만 저장해요.")
+            .setSmallIcon(android.R.drawable.ic_media_pause)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "중지하고 저장", stop).build())
+            .build()
+    }
+
+    private fun sourceUri(source: CaptureSource): URI {
+        if (source == CaptureSource.CTS) return URI.create("https://video.cdn.cts.tv/index.m3u8")
+        val response = JSONObject(String(fetch(URI.create(OFFICIAL_LIVE), 64 * 1024).second, Charsets.UTF_8))
+        if (!response.optString("liveflag").trim().equals("Y", true)) throw NoBroadcast()
+        return LiveRecordingPlaylist.https(URI.create(response.getString("url").trim()))
+    }
+
+    private fun capture(source: CaptureSource, kind: LiveCaptureFiles.Kind): String {
+        if (stopping) return "empty"
+        var playlist = sourceUri(source)
+        val staging = root(this).also { check(it.isDirectory || it.mkdirs()) }
+        val base = File(staging, "${source.id}-${kind.name.lowercase(Locale.US)}-${UUID.randomUUID()}")
+        val part = File("${base.path}.part")
+        val mark = File("${base.path}.checkpoint")
+        val journal = CaptureJournal(part.toPath(), mark.toPath(), LIMIT)
+        val deadline = SystemClock.elapsedRealtime() + 60 * 60 * 1000L
+        var committed = 0L
+        var failures = 0
+        var emptyPolls = 0
+        var depth = 0
+        var partial = false
+        val seen = HashSet<String>()
+        try {
+            loop@ while (!stopping && SystemClock.elapsedRealtime() < deadline) {
+                try {
+                    val (address, body) = fetch(playlist, 512 * 1024)
+                    val list = LiveRecordingPlaylist.parse(address, String(body, Charsets.UTF_8))
+                    val variant = list.variant()
+                    if (variant != null) {
+                        require(++depth <= 4)
+                        playlist = variant
+                        continue
+                    }
+                    if (list.ended() && committed == 0L) throw NoBroadcast()
+                    var segments = list.segments()
+                    if (committed == 0L && segments.isNotEmpty()) {
+                        segments.dropLast(1).forEach { seen.add(it.key()) }
+                        segments = segments.takeLast(1)
+                    }
+                    var wrote = false
+                    for (segment in segments) {
+                        if (stopping || SystemClock.elapsedRealtime() >= deadline) break@loop
+                        if (segment.key() in seen) continue
+                        if (staging.usableSpace < 100L * 1024 * 1024 + committed * 3) {
+                            partial = true
+                            break@loop
+                        }
+                        val chunk = fetch(segment.uri(), 24 * 1024 * 1024).second
+                        if (chunk.isEmpty()) throw IOException("Empty segment")
+                        if (committed + chunk.size > LIMIT) break@loop
+                        journal.append(chunk)
+                        committed += chunk.size
+                        wrote = true
+                        seen.add(segment.key())
+                        if (!stopping) state = if (kind == LiveCaptureFiles.Kind.VIDEO) "video" else "audio"
+                    }
+                    failures = 0
+                    emptyPolls = if (wrote) 0 else emptyPolls + 1
+                    if (list.ended()) break
+                    if (emptyPolls >= 20) {
+                        partial = committed > 0
+                        break
+                    }
+                    waitToPoll(list.pollMillis())
+                } catch (_: IOException) {
+                    if (stopping) break
+                    if (++failures >= 4) {
+                        if (committed == 0L) throw IOException("Live unavailable")
+                        partial = true
+                        break
+                    }
+                    waitToPoll(1000L * failures)
+                } catch (e: IllegalArgumentException) {
+                    if (committed == 0L) throw e
+                    partial = true
+                    break
+                }
+            }
+            if (committed == 0L) return "empty"
+            state = "saving"
+            LiveCaptureFiles.save(this, journal, kind, captureName(source, false))
+            mark.delete()
+            part.delete()
+            return if (partial) "partial" else "saved"
+        } finally {
+            if (committed == 0L && !mark.exists()) part.delete()
+        }
+    }
+
+    private fun recover(source: CaptureSource): String {
+        val (part, mark) = recoverable(this, source) ?: return "empty"
+        val kind = if (part.name.startsWith("${source.id}-video-")) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
+        LiveCaptureFiles.save(this, CaptureJournal(part.toPath(), mark.toPath(), LIMIT), kind, captureName(source, true))
+        mark.delete()
+        part.delete()
+        return "recovered"
+    }
+
+    private fun captureName(source: CaptureSource, recovery: Boolean): String =
+        "${source.title} 라이브 " + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) +
+            if (recovery) " 복구" else ""
+
+    private fun waitToPoll(ms: Long) {
+        val until = SystemClock.elapsedRealtime() + ms
+        while (!stopping && SystemClock.elapsedRealtime() < until) Thread.sleep(100)
+    }
+
+    private fun fetch(start: URI, cap: Int): Pair<URI, ByteArray> {
+        var uri = LiveRecordingPlaylist.https(start)
+        val deadline = SystemClock.elapsedRealtime() + 20_000
+        repeat(5) {
+            if (stopping) throw IOException("Stopped")
+            val conn = uri.toURL().openConnection() as HttpsURLConnection
+            try {
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                if (uri.toString() == OFFICIAL_LIVE) {
+                    conn.setRequestProperty("User-Agent", "YonseiChurchMobile/1.0 Flutter")
+                    conn.setRequestProperty("Accept", "application/json")
+                }
+                val status = conn.responseCode
+                if (status in setOf(301,302,303,307,308)) {
+                    uri = LiveRecordingPlaylist.https(uri.resolve(conn.getHeaderField("Location") ?: throw IOException("No redirect")))
+                } else {
+                    if (status != 200 || conn.contentLengthLong > cap) throw IOException("Invalid response")
+                    return uri to conn.inputStream.use { stream ->
+                        val result = ByteArrayOutputStream()
+                        val data = ByteArray(8192)
+                        while (!stopping && SystemClock.elapsedRealtime() < deadline) {
+                            val n = stream.read(data)
+                            if (n < 0) return@use result.toByteArray()
+                            if (result.size() + n > cap) throw IOException("Segment exceeds limit")
+                            result.write(data, 0, n)
+                        }
+                        throw IOException("Read interrupted")
+                    }
+                }
+            } finally { conn.disconnect() }
+        }
+        throw IOException("Too many redirects")
+    }
+
+    private class NoBroadcast : Exception()
+    internal companion object {
+        private const val OFFICIAL_LIVE = "https://app.yonsei.or.kr/pro/liveurl.php?userid="
+        private const val LIMIT = 512L * 1024 * 1024
+        private const val CHANNEL = "logoson_live_capture"
+        private const val ID = 9812
+        private val busy = setOf("starting", "audio", "video", "saving")
+        @Volatile private var state = "idle"
+        @Volatile private var activeSource: CaptureSource? = null
+        private fun root(context: Context) = File(context.filesDir, "live_capture")
+        private fun recoverable(context: Context, source: CaptureSource): Pair<File, File>? {
+            val folder = root(context)
+            val pattern = Regex("^" + source.id + "-(audio|video)-[a-f0-9-]{36}\\.part$")
+            return folder.listFiles()?.asSequence()?.filter { pattern.matches(it.name) }
+                ?.sortedByDescending { it.lastModified() }?.mapNotNull { file ->
+                    val mark = File(folder, file.name.removeSuffix(".part") + ".checkpoint")
+                    val valid = runCatching { CaptureJournal(file.toPath(), mark.toPath(), LIMIT).committedBytes() > 0 }
+                        .getOrDefault(false)
+                    if (valid) file to mark else null
+                }?.firstOrNull()
+        }
+        fun status(context: Context, source: CaptureSource): Map<String, Any> = mapOf(
+            "state" to (if (activeSource == source) state else if (state in busy) "busyOther" else "idle"),
+            "canRecover" to (state !in busy && recoverable(context, source) != null),
+        )
+        fun command(context: Context, source: CaptureSource, command: String, kind: String?): String {
+            if (command == "stop") {
+                if (activeSource == source && state in setOf("starting", "audio", "video")) {
+                    context.startService(Intent(context, LiveCaptureService::class.java).setAction("stop").putExtra("source", source.id))
+                    return "saving"
+                }
+                return if (activeSource == source) state else "busyOther"
+            }
+            if (state in busy) return if (activeSource == source) state else "busyOther"
+            if (command != "start" && command != "recover") return "failed"
+            if (command == "start" && kind !in setOf("audio", "video")) return "failed"
+            activeSource = source
+            state = if (command == "recover") "saving" else "starting"
+            return try {
+                context.startForegroundService(Intent(context, LiveCaptureService::class.java)
+                    .setAction(command).putExtra("source", source.id).putExtra("kind", kind))
+                state
+            } catch (_: Exception) {
+                state = "failed"
+                state
+            }
+        }
+    }
+}

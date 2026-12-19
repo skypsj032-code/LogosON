@@ -8,6 +8,7 @@ Future<void> openPlaybackScreen(
   BuildContext context,
   VideoItem video, {
   bool isLive = false,
+  LiveAudioSource? liveAudioSource,
   bool audioOnly = false,
   int? startAtMs,
 }) async {
@@ -19,6 +20,7 @@ Future<void> openPlaybackScreen(
   final openFuture = state.playback.open(
     video,
     isLive: isLive,
+    liveAudioSource: liveAudioSource,
     audioOnly: audioOnly,
     startAtMs: effectiveStart,
   );
