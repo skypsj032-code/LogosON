@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,10 +8,20 @@ import 'data/church_api.dart';
 import 'data/church_guide_api.dart';
 import 'services/app_state.dart';
 import 'services/local_store.dart';
+import 'services/native_bridge.dart';
 import 'services/playback_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  const bridge = NativeBridge();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    unawaited(bridge.logError(details.exceptionAsString()));
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(bridge.logError('$error\n$stack'));
+    return false;
+  };
   final store = await LocalStore.open();
   final api = ChurchApi();
   final guideApi = ChurchGuideApi();
@@ -20,6 +31,7 @@ Future<void> main() async {
     api: api,
     guideApi: guideApi,
     playback: playback,
+    nativeBridge: bridge,
   );
   unawaited(appState.initCapabilities());
   runApp(LogosBoxApp(appState: appState));

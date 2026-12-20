@@ -241,7 +241,7 @@
         <activity-alias android:name="com.church.recordmod.IconOriginal"
             android:targetActivity="com.church.logosbox.logosbox_app.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_original"
             android:label="로고스온">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/logos_shortcuts" />
             <intent-filter>

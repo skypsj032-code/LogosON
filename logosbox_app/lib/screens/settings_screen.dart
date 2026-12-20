@@ -1,0 +1,363 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../services/app_state.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
+import 'home_screen.dart';
+import 'phone_features.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  String _iconStyle = 'record';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final state = AppStateScope.of(context);
+    await state.refreshPlaybackSettings();
+    final icon = await state.nativeBridge.getLauncherIcon();
+    if (mounted) setState(() => _iconStyle = icon);
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppStateScope.of(context);
+    final s = state.playbackSettings;
+    final c = context.logos;
+    final isAndroid = state.capabilities.sdkInt >= 24;
+
+    return Scaffold(
+      backgroundColor: c.canvas,
+      body: Column(
+        children: [
+          SanctuaryHeader(
+            title: '설정',
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 820),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SanctuarySectionHeader(title: '화면', compact: true),
+                        SanctuaryCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '화면 테마',
+                                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: c.ink),
+                              ),
+                              const SizedBox(height: 10),
+                              SanctuarySegmentBar<AppThemePreference>(
+                                options: AppThemePreference.values
+                                    .map((m) => SanctuarySegmentOption(value: m, label: m.label))
+                                    .toList(growable: false),
+                                selected: state.themeMode,
+                                onChanged: state.setThemeMode,
+                              ),
+                              if (isAndroid) ...[
+                                const SizedBox(height: 14),
+                                Text(
+                                  '플레이어 기본 화면 방향',
+                                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: c.ink),
+                                ),
+                                const SizedBox(height: 8),
+                                SanctuarySegmentBar<String>(
+                                  options: const [
+                                    SanctuarySegmentOption(value: 'auto', label: '자동'),
+                                    SanctuarySegmentOption(value: 'portrait', label: '세로'),
+                                    SanctuarySegmentOption(value: 'landscape', label: '가로'),
+                                  ],
+                                  selected: s.orientation,
+                                  onChanged: (v) => state.updatePlaybackSetting('orientation', v),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SanctuaryMenuGroup(
+                          children: [
+                            SanctuaryMenuRow(
+                              icon: Icons.tune_rounded,
+                              title: '홈 화면 카드 구성 (드래그 정렬)',
+                              onTap: () => showHomeLayoutEditor(context),
+                            ),
+                          ],
+                        ),
+                        if (isAndroid) ...[
+                          const SanctuarySectionHeader(title: '재생 · 작은 화면', compact: true),
+                          SanctuaryCard(
+                            child: Column(
+                              children: [
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('백그라운드 오디오 재생'),
+                                  subtitle: const Text('화면이 꺼져도 소리 계속 듣기'),
+                                  value: s.backgroundAudio,
+                                  onChanged: (v) => state.updatePlaybackSetting('background_audio', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('홈으로 이동 시 작은 화면(PiP)'),
+                                  value: s.pipHome,
+                                  onChanged: (v) => state.updatePlaybackSetting('pip_home', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('플레이어 작은 화면 버튼 표시'),
+                                  value: s.pipButton,
+                                  onChanged: (v) => state.updatePlaybackSetting('pip_button', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('재생 컨트롤 표시'),
+                                  value: s.showControls,
+                                  onChanged: (v) => state.updatePlaybackSetting('show_controls', v),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SanctuarySectionHeader(title: '라이브', compact: true),
+                          SanctuaryCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('방송 대기 시 자동 확인'),
+                                  subtitle: const Text('방송이 시작되면 자동으로 입장합니다'),
+                                  value: s.liveWait,
+                                  onChanged: (v) => state.updatePlaybackSetting('live_wait', v),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    const Expanded(child: Text('확인 간격')),
+                                    DropdownButton<int>(
+                                      value: s.liveIntervalSec,
+                                      items: [
+                                        for (final sec in const [10, 20, 30, 60, 120])
+                                          DropdownMenuItem(value: sec, child: Text('$sec초')),
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          state.updatePlaybackSetting('live_interval', v.toString());
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    const Expanded(child: Text('교회 라이브 입장 시 자동 저장')),
+                                    DropdownButton<String>(
+                                      value: const {'off', 'audio', 'video'}.contains(s.liveAutoRecord)
+                                          ? s.liveAutoRecord
+                                          : 'off',
+                                      items: const [
+                                        DropdownMenuItem(value: 'off', child: Text('사용 안 함')),
+                                        DropdownMenuItem(value: 'audio', child: Text('자동 녹음')),
+                                        DropdownMenuItem(value: 'video', child: Text('자동 녹화')),
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          state.updatePlaybackSetting('live_auto_record', v);
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SanctuarySectionHeader(title: '녹화 · 녹음 · 다운로드', compact: true),
+                          SanctuaryCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('영상 녹화 허용'),
+                                  value: s.videoRecord,
+                                  onChanged: (v) => state.updatePlaybackSetting('video_record', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('음성 녹음 허용'),
+                                  value: s.audioRecord,
+                                  onChanged: (v) => state.updatePlaybackSetting('audio_record', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('백그라운드 녹화 허용'),
+                                  value: s.backgroundRecord,
+                                  onChanged: (v) => state.updatePlaybackSetting('background_record', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Wi-Fi에서만 녹음·녹화'),
+                                  value: s.wifiOnly,
+                                  onChanged: (v) => state.updatePlaybackSetting('wifi_only', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Wi-Fi에서만 다운로드'),
+                                  value: s.downloadWifiOnly,
+                                  onChanged: (v) => state.updatePlaybackSetting('download_wifi_only', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('예약 녹음·녹화 전체 사용'),
+                                  value: s.scheduleEnabled,
+                                  onChanged: (v) => state.updatePlaybackSetting('schedule_enabled', v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('알림 상세 정보 표시'),
+                                  value: s.notificationDetail,
+                                  onChanged: (v) => state.updatePlaybackSetting('notification_detail', v),
+                                ),
+                                Row(
+                                  children: [
+                                    const Expanded(child: Text('기본 녹화 형식')),
+                                    DropdownButton<String>(
+                                      value: s.videoFormat == 'ts' ? 'ts' : 'mp4',
+                                      items: const [
+                                        DropdownMenuItem(value: 'mp4', child: Text('MP4')),
+                                        DropdownMenuItem(value: 'ts', child: Text('TS')),
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          state.updatePlaybackSetting('video_format', v);
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SanctuarySectionHeader(title: '앱 아이콘', compact: true),
+                          SanctuaryCard(
+                            child: SanctuarySegmentBar<String>(
+                              options: const [
+                                SanctuarySegmentOption(value: 'record', label: '녹화 표시 (기본)'),
+                                SanctuarySegmentOption(value: 'original', label: '원본 스타일'),
+                              ],
+                              selected: _iconStyle,
+                              onChanged: (next) async {
+                                final ok = await state.nativeBridge.setLauncherIcon(next);
+                                if (ok && mounted) {
+                                  setState(() => _iconStyle = next);
+                                  _toast('홈 화면 앱 아이콘을 변경했어요.');
+                                } else {
+                                  _toast('아이콘을 변경하지 못했어요.');
+                                }
+                              },
+                            ),
+                          ),
+                          const SanctuarySectionHeader(title: '진단 · 기본 설정', compact: true),
+                          SanctuaryCard(
+                            child: SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('익명 사용 통계 · 검색 순위 참여'),
+                              subtitle: const Text('개인정보 없이 검색 순위 집계와 일일 활성 수에 참여합니다'),
+                              value: s.usageStatsSend,
+                              onChanged: (v) => state.updatePlaybackSetting('usage_stats_send', v),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SanctuaryMenuGroup(
+                            children: [
+                              SanctuaryMenuRow(
+                                icon: Icons.battery_saver_rounded,
+                                title: '기본 설정 안내 다시 보기 (배터리·알림)',
+                                onTap: () => state.nativeBridge.openSetupGuide(),
+                              ),
+                              SanctuaryMenuRow(
+                                icon: Icons.bug_report_outlined,
+                                title: '오류 로그 보내기',
+                                onTap: () async {
+                                  final ok = await state.nativeBridge.shareAppLog();
+                                  if (!ok) _toast('오류 로그를 공유하지 못했어요.');
+                                },
+                              ),
+                              SanctuaryMenuRow(
+                                icon: Icons.cleaning_services_outlined,
+                                title: '오류 로그 지우기',
+                                onTap: () async {
+                                  final ok = await state.nativeBridge.clearAppLog();
+                                  _toast(ok ? '오류 로그를 지웠어요.' : '오류 로그를 지우지 못했어요.');
+                                },
+                              ),
+                              SanctuaryMenuRow(
+                                icon: Icons.settings_applications_outlined,
+                                title: '기존 고급 설정 화면 열기',
+                                onTap: () => phonePage(context, 'settings'),
+                              ),
+                              SanctuaryMenuRow(
+                                icon: Icons.restart_alt_rounded,
+                                title: '모든 설정 초기화',
+                                onTap: () async {
+                                  final ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (d) => AlertDialog(
+                                      title: const Text('설정 초기화'),
+                                      content: const Text('앱 설정을 기본값으로 되돌릴까요? 저장한 영상·녹음은 지워지지 않습니다.'),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
+                                        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('초기화')),
+                                      ],
+                                    ),
+                                  );
+                                  if (ok != true || !mounted) return;
+                                  final resetOk = await state.nativeBridge.resetAppSettings();
+                                  if (resetOk) {
+                                    await state.refreshPlaybackSettings();
+                                    await state.resetHomeLayout();
+                                    _toast('설정을 기본값으로 되돌렸어요.');
+                                  } else {
+                                    _toast('설정을 초기화하지 못했어요.');
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

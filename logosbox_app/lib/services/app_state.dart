@@ -38,6 +38,7 @@ class AppState extends ChangeNotifier {
   late double _guideFontSize;
   NativeCapabilities _capabilities = NativeCapabilities.fallback;
   PlaybackSettings _playbackSettings = const PlaybackSettings();
+  String _appVersion = '';
 
   AppThemePreference get themeMode => _themeMode;
   List<HomeCardSetting> get homeLayout => List.unmodifiable(_homeLayout);
@@ -46,6 +47,7 @@ class AppState extends ChangeNotifier {
   double get guideFontSize => _guideFontSize;
   NativeCapabilities get capabilities => _capabilities;
   PlaybackSettings get playbackSettings => _playbackSettings;
+  String get appVersion => _appVersion;
 
   Future<void> refreshPlaybackSettings() async {
     _playbackSettings = await nativeBridge.getPlaybackSettings();
@@ -136,7 +138,11 @@ class AppState extends ChangeNotifier {
   Future<void> initCapabilities() async {
     _capabilities = await nativeBridge.getCapabilities();
     _playbackSettings = await nativeBridge.getPlaybackSettings();
+    _appVersion = await nativeBridge.getAppVersion();
     playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);
+    if (_capabilities.sdkInt >= 24 && _playbackSettings.usageStatsSend) {
+      unawaited(_maybeSendHeartbeat());
+    }
     if (_capabilities.supportsPip) {
       _pip.setMethodCallHandler((call) async {
         if (call.method == 'visible') {
@@ -173,6 +179,17 @@ class AppState extends ChangeNotifier {
       });
     }
     notifyListeners();
+  }
+
+  Future<void> _maybeSendHeartbeat() async {
+    final kst = DateTime.now().toUtc().add(const Duration(hours: 9));
+    final day =
+        '${kst.year.toString().padLeft(4, '0')}-${kst.month.toString().padLeft(2, '0')}-${kst.day.toString().padLeft(2, '0')}';
+    if (store.loadLastHeartbeatDay() == day) return;
+    if (_appVersion.isEmpty) return;
+    final clientId = await store.trendClientId();
+    final sent = await api.sendUsageHeartbeat(clientId, _appVersion, day);
+    if (sent) await store.saveLastHeartbeatDay(day);
   }
 
   Future<void> setThemeMode(AppThemePreference mode) async {

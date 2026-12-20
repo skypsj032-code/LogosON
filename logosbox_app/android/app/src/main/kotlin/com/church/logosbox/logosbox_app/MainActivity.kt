@@ -85,6 +85,7 @@ class MainActivity : FlutterActivity() {
             beforePlayer = null
             restoreBrightness()
             if (prior != null && requestedOrientation != prior) requestedOrientation = prior
+            runCatching { com.church.recordmod.AppSettings.applyOrientation(this) }
             return
         }
         if (mode != "inline" && mode != "full") return
@@ -249,6 +250,65 @@ class MainActivity : FlutterActivity() {
                         else -> { result.error("setting", "지원하지 않는 설정입니다.", null); return@setMethodCallHandler }
                     }
                     result.success(true)
+                }
+                "getAppVersion" -> {
+                    val info = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+                    result.success(info?.versionName ?: "")
+                }
+                "logError" -> {
+                    val msg = call.argument<String>("message").orEmpty()
+                    if (msg.isNotBlank()) com.church.recordmod.AppLog.e("Flutter", msg.take(2000))
+                    result.success(true)
+                }
+                "shareAppLog" -> {
+                    com.church.recordmod.AppLog.export(this) { file, _ ->
+                        if (isFinishing || isDestroyed || file == null) {
+                            result.success(false)
+                            return@export
+                        }
+                        try {
+                            val uri = com.church.recordmod.AppLogProvider.uri()
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                .putExtra(android.content.Intent.EXTRA_SUBJECT, "로고스박스 오류 로그")
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            send.clipData = android.content.ClipData.newRawUri("logosbox-error-log", uri)
+                            val chooser = android.content.Intent.createChooser(send, "오류 로그 보내기")
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            startActivity(chooser)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                }
+                "clearAppLog" -> {
+                    com.church.recordmod.AppLog.clear(this) { result.success(true) }
+                }
+                "openSetupGuide" -> {
+                    runCatching {
+                        startActivity(android.content.Intent(this, com.church.recordmod.SetupGuideActivity::class.java))
+                        result.success(true)
+                    }.onFailure { result.success(false) }
+                }
+                "getLauncherIcon" -> {
+                    result.success(com.church.recordmod.LauncherIconManager.selected(this))
+                }
+                "setLauncherIcon" -> {
+                    val style = call.argument<String>("style").orEmpty()
+                    result.success(com.church.recordmod.LauncherIconManager.choose(this, style))
+                }
+                "resetAppSettings" -> {
+                    runCatching {
+                        com.church.recordmod.AppSettings.prefs(this).edit().clear().apply()
+                        getSharedPreferences("logos_fullscreen_player", 0).edit().clear().apply()
+                        com.church.recordmod.ScheduledRecordingManager.rescheduleAll(this)
+                        com.church.recordmod.ChurchQuickWidget.updateAll(this)
+                        com.church.recordmod.LauncherIconManager.ensure(this)
+                        com.church.recordmod.AppSettings.applyOrientation(this)
+                        result.success(true)
+                    }.onFailure { result.success(false) }
                 }
                 "phoneResume" -> {
                     val key = com.church.recordmod.SermonPlaybackResume.key(

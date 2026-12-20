@@ -33,7 +33,7 @@ class NativeBridge {
         supportsPip: false,
         supportsBackgroundRecording: false,
         supportsWearSync: false,
-        engineStage: 'phase1',
+        engineStage: 'phase2',
       );
     }
     try {
@@ -46,7 +46,7 @@ class NativeBridge {
         supportsBackgroundRecording:
             (raw['supportsBackgroundRecording'] as bool?) ?? false,
         supportsWearSync: (raw['supportsWearSync'] as bool?) ?? false,
-        engineStage: (raw['engineStage'] as String?) ?? 'phase1',
+        engineStage: (raw['engineStage'] as String?) ?? 'phase2',
       );
     } on MissingPluginException {
       return NativeCapabilities.fallback;
@@ -114,6 +114,94 @@ class NativeBridge {
             'value': value,
           }) ??
           false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<String> getAppVersion() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return '';
+    try {
+      return await _channel.invokeMethod<String>('getAppVersion') ?? '';
+    } on MissingPluginException {
+      return '';
+    } on PlatformException {
+      return '';
+    }
+  }
+
+  Future<void> logError(String message) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('logError', {'message': message});
+    } on MissingPluginException {
+      // Ignore outside Android.
+    } on PlatformException {
+      // Never recurse while logging errors.
+    }
+  }
+
+  Future<bool> shareAppLog() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('shareAppLog') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> clearAppLog() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('clearAppLog') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> openSetupGuide() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openSetupGuide') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<String> getLauncherIcon() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return 'record';
+    try {
+      return await _channel.invokeMethod<String>('getLauncherIcon') ?? 'record';
+    } on MissingPluginException {
+      return 'record';
+    } on PlatformException {
+      return 'record';
+    }
+  }
+
+  Future<bool> setLauncherIcon(String style) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setLauncherIcon', {'style': style}) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> resetAppSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('resetAppSettings') ?? false;
     } on MissingPluginException {
       return false;
     } on PlatformException {

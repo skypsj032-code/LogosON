@@ -1,4 +1,5 @@
 import 'phone_features.dart';
+import 'settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -43,7 +44,7 @@ class MoreScreen extends StatelessWidget {
                           SanctuaryMenuRow(icon: Icons.home_rounded, title: '기존 로고스박스 홈 열기',
                             onTap: () => phonePage(context, 'home')),
                           SanctuaryMenuRow(icon: Icons.settings, title: '플레이어·녹음·다운로드 설정',
-                            onTap: () => phonePage(context, 'settings')),
+                            onTap: () => _push(context, const SettingsScreen())),
                           SanctuaryMenuRow(icon: Icons.folder_open, title: '파일 관리·다운로드 상태',
                             onTap: () => phonePage(context, 'library')),
                           SanctuaryMenuRow(icon: Icons.alarm, title: '기존 녹화 예약 관리',
@@ -224,10 +225,12 @@ class MoreScreen extends StatelessWidget {
                       const SanctuarySectionHeader(title: '앱 정보', compact: true),
                       SanctuaryMenuGroup(
                         children: [
-                          const SanctuaryMenuRow(
+                          SanctuaryMenuRow(
                             icon: Icons.verified_outlined,
-                            title: '로고스박스 독립 앱',
-                            subtitle: '버전 5.26.157 · A안 따뜻한 성소',
+                            title: '로고스온 통합 앱',
+                            subtitle: state.appVersion.isNotEmpty
+                                ? '버전 ${state.appVersion} · A안 따뜻한 성소'
+                                : 'A안 따뜻한 성소',
                           ),
                           SanctuaryMenuRow(
                             icon: Icons.devices_rounded,

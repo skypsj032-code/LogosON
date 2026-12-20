@@ -5,7 +5,7 @@
 ## 지금 상태
 
 - 브랜치: `logosbox/android`
-- 최신 수정: `logosbox/android` 5.26.158. Android 통합판에서는 Flutter와 5.26.157 폰 기능이 Java 소스, 리소스, 워치 통신 규격을 공유한다. 원본 TV 앱 없이 실행하므로 TV 전용 재생 엔진은 제외한다. A안(따뜻한 성소 · 칸 대비 강화) 디자인 일관성 다듬기(전 화면 고정 헤더, 세그먼트/카드/리플/비율/Pretendard 폰트·차콜 오버레이 통일). 색/토큰/모서리는 `church-tv-mod/design/tokens.json`을 수정하고 `python3 church-tv-mod/design/design_sync.py`로 `ThemePalette`와 XML을 동기화한다.
+- 최신 수정: `logosbox/android` 5.26.172. Android 통합판(`logosbox_app/`)에서는 Flutter와 5.26.157 폰 기능이 Java 소스, 리소스, 워치 통신 규격을 공유한다. 원본 TV 앱 없이 실행하므로 TV 전용 재생 엔진은 제외한다. 5.26.169~5.26.172에서 VOD MediaSession·알림·블루투스 제어, 라이브 자동 대기/입장/녹화, 다음 영상 10초 자동 재생, 저장 미디어 플레이어 패리티, 보관함 삭제/필터/정렬/복구 배너, MP3+ID3v2.3·MediaStore 편집, 검색 순위 URL/투표/하트비트, 홈 드래그/배너/자동폴링, 네이티브 설정 화면/오류 로그/아이콘 리소스를 복구했다. A안(따뜻한 성소 · 칸 대비 강화) 디자인 일관성 다듬기(전 화면 고정 헤더, 세그먼트/카드/리플/비율/Pretendard 폰트·차콜 오버레이 통일). 색/토큰/모서리는 `church-tv-mod/design/tokens.json`을 수정하고 `python3 church-tv-mod/design/design_sync.py`로 `ThemePalette`와 XML을 동기화한다.
 - 서명 고정 규칙: 앞으로 모든 로고스박스 폰·워치 빌드는 **원래 키 `66280b273e979dda66da5fa96d3d1db9f04fdf075cde35e85ff034a7e1cac1aa` 단일 서명(v1/v2/v3)**으로만 만든다. 12월 9일 시험 키(`10b8a781…`)와 v3 서명 회전(proof-of-rotation/lineage)은 쓰지 않는다.
 - 2026-12-13 실기기 검증 (Galaxy S23+ 폰 + 워치 5.26.25):
   - 5.26.109 (서명 회전: v1/v2 `10b8a781…` → v3 `66280b27…`): 워치에 "휴대폰에 로고스박스를 설치하고 연결해 주세요."가 그대로 떠서 워치 연동 복구 **실패**.
