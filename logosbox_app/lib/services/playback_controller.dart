@@ -50,7 +50,9 @@ class PlaybackController extends ChangeNotifier {
     final video = _currentVideo;
     if (original is AndroidLiveController) return;
     if (original == null || video == null || _loading || _visibility == null ||
-        _liveAudioSource == null || audio == _directAudio) return;
+        _liveAudioSource == null || audio == _directAudio) {
+      return;
+    }
     bool current() => op == _generation && id == _switchId && original == _controller;
     VideoPlayerController? pending;
     var muted = false;
@@ -214,7 +216,7 @@ class PlaybackController extends ChangeNotifier {
       final native = isLive && !audioOnly && liveAudioSource != null && uri.scheme == 'https' &&
           !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
       VideoPlayerController ctrl = native
-          ? AndroidLiveController(uri, liveAudioSource!.name, video.title, audioOnly)
+          ? AndroidLiveController(uri, liveAudioSource.name, video.title, audioOnly)
           : standard();
       _controller = ctrl;
       try {

@@ -20,7 +20,7 @@ Future<void> phonePage(BuildContext context, String page, {Uri? uri, String? tit
     await _bridge.invokeMethod<bool>('phonePage', {
       'page': page,
       if (uri != null) 'uri': uri.toString(),
-      if (title != null) 'title': title,
+      'title': ?title,
       if (page == 'player' && item != null) ...{
         ..._metadata(item), 'position': playback.position.inMilliseconds,
         'duration': playback.duration.inMilliseconds, 'live': playback.isLive,
@@ -28,8 +28,10 @@ Future<void> phonePage(BuildContext context, String page, {Uri? uri, String? tit
     });
   } catch (_) {
     if (resume && item == playback.currentVideo && !playback.isPlaying) await playback.togglePlayPause();
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('화면을 열지 못했어요. 다시 시도해 주세요.')));
+    }
   }
 }
 
@@ -49,6 +51,8 @@ Future<void> queueMedia(BuildContext context, VideoItem video) async {
     message = await _bridge.invokeMethod<String>('queueDownload',
         {..._metadata(video), 'audio': choice == 'audio'});
   } on PlatformException { message = null; }
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message ?? '다운로드를 시작하지 못했어요.')));
+  }
 }

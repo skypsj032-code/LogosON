@@ -106,7 +106,7 @@ AppState _buildTestState(LocalStore store) {
 void main() {
   for (final live in [false, true]) {
     testWidgets('One player restores inline layout after fullscreen (live=$live)', (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true,});
       final state = _buildTestState(await LocalStore.open());
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = const Size(354, 768);
@@ -166,7 +166,7 @@ void main() {
   }
 
   test('Retry preserves CTS source and listening mode', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true,});
     final state = _buildTestState(await LocalStore.open());
     addTearDown(state.dispose);
     final playback = state.playback;
@@ -181,7 +181,7 @@ void main() {
   });
 
   test('An older stop cannot clear a newer playback session', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true,});
     final state = _buildTestState(await LocalStore.open());
     addTearDown(state.dispose);
     final playback = state.playback;
@@ -195,7 +195,7 @@ void main() {
   testWidgets('Phone layout renders tabs, search, sermon browser, and player safely', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true,});
     final store = await LocalStore.open();
     final state = _buildTestState(store);
 
@@ -254,7 +254,7 @@ void main() {
   testWidgets('Wide desktop dark mode renders NavigationRail without overflow', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({
+    SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true,
       'logosbox.theme_mode': 'dark',
     });
     final store = await LocalStore.open();

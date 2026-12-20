@@ -195,7 +195,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       } : null,
       onVerticalDragStart: allowDrag ? (d) {
         _left = d.localPosition.dx < box.maxWidth/2;
-        _level = ctrl?.value.volume ?? 1.0;
+        _level = ctrl.value.volume;
       } : null,
       onVerticalDragUpdate: allowDrag ? (d) {
         final step = -d.delta.dy / box.maxHeight;
@@ -203,7 +203,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _light(step);
         } else {
           _level = (_level + step).clamp(0.0,1.0).toDouble();
-          ctrl?.setVolume(_level);
+          ctrl.setVolume(_level);
           _notice('영상 소리 ${(_level * 100).round()}%');
         }
       } : null,

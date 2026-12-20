@@ -81,8 +81,7 @@ class _AudioEditorState extends State<AudioEditor> {
     player.dispose();
     super.dispose();
   }
-  String time(double ms) => Duration(milliseconds: ms.round()).toString().split('.').first +
-      '.' + (ms.round()%1000).toString().padLeft(3,'0');
+  String time(double ms) => '${Duration(milliseconds: ms.round()).toString().split('.').first}.${(ms.round()%1000).toString().padLeft(3,'0')}';
   Future<void> preview() async {
     if (playing) {
       setState(() => playing = false);

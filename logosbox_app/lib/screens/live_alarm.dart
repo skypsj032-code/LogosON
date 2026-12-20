@@ -34,7 +34,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
     final failed = saved['restoreFailed'] == true;
     String repeatLabel() => days == 0 ? '한 번' : days == 127 ? '매일' :
         '매주 ${[for (var i = 0; i < 7; i++) if ((days & (1 << i)) != 0) names[i]].join("·")}';
-    String summary() => play ? "${saved['title']} · ${repeatLabel()}" : "${source == 'cts' ? 'CTS' : '연세중앙교회'} · ${kind == 'video' ? '녹화' : '녹음'} · ${minutes}분 · ${repeatLabel()}";
+    String summary() => play ? "${saved['title']} · ${repeatLabel()}" : "${source == 'cts' ? 'CTS' : '연세중앙교회'} · ${kind == 'video' ? '녹화' : '녹음'} · $minutes분 · ${repeatLabel()}";
     final current = failed ? '예약 복원 실패 · 권한을 확인하고 다시 예약해 주세요.' : at == null ? '예약 없음' :
         '${stamp(DateTime.fromMillisecondsSinceEpoch(at))}\n${summary()}';
     final last = switch (saved['last']) {
@@ -77,7 +77,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
             ]),
             Wrap(spacing: 6, children: [
               for (final n in [15,30,45,60,90,120,180])
-                ChoiceChip(label: Text('${n}분'), selected: minutes == n,
+                ChoiceChip(label: Text('$n분'), selected: minutes == n,
                   onSelected: (_) => update(() => minutes = n)),
             ]),
             const SizedBox(height: 12),
@@ -172,10 +172,12 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
   Future<void> refresh() async {
     try {
       final rows = await _bridge.invokeListMethod<dynamic>('scheduleList');
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         items = [for (final row in rows ?? const []) Map<String,dynamic>.from(row as Map)];
         failed = false;
       });
+      }
     } catch (_) { if (mounted) setState(() => failed = true); }
   }
   Future<void> edit([Map<String,dynamic> row = const {}]) async {
