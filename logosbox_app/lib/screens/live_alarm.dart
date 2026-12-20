@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'phone_features.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
@@ -43,6 +44,8 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
       'busy' => '다른 녹음이나 녹화가 진행 중이라 건너뛰었어요.',
       'offline' => '방송이 시작되지 않아 저장하지 못했어요.',
       'saved' => '저장했어요. 보관함에서 확인해 주세요.',
+      'spaceSaved' => '저장 공간이 부족해 일부만 저장했어요.',
+      'noSpace' => '저장 공간이 부족했어요.',
       'partial' => '방송의 일부만 저장했어요.',
       'recoverable' => '저장이 중단됐어요. 플레이어에서 복구해 주세요.',
       'late' => '시작 시간이 지나 이번 방송은 건너뛰었어요.',
@@ -73,7 +76,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
                   selected: kind == mode, onSelected: (_) => update(() => kind = mode)),
             ]),
             Wrap(spacing: 6, children: [
-              for (final n in [15,30,45,60])
+              for (final n in [15,30,45,60,90,120,180])
                 ChoiceChip(label: Text('${n}분'), selected: minutes == n,
                   onSelected: (_) => update(() => minutes = n)),
             ]),
@@ -133,7 +136,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
       'title': saved['title'], 'url': saved['url'], 'at': date.millisecondsSinceEpoch, 'minutes': minutes});
     tell(switch (reply['status']) {
       'ok' => '$label · ${summary()} 예약 완료',
-      'conflict' => '같은 시각에 등록한 예약이 있어요. 다른 시간을 골라 주세요.',
+      'conflict' => '같은 종류의 예약과 시간이 겹쳐요. 시작 시간이나 길이를 바꿔 주세요.',
       'permission' => '알람 및 리마인더를 허용한 뒤 다시 예약해 주세요.',
       'notify' => '알림을 허용한 뒤 다시 예약해 주세요.',
       _ => '예약 시간을 다시 선택해 주세요.',
@@ -152,11 +155,20 @@ class ScheduleList extends StatefulWidget {
   State<ScheduleList> createState() => _ScheduleListState();
 }
 
-class _ScheduleListState extends State<ScheduleList> {
+class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver {
   List<Map<String,dynamic>>? items;
   bool failed = false;
   @override
-  void initState() { super.initState(); refresh(); }
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); refresh(); }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) refresh();
+  }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
   Future<void> refresh() async {
     try {
       final rows = await _bridge.invokeListMethod<dynamic>('scheduleList');
@@ -178,6 +190,14 @@ class _ScheduleListState extends State<ScheduleList> {
     body: ListView(padding: const EdgeInsets.all(16), children: [
       if (widget.live) OutlinedButton.icon(onPressed: () => edit(), icon: const Icon(Icons.add),
         label: const Text('라이브 녹음·녹화 추가')),
+      if (widget.live) ...[
+        const Text('녹음과 녹화를 같은 시각에 각각 예약할 수 있어요.'),
+        TextButton.icon(
+          onPressed: () => phonePage(context, 'timer'),
+          icon: const Icon(Icons.history),
+          label: const Text('이전 버전에서 등록한 예약 확인'),
+        ),
+      ],
       const Text('말씀·찬양은 플레이어의 알람 버튼에서 추가하세요. 항목을 누르면 변경하거나 취소할 수 있어요.'),
       if (failed) const Text('목록을 불러오지 못했어요.')
       else if (items == null) const LinearProgressIndicator()
@@ -188,6 +208,18 @@ class _ScheduleListState extends State<ScheduleList> {
   Widget _tile(Map<String,dynamic> row) {
     final at = row['at'] as int?;
     final date = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+    if (row['legacy'] == true) {
+      final audio = row['kind'] == 'audio';
+      final repeat = switch (row['repeat']) {'daily' => '매일', 'weekly' => '매주', _ => '한 번'};
+      final whenText = date == null ? '지난 예약' :
+          '${date.month}월 ${date.day}일 ${TimeOfDay.fromDateTime(date).format(context)}';
+      return ListTile(
+        leading: Icon(audio ? Icons.mic_none : Icons.videocam_outlined),
+        title: Text("기존 ${audio ? '녹음' : '녹화'} 예약 · ${row['minutes']}분"),
+        subtitle: Text('$whenText · $repeat'),
+        onTap: () => phonePage(context, 'timer'),
+      );
+    }
     final play = row['kind'] == 'play';
     final days = row['days'] as int? ?? 0;
     final repeat = days == 0 ? '한 번' : days == 127 ? '매일' :
@@ -195,7 +227,7 @@ class _ScheduleListState extends State<ScheduleList> {
     final status = row['restoreFailed'] == true ? '권한 확인 필요' : date == null ? '지난 예약' :
         '${date.month}월 ${date.day}일 ${TimeOfDay.fromDateTime(date).format(context)}';
     return ListTile(
-      leading: Icon(play ? Icons.headphones : Icons.videocam_outlined),
+      leading: Icon(play ? Icons.headphones : row['kind'] == 'audio' ? Icons.mic_none : Icons.videocam_outlined),
       title: Text(play ? row['title'].toString() :
         "${row['source']=='cts' ? 'CTS':'연세중앙교회'} ${row['kind']=='audio'?'녹음':'녹화'} · ${row['minutes']}분"),
       subtitle: Text('$status · $repeat'),

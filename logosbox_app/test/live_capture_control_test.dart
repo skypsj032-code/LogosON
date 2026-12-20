@@ -14,15 +14,19 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       final args = call.arguments as Map;
       expect(args['source'], 'cts');
-      if (call.method == 'liveCaptureStatus') {
-        return {'state': state, 'canRecover': false};
+      if (call.method == 'liveCaptureStatuses') {
+        return {
+          'audio': {'state': 'idle'},
+          'video': {'state': state, 'canRecover': false, 'elapsed': 12},
+        };
       }
       if (args['command'] == 'start') {
         expect(args['kind'], 'video');
         return state = 'video';
       }
       if (args['command'] == 'stop') {
-        return state = 'saved';
+        expect(args['kind'], 'video');
+        return state = 'saving';
       }
       return null;
     });
@@ -36,9 +40,17 @@ void main() {
     expect(find.text('라이브 녹음'), findsOneWidget);
     await tester.tap(find.text('라이브 녹화'));
     await tester.pump();
-    expect(find.text('라이브 녹화 중'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('라이브 녹화 중 · 0:00:12'), findsOneWidget);
+    expect(find.text('라이브 녹음'), findsOneWidget);
     expect(find.text('저장 완료 · 보관함에서 확인'), findsNothing);
-    await tester.tap(find.text('중지·저장'));
+    await tester.tap(find.text('녹화 중지·저장'));
+    await tester.pump();
+    expect(find.text('파일 확인 및 저장 중…'), findsOneWidget);
+    expect(find.text('저장 완료 · 보관함에서 확인'), findsNothing);
+    state = 'saved';
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.text('저장 완료 · 보관함에서 확인'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

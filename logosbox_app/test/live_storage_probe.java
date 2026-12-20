@@ -19,6 +19,26 @@ class LiveStorageProbe {
             assert LiveAudioPlaylist.choose(base,invalid)==null;
         }
         System.out.println("PASS: 10 HLS audio selection and fallback cases");
+        java.time.ZoneId zone = java.time.ZoneId.of("Asia/Seoul");
+        long start = java.time.ZonedDateTime.of(2026,12,20,23,30,0,0,zone).toInstant().toEpochMilli();
+        for (int n : new int[]{15,30,45,60,90,120,180}) assert CapturePlan.valid("church","audio",n);
+        assert !CapturePlan.valid("cts","video",181);
+        assert !CapturePlan.conflicts("video",start,0,120,"audio",start,0,120,zone);
+        assert CapturePlan.conflicts("audio",start,0,90,"audio",start+89*60000L,0,30,zone);
+        assert !CapturePlan.conflicts("audio",start,0,90,"audio",start+90*60000L,0,30,zone);
+        assert CapturePlan.conflicts("video",start,64,120,"video",start+169*3600000L,1,30,zone);
+        assert !CapturePlan.conflicts("video",start,64,30,"video",start+169*3600000L,1,30,zone);
+        System.out.println("PASS: durations, concurrent audio/video, interval boundaries and overnight recurrence");
+        long margin = 100L*1024*1024;
+        assert MediaPolicy.fits(margin+640,100,100,10);
+        assert !MediaPolicy.fits(margin+639,100,100,10);
+        assert !MediaPolicy.fits(Long.MAX_VALUE,Long.MAX_VALUE,Long.MAX_VALUE,10);
+        assert !MediaPolicy.fits(margin-1,0,0,0);
+        System.out.println("PASS: dual storage reserve and overflow");
+        var playlist = LiveRecordingPlaylist.parse(java.net.URI.create(base),
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:777\n#EXTINF:4,\nfirst.ts\n#EXTINF:4,\nsecond.ts\n");
+        assert playlist.segments().get(1).key().equals("778");
+        assert playlist.segments().get(0).uri().toString().equals("https://example.org/live/first.ts");
         Path dir = Files.createTempDirectory("live-test");
         Path raw = dir.resolve("a.part"), mark = dir.resolve("a.checkpoint"), output = dir.resolve("result");
         CaptureJournal writer = new CaptureJournal(raw, mark, 100);

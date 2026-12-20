@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private var liveEngine: LiveEngine? = null
     private var pipBridge: MethodChannel? = null
     private var videoPlaying = false
     private var pipVisible = false
@@ -19,7 +20,7 @@ class MainActivity : FlutterActivity() {
     @android.annotation.TargetApi(26)
     private fun pipParams(): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
-        if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(videoPlaying)
+        if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(videoPlaying && autoPipAllowed())
         return builder.build()
     }
 
@@ -32,7 +33,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT in 26..30 && videoPlaying) enterVideoPip()
+        if (Build.VERSION.SDK_INT in 26..30 && videoPlaying && autoPipAllowed()) enterVideoPip()
     }
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: android.content.res.Configuration) {
@@ -47,6 +48,17 @@ class MainActivity : FlutterActivity() {
             pipBridge?.invokeMethod("stopped", null)
         }
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT >= 26 && pipVisible != isInPictureInPictureMode) {
+            pipVisible = isInPictureInPictureMode
+            pipBridge?.invokeMethod("visible", pipVisible)
+        }
+        if (Build.VERSION.SDK_INT >= 31 && supportsPip()) {
+            runCatching { setPictureInPictureParams(pipParams()) }
+        }
     }
 
     private var beforePlayer: Int? = null
@@ -76,12 +88,15 @@ class MainActivity : FlutterActivity() {
         previousBrightness = null
     }
 
+    private fun autoPipAllowed() = com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.PIP_HOME)
+
     private fun supportsPip(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (Build.VERSION.SDK_INT >= 29) liveEngine = LiveEngine(applicationContext,flutterEngine)
         pipBridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 if (call.method != "videoPlaying") {
@@ -150,10 +165,23 @@ class MainActivity : FlutterActivity() {
                     result.success(rows)
                 }
                 "phonePage" -> {
-                    try {
-                        PhoneFeatures.open(this, call.arguments as Map<*,*>)
-                        result.success(true)
-                    } catch (_: Exception) { result.error("open_failed","화면을 열 수 없어요.",null) }
+                    val args = call.arguments as Map<*,*>
+                    fun launchPage() {
+                        try {
+                            check(!isFinishing && !isDestroyed)
+                            PhoneFeatures.open(this, args)
+                            result.success(true)
+                        } catch (_: Exception) { result.error("open_failed","화면을 열 수 없어요.",null) }
+                    }
+                    if (call.argument<String>("page") in setOf("renameSaved","shareSaved","notebookSaved")) {
+                        val uri = call.argument<String>("uri")
+                        queries.execute {
+                            val owned = runCatching { SavedMedia.list(applicationContext).any { it["uri"] == uri } }.getOrDefault(false)
+                            runOnUiThread {
+                                if (owned) launchPage() else result.error("missing","보관함에 없는 파일이에요.",null)
+                            }
+                        }
+                    } else launchPage()
                 }
                 "queueDownload" -> {
                     val app = applicationContext
@@ -167,7 +195,11 @@ class MainActivity : FlutterActivity() {
                     else try { LiveAlarm.command(this, call) }
                     catch (_: Exception) { mapOf("status" to "error") }
                 )
-                "scheduleList" -> result.success(LiveAlarm.list(this))
+                "scheduleList" -> {
+                    val current = LiveAlarm.list(this)
+                    val previous = runCatching { PhoneFeatures.legacySchedules(this) }.getOrNull().orEmpty()
+                    result.success((current + previous).sortedBy { it["at"] as? Long ?: Long.MAX_VALUE })
+                }
                 "downloadMedia", "audioPeaks", "trimAudio" -> {
                     val app = applicationContext
                     mediaJobs.execute {
@@ -253,6 +285,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        liveEngine?.dispose()
+        liveEngine = null
         orientPlayer("leave")
         pipBridge?.setMethodCallHandler(null)
         pipBridge = null

@@ -57,7 +57,11 @@ class WatchLink : WearableListenerService() {
                 }
                 fun respond(data: Map<*,*>?) {
                     if (answer.task.isComplete) return
+                    if (supported && LiveCaptureService.simultaneous() && !queued) {
+                        detail = "녹음·녹화 동시 진행 · 워치에서는 녹음 제어"
+                    }
                     val reply = JSONObject().put("state",LiveCaptureService.watchState())
+                        .put("simultaneous", supported && LiveCaptureService.simultaneous())
                         .put("detail",detail).put("token",LiveCaptureService.token())
                         .put("queued",queued).put("canDiscard",LiveCaptureService.watchState() == "audio").put("canList",supported)
                         .put("player",data?.get("player") ?: "idle")

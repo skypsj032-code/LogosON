@@ -16,6 +16,8 @@
         android:label="로고스온"
         android:name="com.church.recordmod.LogosApp"
         android:icon="@mipmap/ic_launcher">
+        <service android:name=".LivePlaybackNotice" android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <service android:name=".ScheduledAudio" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".LiveAlarm" android:exported="false">

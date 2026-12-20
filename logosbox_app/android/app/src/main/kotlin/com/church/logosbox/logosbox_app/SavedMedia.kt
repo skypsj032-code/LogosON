@@ -53,7 +53,7 @@ internal object SavedMedia {
                 { volume -> MediaStore.Video.Media.getContentUri(volume) }
             else { volume -> MediaStore.Audio.Media.getContentUri(volume) }
             val fields = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.VOLUME_NAME)
+                MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.VOLUME_NAME, MediaStore.MediaColumns.SIZE)
             val where = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0"
             val cursor = context.contentResolver.query(content(MediaStore.VOLUME_EXTERNAL), fields, where, arrayOf(path, context.packageName), null)
                 ?: error("No media cursor")
@@ -62,7 +62,7 @@ internal object SavedMedia {
                     val title = it.getString(1) ?: continue
                     val volume = it.getString(3) ?: continue
                     val uri = ContentUris.withAppendedId(content(volume), it.getLong(0))
-                    records.add(mapOf("uri" to uri.toString(), "name" to title, "kind" to kind, "dateSeconds" to it.getLong(2)))
+                    records.add(mapOf("uri" to uri.toString(), "name" to title, "kind" to kind, "bytes" to it.getLong(4), "dateSeconds" to it.getLong(2)))
                 }
             }
         }
@@ -72,7 +72,7 @@ internal object SavedMedia {
                 val item = read(folder, meta.name.removeSuffix(".json")) ?: return@forEach
                 val uri = Uri.Builder().scheme("content").authority(context.packageName + ".savedmedia")
                     .appendPath("download").appendPath(item.file.name).build()
-                records.add(mapOf("uri" to uri.toString(), "name" to item.title, "kind" to item.mime.substringBefore('/'), "dateSeconds" to item.date))
+                records.add(mapOf("uri" to uri.toString(), "name" to item.title, "kind" to item.mime.substringBefore('/'), "bytes" to item.file.length(), "dateSeconds" to item.date))
             }
         }
         return records.distinctBy { it["uri"] }.sortedByDescending { it.getValue("dateSeconds") as Long }

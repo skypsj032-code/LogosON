@@ -264,6 +264,36 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                   ListTile(
                                     leading: Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
                                     title: Text(row['name']?.toString() ?? '저장 파일'),
+                                    subtitle: (row['bytes'] as int? ?? 0) > 0
+                                        ? Text('${((row['bytes'] as int) / 1048576).toStringAsFixed(1)} MB')
+                                        : null,
+                                    trailing: PopupMenuButton<String>(
+                                      tooltip: '파일 작업',
+                                      onSelected: (page) async {
+                                        final uri = Uri.tryParse(row['uri']?.toString() ?? '');
+                                        if (uri == null || uri.scheme != 'content') return;
+                                        if (page == 'notebookSaved') {
+                                          final confirmed = await showDialog<bool>(
+                                            context: context,
+                                            builder: (dialog) => AlertDialog(
+                                              title: const Text('NotebookLM으로 보내기'),
+                                              content: Text("${row['name']} 파일을 NotebookLM으로 보낼까요?"),
+                                              actions: [
+                                                TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+                                                TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('보내기')),
+                                              ],
+                                            ),
+                                          );
+                                          if (confirmed != true || !context.mounted) return;
+                                        }
+                                        await phonePage(context, page, uri: uri, title: row['name']?.toString());
+                                      },
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(value: 'renameSaved', child: Text('이름 변경')),
+                                        PopupMenuItem(value: 'shareSaved', child: Text('공유')),
+                                        PopupMenuItem(value: 'notebookSaved', child: Text('NotebookLM으로 보내기')),
+                                      ],
+                                    ),
                                     onTap: () async {
                                       final uri = Uri.tryParse(row['uri']?.toString() ?? '');
                                       if (uri == null || uri.scheme != 'content' ||

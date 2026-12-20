@@ -28,6 +28,20 @@ public final class PhoneFeatures {
         return OfflineDownloadService.request(c,remote(args),text(args,"title"),text(args,"date"),
             text(args,"thumbnail"),text(args,"seq"),text(args,"alternate"),Boolean.TRUE.equals(args.get("audio")));
     }
+    public static java.util.List<Map<String,Object>> legacySchedules(Context c) {
+        java.util.List<Map<String,Object>> rows=new java.util.ArrayList<>();
+        for(ScheduledRecordingManager.Job job:ScheduledRecordingManager.list(c)) {
+            long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
+            Map<String,Object> row=new java.util.HashMap<>();
+            row.put("legacy",true);
+            row.put("kind",RecordingService.MODE_AUDIO.equals(job.mode)?"audio":"video");
+            row.put("minutes",job.durationMinutes);
+            row.put("repeat",job.repeat);
+            if(next>0)row.put("at",next);
+            rows.add(row);
+        }
+        return rows;
+    }
     public static void open(Activity c,Map<?,?> args) {
         Intent intent;
         switch(text(args,"page")) {
@@ -36,6 +50,9 @@ public final class PhoneFeatures {
             case "library": intent=new Intent(c,RecordingLibraryActivity.class); break;
             case "notebook": intent=new Intent(c,RecordingLibraryActivity.class).putExtra("notebook_select",true); break;
             case "timer": intent=new Intent(c,RecordingScheduleActivity.class); break;
+            case "renameSaved":
+            case "shareSaved":
+            case "notebookSaved":
             case "saved": {
                 Uri uri=Uri.parse(text(args,"uri"));
                 if(!"content".equals(uri.getScheme())) throw new IllegalArgumentException();
@@ -43,6 +60,33 @@ public final class PhoneFeatures {
                     uri=uri.buildUpon().authority(SavedPlaybackProvider.AUTHORITY).build();
                     if(OfflineStore.find(c,uri)==null) throw new IllegalArgumentException();
                 } else if(!"media".equals(uri.getAuthority())) throw new IllegalArgumentException();
+                String action=text(args,"page");
+                String mime=c.getContentResolver().getType(uri);
+                String title=text(args,"title");
+                if("renameSaved".equals(action)){
+                    if(SavedPlaybackProvider.AUTHORITY.equals(uri.getAuthority())){
+                        OfflineStore.Item item=OfflineStore.find(c,uri);
+                        if(item==null)throw new IllegalArgumentException();
+                        title=item.displayName();
+                    }
+                    intent=new Intent(c,RecordingNameActivity.class)
+                        .putExtra(RecordingNameActivity.EXTRA_DIRECT_URI,uri.toString())
+                        .putExtra(RecordingNameActivity.EXTRA_DIRECT_NAME,title)
+                        .putExtra(RecordingNameActivity.EXTRA_DIRECT_MIME,mime);
+                    break;
+                }
+                if("notebookSaved".equals(action)){
+                    intent=NotebookShare.mediaIntent(c,uri,mime,title);
+                    break;
+                }
+                if("shareSaved".equals(action)){
+                    Intent share=new Intent(Intent.ACTION_SEND).setType(mime==null?"application/octet-stream":mime)
+                        .putExtra(Intent.EXTRA_STREAM,uri).putExtra(Intent.EXTRA_TITLE,title)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    share.setClipData(android.content.ClipData.newUri(c.getContentResolver(),title,uri));
+                    intent=Intent.createChooser(share,"파일 공유");
+                    break;
+                }
                 intent=new Intent(c,RecordedMediaActivity.class)
                     .putExtra(RecordedMediaActivity.EXTRA_MEDIA_URI,uri.toString())
                     .putExtra(RecordedMediaActivity.EXTRA_FILENAME,text(args,"title"))

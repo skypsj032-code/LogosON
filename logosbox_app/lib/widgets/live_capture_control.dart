@@ -153,6 +153,8 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     final state = row?['state'] as String? ?? 'idle';
     final recover = row?['canRecover'] == true;
     final elapsed = row?['elapsed'] as int? ?? 0;
+    final bytes = row?['bytes'] as int? ?? 0;
+    final received = bytes > 0 ? '\n수신 ${(bytes / 1048576).toStringAsFixed(1)} MB' : '';
     final audio = kind == 'audio';
     final title = audio ? '녹음' : '녹화';
     final active = {'starting', 'reconnecting', 'audio', 'video'}.contains(state);
@@ -161,11 +163,13 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     final status = switch (state) {
       'starting' => '라이브 연결 중…',
       'reconnecting' => '방송 재연결 중 · 수신이 끊긴 구간은 빠질 수 있어요.',
-      'audio' => '라이브 녹음 중 · $clock',
-      'video' => '라이브 녹화 중 · $clock',
+      'audio' => '라이브 녹음 중 · $clock$received',
+      'video' => '라이브 녹화 중 · $clock$received',
       'saving' => '파일 확인 및 저장 중…',
       'discarded' => '저장하지 않고 취소했어요.',
       'saved' => '저장 완료 · 보관함에서 확인',
+      'spaceSaved' => '공간 부족으로 받은 부분만 저장했어요.',
+      'noSpace' => '저장 공간을 확보해 주세요.',
       'partial' => '수신한 부분만 저장했어요. 일부 구간이 빠졌을 수 있어요.',
       'recovered' => '중단된 파일 복구 완료',
       'recoverable' => '저장하지 못한 분량을 복구할 수 있어요.',

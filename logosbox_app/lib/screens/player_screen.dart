@@ -6,7 +6,7 @@ import 'media_tools.dart';
 import 'scheduled_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:video_player/video_player.dart';
+import '../services/live_engine.dart';
 
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
@@ -231,7 +231,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   aspectRatio: ctrl.value.aspectRatio > 0
                       ? ctrl.value.aspectRatio
                       : 16 / 9,
-                  child: VideoPlayer(ctrl),
+                  child: playbackSurface(ctrl),
                 ),
               )
             else

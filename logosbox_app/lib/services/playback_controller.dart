@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import '../data/models.dart';
 import 'local_store.dart';
+import 'live_engine.dart';
 
 class PlaybackController extends ChangeNotifier {
   PlaybackController({
@@ -47,6 +48,7 @@ class PlaybackController extends ChangeNotifier {
     final op = _generation;
     final original = _controller;
     final video = _currentVideo;
+    if (original is AndroidLiveController) return;
     if (original == null || video == null || _loading || _visibility == null ||
         _liveAudioSource == null || audio == _directAudio) return;
     bool current() => op == _generation && id == _switchId && original == _controller;
@@ -117,6 +119,10 @@ class PlaybackController extends ChangeNotifier {
   void _updateLiveQuality() {
     final ctrl = _controller;
     if (ctrl == null || _visibility == null || _directAudio) return;
+    if (ctrl is AndroidLiveController) {
+      unawaited(ctrl.visibility(_hidden, _audioOnly));
+      return;
+    }
     // Serialize changes when locking and unlocking during a track query.
     _quality = _quality.then((_) async {
       if (ctrl != _controller) return;
@@ -197,16 +203,32 @@ class PlaybackController extends ChangeNotifier {
     }
 
     try {
-      final ctrl = VideoPlayerController.networkUrl(
+      VideoPlayerController standard() => VideoPlayerController.networkUrl(
         Uri.parse(video.url),
         videoPlayerOptions: VideoPlayerOptions(
           allowBackgroundPlayback: isLive && !kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android,
         ),
       );
+      final uri = Uri.parse(video.url);
+      final native = isLive && !audioOnly && liveAudioSource != null && uri.scheme == 'https' &&
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      VideoPlayerController ctrl = native
+          ? AndroidLiveController(uri, liveAudioSource!.name, video.title, audioOnly)
+          : standard();
       _controller = ctrl;
+      try {
+        await ctrl.initialize();
+      } catch (_) {
+        if (!native || op != _generation) rethrow;
+        await ctrl.dispose();
+        if (op != _generation) return;
+        ctrl = standard();
+        _controller = ctrl;
+        await ctrl.initialize();
+      }
+      if (op != _generation) return;
       ctrl.addListener(_onControllerTick);
-      await ctrl.initialize();
       if (op != _generation) return;
       if (!isLive && startAtMs != null && startAtMs > 1500) {
         await ctrl.seekTo(Duration(milliseconds: startAtMs));
@@ -226,7 +248,7 @@ class PlaybackController extends ChangeNotifier {
           onHide: () { _hidden = true; _updateLiveQuality(); },
           onShow: () { _hidden = false; _updateLiveQuality(); },
         );
-        if (_hidden || _audioOnly) _updateLiveQuality();
+        if (ctrl is AndroidLiveController || _hidden || _audioOnly) _updateLiveQuality();
         if (_audioOnly) unawaited(_switchLiveStream(true));
       }
       _startResumeTimer();

@@ -1,0 +1,280 @@
+package com.church.logosbox.logosbox_app
+
+import android.app.*
+import android.content.*
+import android.content.pm.ServiceInfo
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.*
+import androidx.media3.common.*
+import androidx.media3.datasource.*
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.view.TextureRegistry
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+
+// Only whole, clear segments advertised by an active capture are eligible.
+// Manifests, keys, byte ranges and other renditions retain the normal Media3 path.
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+private class LiveData(private val source: String, private val upstream: DataSource) : DataSource by upstream {
+    private var data: ByteArray? = null
+    private var address: Uri? = null
+    private var offset = 0
+    private var direct = false
+
+    override fun open(spec: DataSpec): Long {
+        val key = if (spec.position == 0L && spec.length == -1L && spec.httpMethod == DataSpec.HTTP_METHOD_GET)
+            LiveCaptureService.playbackKey(source, spec.uri.toString()) else null
+        if (key == null) {
+            direct = true
+            return upstream.open(spec)
+        }
+        val bytes = LiveCaptureService.shared.read(key) {
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(32768)
+            try {
+                val length = upstream.open(spec)
+                if (length > 24L * 1024 * 1024) throw IOException("Oversized segment")
+                while (true) {
+                    if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+                    val n = upstream.read(buffer, 0, buffer.size)
+                    if (n < 0) break
+                    if (output.size() + n > 24 * 1024 * 1024) throw IOException("Oversized segment")
+                    output.write(buffer, 0, n)
+                }
+                if (length >= 0 && output.size().toLong() != length) throw IOException("Incomplete segment")
+                output.toByteArray()
+            } finally { upstream.close() }
+        }
+        offset = 0
+        data = bytes
+        address = spec.uri
+        return bytes.size.toLong()
+    }
+    override fun getUri(): Uri? = address ?: upstream.uri
+    override fun read(target: ByteArray, start: Int, length: Int): Int {
+        val bytes = data ?: return upstream.read(target, start, length)
+        if (length == 0) return 0
+        if (offset == bytes.size) return -1
+        val n = minOf(length, bytes.size - offset)
+        bytes.copyInto(target, start, offset, offset + n)
+        offset += n
+        return n
+    }
+    override fun close() {
+        data = null
+        address = null
+        if (direct) { direct = false; upstream.close() }
+    }
+}
+
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+internal class LiveEngine(private val context: Context, private val engine: FlutterEngine) {
+    private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "logoson/live-engine")
+    private val main = Handler(Looper.getMainLooper())
+    private var texture: TextureRegistry.SurfaceProducer? = null
+    private var player: ExoPlayer? = null
+    private var session: MediaSession? = null
+    private var generation = -1L
+    private var waiting: MethodChannel.Result? = null
+    private var retries = 0
+    private var hidden = false
+    private var listen = false
+    private var lastState: Map<String, Any>? = null
+    private var title = ""
+    private var foreground = false
+
+    init {
+        channel.setMethodCallHandler { call, result ->
+            try {
+                val id = call.argument<Number>("id")?.toLong() ?: error("id")
+                if (call.method == "open") {
+                    close()
+                    generation = id
+                    waiting = result
+                    val uri = Uri.parse(call.argument<String>("url") ?: error("url"))
+                    val source = call.argument<String>("source") ?: error("source")
+                    require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && source in setOf("church", "cts"))
+                    title = call.argument<String>("title").orEmpty()
+                    listen = call.argument<Boolean>("listen") == true
+                    hidden = call.argument<Boolean>("hidden") == true
+                    open(uri,source)
+                } else if (id != generation) result.success(null)
+                else {
+                    when (call.method) {
+                        "play" -> player?.play()
+                        "pause" -> player?.pause()
+                        "volume" -> player?.volume = call.argument<Number>("volume")!!.toFloat().coerceIn(0f,1f)
+                        "visibility" -> {
+                            listen = call.argument<Boolean>("listen") == true
+                            hidden = call.argument<Boolean>("hidden") == true
+                            updateTracks()
+                        }
+                        "dispose" -> close()
+                        else -> { result.notImplemented(); return@setMethodCallHandler }
+                    }
+                    result.success(null)
+                }
+            } catch (_: Exception) {
+                if (waiting === result) { waiting = null; close() }
+                result.error("live", "라이브 재생을 시작하지 못했습니다.", null)
+            }
+        }
+    }
+
+    private fun open(uri: Uri, source: String) {
+        val producer = engine.renderer.createSurfaceProducer()
+        texture = producer
+        producer.setSize(640,360)
+        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(6000).setReadTimeoutMs(8000)
+        val factory = DataSource.Factory { LiveData(source,http.createDataSource()) }
+        val p = ExoPlayer.Builder(context).build()
+        player = p
+        p.setAudioAttributes(AudioAttributes.DEFAULT,true)
+        p.setHandleAudioBecomingNoisy(true)
+        p.setWakeMode(C.WAKE_MODE_LOCAL)
+        producer.setCallback(object : TextureRegistry.SurfaceProducer.Callback {
+            override fun onSurfaceAvailable() { if (player === p) p.setVideoSurface(producer.surface) }
+            override fun onSurfaceCleanup() { if (player === p) p.clearVideoSurface() }
+        })
+        p.setVideoSurface(producer.surface)
+        updateTracks()
+        p.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(size: VideoSize) {
+                if (player === p && size.width > 0 && size.height > 0) producer.setSize(size.width,size.height)
+            }
+            override fun onEvents(changed: Player, events: Player.Events) {
+                if (player !== p || p.playerError != null) return
+                if (p.playbackState == Player.STATE_READY && waiting != null) {
+                    waiting?.success(producer.id())
+                    waiting = null
+                    runCatching { installControls(p) }
+                }
+                if (waiting == null) publish(p)
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                if (player !== p) return
+                if (waiting != null) {
+                    main.post { if (player === p && waiting != null) close() }
+                } else if (retries < 3 && p.playWhenReady) {
+                    val delay = 1500L shl retries
+                    retries++
+                    main.postDelayed({ if (player === p && p.playWhenReady) p.prepare() }, delay)
+                } else publish(p, true)
+            }
+        })
+        p.setMediaSource(HlsMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(uri)))
+        p.prepare()
+        main.postDelayed({ if (player === p && waiting != null) close() }, 12000L)
+    }
+
+    private fun updateTracks() {
+        val p = player ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, hidden || listen).build()
+    }
+
+    private fun installControls(p: ExoPlayer) {
+        val s = MediaSession(context,"LogosOnLive")
+        session = s
+        s.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title).build())
+        s.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() { if (player === p) p.play() }
+            override fun onPause() { if (player === p) p.pause() }
+            override fun onStop() { if (player === p) p.pause() }
+        }, main)
+        s.isActive = true
+    }
+
+    private fun publish(p: ExoPlayer, failed: Boolean = false) {
+        val size = p.videoSize
+        val playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED && !failed
+
+        val state = mapOf<String,Any>("id" to generation, "playing" to playing,
+            "width" to size.width, "height" to size.height, "failed" to failed,
+            "buffering" to (p.playbackState == Player.STATE_BUFFERING))
+        if (state == lastState) return
+        lastState = state
+        if (p.playbackState == Player.STATE_READY && retries > 0) {
+            main.postDelayed({ if (player === p && p.playbackState == Player.STATE_READY) retries = 0 }, 30000L)
+        }
+        if (playing != foreground) {
+            foreground = playing
+            if (playing) {
+                session?.let { LivePlaybackNotice.show(context, it.sessionToken, title) }
+            } else LivePlaybackNotice.hide(context)
+        }
+        session?.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY or
+            PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP)
+            .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                PlaybackState.PLAYBACK_POSITION_UNKNOWN,1f).build())
+        channel.invokeMethod("state",state)
+    }
+
+    private fun close() {
+        waiting?.error("unavailable","기본 플레이어로 전환합니다.",null)
+        waiting = null
+        main.removeCallbacksAndMessages(null)
+        val old = player
+        player = null
+        if (foreground) LivePlaybackNotice.hide(context)
+        foreground = false
+        session?.release()
+        session = null
+        old?.release()
+        texture?.release()
+        texture = null
+        retries = 0
+        lastState = null
+    }
+    fun dispose() { channel.setMethodCallHandler(null); close() }
+}
+
+// Carries only the system controls. LiveEngine remains the sole player owner.
+class LivePlaybackNotice : Service() {
+    companion object {
+        private const val CHANNEL = "logoson_playing"
+        private const val ID = 19814
+        private var wanted: MediaSession.Token? = null
+        fun show(context: Context, token: MediaSession.Token, title: String) {
+            wanted = token
+            runCatching {
+                context.startForegroundService(Intent(context, LivePlaybackNotice::class.java)
+                    .putExtra("token", token).putExtra("title", title))
+            }
+        }
+        fun hide(context: Context) {
+            wanted = null
+            runCatching { context.stopService(Intent(context, LivePlaybackNotice::class.java)) }
+        }
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+    @Suppress("DEPRECATION")
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val token = intent?.getParcelableExtra<MediaSession.Token>("token")
+        if (token == null || token != wanted) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(NotificationChannel(CHANNEL,"라이브 재생", NotificationManager.IMPORTANCE_LOW))
+            val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val notification = Notification.Builder(this,CHANNEL)
+                .setContentTitle(intent?.getStringExtra("title"))
+                .setContentText("라이브 재생 중")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentIntent(open)
+                .setStyle(Notification.MediaStyle().setMediaSession(token))
+                .setOnlyAlertOnce(true).setOngoing(true).build()
+            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } catch (_: RuntimeException) { stopSelf(startId) }
+        return START_NOT_STICKY
+    }
+}

@@ -1,4 +1,4 @@
-import 'package:video_player/video_player.dart';
+import 'services/live_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'services/app_state.dart';
@@ -186,7 +186,7 @@ class _PipSurface extends StatelessWidget {
           child: ctrl == null || !ctrl.value.isInitialized || state.playback.audioOnly
               ? const SizedBox.shrink()
               : AspectRatio(aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : 16 / 9,
-                  child: VideoPlayer(ctrl)),
+                  child: playbackSurface(ctrl)),
         )),
     ]);
   }

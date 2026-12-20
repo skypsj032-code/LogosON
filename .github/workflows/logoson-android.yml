@@ -1,0 +1,35 @@
+name: LogosOn Android checks
+on:
+  push:
+    branches: ['logosbox/android']
+    paths: ['logosbox_app/**', 'church-tv-mod/**', '.github/workflows/logoson-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: logoson-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Flutter stable
+        run: |
+          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Run native and Flutter tests and compile unsigned ARM64 APK
+        run: bash logosbox_app/tool/check_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logoson-unsigned-arm64
+          path: logosbox_app/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 7

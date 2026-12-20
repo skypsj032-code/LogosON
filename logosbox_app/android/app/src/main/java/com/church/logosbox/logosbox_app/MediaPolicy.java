@@ -17,6 +17,14 @@ public final class MediaPolicy {
     public static boolean complete(long bytes, long declared, long cap) {
         return bytes > 0 && bytes <= cap && (declared < 0 || bytes == declared);
     }
+    // Snapshot, converted file, MediaStore copy and a fixed safety margin.
+    public static boolean fits(long available, long audio, long video, long incoming) {
+        if (available < 100L*1024*1024 || incoming < 0 || audio < 0 || video < 0) return false;
+        long reserve = available - 100L*1024*1024;
+        if (incoming > reserve) return false;
+        long budget = (reserve - incoming) / 3;
+        return audio <= budget && video <= budget - audio && incoming <= budget - audio - video;
+    }
     public static boolean canSave(long expected, long actual, String state) {
         return expected > 0 && expected == actual && "audio".equals(state);
     }

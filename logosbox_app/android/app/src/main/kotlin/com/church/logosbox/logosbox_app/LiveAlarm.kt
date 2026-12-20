@@ -170,8 +170,9 @@ class LiveAlarm : BroadcastReceiver() {
                         return reply("invalid")
                     if (list(c).any { row ->
                         val other = row["at"] as? Long ?: return@any false
-                        row["id"] != id && MediaPolicy.overlaps(row["days"] as? Int ?: 0, days,
-                            row["minute"] as? Int ?: -1, minute, other, time, row["kind"] == "play", kind == "play")
+                        row["id"] != id && CapturePlan.conflicts(row["kind"] as? String, other,
+                            row["days"] as? Int ?: 0, if (row["kind"] == "play") 1 else row["minutes"] as? Int ?: 1,
+                            kind, time, days, if (kind == "play") 1 else minutes, java.time.ZoneId.systemDefault())
                     }) return reply("conflict")
                     if (!allowed) {
                         c.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,

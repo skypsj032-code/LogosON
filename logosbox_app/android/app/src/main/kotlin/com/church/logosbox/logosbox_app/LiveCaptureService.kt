@@ -39,6 +39,8 @@ open class LiveCaptureService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var alarmToken: String? = null
     private var job: Thread? = null
+    @Volatile private var expired = false
+    private var sessionId = 0L
     @Volatile private var stopping = false
 
     // Owned by the service on the main thread, independent of the player lifecycle.
@@ -72,6 +74,7 @@ open class LiveCaptureService : Service() {
         }
         if (job != null) return START_NOT_STICKY
         stopping = false
+        sessionId = track.watchToken
         alarmToken = intent?.getStringExtra("alarmToken")
         val duration = (intent?.getIntExtra("minutes", 60) ?: 60).coerceIn(1, 180)
         val kind = if (track === video) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
@@ -103,18 +106,54 @@ open class LiveCaptureService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 dataSync limit: stop promptly and keep committed parts for recovery.
+        expired = true
+        stopping = true
+        releaseCpu()
+        track.state = "saving"
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun finish(rawResult: String) {
+        if (sessionId != track.watchToken) return
         releaseCpu()
         val result = if (track.watchToken != 0L && track.watchToken == track.discardToken) "discarded" else rawResult
         alarmToken?.let { LiveAlarm.finish(this, it, result) }
         alarmToken = null
         job = null
+        track.keys = emptyMap()
+        track.bytes = 0L
         track.state = result
         shared.clear()
         WatchLink.publish(this, isBusy())
-        if (result in setOf("saved", "partial", "recovered")) mediaSaved?.invoke()
+        if (result in setOf("saved", "partial", "spaceSaved", "recovered")) mediaSaved?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching { reportIssue(result) }
         stopSelf()
+    }
+
+    private fun reportIssue(result: String) {
+        val reason = when (result) {
+            "recoverable" -> "저장이 중단됐어요. 라이브 화면에서 파일을 복구해 주세요."
+            "partial" -> "일부 구간만 저장했어요. 보관함에서 확인해 주세요."
+            "spaceSaved" -> "저장 공간이 부족해 지금까지 받은 부분만 저장했어요."
+            "noSpace" -> "저장 공간이 부족해 시작하지 못했어요."
+            "offline", "empty" -> "저장할 방송이 없었어요."
+            "unsupported", "failed" -> "저장하지 못했어요. 방송과 저장 공간을 확인해 주세요."
+            else -> return
+        }
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (!manager.areNotificationsEnabled()) return
+        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        val open = PendingIntent.getActivity(this, track.id, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val title = if (track === audio) "녹음" else "녹화"
+        manager.notify("capture-result", track.id, Notification.Builder(this, CHANNEL)
+            .setContentTitle("${track.activeSource?.title.orEmpty()} $title 결과")
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentText(reason).setStyle(Notification.BigTextStyle().bigText(reason))
+            .setContentIntent(open).setAutoCancel(true).build())
     }
 
     override fun onDestroy() {
@@ -159,10 +198,16 @@ open class LiveCaptureService : Service() {
         var emptyPolls = 0
         var depth = 0
         var partial = false
+        var lowSpace = false
         val seen = HashSet<String>()
         try {
             loop@ while (currentToken != track.discardToken && !stopping && SystemClock.elapsedRealtime() < deadline) {
                 try {
+                    if (!com.church.recordmod.AppSettings.wifiAllowed(this)) {
+                        if (committed == 0L) return "wifiOnly"
+                        partial = true
+                        break
+                    }
                     val endpoint = playlist ?: sourceUri(source).also { playlist = it }
                     val (address, body) = fetch(endpoint, 512 * 1024)
                     val list = LiveRecordingPlaylist.parse(address, String(body, Charsets.UTF_8))
@@ -174,6 +219,9 @@ open class LiveCaptureService : Service() {
                     }
                     if (list.ended() && committed == 0L) throw NoBroadcast()
                     var segments = list.segments()
+                    track.keys = segments.takeLast(48).associate {
+                        it.uri().toString() to "${source.id}\n${it.key()}\n${it.uri()}"
+                    }
                     if (committed == 0L && segments.isNotEmpty()) {
                         segments.dropLast(1).forEach { seen.add(it.key()) }
                         segments = segments.takeLast(1)
@@ -186,17 +234,20 @@ open class LiveCaptureService : Service() {
                     for (segment in segments) {
                         if (currentToken == track.discardToken || stopping || SystemClock.elapsedRealtime() >= deadline) break@loop
                         if (segment.key() in seen) continue
-                        if (staging.usableSpace < 100L * 1024 * 1024 + committed * 3) {
-                            partial = true
-                            break@loop
-                        }
-                        val other = if (track === audio) video else audio
-                        val chunk = if (other.activeSource == source && other.state in busy) {
-                            val key = "${source.id}\n${segment.key()}\n${segment.uri()}"
-                            shared.read(key) { fetch(segment.uri(), 24 * 1024 * 1024).second }
-                        } else fetch(segment.uri(), 24 * 1024 * 1024).second
+                        val key = "${source.id}\n${segment.key()}\n${segment.uri()}"
+                        val chunk = shared.read(key) { fetch(segment.uri(), 24 * 1024 * 1024).second }
                         if (stopping || currentToken == track.discardToken) break@loop
                         if (chunk.isEmpty()) throw IOException("Empty segment")
+                        val reserved = synchronized(gate) {
+                            if (MediaPolicy.fits(staging.usableSpace, audio.bytes, video.bytes, chunk.size.toLong())) {
+                                track.bytes = committed + chunk.size
+                                true
+                            } else false
+                        }
+                        if (!reserved) {
+                            lowSpace = true
+                            break@loop
+                        }
                         // Never repeat a potentially non-atomic disk write as a network retry.
                         try {
                             journal.appendLive(chunk, SystemClock.elapsedRealtime(), 256L * 1024 * 1024)
@@ -245,11 +296,13 @@ open class LiveCaptureService : Service() {
             }
             synchronized(gate) {
                 if (currentToken == track.discardToken) return "discarded"
-                if (committed == 0L) return "empty"
+                if (committed == 0L) return if (lowSpace) "noSpace" else "empty"
+                if (expired) return "recoverable"
                 track.state = "saving"
             }
             LiveCaptureFiles.save(this, journal, kind, captureName(source, false))
             journal.clearParts()
+            if (lowSpace) return "spaceSaved"
             return if (partial || failures > 0) "partial" else "saved"
         } finally {
             if (currentToken == track.discardToken) journal.clearParts()
@@ -299,7 +352,12 @@ open class LiveCaptureService : Service() {
                         val data = ByteArray(8192)
                         while (!stopping && SystemClock.elapsedRealtime() < deadline) {
                             val n = stream.read(data)
-                            if (n < 0) return@use result.toByteArray()
+                            if (n < 0) {
+                                val declared = conn.contentLengthLong
+                                if (declared > 0 && conn.contentEncoding == null && result.size().toLong() != declared)
+                                    throw IOException("Incomplete response")
+                                return@use result.toByteArray()
+                            }
                             if (result.size() + n > cap) throw IOException("Segment exceeds limit")
                             result.write(data, 0, n)
                         }
@@ -315,11 +373,13 @@ open class LiveCaptureService : Service() {
     internal companion object {
         var mediaSaved: (() -> Unit)? = null
         private const val OFFICIAL_LIVE = "https://app.yonsei.or.kr/pro/liveurl.php?userid="
-        private val shared = SharedSegments(12 * 1024 * 1024)
+        val shared = SharedSegments(12 * 1024 * 1024)
         private const val LIMIT = 512L * 1024 * 1024
         private const val CHANNEL = "logoson_live_capture"
         private const val ID = 9812
         private class Track(val kind: String, val service: Class<out Service>, val id: Int) {
+            @Volatile var keys: Map<String,String> = emptyMap()
+            @Volatile var bytes = 0L
             @Volatile var startedAt = 0L
             @Volatile var watchToken = 0L
             @Volatile var discardToken = 0L
@@ -343,6 +403,14 @@ open class LiveCaptureService : Service() {
                 else -> kind
             }
         }
+        fun playbackKey(source: String, uri: String): String? {
+            for (track in listOf(audio,video)) {
+                if (track.activeSource?.id == source && track.state in busy)
+                    track.keys[uri]?.let { return it }
+            }
+            return null
+        }
+        fun simultaneous() = audio.state in busy && video.state in busy
         fun token() = with(select(null)) { if (state in busy) watchToken else 0L }
         fun watchSave(context: Context, expected: Long): Boolean = synchronized(gate) {
             val target = select(null)
@@ -377,6 +445,7 @@ open class LiveCaptureService : Service() {
             "state" to (if (RecordingService.activeNow) "busyOther" else if (activeSource == source) state else if (state in busy) "busyOther" else "idle"),
             "elapsed" to (if (activeSource == source && state in busy)
                 (SystemClock.elapsedRealtime() - startedAt) / 1000 else 0L),
+            "bytes" to (if (activeSource == source && state in busy) bytes else 0L),
             "canRecover" to (state !in busy && recoverable(context, source, this.kind) != null),
         ) }
         fun isBusy(): Boolean = audio.state in busy || video.state in busy || RecordingService.activeNow
