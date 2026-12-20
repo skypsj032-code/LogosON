@@ -199,6 +199,7 @@ class MainActivity : FlutterActivity() {
                         "downloadWifiOnly" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.DOWNLOAD_WIFI_ONLY),
                         "videoRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.VIDEO_RECORD),
                         "audioRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.AUDIO_RECORD),
+                        "scheduleEnabled" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.SCHEDULE_ENABLED),
                         "hasAnyPref" to prefs.all.isNotEmpty(),
                     ))
                 }
@@ -208,7 +209,8 @@ class MainActivity : FlutterActivity() {
                     val editor = prefs.edit()
                     when (key) {
                         "live_wait", "background_audio", "pip_button", "pip_home",
-                        "wifi_only", "download_wifi_only", "video_record", "audio_record" ->
+                        "wifi_only", "download_wifi_only", "video_record", "audio_record",
+                        "schedule_enabled" ->
                             editor.putBoolean(key, call.argument<Boolean>("value") == true).apply()
                         "live_interval" -> {
                             val raw = call.argument<String>("value")
@@ -290,17 +292,50 @@ class MainActivity : FlutterActivity() {
                     val previous = runCatching { PhoneFeatures.legacySchedules(this) }.getOrNull().orEmpty()
                     result.success((current + previous).sortedBy { it["at"] as? Long ?: Long.MAX_VALUE })
                 }
+                "deleteRecording" -> {
+                    val app = applicationContext
+                    val uri = call.argument<String>("uri").orEmpty()
+                    queries.execute {
+                        try {
+                            val ok = Build.VERSION.SDK_INT >= 29 && SavedMedia.delete(app, uri)
+                            if (ok) runOnUiThread {
+                                flutterEngine.dartExecutor.binaryMessenger.let {
+                                    MethodChannel(it, "logoson/saved-media").invokeMethod("changed", null)
+                                }
+                            }
+                            result.success(ok)
+                        } catch (_: Exception) { result.success(false) }
+                    }
+                }
+                "probeAudioFormat" -> {
+                    val app = applicationContext
+                    val uri = call.argument<String>("uri").orEmpty()
+                    queries.execute {
+                        try {
+                            check(Build.VERSION.SDK_INT >= 29)
+                            result.success(MediaTools.probeFormat(app, uri))
+                        } catch (_: Exception) { result.success(emptyMap<String, Any>()) }
+                    }
+                }
                 "downloadMedia", "audioPeaks", "trimAudio" -> {
                     val app = applicationContext
                     mediaJobs.execute {
                         try {
                             check(Build.VERSION.SDK_INT >= 29)
                             val title = call.argument<String>("title") ?: ""
-                            if (call.method == "downloadMedia")
-                                result.success(MediaTools.download(app,call.argument<String>("url") ?: "",title))
-                            else result.success(MediaTools.audio(app,call.argument<String>("uri") ?: "",title,
-                                call.argument<Number>("start")?.toLong(),call.argument<Number>("end")?.toLong()))
-                        } catch (_: Exception) { result.error("media_error","Could not process media",null) }
+                            val res = if (call.method == "downloadMedia")
+                                MediaTools.download(app, call.argument<String>("url") ?: "", title)
+                            else MediaTools.audio(app, call.argument<String>("uri") ?: "", title,
+                                call.argument<Number>("start")?.toLong(), call.argument<Number>("end")?.toLong(),
+                                call.argument<Map<*, *>>("tags"))
+                            if (call.method != "audioPeaks" && res == "ok") {
+                                runOnUiThread {
+                                    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/saved-media")
+                                        .invokeMethod("changed", null)
+                                }
+                            }
+                            result.success(res)
+                        } catch (_: Exception) { result.error("media_error", "Could not process media", null) }
                     }
                 }
                 "getCapabilities" -> {

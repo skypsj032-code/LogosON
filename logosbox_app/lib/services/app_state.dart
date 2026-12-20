@@ -69,6 +69,7 @@ class AppState extends ChangeNotifier {
       'download_wifi_only' => _playbackSettings.copyWith(downloadWifiOnly: value == true),
       'video_record' => _playbackSettings.copyWith(videoRecord: value == true),
       'audio_record' => _playbackSettings.copyWith(audioRecord: value == true),
+      'schedule_enabled' => _playbackSettings.copyWith(scheduleEnabled: value == true),
       _ => _playbackSettings,
     };
     playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);

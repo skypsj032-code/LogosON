@@ -60,6 +60,17 @@ class NativeBridge {
     return _channel.invokeListMethod<Map<Object?, Object?>>('listRecordings');
   }
 
+  Future<bool> deleteRecording(String uri) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('deleteRecording', {'uri': uri}) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<PlaybackSettings> getPlaybackSettings() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const PlaybackSettings();
@@ -80,6 +91,7 @@ class NativeBridge {
         downloadWifiOnly: (raw['downloadWifiOnly'] as bool?) ?? false,
         videoRecord: (raw['videoRecord'] as bool?) ?? true,
         audioRecord: (raw['audioRecord'] as bool?) ?? true,
+        scheduleEnabled: (raw['scheduleEnabled'] as bool?) ?? true,
         hasAnyPref: (raw['hasAnyPref'] as bool?) ?? false,
       );
     } on MissingPluginException {

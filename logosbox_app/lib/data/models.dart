@@ -397,6 +397,7 @@ class PlaybackSettings {
     this.downloadWifiOnly = false,
     this.videoRecord = true,
     this.audioRecord = true,
+    this.scheduleEnabled = true,
     this.hasAnyPref = false,
   });
 
@@ -411,6 +412,7 @@ class PlaybackSettings {
   final bool downloadWifiOnly;
   final bool videoRecord;
   final bool audioRecord;
+  final bool scheduleEnabled;
   final bool hasAnyPref;
 
   PlaybackSettings copyWith({
@@ -425,6 +427,7 @@ class PlaybackSettings {
     bool? downloadWifiOnly,
     bool? videoRecord,
     bool? audioRecord,
+    bool? scheduleEnabled,
     bool? hasAnyPref,
   }) =>
       PlaybackSettings(
@@ -439,6 +442,7 @@ class PlaybackSettings {
         downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
         videoRecord: videoRecord ?? this.videoRecord,
         audioRecord: audioRecord ?? this.audioRecord,
+        scheduleEnabled: scheduleEnabled ?? this.scheduleEnabled,
         hasAnyPref: hasAnyPref ?? this.hasAnyPref,
       );
 }

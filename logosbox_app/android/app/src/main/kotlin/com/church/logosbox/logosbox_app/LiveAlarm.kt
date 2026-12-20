@@ -14,7 +14,8 @@ class LiveAlarm : BroadcastReceiver() {
         migratePlayback(context)
         val now = System.currentTimeMillis()
         val action = intent.action ?: return
-        val restoring = action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED,
+        val restoring = action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED)
         for (id in ids(context)) {
             val p = prefs(context, id)
@@ -37,6 +38,10 @@ class LiveAlarm : BroadcastReceiver() {
             else install(context, p, LiveWeek.next(now, days, minute, java.time.ZoneId.systemDefault()))
             p.edit().putString("last", decision).putString("lastToken", token).apply()
             if (decision != "start") return
+            if (!audio && !com.church.recordmod.AppSettings.enabled(context, com.church.recordmod.AppSettings.SCHEDULE_ENABLED)) {
+                p.edit().putString("last", "disabled").apply()
+                return
+            }
             val status = try {
                 if (audio) {
                     context.startForegroundService(Intent(context, ScheduledAudio::class.java)
@@ -174,6 +179,18 @@ class LiveAlarm : BroadcastReceiver() {
                             row["days"] as? Int ?: 0, if (row["kind"] == "play") 1 else row["minutes"] as? Int ?: 1,
                             kind, time, days, if (kind == "play") 1 else minutes, java.time.ZoneId.systemDefault())
                     }) return reply("conflict")
+                    if (kind != "play") {
+                        val legacyHit = runCatching { com.church.recordmod.PhoneFeatures.legacySchedules(c) }.getOrNull().orEmpty().any { row ->
+                            val other = row["at"] as? Long ?: return@any false
+                            val rep = when (row["repeat"]) { "daily" -> 127; "weekly" -> {
+                                val dow = java.time.Instant.ofEpochMilli(other).atZone(java.time.ZoneId.systemDefault()).dayOfWeek.value
+                                1 shl (dow - 1)
+                            }; else -> 0 }
+                            CapturePlan.conflicts(row["kind"] as? String, other, rep,
+                                row["minutes"] as? Int ?: 1, kind, time, days, minutes, java.time.ZoneId.systemDefault())
+                        }
+                        if (legacyHit) return reply("conflict")
+                    }
                     if (!allowed) {
                         c.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                             Uri.parse("package:" + c.packageName)))

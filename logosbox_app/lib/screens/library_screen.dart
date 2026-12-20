@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
-import 'phone_features.dart';
-import 'live_alarm.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/models.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
-import 'playback_launcher.dart';
+import 'live_alarm.dart';
 import 'local_saved_media.dart';
+import 'phone_features.dart';
+import 'playback_launcher.dart';
 
 enum _LibraryFilter {
   all('전체'),
@@ -16,7 +19,25 @@ enum _LibraryFilter {
   audio('저장 음성');
 
   const _LibraryFilter(this.label);
+  final String label;
+}
 
+enum _OriginFilter {
+  all('전체'),
+  download('받은 파일'),
+  recording('녹화·녹음'),
+  edited('편집본');
+
+  const _OriginFilter(this.label);
+  final String label;
+}
+
+enum _LibrarySort {
+  newest('최신순'),
+  name('이름순'),
+  size('크기순');
+
+  const _LibrarySort(this.label);
   final String label;
 }
 
@@ -30,7 +51,16 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserver {
   static const _updates = MethodChannel('logoson/saved-media');
+  static const _bridge = MethodChannel('com.church.logosbox/native_engine');
+
   bool _visible = false;
+  _LibraryFilter _filter = _LibraryFilter.all;
+  _OriginFilter _origin = _OriginFilter.all;
+  _LibrarySort _sort = _LibrarySort.newest;
+  final TextEditingController _search = TextEditingController();
+  Future<List<Map<Object?, Object?>>?>? _local;
+  List<({LiveAudioSource source, String kind})> _recoverable = const [];
+  bool _recovering = false;
 
   @override
   void initState() {
@@ -43,8 +73,66 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   }
 
   void _reload() {
-    final next = AppStateScope.of(context).nativeBridge.listRecordings();
+    final state = AppStateScope.of(context);
+    final next = state.nativeBridge.listRecordings();
     setState(() => _local = next);
+    if (state.capabilities.sdkInt >= 29) unawaited(_checkRecoverable());
+  }
+
+  Future<void> _checkRecoverable() async {
+    final found = <({LiveAudioSource source, String kind})>[];
+    for (final source in LiveAudioSource.values) {
+      try {
+        final rows = await _bridge.invokeMapMethod<String, dynamic>(
+          'liveCaptureStatuses',
+          {'source': source.name},
+        );
+        if (rows == null) continue;
+        for (final kind in const ['audio', 'video']) {
+          final row = rows[kind];
+          if (row is Map && row['canRecover'] == true) {
+            found.add((source: source, kind: kind));
+          }
+        }
+      } on PlatformException {
+        // Ignore transient status failures.
+      } on MissingPluginException {
+        return;
+      }
+    }
+    if (mounted) setState(() => _recoverable = found);
+  }
+
+  Future<void> _recover(LiveAudioSource source, String kind) async {
+    if (_recovering) return;
+    setState(() => _recovering = true);
+    String reply = 'failed';
+    try {
+      reply = await _bridge.invokeMethod<String>('liveCaptureCommand', {
+            'source': source.name,
+            'command': 'recover',
+            'kind': kind,
+          }) ??
+          'failed';
+    } on PlatformException {
+      reply = 'failed';
+    } on MissingPluginException {
+      reply = 'failed';
+    }
+    if (!mounted) return;
+    setState(() => _recovering = false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            reply == 'saving' || reply == 'recovered'
+                ? '복구를 시작했어요. 완료되면 보관함에 나타납니다.'
+                : '복구하지 못했어요. 잠시 후 다시 시도해 주세요.',
+          ),
+        ),
+      );
+    await _checkRecoverable();
   }
 
   @override
@@ -56,25 +144,71 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _updates.setMethodCallHandler(null);
+    _search.dispose();
     super.dispose();
   }
 
-  _LibraryFilter _filter = _LibraryFilter.all;
-  Future<List<Map<Object?, Object?>>?>? _local;
+  String _formatDate(int seconds) {
+    if (seconds <= 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000).toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+  }
+
+  String _originLabel(Map<Object?, Object?> row) {
+    final origin = row['origin']?.toString();
+    final kind = row['kind']?.toString();
+    return switch (origin) {
+      'download' => kind == 'video' ? '받은 영상' : '받은 음성',
+      'edited' => '편집',
+      _ => kind == 'video' ? '녹화' : '녹음',
+    };
+  }
+
+  Future<void> _deleteSaved(Map<Object?, Object?> row) async {
+    final uri = row['uri']?.toString() ?? '';
+    final name = row['name']?.toString() ?? '저장 파일';
+    if (uri.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('파일 삭제'),
+        content: Text('‘$name’ 파일을 삭제할까요?\n삭제한 파일은 되돌릴 수 없어요.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('삭제')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ok = await AppStateScope.of(context).nativeBridge.deleteRecording(uri);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(ok ? '파일을 삭제했어요.' : '파일을 삭제하지 못했어요.')),
+      );
+    if (ok) _reload();
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final visible = widget.active && (ModalRoute.isCurrentOf(context) ?? true);
-    if (visible && !_visible) _local = state.nativeBridge.listRecordings();
+    if (visible && !_visible) {
+      _local = state.nativeBridge.listRecordings();
+      if (state.capabilities.sdkInt >= 29) unawaited(_checkRecoverable());
+    }
     _visible = visible;
     final c = context.logos;
-    final resumeList = state.sortedResumeList;
+    final query = _search.text.trim().toLowerCase();
+    final resumeList = state.sortedResumeList.where((r) {
+      if (query.isEmpty) return true;
+      return r.title.toLowerCase().contains(query);
+    }).toList(growable: false);
 
-    final showResume =
-        _filter == _LibraryFilter.all || _filter == _LibraryFilter.resume;
-    final showOffline =
-        _filter != _LibraryFilter.resume;
+    final showResume = _filter == _LibraryFilter.all || _filter == _LibraryFilter.resume;
+    final showOffline = _filter != _LibraryFilter.resume;
 
     return Column(
       children: [
@@ -89,27 +223,146 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (state.capabilities.sdkInt >= 26) Row(children: [
-                          TextButton.icon(onPressed: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(builder: (_) => ScheduleList(live: state.capabilities.sdkInt >= 29))),
-                            icon: const Icon(Icons.alarm), label: const Text('예약 관리')),
-                        TextButton(onPressed: () => phonePage(context, 'library'),
-                          child: const Text('파일 관리')),
-                        const Spacer(),
-                        IconButton(tooltip: '저장 파일 새로고침', icon: const Icon(Icons.refresh),
-                          onPressed: () => setState(() => _local = state.nativeBridge.listRecordings())),
-                      ]),
+                      if (state.capabilities.sdkInt >= 26)
+                        Row(
+                          children: [
+                            TextButton.icon(
+                              onPressed: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => ScheduleList(live: state.capabilities.sdkInt >= 29),
+                                ),
+                              ),
+                              icon: const Icon(Icons.alarm),
+                              label: const Text('예약 관리'),
+                            ),
+                            TextButton(
+                              onPressed: () => phonePage(context, 'library'),
+                              child: const Text('파일 관리'),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              tooltip: '저장 파일 새로고침',
+                              icon: const Icon(Icons.refresh),
+                              onPressed: _reload,
+                            ),
+                          ],
+                        ),
+                      if (_recoverable.isNotEmpty) ...[
+                        SanctuaryCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.restore_rounded, color: c.accent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '중단된 녹음·녹화 ${_recoverable.length}건을 복구할 수 있어요',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: c.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  for (final item in _recoverable)
+                                    OutlinedButton(
+                                      onPressed: _recovering
+                                          ? null
+                                          : () => _recover(item.source, item.kind),
+                                      child: Text(
+                                        '${item.source == LiveAudioSource.cts ? "CTS" : "교회"} ${item.kind == "video" ? "녹화" : "녹음"} 복구',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       SanctuarySegmentBar<_LibraryFilter>(
                         options: _LibraryFilter.values
-                            .map(
-                              (f) => SanctuarySegmentOption(
-                                value: f,
-                                label: f.label,
-                              ),
-                            )
+                            .map((f) => SanctuarySegmentOption(value: f, label: f.label))
                             .toList(growable: false),
                         selected: _filter,
                         onChanged: (next) => setState(() => _filter = next),
+                      ),
+                      const SizedBox(height: 10),
+                      if (showOffline && state.capabilities.sdkInt >= 29)
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (final origin in _OriginFilter.values)
+                              ChoiceChip(
+                                label: Text(origin.label),
+                                selected: _origin == origin,
+                                onSelected: (_) => setState(() => _origin = origin),
+                              ),
+                            FilterChip(
+                              label: const Text('Wi-Fi 다운로드'),
+                              selected: state.playbackSettings.downloadWifiOnly,
+                              onSelected: (v) =>
+                                  state.updatePlaybackSetting('download_wifi_only', v),
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _search,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: '보관함 검색',
+                                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                                suffixIcon: query.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: '검색어 지우기',
+                                        icon: const Icon(Icons.close_rounded, size: 18),
+                                        onPressed: () => setState(_search.clear),
+                                      ),
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              ),
+                            ),
+                          ),
+                          if (showOffline) ...[
+                            const SizedBox(width: 8),
+                            PopupMenuButton<_LibrarySort>(
+                              tooltip: '정렬',
+                              initialValue: _sort,
+                              onSelected: (next) => setState(() => _sort = next),
+                              itemBuilder: (_) => [
+                                for (final option in _LibrarySort.values)
+                                  PopupMenuItem(value: option, child: Text(option.label)),
+                              ],
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                decoration: BoxDecoration(
+                                  color: c.surfaceMuted,
+                                  borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+                                  border: Border.all(color: c.cardBorder),
+                                ),
+                                child: Text(
+                                  _sort.label,
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 14),
                       if (showResume) ...[
@@ -117,18 +370,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           title: '이어보기 (${resumeList.length})',
                           compact: true,
                           actionLabel: resumeList.isEmpty ? null : '전체 삭제',
-                          onAction: resumeList.isEmpty
-                              ? null
-                              : state.clearResumeHistory,
+                          onAction: resumeList.isEmpty ? null : state.clearResumeHistory,
                         ),
                         if (resumeList.isEmpty)
                           SanctuaryCard(
                             child: Text(
-                              '시청하던 말씀을 잠시 멈추면 이곳에 이어보기 기록이 저장됩니다.',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: c.secondary,
-                              ),
+                              query.isEmpty
+                                  ? '시청하던 말씀을 잠시 멈추면 이곳에 이어보기 기록이 저장됩니다.'
+                                  : '검색 조건에 맞는 이어보기 기록이 없습니다.',
+                              style: TextStyle(fontSize: 13.5, color: c.secondary),
                             ),
                           )
                         else
@@ -172,8 +422,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             record.title,
@@ -191,9 +440,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                               SanctuaryStatusBadge(
                                                 label: record.durationMs > 0
                                                     ? '${formatDurationMs(record.positionMs)} / ${formatDurationMs(record.durationMs)}'
-                                                    : formatDurationMs(
-                                                        record.positionMs,
-                                                      ),
+                                                    : formatDurationMs(record.positionMs),
                                                 highlighted: true,
                                               ),
                                               if (record.date.isNotEmpty) ...[
@@ -202,12 +449,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                                   child: Text(
                                                     record.date,
                                                     maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: c.tertiary,
-                                                    ),
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(fontSize: 12, color: c.tertiary),
                                                   ),
                                                 ),
                                               ],
@@ -217,14 +460,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       ),
                                     ),
                                     IconButton(
-                                      onPressed: () =>
-                                          state.removeResume(record.key),
+                                      onPressed: () => state.removeResume(record.key),
                                       tooltip: '삭제',
-                                      icon: Icon(
-                                        Icons.close_rounded,
-                                        size: 19,
-                                        color: c.tertiary,
-                                      ),
+                                      icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
                                     ),
                                   ],
                                 ),
@@ -236,21 +474,46 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         FutureBuilder<List<Map<Object?, Object?>>?>(
                           future: _local,
                           builder: (_, result) {
-                            final rows = (result.data ?? const <Map<Object?, Object?>>[])
-                                .where((row) {
-                                  final kind = row['kind'];
-                                  return _filter == _LibraryFilter.video ? kind == 'video'
-                                      : _filter == _LibraryFilter.audio ? kind == 'audio'
+                            final rows = (result.data ?? const <Map<Object?, Object?>>[]).where((row) {
+                              final kind = row['kind'];
+                              final origin = row['origin']?.toString() ?? 'recording';
+                              final name = (row['name']?.toString() ?? '').toLowerCase();
+                              final matchKind = _filter == _LibraryFilter.video
+                                  ? kind == 'video'
+                                  : _filter == _LibraryFilter.audio
+                                      ? kind == 'audio'
                                       : kind == 'audio' || kind == 'video';
-                                }).toList();
+                              final matchOrigin = _origin == _OriginFilter.all ||
+                                  (_origin == _OriginFilter.download && origin == 'download') ||
+                                  (_origin == _OriginFilter.recording && origin == 'recording') ||
+                                  (_origin == _OriginFilter.edited && origin == 'edited');
+                              final matchQuery = query.isEmpty || name.contains(query);
+                              return matchKind && matchOrigin && matchQuery;
+                            }).toList();
+                            switch (_sort) {
+                              case _LibrarySort.newest:
+                                rows.sort((a, b) =>
+                                    ((b['dateSeconds'] as int?) ?? 0).compareTo((a['dateSeconds'] as int?) ?? 0));
+                              case _LibrarySort.name:
+                                rows.sort((a, b) =>
+                                    (a['name']?.toString() ?? '').compareTo(b['name']?.toString() ?? ''));
+                              case _LibrarySort.size:
+                                rows.sort((a, b) =>
+                                    ((b['bytes'] as int?) ?? 0).compareTo((a['bytes'] as int?) ?? 0));
+                            }
+                            final totalBytes = rows.fold<int>(0, (sum, r) => sum + ((r['bytes'] as int?) ?? 0));
+                            final headerTitle = rows.isEmpty
+                                ? '저장된 녹화·녹음'
+                                : '저장된 녹화·녹음 (${rows.length} · ${(totalBytes / 1048576).toStringAsFixed(1)} MB)';
+
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 SanctuarySectionHeader(
-                                  title: '저장된 녹화·녹음',
+                                  title: headerTitle,
                                   compact: true,
                                   actionLabel: '새로고침',
-                                  onAction: () => setState(() => _local = state.nativeBridge.listRecordings()),
+                                  onAction: _reload,
                                 ),
                                 if (result.connectionState != ConnectionState.done)
                                   const Text('저장 파일을 불러오는 중…')
@@ -264,50 +527,74 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                   ListTile(
                                     leading: Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
                                     title: Text(row['name']?.toString() ?? '저장 파일'),
-                                    subtitle: (row['bytes'] as int? ?? 0) > 0
-                                        ? Text('${((row['bytes'] as int) / 1048576).toStringAsFixed(1)} MB')
-                                        : null,
+                                    subtitle: Text(
+                                      [
+                                        _originLabel(row),
+                                        if ((row['bytes'] as int? ?? 0) > 0)
+                                          '${((row['bytes'] as int) / 1048576).toStringAsFixed(1)} MB',
+                                        if ((row['dateSeconds'] as int? ?? 0) > 0)
+                                          _formatDate(row['dateSeconds'] as int),
+                                      ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                     trailing: PopupMenuButton<String>(
                                       tooltip: '파일 작업',
-                                      onSelected: (page) async {
+                                      onSelected: (action) async {
+                                        if (action == 'deleteSaved') {
+                                          await _deleteSaved(row);
+                                          return;
+                                        }
                                         final uri = Uri.tryParse(row['uri']?.toString() ?? '');
                                         if (uri == null || uri.scheme != 'content') return;
-                                        if (page == 'notebookSaved') {
+                                        if (action == 'notebookSaved') {
                                           final confirmed = await showDialog<bool>(
                                             context: context,
                                             builder: (dialog) => AlertDialog(
                                               title: const Text('NotebookLM으로 보내기'),
                                               content: Text("${row['name']} 파일을 NotebookLM으로 보낼까요?"),
                                               actions: [
-                                                TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
-                                                TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('보내기')),
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dialog, false),
+                                                  child: const Text('취소'),
+                                                ),
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dialog, true),
+                                                  child: const Text('보내기'),
+                                                ),
                                               ],
                                             ),
                                           );
                                           if (confirmed != true || !context.mounted) return;
                                         }
-                                        await phonePage(context, page, uri: uri, title: row['name']?.toString());
+                                        await phonePage(context, action, uri: uri, title: row['name']?.toString());
                                       },
                                       itemBuilder: (_) => const [
                                         PopupMenuItem(value: 'renameSaved', child: Text('이름 변경')),
                                         PopupMenuItem(value: 'shareSaved', child: Text('공유')),
                                         PopupMenuItem(value: 'notebookSaved', child: Text('NotebookLM으로 보내기')),
+                                        PopupMenuItem(value: 'deleteSaved', child: Text('삭제')),
                                       ],
                                     ),
                                     onTap: () async {
                                       final uri = Uri.tryParse(row['uri']?.toString() ?? '');
-                                      if (uri == null || uri.scheme != 'content' ||
-                                          !{'media', 'yonsei_church.yonsei.tv.mod.savedmedia'}.contains(uri.authority)) {
+                                      if (uri == null ||
+                                          uri.scheme != 'content' ||
+                                          !(uri.authority == 'media' || uri.authority.endsWith('.savedmedia'))) {
                                         return;
                                       }
                                       await state.playback.stop();
                                       if (!context.mounted) return;
-                                      await Navigator.of(context).push<void>(MaterialPageRoute(
-                                        builder: (_) => LocalSavedMedia(uri: uri,
-                                          title: row['name']?.toString() ?? '저장 파일',
-                                          video: row['kind'] == 'video'),
-                                      ));
-                                      if (mounted) setState(() => _local = state.nativeBridge.listRecordings());
+                                      await Navigator.of(context).push<void>(
+                                        MaterialPageRoute(
+                                          builder: (_) => LocalSavedMedia(
+                                            uri: uri,
+                                            title: row['name']?.toString() ?? '저장 파일',
+                                            video: row['kind'] == 'video',
+                                          ),
+                                        ),
+                                      );
+                                      if (mounted) _reload();
                                     },
                                   ),
                               ],

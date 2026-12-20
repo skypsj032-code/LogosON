@@ -139,11 +139,45 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       value: _minutes,
       isExpanded: true,
       items: [
-        for (final n in [30, 60, 90, 120, 180])
+        for (final n in ({30, 60, 90, 120, 180, _minutes}.toList()..sort()))
           DropdownMenuItem(value: n, child: Text('다음 녹음·녹화 시간 · $n분')),
+        const DropdownMenuItem(value: -1, child: Text('직접 입력 (1~180분)…')),
       ],
-      onChanged: (value) {
-        if (value != null) setState(() => _minutes = value);
+      onChanged: (value) async {
+        if (value == null) return;
+        if (value == -1) {
+          final ctrl = TextEditingController(text: _minutes.toString());
+          final chosen = await showDialog<int>(
+            context: context,
+            builder: (d) => AlertDialog(
+              title: const Text('녹음·녹화 시간 직접 입력'),
+              content: TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: '분 (1~180)',
+                  suffixText: '분',
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+                FilledButton(
+                  onPressed: () {
+                    final parsed = int.tryParse(ctrl.text.trim());
+                    if (parsed != null && parsed >= 1 && parsed <= 180) {
+                      Navigator.pop(d, parsed);
+                    }
+                  },
+                  child: const Text('적용'),
+                ),
+              ],
+            ),
+          );
+          ctrl.dispose();
+          if (chosen != null && mounted) setState(() => _minutes = chosen);
+          return;
+        }
+        setState(() => _minutes = value);
       },
     ),
   ]);

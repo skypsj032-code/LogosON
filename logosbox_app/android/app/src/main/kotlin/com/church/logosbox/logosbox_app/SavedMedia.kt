@@ -48,7 +48,11 @@ internal object SavedMedia {
     fun list(context: Context): List<Map<String, Any>> {
         if (Build.VERSION.SDK_INT < 29) return emptyList()
         val records = mutableListOf<Map<String, Any>>()
-        for ((path, kind) in listOf("Movies/연세중앙교회 녹화/" to "video", "Music/연세중앙교회 녹음/" to "audio", "Music/로고스박스 편집/" to "audio")) {
+        for ((path, kind, origin) in listOf(
+            Triple("Movies/연세중앙교회 녹화/", "video", "recording"),
+            Triple("Music/연세중앙교회 녹음/", "audio", "recording"),
+            Triple("Music/로고스박스 편집/", "audio", "edited"),
+        )) {
             val content: (String) -> Uri = if (kind == "video")
                 { volume -> MediaStore.Video.Media.getContentUri(volume) }
             else { volume -> MediaStore.Audio.Media.getContentUri(volume) }
@@ -62,7 +66,7 @@ internal object SavedMedia {
                     val title = it.getString(1) ?: continue
                     val volume = it.getString(3) ?: continue
                     val uri = ContentUris.withAppendedId(content(volume), it.getLong(0))
-                    records.add(mapOf("uri" to uri.toString(), "name" to title, "kind" to kind, "bytes" to it.getLong(4), "dateSeconds" to it.getLong(2)))
+                    records.add(mapOf("uri" to uri.toString(), "name" to title, "kind" to kind, "origin" to origin, "bytes" to it.getLong(4), "dateSeconds" to it.getLong(2)))
                 }
             }
         }
@@ -72,10 +76,30 @@ internal object SavedMedia {
                 val item = read(folder, meta.name.removeSuffix(".json")) ?: return@forEach
                 val uri = Uri.Builder().scheme("content").authority(context.packageName + ".savedmedia")
                     .appendPath("download").appendPath(item.file.name).build()
-                records.add(mapOf("uri" to uri.toString(), "name" to item.title, "kind" to item.mime.substringBefore('/'), "bytes" to item.file.length(), "dateSeconds" to item.date))
+                records.add(mapOf("uri" to uri.toString(), "name" to item.title, "kind" to item.mime.substringBefore('/'), "origin" to "download", "bytes" to item.file.length(), "dateSeconds" to item.date))
             }
         }
         return records.distinctBy { it["uri"] }.sortedByDescending { it.getValue("dateSeconds") as Long }
+    }
+
+    @android.annotation.TargetApi(29)
+    fun delete(context: Context, uriString: String): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val uri = Uri.parse(uriString)
+        if (uri.scheme != "content") return false
+        if (list(context).none { it["uri"] == uriString }) return false
+        if (uri.authority == context.packageName + ".savedmedia") {
+            val found = find(context, uri) ?: return false
+            val meta = File(found.file.path + ".json")
+            val thumb = File(found.file.path + ".thumb")
+            val deleted = found.file.delete()
+            meta.delete()
+            thumb.delete()
+            return deleted
+        }
+        return if (uri.authority == "media") {
+            context.contentResolver.delete(uri, null, null) > 0
+        } else false
     }
 }
 
