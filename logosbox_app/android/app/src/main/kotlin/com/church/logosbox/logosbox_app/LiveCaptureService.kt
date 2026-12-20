@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.os.PowerManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -37,6 +38,23 @@ class LiveCaptureService : Service() {
     private var job: Thread? = null
     @Volatile private var stopping = false
 
+    // Owned by the service on the main thread, independent of the player lifecycle.
+    private var captureLock: PowerManager.WakeLock? = null
+
+    private fun keepCpuAwake(minutes: Int) {
+        val power = getSystemService(PowerManager::class.java) ?: return
+        val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LogosOn:LiveCapture")
+        lock.setReferenceCounted(false)
+        lock.acquire((minutes + 5L) * 60_000L)
+        captureLock = lock
+    }
+
+    private fun releaseCpu() {
+        val lock = captureLock ?: return
+        captureLock = null
+        if (lock.isHeld) lock.release()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -50,6 +68,7 @@ class LiveCaptureService : Service() {
             return START_NOT_STICKY
         }
         if (job != null) return START_NOT_STICKY
+        stopping = false
         alarmToken = intent?.getStringExtra("alarmToken")
         val duration = (intent?.getIntExtra("minutes", 60) ?: 60).coerceIn(1, 60)
         val kind = if (intent?.getStringExtra("kind") == "video") LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
@@ -61,6 +80,7 @@ class LiveCaptureService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "로고스온 라이브 저장", NotificationManager.IMPORTANCE_LOW))
             startForeground(ID, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            keepCpuAwake(if (intent?.action == "recover") 1 else duration)
             WatchLink.publish(this, true)
             job = thread(name = "logoson-live-capture") {
                 val result = try {
@@ -81,6 +101,7 @@ class LiveCaptureService : Service() {
     }
 
     private fun finish(rawResult: String) {
+        releaseCpu()
         val result = if (watchToken != 0L && watchToken == discardToken) "discarded" else rawResult
         WatchLink.publish(this, false)
         alarmToken?.let { LiveAlarm.finish(this, it, result) }
@@ -94,6 +115,7 @@ class LiveCaptureService : Service() {
 
     override fun onDestroy() {
         stopping = true
+        releaseCpu()
         super.onDestroy()
     }
 
@@ -129,6 +151,7 @@ class LiveCaptureService : Service() {
         val deadline = SystemClock.elapsedRealtime() + minutes * 60 * 1000L
         var committed = 0L
         var failures = 0
+        var retryUntil = 0L
         var emptyPolls = 0
         var depth = 0
         var partial = false
@@ -136,6 +159,11 @@ class LiveCaptureService : Service() {
         try {
             loop@ while (currentToken != discardToken && !stopping && SystemClock.elapsedRealtime() < deadline) {
                 try {
+                    if (retryUntil > 0L && SystemClock.elapsedRealtime() >= retryUntil) {
+                        if (committed == 0L) throw IOException("Live unavailable")
+                        partial = true
+                        break
+                    }
                     val (address, body) = fetch(playlist, 512 * 1024)
                     val list = LiveRecordingPlaylist.parse(address, String(body, Charsets.UTF_8))
                     val variant = list.variant()
@@ -171,6 +199,7 @@ class LiveCaptureService : Service() {
                         }
                     }
                     failures = 0
+                    retryUntil = 0L
                     emptyPolls = if (wrote) 0 else emptyPolls + 1
                     if (list.ended()) break
                     if (emptyPolls >= 20) {
@@ -180,12 +209,15 @@ class LiveCaptureService : Service() {
                     waitToPoll(list.pollMillis())
                 } catch (_: IOException) {
                     if (stopping) break
-                    if (++failures >= 4) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (failures == 0) retryUntil = minOf(deadline, now + 45_000L)
+                    failures++
+                    if (now >= retryUntil || (committed == 0L && failures >= 4)) {
                         if (committed == 0L) throw IOException("Live unavailable")
                         partial = true
                         break
                     }
-                    waitToPoll(1000L * failures)
+                    waitToPoll(minOf(1000L * failures, 5000L, retryUntil - now))
                 } catch (e: IllegalArgumentException) {
                     if (committed == 0L) throw e
                     partial = true
@@ -200,7 +232,7 @@ class LiveCaptureService : Service() {
             LiveCaptureFiles.save(this, journal, kind, captureName(source, false))
             mark.delete()
             part.delete()
-            return if (partial) "partial" else "saved"
+            return if (partial || failures > 0) "partial" else "saved"
         } finally {
             if (currentToken == discardToken) { mark.delete(); part.delete() }
             else if (committed == 0L && !mark.exists()) part.delete()

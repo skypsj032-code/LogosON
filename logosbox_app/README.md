@@ -1,4 +1,4 @@
-# 로고스온 Android 통합판 5.26.161
+# 로고스온 Android 통합판 5.26.162
 
 원본 스마트TV APK 패치(`church-tv-mod/`) 의존 없이 완전히 독립 실행되는 멀티플랫폼 앱입니다.  
 **A안("따뜻한 성소 · 칸 대비 강화")** 디자인 시스템과 `Pretendard` 서체를 Android · iOS · Web · Windows · macOS · Linux 단일 코드베이스로 제공합니다.
