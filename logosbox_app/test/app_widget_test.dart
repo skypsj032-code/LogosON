@@ -1,3 +1,4 @@
+import 'package:logosbox_app/services/live_engine.dart';
 import 'package:flutter/services.dart';
 import 'package:logosbox_app/data/models.dart';
 import 'package:logosbox_app/screens/player_screen.dart';
@@ -21,7 +22,7 @@ http.Response _jsonOk(Object body) => http.Response.bytes(
       headers: const {'content-type': 'application/json; charset=utf-8'},
     );
 
-AppState _buildTestState(LocalStore store) {
+AppState _buildTestState(LocalStore store, [PlaybackController? playback]) {
   final client = MockClient((req) async {
     final uri = req.url.toString();
     if (uri.contains('liveurl.php')) {
@@ -99,11 +100,127 @@ AppState _buildTestState(LocalStore store) {
     store: store,
     api: ChurchApi(client: client),
     guideApi: ChurchGuideApi(client: client),
-    playback: PlaybackController(store: store, enableVideoPlugin: false),
+    playback: playback ?? PlaybackController(store: store, enableVideoPlugin: false),
   );
 }
 
+class _GesturePlayback extends PlaybackController {
+  _GesturePlayback(LocalStore store, this.controller) : super(store: store, enableVideoPlugin: false);
+  @override
+  final AndroidLiveController controller;
+  @override
+  VideoItem get currentVideo => const VideoItem(title: '영상', date: '', url: 'https://example.org/test');
+  @override
+  bool get hasSession => true;
+  @override
+  Duration get duration => const Duration(minutes: 5);
+  @override
+  Duration get position => const Duration(minutes: 2);
+  final seeks = <Duration>[];
+  @override
+  Future<void> seekTo(Duration target) async { seeks.add(target); }
+}
+
 void main() {
+  for (final listen in [true, false]) {
+    testWidgets('Live session survives volume overlay and screen lock (listen=$listen)', (tester) async {
+      SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
+      const engine = MethodChannel('logoson/live-engine');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(engine, (call) async {
+        calls.add(call);
+        return call.method == 'open' ? 43 : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(engine, null));
+      final playback = PlaybackController(store: await LocalStore.open());
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await playback.open(const VideoItem(title: '예배', date: '', url: 'https://example.org/test.m3u8'),
+          isLive: true, liveAudioSource: LiveAudioSource.church, audioOnly: listen);
+      await tester.pump();
+      expect(playback.controller, isA<AndroidLiveController>());
+      expect(calls.first.arguments['listen'], listen);
+      final count = calls.length;
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        binding.handleAppLifecycleStateChanged(state);
+        await tester.pump();
+      }
+      expect(calls, hasLength(count));
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden,
+          AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive,
+          AppLifecycleState.resumed]) {
+        binding.handleAppLifecycleStateChanged(state);
+        await tester.pump();
+      }
+      expect(calls.skip(count).map((call) => call.method), ['visibility','visibility']);
+      expect(calls.skip(count).map((call) => call.arguments['hidden']), [true,false]);
+      expect(calls.skip(count).map((call) => call.arguments['listen']), [listen,listen]);
+      expect(calls.map((call) => call.method), isNot(contains('pause')));
+      await playback.stop();
+      playback.dispose();
+    });
+  }
+  testWidgets('Swipe fullscreen, seek both ways, adjust media volume and exit without replacing video', (tester) async {
+    SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
+    const native = MethodChannel('com.church.logosbox/native_engine');
+    const engine = MethodChannel('logoson/live-engine');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final events = <String>[];
+    messenger.setMockMethodCallHandler(native, (call) async {
+      events.add(call.method);
+      if (call.method == 'mediaVolume') return 40;
+      return null;
+    });
+    messenger.setMockMethodCallHandler(engine, (call) async {
+      events.add(call.method);
+      return call.method == 'open' ? 42 : null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(native, null);
+      messenger.setMockMethodCallHandler(engine, null);
+    });
+    final store = await LocalStore.open();
+    final video = AndroidLiveController(Uri.parse('https://example.org/test'), 'cts', 'test', false);
+    await video.initialize();
+    final playback = _GesturePlayback(store,video);
+    final state = _buildTestState(store, playback);
+    await tester.pumpWidget(AppStateScope(state: state, child: const MaterialApp(home: PlayerScreen())));
+    await tester.pumpAndSettle();
+    final stage = find.byKey(const ValueKey('playback-stage'));
+    Future<void> drag(double x, Offset delta) async {
+      final box = tester.getRect(stage);
+      await tester.dragFrom(box.topLeft + Offset(box.width * x, box.height * .4), delta);
+      await tester.pumpAndSettle();
+    }
+    await drag(.7,const Offset(-180,0));
+    expect(playback.seeks,isEmpty);
+    await drag(.5,const Offset(0,-130));
+    expect(find.byTooltip('전체화면 닫기'), findsOneWidget);
+    await drag(.7,const Offset(-180,0));
+    await drag(.3,const Offset(180,0));
+    expect(playback.seeks,hasLength(2));
+    expect(playback.seeks.first,lessThan(playback.position));
+    expect(playback.seeks.last,greaterThan(playback.position));
+    await drag(.85,const Offset(0,140));
+    expect(events.where((m) => m == 'mediaVolume').length,greaterThan(1));
+    expect(events.where((m) => m == 'open'),hasLength(1));
+    expect(events, isNot(contains('volume')));
+    expect(events, isNot(contains('dispose')));
+    expect(find.byType(Texture), findsOneWidget);
+    await tester.tap(find.byTooltip('화면 잠금'));
+    await tester.pump();
+    await drag(.3,const Offset(180,0));
+    expect(playback.seeks,hasLength(2));
+    await tester.tap(find.byTooltip('화면 잠금 해제'));
+    await tester.pump();
+    await drag(.5,const Offset(0,130));
+    expect(find.byTooltip('전체화면'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    state.dispose();
+    await video.dispose();
+  });
+
   for (final live in [false, true]) {
     testWidgets('One player restores inline layout after fullscreen (live=$live)', (tester) async {
       SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true,});

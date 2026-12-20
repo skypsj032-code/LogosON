@@ -27,7 +27,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
   bool _locked = false, _gestures = true, _left = false, _changedLight = false;
   int _jump = 0;
-  double _level = 1;
+  double _vertical = 0;
+  bool _centerDrag = false;
+  double _seekStart = 0, _seekDelta = 0;
+  int _volumeRequest = 0;
+
+  Future<void> _mediaVolume(double fraction, {bool start = false}) async {
+    final request = ++_volumeRequest;
+    try {
+      final percent = await _channel.invokeMethod<int>('mediaVolume', {
+        'start': start, 'fraction': fraction,
+      });
+      if (mounted && request == _volumeRequest && percent != null && !start) {
+        _notice('미디어 음량 $percent%');
+      }
+    } on PlatformException {
+      if (mounted && request == _volumeRequest) _notice('미디어 음량을 변경할 수 없어요.');
+    } on MissingPluginException {
+      return;
+    }
+  }
   String? _hint;
   Timer? _hide;
   Timer? _controls;
@@ -175,8 +194,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final failed = playback.errorMessage != null && !playback.loading;
     final ready = ctrl != null && ctrl.value.isInitialized && !failed;
     final gestureMode = _fullscreen && _gestures && !_locked && !playback.audioOnly;
-    final allowDrag = gestureMode && ready &&
-        state.capabilities.sdkInt >= 24;
+    final allowDrag = !_locked && !playback.audioOnly &&
+        (!_fullscreen || _gestures);
+    final canSeek = gestureMode && ready && !playback.isLive &&
+        playback.duration.inMilliseconds > 0;
     final knownDuration = !playback.isLive && playback.duration == Duration.zero
         ? (state.resumeFor(video)?.durationMs ?? 0) : 0;
     final durMs = playback.duration.inMilliseconds > 0
@@ -193,18 +214,55 @@ class _PlayerScreenState extends State<PlayerScreen> {
         playback.skipBy(Duration(seconds: _jump));
         _notice(_jump < 0 ? '10초 뒤로' : '10초 앞으로');
       } : null,
+      key: const ValueKey('playback-stage'),
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: canSeek ? (_) {
+        _controls?.cancel();
+        _seekStart = rawPosMs.toDouble();
+        _seekDelta = 0;
+      } : null,
+      onHorizontalDragUpdate: canSeek ? (d) {
+        _seekDelta += d.delta.dx / box.maxWidth * durMs.clamp(1, 120000);
+        _scrubMs = (_seekStart + _seekDelta).clamp(0.0, durMs.toDouble());
+        _notice(formatDurationMs(_scrubMs!.round()));
+      } : null,
+      onHorizontalDragCancel: canSeek ? () {
+        setState(() => _scrubMs = null);
+        _resetTimer();
+      } : null,
+      onHorizontalDragEnd: canSeek ? (_) {
+        final target = _scrubMs;
+        setState(() => _scrubMs = null);
+        _resetTimer();
+        if (target != null && playback.controller == ctrl) {
+          unawaited(playback.seekTo(Duration(milliseconds: target.round())));
+        }
+      } : null,
       onVerticalDragStart: allowDrag ? (d) {
-        _left = d.localPosition.dx < box.maxWidth/2;
-        _level = ctrl.value.volume;
+        _vertical = 0;
+        final x = d.localPosition.dx / box.maxWidth;
+        _centerDrag = !_fullscreen || (x >= .38 && x <= .62);
+        _left = x < .5;
+        if (!_centerDrag && !_left && ready) {
+          unawaited(_mediaVolume(0, start: true));
+        }
       } : null,
       onVerticalDragUpdate: allowDrag ? (d) {
-        final step = -d.delta.dy / box.maxHeight;
+        _vertical += d.delta.dy;
+        if (_centerDrag || !ready) return;
         if (_left) {
-          _light(step);
+          unawaited(_light(-d.delta.dy / box.maxHeight));
         } else {
-          _level = (_level + step).clamp(0.0,1.0).toDouble();
-          ctrl.setVolume(_level);
-          _notice('영상 소리 ${(_level * 100).round()}%');
+          unawaited(_mediaVolume(-_vertical / box.maxHeight));
+        }
+      } : null,
+      onVerticalDragEnd: allowDrag ? (d) {
+        if (!_centerDrag) return;
+        final delta = _vertical + (d.primaryVelocity ?? 0).clamp(-800,800) * .05;
+        if (!_fullscreen && delta <= -36) {
+          _setFull(true);
+        } else if (_fullscreen && delta >= 36) {
+          _setFull(false);
         }
       } : null,
       onTap: _locked ? null : () {

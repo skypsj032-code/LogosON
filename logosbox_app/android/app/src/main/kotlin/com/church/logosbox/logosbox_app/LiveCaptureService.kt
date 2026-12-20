@@ -44,6 +44,7 @@ open class LiveCaptureService : Service() {
     @Volatile private var stopping = false
 
     // Owned by the service on the main thread, independent of the player lifecycle.
+    private var networkLock: android.net.wifi.WifiManager.WifiLock? = null
     private var captureLock: PowerManager.WakeLock? = null
 
     private fun keepCpuAwake(minutes: Int) {
@@ -52,9 +53,21 @@ open class LiveCaptureService : Service() {
         lock.setReferenceCounted(false)
         lock.acquire((minutes + 5L) * 60_000L)
         captureLock = lock
+        // Each recording owns its lock so stopping audio never releases video.
+        @Suppress("DEPRECATION")
+        runCatching {
+            val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+            val request = wifi?.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "LogosOn:Capture-" + track.kind)
+            request?.acquire()
+            networkLock = request
+        }
     }
 
     private fun releaseCpu() {
+        val wifi = networkLock
+        networkLock = null
+        runCatching { if (wifi?.isHeld == true) wifi.release() }
         val lock = captureLock ?: return
         captureLock = null
         if (lock.isHeld) lock.release()

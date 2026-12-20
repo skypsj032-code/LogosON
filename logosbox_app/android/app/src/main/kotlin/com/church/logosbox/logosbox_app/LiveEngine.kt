@@ -113,7 +113,7 @@ internal class LiveEngine(private val context: Context, private val engine: Flut
                         "visibility" -> {
                             listen = call.argument<Boolean>("listen") == true
                             hidden = call.argument<Boolean>("hidden") == true
-                            updateTracks()
+                            if (hidden || listen) updateTracks() else restoreVideo()
                         }
                         "dispose" -> close()
                         else -> { result.notImplemented(); return@setMethodCallHandler }
@@ -137,7 +137,7 @@ internal class LiveEngine(private val context: Context, private val engine: Flut
         player = p
         p.setAudioAttributes(AudioAttributes.DEFAULT,true)
         p.setHandleAudioBecomingNoisy(true)
-        p.setWakeMode(C.WAKE_MODE_LOCAL)
+        p.setWakeMode(C.WAKE_MODE_NETWORK)
         producer.setCallback(object : TextureRegistry.SurfaceProducer.Callback {
             override fun onSurfaceAvailable() { if (player === p) p.setVideoSurface(producer.surface) }
             override fun onSurfaceCleanup() { if (player === p) p.clearVideoSurface() }
@@ -173,8 +173,19 @@ internal class LiveEngine(private val context: Context, private val engine: Flut
         main.postDelayed({ if (player === p && waiting != null) close() }, 12000L)
     }
 
+    fun restoreVideo() {
+        val p = player ?: return
+        val producer = texture ?: return
+        if (listen) return
+        hidden = false
+        updateTracks()
+        val surface = producer.surface
+        if (surface.isValid) p.setVideoSurface(surface)
+    }
+
     private fun updateTracks() {
         val p = player ?: return
+        if (p.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) == (hidden || listen)) return
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, hidden || listen).build()
     }

@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     private var pipBridge: MethodChannel? = null
     private var videoPlaying = false
     private var pipVisible = false
+    private var pendingPipExit: Runnable? = null
 
     @android.annotation.TargetApi(26)
     private fun pipParams(): PictureInPictureParams {
@@ -45,13 +46,26 @@ class MainActivity : FlutterActivity() {
     override fun onStop() {
         val interactive = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
         if (pipVisible && interactive && !isChangingConfigurations) {
-            pipBridge?.invokeMethod("stopped", null)
+            // A screen lock can stop the PiP activity before isInteractive flips.
+            val check = Runnable {
+                val power = getSystemService(android.os.PowerManager::class.java)
+                val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+                if (pipVisible && power?.isInteractive == true && keyguard?.isKeyguardLocked == false) {
+                    pipBridge?.invokeMethod("stopped", null)
+                }
+            }
+            pendingPipExit?.let { window.decorView.removeCallbacks(it) }
+            pendingPipExit = check
+            window.decorView.postDelayed(check, 500L)
         }
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        pendingPipExit?.let { window.decorView.removeCallbacks(it) }
+        pendingPipExit = null
+        liveEngine?.restoreVideo()
         if (Build.VERSION.SDK_INT >= 26 && pipVisible != isInPictureInPictureMode) {
             pipVisible = isInPictureInPictureMode
             pipBridge?.invokeMethod("visible", pipVisible)
@@ -61,6 +75,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var volumeBase = 0
     private var beforePlayer: Int? = null
 
     private fun orientPlayer(mode: String?) {
@@ -126,6 +141,25 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     } catch (_: IllegalStateException) {
                         result.error("orientation", "화면 방향을 변경할 수 없어요.", null)
+                    }
+                }
+                "mediaVolume" -> {
+                    try {
+                        val audio = getSystemService(android.media.AudioManager::class.java)
+                            ?: error("No audio service")
+                        val stream = android.media.AudioManager.STREAM_MUSIC
+                        val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+                        val current = audio.getStreamVolume(stream)
+                        if (call.argument<Boolean>("start") == true) {
+                            volumeBase = current
+                        } else {
+                            val fraction = call.argument<Number>("fraction")?.toDouble() ?: 0.0
+                            val target = Math.round(volumeBase + fraction * max).toInt().coerceIn(0,max)
+                            if (target != current && !audio.isVolumeFixed) audio.setStreamVolume(stream, target, 0)
+                        }
+                        result.success(audio.getStreamVolume(stream) * 100 / max)
+                    } catch (_: RuntimeException) {
+                        result.error("volume", "미디어 음량을 변경할 수 없어요.", null)
                     }
                 }
                 "videoBrightness" -> {
@@ -285,6 +319,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        pendingPipExit?.let { window.decorView.removeCallbacks(it) }
+        pendingPipExit = null
         liveEngine?.dispose()
         liveEngine = null
         orientPlayer("leave")

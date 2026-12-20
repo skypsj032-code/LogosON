@@ -208,12 +208,12 @@ class PlaybackController extends ChangeNotifier {
       VideoPlayerController standard() => VideoPlayerController.networkUrl(
         Uri.parse(video.url),
         videoPlayerOptions: VideoPlayerOptions(
-          allowBackgroundPlayback: isLive && !kIsWeb &&
+          allowBackgroundPlayback: !kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android,
         ),
       );
       final uri = Uri.parse(video.url);
-      final native = isLive && !audioOnly && liveAudioSource != null && uri.scheme == 'https' &&
+      final native = isLive && liveAudioSource != null && uri.scheme == 'https' &&
           !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
       VideoPlayerController ctrl = native
           ? AndroidLiveController(uri, liveAudioSource.name, video.title, audioOnly)
@@ -247,8 +247,13 @@ class PlaybackController extends ChangeNotifier {
         final lifecycle = WidgetsBinding.instance.lifecycleState;
         _hidden = lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused;
         _visibility = AppLifecycleListener(
-          onHide: () { _hidden = true; _updateLiveQuality(); },
-          onShow: () { _hidden = false; _updateLiveQuality(); },
+          onStateChange: (state) {
+            if (op != _generation || state == AppLifecycleState.inactive) return;
+            final hide = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+            if (_hidden == hide) return;
+            _hidden = hide;
+            _updateLiveQuality();
+          },
         );
         if (ctrl is AndroidLiveController || _hidden || _audioOnly) _updateLiveQuality();
         if (_audioOnly) unawaited(_switchLiveStream(true));
