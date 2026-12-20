@@ -218,6 +218,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           children: [
             if (playback.audioOnly)
               _ListenStage(
+                receivingAudioOnly: playback.receivingAudioOnly,
                 title: video.title,
                 thumbnail: video.thumbnail,
                 startColor: c.posterFallbackStart,
@@ -502,6 +503,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               ),
             ],
+            if (playback.videoSwitchFailed && playback.errorMessage == null)
+              const Text('영상을 불러오지 못했어요. 듣기 모드를 유지합니다.'),
             if (playback.errorMessage != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -705,7 +708,9 @@ class _VideoFallbackStage extends StatelessWidget {
 }
 
 class _ListenStage extends StatelessWidget {
+  final bool receivingAudioOnly;
   const _ListenStage({
+    required this.receivingAudioOnly,
     required this.title,
     required this.thumbnail,
     required this.startColor,
@@ -771,7 +776,7 @@ class _ListenStage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isLive ? '생방송 듣기 모드' : '말씀 듣기 모드',
+                  receivingAudioOnly ? '음성만 수신 중' : isLive ? '생방송 듣기 모드' : '말씀 듣기 모드',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,

@@ -204,6 +204,12 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "liveAudioPlaylist" -> {
+                    val url = call.argument<String>("url")
+                    if (url == null) result.success(null)
+                    else audioProbes.execute { result.success(LiveAudioPlaylist.resolve(url)) }
+                }
+
                 "liveCaptureStatuses" -> {
                     val source = CaptureSource.parse(call.argument<String>("source"))
                     if (source == null || Build.VERSION.SDK_INT < 29) result.success(emptyMap<String, Any>())
@@ -257,6 +263,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        val audioProbes = Executors.newSingleThreadExecutor()
         val mediaJobs = Executors.newSingleThreadExecutor()
         val queries = Executors.newSingleThreadExecutor()
         const val CHANNEL_NAME = "com.church.logosbox/native_engine"

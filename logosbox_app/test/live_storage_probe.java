@@ -7,6 +7,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 class LiveStorageProbe {
     public static void main(String[] args) throws Exception {
+        String base = "https://example.org/live/master.m3u8";
+        String master = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"main\",NAME=\"Live, KR\",DEFAULT=YES,URI=\"ko/stream.m3u8?x=1,2\"\n"
+            + "#EXT-X-STREAM-INF:BANDWIDTH=512000,CODECS=\"avc1,mp4a\",AUDIO=\"main\"\nvideo.m3u8\n";
+        assert LiveAudioPlaylist.choose(base,master).equals("https://example.org/live/ko/stream.m3u8?x=1,2");
+        assert LiveAudioPlaylist.choose(base,master.replace("\n","\r\n")) != null;
+        for (String invalid : new String[]{master.replace("YES","NO"), master.replace("ko/","http://example.org/"),
+                master.replace("ko/","//elsewhere.invalid/"),master.replace("AUDIO=\"main\"","AUDIO=\"other\""),
+                master + "#EXT-X-SESSION-KEY:METHOD=AES-128\n", master+master,
+                "#EXTM3U\n#EXTINF:6,\npart.ts",master.replace("URI=","INVALID=")}) {
+            assert LiveAudioPlaylist.choose(base,invalid)==null;
+        }
+        System.out.println("PASS: 10 HLS audio selection and fallback cases");
         Path dir = Files.createTempDirectory("live-test");
         Path raw = dir.resolve("a.part"), mark = dir.resolve("a.checkpoint"), output = dir.resolve("result");
         CaptureJournal writer = new CaptureJournal(raw, mark, 100);

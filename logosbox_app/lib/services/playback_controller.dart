@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding, AppLifecycleState;
 import 'package:video_player/video_player.dart';
 
@@ -32,11 +33,90 @@ class PlaybackController extends ChangeNotifier {
   AppLifecycleListener? _visibility;
   bool _hidden = false;
   bool _reduced = false;
+  bool _directAudio = false;
+  bool get receivingAudioOnly => _directAudio && _isPlaying && _errorMessage == null;
+  bool _videoSwitchFailed = false;
+  bool get videoSwitchFailed => _videoSwitchFailed;
+  int _switchId = 0;
+
+  static const _bridge = MethodChannel('com.church.logosbox/native_engine');
+
+  // Keep the current controller until the alternate stream has initialized.
+  Future<void> _switchLiveStream(bool audio, {bool fallback = false}) async {
+    final id = ++_switchId;
+    final op = _generation;
+    final original = _controller;
+    final video = _currentVideo;
+    if (original == null || video == null || _loading || _visibility == null ||
+        _liveAudioSource == null || audio == _directAudio) return;
+    bool current() => op == _generation && id == _switchId && original == _controller;
+    VideoPlayerController? pending;
+    var muted = false;
+    var volume = original.value.volume;
+    try {
+      final url = audio
+          ? await _bridge.invokeMethod<String>('liveAudioPlaylist', {'url': video.url})
+              .timeout(const Duration(seconds: 4))
+          : video.url;
+      if (!current() || url == null) return;
+      final next = VideoPlayerController.networkUrl(
+        Uri.parse(url),
+        videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
+      );
+      pending = next;
+      await next.initialize().timeout(const Duration(seconds: 8));
+      if (!current() || next.value.hasError) return;
+      if (audio && next.value.size.width > 0 && next.value.size.height > 0) return;
+      await next.setVolume(0);
+      if (!current()) return;
+      if (original.value.isPlaying || fallback) await next.play();
+      if (!current() || next.value.hasError) return;
+      if (!fallback && next.value.isPlaying != original.value.isPlaying) return;
+      if (!fallback) {
+        volume = original.value.volume;
+        muted = true;
+        await original.setVolume(0);
+      }
+      if (!current()) return;
+      await next.setVolume(volume);
+      if (!current() || next.value.hasError) return;
+      original.removeListener(_onControllerTick);
+      _controller = next;
+      pending = null;
+      _directAudio = audio;
+      _videoSwitchFailed = false;
+      _reduced = false;
+      if (!fallback) _audioOnly = audio;
+      _errorMessage = null;
+      next.addListener(_onControllerTick);
+      _syncFromController(next);
+      notifyListeners();
+      unawaited(original.dispose());
+      if (!audio) _updateLiveQuality();
+    } catch (_) {
+      // On an unsupported audio rendition keep the working master stream.
+    } finally {
+      if (muted && original == _controller) {
+        try { await original.setVolume(volume); } catch (_) {}
+      }
+      if (pending != null) {
+        try { await pending.dispose(); } catch (_) {}
+      }
+      if (!audio && current()) {
+        if (fallback) {
+          _errorMessage = '방송 연결이 끊겼어요. 다시 시도해 주세요.';
+        } else {
+          _videoSwitchFailed = true;
+        }
+        notifyListeners();
+      }
+    }
+  }
   Future<void> _quality = Future<void>.value();
 
   void _updateLiveQuality() {
     final ctrl = _controller;
-    if (ctrl == null || _visibility == null) return;
+    if (ctrl == null || _visibility == null || _directAudio) return;
     // Serialize changes when locking and unlocking during a track query.
     _quality = _quality.then((_) async {
       if (ctrl != _controller) return;
@@ -61,6 +141,9 @@ class PlaybackController extends ChangeNotifier {
   }
 
   void _stopQualityUpdates() {
+    _switchId++;
+    _directAudio = false;
+    _videoSwitchFailed = false;
     _visibility?.dispose();
     _visibility = null;
     _hidden = false;
@@ -144,6 +227,7 @@ class PlaybackController extends ChangeNotifier {
           onShow: () { _hidden = false; _updateLiveQuality(); },
         );
         if (_hidden || _audioOnly) _updateLiveQuality();
+        if (_audioOnly) unawaited(_switchLiveStream(true));
       }
       _startResumeTimer();
       notifyListeners();
@@ -164,6 +248,9 @@ class PlaybackController extends ChangeNotifier {
     final val = ctrl.value;
     _isPlaying = val.isPlaying && !val.hasError;
     if (val.hasError) {
+      if (_directAudio && _errorMessage == null) {
+        unawaited(_switchLiveStream(false, fallback: true));
+      }
       _errorMessage ??= '재생 중 연결이 끊어졌습니다. 다시 시도해 주세요.';
       notifyListeners();
       return;
@@ -231,7 +318,14 @@ class PlaybackController extends ChangeNotifier {
   }
 
   void toggleAudioOnly() {
+    if (_directAudio) {
+      _videoSwitchFailed = false;
+      notifyListeners();
+      unawaited(_switchLiveStream(false));
+      return;
+    }
     _audioOnly = !_audioOnly;
+    unawaited(_switchLiveStream(_audioOnly));
     _updateLiveQuality();
     notifyListeners();
   }
