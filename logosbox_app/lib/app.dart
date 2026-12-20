@@ -1,3 +1,4 @@
+import 'package:video_player/video_player.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'services/app_state.dart';
@@ -31,6 +32,7 @@ class LogosBoxApp extends StatelessWidget {
             theme: LogosTheme.build(Brightness.light),
             darkTheme: LogosTheme.build(Brightness.dark),
             themeMode: appState.materialThemeMode,
+            builder: (context, child) => _PipSurface(state: appState, child: child!),
             home: const MainShell(),
           );
         },
@@ -157,5 +159,35 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
     );
+  }
+}
+
+// Keep the navigator alive so expanding PiP returns to the same route and position.
+class _PipSurface extends StatelessWidget {
+  const _PipSurface({required this.state, required this.child});
+  final AppState state;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = state.playback.controller;
+    final pip = state.inPip;
+    return Stack(fit: StackFit.expand, children: [
+      Offstage(
+        offstage: pip,
+        child: OverflowBox(
+          minWidth: pip ? 400 : null, maxWidth: pip ? 400 : null,
+          minHeight: pip ? 800 : null, maxHeight: pip ? 800 : null,
+          child: TickerMode(enabled: !pip, child: child),
+        ),
+      ),
+      if (pip)
+        ColoredBox(color: Colors.black, child: Center(
+          child: ctrl == null || !ctrl.value.isInitialized || state.playback.audioOnly
+              ? const SizedBox.shrink()
+              : AspectRatio(aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : 16 / 9,
+                  child: VideoPlayer(ctrl)),
+        )),
+    ]);
   }
 }

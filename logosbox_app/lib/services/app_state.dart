@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -61,10 +62,57 @@ class AppState extends ChangeNotifier {
     return list;
   }
 
+  static const _pip = MethodChannel('logoson/pip');
+  bool _inPip = false;
+  bool? _reportedVideo;
+  bool get inPip => _inPip;
+
+  static bool shouldAutoPip({
+    required bool session, required bool audioOnly, required bool playing,
+    required bool ready, required bool failed, required bool completed,
+  }) => session && !audioOnly && playing && ready && !failed && !completed;
+
+  void _syncPip() {
+    if (!_capabilities.supportsPip) return;
+    final value = playback.controller?.value;
+    final active = shouldAutoPip(
+      session: playback.hasSession, audioOnly: playback.audioOnly,
+      playing: playback.isPlaying, ready: value?.isInitialized ?? false,
+      failed: value?.hasError ?? false, completed: value?.isCompleted ?? false,
+    );
+    if (_reportedVideo == active) return;
+    _reportedVideo = active;
+    unawaited(_reportVideo(active));
+  }
+
+  Future<void> _reportVideo(bool active) async {
+    try {
+      await _pip.invokeMethod<bool>('videoPlaying', active);
+    } on PlatformException {
+      _reportedVideo = null;
+    } on MissingPluginException {
+      _reportedVideo = null;
+    }
+  }
+
   static const _watch = MethodChannel('logoson/watch');
 
   Future<void> initCapabilities() async {
     _capabilities = await nativeBridge.getCapabilities();
+    if (_capabilities.supportsPip) {
+      _pip.setMethodCallHandler((call) async {
+        if (call.method == 'visible') {
+          _inPip = call.arguments == true;
+          notifyListeners();
+        } else if (call.method == 'stopped' && _inPip && !playback.audioOnly) {
+          final ctrl = playback.controller;
+          if (ctrl != null && ctrl.value.isPlaying) await ctrl.pause();
+          await playback.persistCurrentProgress();
+        }
+        return null;
+      });
+      _syncPip();
+    }
     if (_capabilities.supportsWearSync) {
       _watch.setMethodCallHandler((call) async {
         if (call.method != 'watchPlayer') return null;
@@ -168,12 +216,17 @@ class AppState extends ChangeNotifier {
   }
 
   void _onPlaybackChanged() {
+    _syncPip();
     _resumeRecords = store.loadResumeMap();
     notifyListeners();
   }
 
   @override
   void dispose() {
+    if (_capabilities.supportsPip) {
+      _pip.setMethodCallHandler(null);
+      unawaited(_reportVideo(false));
+    }
     if (_capabilities.supportsWearSync) _watch.setMethodCallHandler(null);
     playback.removeListener(_onPlaybackChanged);
     playback.dispose();

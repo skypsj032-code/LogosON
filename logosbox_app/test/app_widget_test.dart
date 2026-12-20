@@ -126,8 +126,9 @@ void main() {
         child: const MaterialApp(home: PlayerScreen())));
       await tester.pumpAndSettle();
       expect(find.textContaining('고급 플레이어'), findsNothing);
-      await tester.scrollUntilVisible(find.text('재생 제스처'), 100, scrollable: find.byType(Scrollable).first);
-      expect(find.textContaining('10초 이동'), live ? findsNothing : findsOneWidget);
+      expect(find.text('재생 제스처'), findsNothing);
+      expect(find.byTooltip('제스처 끄기'), findsNothing);
+      expect(find.textContaining('10초 이동'), findsNothing);
       if (!live) {
         expect(find.text('16:31'), findsOneWidget);
         expect(find.text('00:00'), findsNothing);
@@ -136,6 +137,11 @@ void main() {
       tester.view.physicalSize = const Size(768,354);
       await tester.pumpAndSettle();
       expect(find.text('재생 제스처'), findsNothing);
+      await tester.tap(find.byTooltip('제스처 끄기'));
+      await tester.pump();
+      expect(find.byTooltip('제스처 켜기'), findsOneWidget);
+      await tester.tap(find.byTooltip('제스처 켜기'));
+      await tester.pump();
       await tester.tap(find.byTooltip('화면 잠금'));
       await tester.pump();
       expect(find.byTooltip('화면 잠금 해제'), findsOneWidget);
@@ -215,5 +221,15 @@ void main() {
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.text('로고스박스'), findsOneWidget);
+  });
+
+  test('Only active video sessions request automatic PiP', () {
+    for (var mask = 0; mask < 64; mask++) {
+      bool bit(int index) => (mask & (1 << index)) != 0;
+      expect(AppState.shouldAutoPip(
+        session: bit(0), audioOnly: bit(1), playing: bit(2),
+        ready: bit(3), failed: bit(4), completed: bit(5),
+      ), mask == 13, reason: 'state $mask');
+    }
   });
 }

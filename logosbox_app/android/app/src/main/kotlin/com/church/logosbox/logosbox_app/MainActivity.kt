@@ -12,6 +12,40 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private var pipBridge: MethodChannel? = null
+    private var videoPlaying = false
+    private var pipVisible = false
+
+    @android.annotation.TargetApi(26)
+    private fun pipParams(): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(videoPlaying)
+        return builder.build()
+    }
+
+    private fun enterVideoPip(): Boolean {
+        if (Build.VERSION.SDK_INT < 26 || !supportsPip() || isFinishing || isDestroyed) return false
+        return try {
+            isInPictureInPictureMode || enterPictureInPictureMode(pipParams())
+        } catch (_: RuntimeException) { false }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in 26..30 && videoPlaying) enterVideoPip()
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, config: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inPip, config)
+        pipVisible = inPip
+        pipBridge?.invokeMethod("visible", inPip)
+    }
+
+    override fun onStop() {
+        if (pipVisible && !isChangingConfigurations) pipBridge?.invokeMethod("stopped", null)
+        super.onStop()
+    }
+
     private var beforePlayer: Int? = null
 
     private fun orientPlayer(mode: String?) {
@@ -45,6 +79,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pipBridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/pip").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method != "videoPlaying") {
+                    result.notImplemented()
+                } else {
+                    videoPlaying = call.arguments == true
+                    if (Build.VERSION.SDK_INT >= 31 && supportsPip()) {
+                        runCatching { setPictureInPictureParams(pipParams()) }
+                    }
+                    result.success(pipVisible)
+                }
+            }
+        }
         WatchLink.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/watch")
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -140,25 +187,7 @@ class MainActivity : FlutterActivity() {
                     )
                 }
 
-                "enterPip" -> {
-                    val entered = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                        supportsPip() && !isFinishing && !isDestroyed
-                    ) {
-                        try {
-                            val params = PictureInPictureParams.Builder()
-                                .setAspectRatio(Rational(16, 9))
-                                .build()
-                            isInPictureInPictureMode || enterPictureInPictureMode(params)
-                        } catch (_: IllegalStateException) {
-                            false
-                        } catch (_: SecurityException) {
-                            false
-                        }
-                    } else {
-                        false
-                    }
-                    result.success(entered)
-                }
+                "enterPip" -> result.success(enterVideoPip())
 
                 "listRecordings" -> {
                     val app = applicationContext
@@ -193,6 +222,9 @@ class MainActivity : FlutterActivity() {
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         orientPlayer("leave")
+        pipBridge?.setMethodCallHandler(null)
+        pipBridge = null
+        videoPlaying = false
         WatchLink.channel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }

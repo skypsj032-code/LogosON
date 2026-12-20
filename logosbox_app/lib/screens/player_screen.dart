@@ -160,8 +160,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final captureSource = playback.liveAudioSource;
     final ctrl = playback.controller;
     final ready = ctrl != null && ctrl.value.isInitialized;
-    final allowDrag = !_locked && _gestures && ready &&
-        !playback.audioOnly && state.capabilities.sdkInt >= 24;
+    final gestureMode = _fullscreen && _gestures && !_locked && !playback.audioOnly;
+    final allowDrag = gestureMode && ready &&
+        state.capabilities.sdkInt >= 24;
     final knownDuration = !playback.isLive && playback.duration == Duration.zero
         ? (state.resumeFor(video)?.durationMs ?? 0) : 0;
     final durMs = playback.duration.inMilliseconds > 0
@@ -172,9 +173,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         (_scrubMs?.round() ?? rawPosMs).clamp(0, durMs > 0 ? durMs : 1 << 30).toInt();
 
     final stage = LayoutBuilder(builder: (context, box) => GestureDetector(
-      onDoubleTapDown: _gestures && !_locked && seekable && !playback.isLive && !playback.audioOnly
+      onDoubleTapDown: gestureMode && seekable && !playback.isLive
         ? (d) => _jump = d.localPosition.dx < box.maxWidth/2 ? -10 : 10 : null,
-      onDoubleTap: _gestures && !_locked && seekable && !playback.isLive && !playback.audioOnly ? () {
+      onDoubleTap: gestureMode && seekable && !playback.isLive ? () {
         playback.skipBy(Duration(seconds: _jump));
         _notice(_jump < 0 ? '10초 뒤로' : '10초 앞으로');
       } : null,
@@ -439,7 +440,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
           ),
-        if (state.capabilities.supportsPip)
+        if (state.capabilities.supportsPip && !playback.audioOnly && ready)
           IconButton(
             onPressed: () async {
               final entered = await state.nativeBridge.enterPip();
@@ -563,24 +564,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ],
                 ],
               ),
-            if (!playback.audioOnly) ...[
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('재생 제스처'),
-                value: _gestures,
-                onChanged: (value) async {
-                  setState(() => _gestures = value);
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setBool('videoGestures', value);
-                },
-              ),
-              if (_gestures)
-                Text([
-                  if (!playback.isLive) '왼쪽·오른쪽 두 번 탭으로 10초 이동',
-                  if (state.capabilities.sdkInt >= 24) '위아래로 밀기 · 왼쪽 밝기, 오른쪽 음량',
-                  '전체화면에서 자물쇠를 눌러 화면 잠금',
-                ].join('\n'), style: TextStyle(color: c.secondary, fontSize: 13, height: 1.55)),
-            ],
           ]),
         ),
       ),
@@ -606,6 +589,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
             child: _fullscreen
               ? Stack(fit: StackFit.expand, children: [
                   AbsorbPointer(absorbing: _locked, child: stage),
+                  if (_showOverlay && !_locked && !playback.audioOnly)
+                    Positioned(right: 64, top: 6, child: Material(
+                      color: Colors.black54, shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: _gestures ? '제스처 끄기' : '제스처 켜기',
+                        icon: Icon(Icons.touch_app, color: _gestures ? Colors.white : Colors.white38),
+                        onPressed: () async {
+                          final enabled = !_gestures;
+                          setState(() => _gestures = enabled);
+                          _resetTimer();
+                          _notice(enabled ? '제스처 켜짐' : '제스처 꺼짐');
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool('videoGestures', enabled);
+                        },
+                      ),
+                    )),
                   if (_locked || _showOverlay)
                     Positioned(right: 8, top: 6, child: Material(
                       color: Colors.black54, shape: const CircleBorder(),
