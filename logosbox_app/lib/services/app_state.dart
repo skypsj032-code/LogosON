@@ -70,6 +70,11 @@ class AppState extends ChangeNotifier {
       'video_record' => _playbackSettings.copyWith(videoRecord: value == true),
       'audio_record' => _playbackSettings.copyWith(audioRecord: value == true),
       'schedule_enabled' => _playbackSettings.copyWith(scheduleEnabled: value == true),
+      'notification_detail' => _playbackSettings.copyWith(notificationDetail: value == true),
+      'usage_stats_send' => _playbackSettings.copyWith(usageStatsSend: value == true),
+      'show_controls' => _playbackSettings.copyWith(showControls: value == true),
+      'video_format' => _playbackSettings.copyWith(videoFormat: value.toString()),
+      'background_record' => _playbackSettings.copyWith(backgroundRecord: value == true),
       _ => _playbackSettings,
     };
     playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);

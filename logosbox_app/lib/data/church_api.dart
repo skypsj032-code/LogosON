@@ -166,6 +166,61 @@ class ChurchApi {
     return result;
   }
 
+  static String publicTrendTerm(String title, String query) {
+    final cleaned = VideoSearchUtils.clean(query);
+    if (!_trendTerm.hasMatch(cleaned) || !VideoSearchUtils.matches(title, cleaned)) {
+      return '';
+    }
+    final buf = StringBuffer();
+    for (final rune in cleaned.runes) {
+      final ch = String.fromCharCode(rune);
+      if (ch == ' ') continue;
+      if (buf.isNotEmpty) buf.write(r'[\s\u00A0]*');
+      buf.write(RegExp.escape(ch));
+    }
+    if (buf.isEmpty) return '';
+    final match = RegExp(buf.toString(), caseSensitive: false).firstMatch(title);
+    if (match == null) return '';
+    final label = VideoSearchUtils.clean(match.group(0) ?? '');
+    return _trendTerm.hasMatch(label) ? label : '';
+  }
+
+  Future<void> voteSearchTrend(String term, String clientId) async {
+    if (!_trendTerm.hasMatch(term) || clientId.isEmpty) return;
+    final uri = Uri.parse(trendsEndpoint);
+    try {
+      await _client
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'term': term, 'client': clientId}),
+          )
+          .timeout(const Duration(seconds: 7));
+    } catch (_) {
+      // Best-effort anonymous aggregation.
+    }
+  }
+
+  Future<bool> sendUsageHeartbeat(String clientId, String version, String kstDay) async {
+    if (clientId.isEmpty || version.isEmpty || kstDay.isEmpty) return false;
+    final base = trendsEndpoint.endsWith('/v1/trends')
+        ? trendsEndpoint.substring(0, trendsEndpoint.length - '/v1/trends'.length)
+        : '';
+    if (base.isEmpty) return false;
+    try {
+      final res = await _client
+          .post(
+            Uri.parse('$base/v1/heartbeat'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'client': clientId, 'version': version, 'day': kstDay}),
+          )
+          .timeout(const Duration(seconds: 7));
+      return res.statusCode == 204;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<({List<YbsVideo> videos, int lastPage})> fetchYbsSection(
     YbsSection section, {
     int page = 1,

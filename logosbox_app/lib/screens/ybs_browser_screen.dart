@@ -50,6 +50,7 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
 
   Future<void> _loadSection(YbsSection section, {int page = 1}) async {
     final state = AppStateScope.of(context);
+    if (page == 1) await state.rememberSearch(trimmed);
     setState(() {
       _selectedSection = section;
       _searchQuery = '';
@@ -78,6 +79,7 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
     final state = AppStateScope.of(context);
+    if (page == 1) await state.rememberSearch(trimmed);
     setState(() {
       _searchQuery = trimmed;
       _selectedSection = null;
@@ -325,13 +327,15 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
           ),
         ),
       ),
-      if (_selectedSection != null)
+      if (_selectedSection != null || _searchQuery.isNotEmpty)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             OutlinedButton(
               onPressed: _page > 1
-                  ? () => _loadSection(_selectedSection!, page: _page - 1)
+                  ? () => _selectedSection != null
+                      ? _loadSection(_selectedSection!, page: _page - 1)
+                      : _runSearch(_searchQuery, page: _page - 1)
                   : null,
               child: const Text('이전 페이지'),
             ),
@@ -345,7 +349,9 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
             ),
             OutlinedButton(
               onPressed: (_lastPage == 0 || _page < _lastPage)
-                  ? () => _loadSection(_selectedSection!, page: _page + 1)
+                  ? () => _selectedSection != null
+                      ? _loadSection(_selectedSection!, page: _page + 1)
+                      : _runSearch(_searchQuery, page: _page + 1)
                   : null,
               child: const Text('다음 페이지'),
             ),

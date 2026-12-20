@@ -200,6 +200,11 @@ class MainActivity : FlutterActivity() {
                         "videoRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.VIDEO_RECORD),
                         "audioRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.AUDIO_RECORD),
                         "scheduleEnabled" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.SCHEDULE_ENABLED),
+                        "notificationDetail" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.NOTIFICATION_DETAIL),
+                        "usageStatsSend" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.USAGE_STATS_SEND),
+                        "showControls" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.SHOW_CONTROLS),
+                        "videoFormat" to com.church.recordmod.AppSettings.get(this, com.church.recordmod.AppSettings.VIDEO_FORMAT, "mp4"),
+                        "backgroundRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.BACKGROUND_RECORD),
                         "hasAnyPref" to prefs.all.isNotEmpty(),
                     ))
                 }
@@ -210,8 +215,16 @@ class MainActivity : FlutterActivity() {
                     when (key) {
                         "live_wait", "background_audio", "pip_button", "pip_home",
                         "wifi_only", "download_wifi_only", "video_record", "audio_record",
-                        "schedule_enabled" ->
+                        "schedule_enabled", "notification_detail", "usage_stats_send",
+                        "show_controls", "background_record" ->
                             editor.putBoolean(key, call.argument<Boolean>("value") == true).apply()
+                        "video_format" -> {
+                            val raw = call.argument<String>("value")
+                            if (raw !in setOf("mp4", "ts")) {
+                                result.error("setting", "지원하지 않는 녹화 형식입니다.", null); return@setMethodCallHandler
+                            }
+                            editor.putString(key, raw).apply()
+                        }
                         "live_interval" -> {
                             val raw = call.argument<String>("value")
                             if (raw !in setOf("10", "20", "30", "60", "120")) {

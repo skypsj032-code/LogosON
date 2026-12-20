@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
@@ -18,6 +19,30 @@ class LocalStore {
   static const _kRecentSearches = 'logosbox.recent_searches';
   static const _kResumeMap = 'logosbox.resume_map';
   static const _kGuideFontSize = 'logosbox.guide_font_size';
+  static const _kTrendClient = 'logosbox.trend_client_id';
+  static const _kTrendRotatedMs = 'logosbox.trend_client_rotated_ms';
+  static const _kHeartbeatDay = 'logosbox.usage_heartbeat_day';
+
+  Future<String> trendClientId() async {
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final existing = _prefs.getString(_kTrendClient) ?? '';
+    final rotated = _prefs.getInt(_kTrendRotatedMs) ?? 0;
+    if (existing.isNotEmpty && now >= rotated && now - rotated < sevenDaysMs) {
+      return existing;
+    }
+    final rng = Random.secure();
+    String hex(int bytes) =>
+        List.generate(bytes, (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    final id = '${hex(4)}-${hex(2)}-4${hex(2).substring(1)}-${hex(2)}-${hex(6)}';
+    await _prefs.setString(_kTrendClient, id);
+    await _prefs.setInt(_kTrendRotatedMs, now);
+    return id;
+  }
+
+  String loadLastHeartbeatDay() => _prefs.getString(_kHeartbeatDay) ?? '';
+
+  Future<void> saveLastHeartbeatDay(String day) => _prefs.setString(_kHeartbeatDay, day);
 
   static Future<LocalStore> open() async {
     final prefs = await SharedPreferences.getInstance();

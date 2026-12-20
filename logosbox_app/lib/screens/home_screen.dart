@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/church_api.dart';
@@ -60,54 +62,75 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                   ),
                   const SizedBox(height: 8),
                   Flexible(
-                    child: ListView.separated(
+                    child: ReorderableListView.builder(
                       shrinkWrap: true,
+                      buildDefaultDragHandles: false,
                       itemCount: draft.length,
-                      separatorBuilder: (_, _) =>
-                          Divider(height: 1, color: c.separator),
+                      onReorder: (oldIndex, newIndex) {
+                        setSheetState(() {
+                          if (newIndex > oldIndex) newIndex--;
+                          final moved = draft.removeAt(oldIndex);
+                          draft.insert(newIndex, moved);
+                        });
+                      },
                       itemBuilder: (_, idx) {
                         final item = draft[idx];
-                        return Row(
-                          children: [
-                            Expanded(
-                              child: SwitchListTile.adaptive(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  item.id.label,
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: c.ink,
-                                  ),
+                        return Container(
+                          key: ValueKey(item.id.id),
+                          decoration: BoxDecoration(
+                            border: idx < draft.length - 1
+                                ? Border(bottom: BorderSide(color: c.separator, width: 1))
+                                : null,
+                          ),
+                          child: Row(
+                            children: [
+                              ReorderableDragStartListener(
+                                index: idx,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: Icon(Icons.drag_handle_rounded, size: 20, color: c.tertiary),
                                 ),
-                                value: item.visible,
-                                onChanged: (val) => setSheetState(() {
-                                  draft[idx] = item.copyWith(visible: val);
-                                }),
                               ),
-                            ),
-                            IconButton(
-                              onPressed: idx > 0
-                                  ? () => setSheetState(() {
-                                        final moved = draft.removeAt(idx);
-                                        draft.insert(idx - 1, moved);
-                                      })
-                                  : null,
-                              icon: const Icon(Icons.arrow_upward_rounded, size: 19),
-                            ),
-                            IconButton(
-                              onPressed: idx < draft.length - 1
-                                  ? () => setSheetState(() {
-                                        final moved = draft.removeAt(idx);
-                                        draft.insert(idx + 1, moved);
-                                      })
-                                  : null,
-                              icon: const Icon(
-                                Icons.arrow_downward_rounded,
-                                size: 19,
+                              Expanded(
+                                child: SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    item.id.label,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                  value: item.visible,
+                                  onChanged: (val) => setSheetState(() {
+                                    draft[idx] = item.copyWith(visible: val);
+                                  }),
+                                ),
                               ),
-                            ),
-                          ],
+                              IconButton(
+                                onPressed: idx > 0
+                                    ? () => setSheetState(() {
+                                          final moved = draft.removeAt(idx);
+                                          draft.insert(idx - 1, moved);
+                                        })
+                                    : null,
+                                icon: const Icon(Icons.arrow_upward_rounded, size: 19),
+                              ),
+                              IconButton(
+                                onPressed: idx < draft.length - 1
+                                    ? () => setSheetState(() {
+                                          final moved = draft.removeAt(idx);
+                                          draft.insert(idx + 1, moved);
+                                        })
+                                    : null,
+                                icon: const Icon(
+                                  Icons.arrow_downward_rounded,
+                                  size: 19,
+                                ),
+                              ),
+                            ],
+                          ),
                         );
                       },
                     ),
@@ -137,11 +160,13 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _loadingFeed = true;
+  bool _visible = true;
   String? _feedError;
   HomeFeedData _feed = const HomeFeedData(sections: []);
   LiveStatus? _liveStatus;
+  Timer? _livePoll;
   GuideEntry? _latestBulletin;
   List<GuideEntry> _recentNews = const [];
   String _newsExcerpt = '';
@@ -151,7 +176,35 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final life = WidgetsBinding.instance.lifecycleState;
+    _visible = life == null || life == AppLifecycleState.resumed;
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = state == AppLifecycleState.resumed;
+    _livePoll?.cancel();
+    if (_visible) _scheduleLivePoll();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _livePoll?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleLivePoll() {
+    _livePoll?.cancel();
+    if (!mounted || !_visible) return;
+    final state = AppStateScope.of(context);
+    if (!state.playbackSettings.liveWait) return;
+    final sec = state.playbackSettings.liveIntervalSec.clamp(10, 120);
+    _livePoll = Timer(Duration(seconds: sec), () {
+      if (mounted && _visible) unawaited(_loadLive(state));
+    });
   }
 
   Future<void> _loadAll() async {
@@ -171,8 +224,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadLive(AppState state) async {
     try {
       final status = await state.api.fetchLiveStatus();
-      if (mounted) setState(() => _liveStatus = status);
-    } catch (_) {}
+      if (!mounted) return;
+      setState(() => _liveStatus = status);
+      if (!status.open) _scheduleLivePoll();
+    } catch (_) {
+      if (mounted) _scheduleLivePoll();
+    }
   }
 
   Future<void> _loadFeed(AppState state) async {
@@ -203,7 +260,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final news = await state.guideApi.news(1);
       if (mounted && news.entries.isNotEmpty) {
-        setState(() => _recentNews = news.entries.take(2).toList());
+        setState(() => _recentNews = news.entries.take(3).toList());
         final first = news.entries.first;
         final body = await state.guideApi.newsBody(first.id);
         final topic = ChurchGuideApi.newsTopic(first.title, body);
@@ -629,6 +686,46 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(fontSize: 12, color: c.tertiary),
               ),
             ],
+            if (_recentNews.length > 1) ...[
+              for (final extra in _recentNews.skip(1)) ...[
+                Divider(height: 16, color: c.separator),
+                InkWell(
+                  onTap: () => _push(
+                    ChurchGuideScreen(
+                      section: ChurchGuideSection.news,
+                      initialEntry: extra,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      SanctuaryStatusBadge(
+                        label: switch (ChurchGuideApi.newsTopic(extra.title, '')) {
+                          NewsTopic.condolence => '조의',
+                          NewsTopic.wedding => '결혼',
+                          NewsTopic.birth => '출산',
+                          NewsTopic.business => '개업',
+                          NewsTopic.other => '소식',
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          ChurchGuideApi.newsDisplayTitle(extra.title),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 18, color: c.tertiary),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ] else
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -805,6 +902,55 @@ class _HomeScreenState extends State<HomeScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_feed.bannerImageUrl.isNotEmpty) ...[
+              SanctuaryCard(
+                padding: EdgeInsets.zero,
+                onTap: _feed.bannerStreamUrl.isEmpty
+                    ? null
+                    : () => openPlaybackScreen(
+                          context,
+                          VideoItem(
+                            title: _feed.bannerTitle.isEmpty ? '추천 예배' : _feed.bannerTitle,
+                            date: '',
+                            url: _feed.bannerStreamUrl,
+                            thumbnail: _feed.bannerImageUrl,
+                          ),
+                        ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(LogosGeometry.cardRadius),
+                      ),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Image.network(
+                          _feed.bannerImageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => ColoredBox(color: c.surfaceMuted),
+                        ),
+                      ),
+                    ),
+                    if (_feed.bannerTitle.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          _feed.bannerTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             for (final section in _feed.sections) ...[
               SanctuarySectionHeader(
                 title: section.title,

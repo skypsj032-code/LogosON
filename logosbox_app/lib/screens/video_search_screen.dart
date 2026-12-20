@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../data/church_api.dart';
 import '../data/models.dart';
+import '../data/ybs_catalog.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -17,8 +21,13 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   final TextEditingController _ctrl = TextEditingController();
   String _categoryKey = '';
   List<VideoItem> _results = const [];
+  List<YbsVideo> _ybsResults = const [];
   List<String> _trends = const [];
+  int _page = 1;
+  bool _hasMore = false;
+  bool _loadingMore = false;
   bool _searching = false;
+  bool _searchingYbs = false;
   bool _hasSearched = false;
   String? _error;
 
@@ -52,7 +61,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     } catch (_) {}
   }
 
-  Future<void> _submit([String? overrideQuery]) async {
+  Future<void> _submit([String? overrideQuery, bool fromTrend = false]) async {
     final query = (overrideQuery ?? _ctrl.text).trim();
     if (overrideQuery != null) {
       _ctrl.text = overrideQuery;
@@ -65,24 +74,107 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     setState(() {
       _searching = true;
       _hasSearched = true;
+      _page = 1;
+      _hasMore = false;
+      _ybsResults = const [];
       _error = null;
     });
     try {
       final items = await state.api.searchVideos(
         query,
         categoryKey: _categoryKey,
+        page: 1,
       );
       if (!mounted) return;
       setState(() {
         _results = items;
+        _hasMore = items.length >= 25;
         _searching = false;
       });
+      if (!fromTrend && state.playbackSettings.usageStatsSend && items.isNotEmpty) {
+        final matched = items
+            .map((item) => ChurchApi.publicTrendTerm(item.title, query))
+            .firstWhere((t) => t.isNotEmpty, orElse: () => '');
+        if (matched.isNotEmpty) {
+          final clientId = await state.store.trendClientId();
+          unawaited(state.api.voteSearchTrend(matched, clientId));
+        }
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _searching = false;
         _error = '검색 결과를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
       });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    final query = _ctrl.text.trim();
+    if (query.isEmpty) return;
+    final state = AppStateScope.of(context);
+    setState(() => _loadingMore = true);
+    try {
+      final nextPage = _page + 1;
+      final extra = await state.api.searchVideos(
+        query,
+        categoryKey: _categoryKey,
+        page: nextPage,
+      );
+      if (!mounted) return;
+      final seen = _results.map((e) => e.url).toSet();
+      final fresh = extra.where((e) => seen.add(e.url)).toList();
+      setState(() {
+        _results = [..._results, ...fresh];
+        _page = nextPage;
+        _hasMore = extra.length >= 25 && fresh.isNotEmpty;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  Future<void> _searchYbs() async {
+    final query = _ctrl.text.trim();
+    if (query.isEmpty || _searchingYbs) return;
+    final state = AppStateScope.of(context);
+    setState(() => _searchingYbs = true);
+    try {
+      final found = await state.api.searchYbs(query);
+      if (!mounted) return;
+      setState(() {
+        _ybsResults = found;
+        _searchingYbs = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _searchingYbs = false);
+    }
+  }
+
+  Future<void> _playYbs(YbsVideo item) async {
+    final state = AppStateScope.of(context);
+    try {
+      final stream = await state.api.resolveYbsStream(item.pageUrl);
+      if (!mounted) return;
+      await openPlaybackScreen(
+        context,
+        VideoItem(
+          title: item.title,
+          date: item.date,
+          url: stream,
+          thumbnail: item.thumbnail,
+          seq: YbsCatalog.sequence(item.pageUrl),
+          detailUrl: item.pageUrl,
+          source: 'ybs',
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('YBSTV 영상 주소를 불러오지 못했어요.')),
+      );
     }
   }
 
@@ -217,7 +309,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                             color: c.tertiary,
                                           ),
                                         ),
-                                        onTap: () => _submit(term),
+                                        onTap: () => _submit(term, true),
                                       ),
                                     )
                                     .toList(growable: false),
@@ -239,7 +331,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                       (term) => SanctuaryFilterChip(
                                         label: term,
                                         selected: false,
-                                        onTap: () => _submit(term),
+                                        onTap: () => _submit(term, true),
                                       ),
                                     )
                                     .toList(growable: false),
@@ -274,7 +366,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               style: TextStyle(color: c.secondary),
                             ),
                           )
-                        else
+                        else ...[
                           ..._results.map(
                             (v) => Padding(
                               padding: const EdgeInsets.only(bottom: 12),
@@ -291,6 +383,41 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               ),
                             ),
                           ),
+                          if (_loadingMore)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Center(child: CircularProgressIndicator()),
+                            )
+                          else if (_hasMore)
+                            OutlinedButton(
+                              onPressed: _loadMore,
+                              child: const Text('검색 결과 더 불러오기'),
+                            ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: _searchingYbs ? null : _searchYbs,
+                            icon: const Icon(Icons.video_library_rounded, size: 18),
+                            label: Text(_searchingYbs ? 'YBSTV 검색 중…' : 'YBSTV 아카이브에서 더 찾기'),
+                          ),
+                          if (_ybsResults.isNotEmpty) ...[
+                            const SanctuarySectionHeader(title: 'YBSTV 검색 결과', compact: true),
+                            ..._ybsResults.map(
+                              (item) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: VideoPosterCard(
+                                  video: VideoItem(
+                                    title: item.title,
+                                    date: item.date,
+                                    url: item.pageUrl,
+                                    thumbnail: item.thumbnail,
+                                    category: 'YBSTV',
+                                  ),
+                                  onPlay: () => _playYbs(item),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ],
                     ),
                   ),

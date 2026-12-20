@@ -92,6 +92,11 @@ class NativeBridge {
         videoRecord: (raw['videoRecord'] as bool?) ?? true,
         audioRecord: (raw['audioRecord'] as bool?) ?? true,
         scheduleEnabled: (raw['scheduleEnabled'] as bool?) ?? true,
+        notificationDetail: (raw['notificationDetail'] as bool?) ?? true,
+        usageStatsSend: (raw['usageStatsSend'] as bool?) ?? true,
+        showControls: (raw['showControls'] as bool?) ?? true,
+        videoFormat: (raw['videoFormat'] as String?) ?? 'mp4',
+        backgroundRecord: (raw['backgroundRecord'] as bool?) ?? true,
         hasAnyPref: (raw['hasAnyPref'] as bool?) ?? false,
       );
     } on MissingPluginException {

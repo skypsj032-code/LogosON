@@ -398,6 +398,11 @@ class PlaybackSettings {
     this.videoRecord = true,
     this.audioRecord = true,
     this.scheduleEnabled = true,
+    this.notificationDetail = true,
+    this.usageStatsSend = true,
+    this.showControls = true,
+    this.videoFormat = 'mp4',
+    this.backgroundRecord = true,
     this.hasAnyPref = false,
   });
 
@@ -413,6 +418,11 @@ class PlaybackSettings {
   final bool videoRecord;
   final bool audioRecord;
   final bool scheduleEnabled;
+  final bool notificationDetail;
+  final bool usageStatsSend;
+  final bool showControls;
+  final String videoFormat;
+  final bool backgroundRecord;
   final bool hasAnyPref;
 
   PlaybackSettings copyWith({
@@ -428,6 +438,11 @@ class PlaybackSettings {
     bool? videoRecord,
     bool? audioRecord,
     bool? scheduleEnabled,
+    bool? notificationDetail,
+    bool? usageStatsSend,
+    bool? showControls,
+    String? videoFormat,
+    bool? backgroundRecord,
     bool? hasAnyPref,
   }) =>
       PlaybackSettings(
@@ -443,6 +458,11 @@ class PlaybackSettings {
         videoRecord: videoRecord ?? this.videoRecord,
         audioRecord: audioRecord ?? this.audioRecord,
         scheduleEnabled: scheduleEnabled ?? this.scheduleEnabled,
+        notificationDetail: notificationDetail ?? this.notificationDetail,
+        usageStatsSend: usageStatsSend ?? this.usageStatsSend,
+        showControls: showControls ?? this.showControls,
+        videoFormat: videoFormat ?? this.videoFormat,
+        backgroundRecord: backgroundRecord ?? this.backgroundRecord,
         hasAnyPref: hasAnyPref ?? this.hasAnyPref,
       );
 }

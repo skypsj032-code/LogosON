@@ -1,0 +1,3 @@
+<resources>
+    <string name="logosbox_trends_url" translatable="false">https://logosbox-search-trends.search-trends.workers.dev/v1/trends</string>
+</resources>
