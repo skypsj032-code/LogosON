@@ -32,7 +32,10 @@ internal enum class CaptureSource(val id: String, val title: String) {
     companion object { fun parse(id: String?) = entries.firstOrNull { it.id == id } }
 }
 
-class LiveCaptureService : Service() {
+class LiveVideoCaptureService : LiveCaptureService()
+
+open class LiveCaptureService : Service() {
+    private val track get() = if (this is LiveVideoCaptureService) video else audio
     private val main = Handler(Looper.getMainLooper())
     private var alarmToken: String? = null
     private var job: Thread? = null
@@ -60,9 +63,9 @@ class LiveCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val source = CaptureSource.parse(intent?.getStringExtra("source"))
         if (intent?.action == "stop") {
-            if (source == activeSource && job != null) {
+            if (source == track.activeSource && job != null) {
                 stopping = true
-                state = "saving"
+                track.state = "saving"
             }
             if (job == null) stopSelf()
             return START_NOT_STICKY
@@ -71,7 +74,7 @@ class LiveCaptureService : Service() {
         stopping = false
         alarmToken = intent?.getStringExtra("alarmToken")
         val duration = (intent?.getIntExtra("minutes", 60) ?: 60).coerceIn(1, 60)
-        val kind = if (intent?.getStringExtra("kind") == "video") LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
+        val kind = if (track === video) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
         if (source == null || Build.VERSION.SDK_INT < 29) {
             finish("failed")
             return START_NOT_STICKY
@@ -79,10 +82,10 @@ class LiveCaptureService : Service() {
         try {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "로고스온 라이브 저장", NotificationManager.IMPORTANCE_LOW))
-            startForeground(ID, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            startForeground(track.id, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             keepCpuAwake(if (intent?.action == "recover") 1 else duration)
             WatchLink.publish(this, true)
-            job = thread(name = "logoson-live-capture") {
+            job = thread(name = "logoson-live-${track.kind}") {
                 val result = try {
                     if (intent?.action == "recover") recover(source) else capture(source, kind, duration)
                 } catch (_: NoBroadcast) {
@@ -90,7 +93,7 @@ class LiveCaptureService : Service() {
                 } catch (_: IllegalArgumentException) {
                     "unsupported"
                 } catch (_: Exception) {
-                    if (recoverable(this, source) != null) "recoverable" else "failed"
+                    if (recoverable(this, source, track.kind) != null) "recoverable" else "failed"
                 }
                 main.post { finish(result) }
             }
@@ -102,12 +105,12 @@ class LiveCaptureService : Service() {
 
     private fun finish(rawResult: String) {
         releaseCpu()
-        val result = if (watchToken != 0L && watchToken == discardToken) "discarded" else rawResult
-        WatchLink.publish(this, false)
+        val result = if (track.watchToken != 0L && track.watchToken == track.discardToken) "discarded" else rawResult
         alarmToken?.let { LiveAlarm.finish(this, it, result) }
         alarmToken = null
         job = null
-        state = result
+        track.state = result
+        WatchLink.publish(this, isBusy())
         if (result in setOf("saved", "partial", "recovered")) mediaSaved?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -120,10 +123,10 @@ class LiveCaptureService : Service() {
     }
 
     private fun notification(source: CaptureSource): Notification {
-        val stop = PendingIntent.getService(this, 1, Intent(this, javaClass).setAction("stop").putExtra("source", source.id),
+        val stop = PendingIntent.getService(this, track.id, Intent(this, javaClass).setAction("stop").putExtra("source", source.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
-            .setContentTitle("${source.title} 라이브 저장")
+            .setContentTitle("${source.title} 라이브 ${if (track === video) "녹화" else "녹음"}")
             .setContentText("로고스온 방송만 저장해요.")
             .setWhen(System.currentTimeMillis()).setUsesChronometer(true)
             .setSmallIcon(android.R.drawable.ic_media_pause)
@@ -140,8 +143,8 @@ class LiveCaptureService : Service() {
     }
 
     private fun capture(source: CaptureSource, kind: LiveCaptureFiles.Kind, minutes: Int): String {
-        val currentToken = watchToken
-        if (stopping || currentToken == discardToken) return "empty"
+        val currentToken = track.watchToken
+        if (stopping || currentToken == track.discardToken) return "empty"
         var playlist: URI? = null
         val staging = root(this).also { check(it.isDirectory || it.mkdirs()) }
         val base = File(staging, "${source.id}-${kind.name.lowercase(Locale.US)}-${UUID.randomUUID()}")
@@ -157,7 +160,7 @@ class LiveCaptureService : Service() {
         var partial = false
         val seen = HashSet<String>()
         try {
-            loop@ while (currentToken != discardToken && !stopping && SystemClock.elapsedRealtime() < deadline) {
+            loop@ while (currentToken != track.discardToken && !stopping && SystemClock.elapsedRealtime() < deadline) {
                 try {
                     val endpoint = playlist ?: sourceUri(source).also { playlist = it }
                     val (address, body) = fetch(endpoint, 512 * 1024)
@@ -180,7 +183,7 @@ class LiveCaptureService : Service() {
                     }
                     var wrote = false
                     for (segment in segments) {
-                        if (currentToken == discardToken || stopping || SystemClock.elapsedRealtime() >= deadline) break@loop
+                        if (currentToken == track.discardToken || stopping || SystemClock.elapsedRealtime() >= deadline) break@loop
                         if (segment.key() in seen) continue
                         if (staging.usableSpace < 100L * 1024 * 1024 + committed * 3) {
                             partial = true
@@ -200,8 +203,8 @@ class LiveCaptureService : Service() {
                         wrote = true
                         seen.add(segment.key())
                         synchronized(gate) {
-                            if (!stopping && currentToken != discardToken)
-                                state = if (kind == LiveCaptureFiles.Kind.VIDEO) "video" else "audio"
+                            if (!stopping && currentToken != track.discardToken)
+                                track.state = if (kind == LiveCaptureFiles.Kind.VIDEO) "video" else "audio"
                         }
                     }
                     if (wrote) failures = 0
@@ -217,7 +220,7 @@ class LiveCaptureService : Service() {
                     if (committed == 0L) throw NoBroadcast()
                     break
                 } catch (_: IOException) {
-                    if (stopping || currentToken == discardToken) break
+                    if (stopping || currentToken == track.discardToken) break
                     failures++
                     if (committed == 0L && failures >= 4) throw IOException("Live unavailable")
                     if (failures % 3 == 0 || playlist == null) {
@@ -225,7 +228,7 @@ class LiveCaptureService : Service() {
                         depth = 0
                     }
                     synchronized(gate) {
-                        if (!stopping && currentToken != discardToken) state = "reconnecting"
+                        if (!stopping && currentToken != track.discardToken) track.state = "reconnecting"
                     }
                     waitToPoll(minOf(1000L * failures, 5000L,
                         deadline - SystemClock.elapsedRealtime()))
@@ -236,22 +239,22 @@ class LiveCaptureService : Service() {
                 }
             }
             synchronized(gate) {
-                if (currentToken == discardToken) return "discarded"
+                if (currentToken == track.discardToken) return "discarded"
                 if (committed == 0L) return "empty"
-                state = "saving"
+                track.state = "saving"
             }
             LiveCaptureFiles.save(this, journal, kind, captureName(source, false))
             mark.delete()
             part.delete()
             return if (partial || failures > 0) "partial" else "saved"
         } finally {
-            if (currentToken == discardToken) { mark.delete(); part.delete() }
+            if (currentToken == track.discardToken) { mark.delete(); part.delete() }
             else if (committed == 0L && !mark.exists()) part.delete()
         }
     }
 
     private fun recover(source: CaptureSource): String {
-        val (part, mark) = recoverable(this, source) ?: return "empty"
+        val (part, mark) = recoverable(this, source, track.kind) ?: return "empty"
         val kind = if (part.name.startsWith("${source.id}-video-")) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
         LiveCaptureFiles.save(this, CaptureJournal(part.toPath(), mark.toPath(), LIMIT), kind, captureName(source, true))
         mark.delete()
@@ -311,39 +314,51 @@ class LiveCaptureService : Service() {
         private const val LIMIT = 512L * 1024 * 1024
         private const val CHANNEL = "logoson_live_capture"
         private const val ID = 9812
-        @Volatile private var startedAt = 0L
-        private var watchToken = 0L
-        private var recordingAudio = false
-        fun watchState(): String = when {
-            state == "saving" -> "finishing"
-            state !in busy -> "idle"
-            recordingAudio -> "audio"
-            else -> "video"
+        private class Track(val kind: String, val service: Class<out Service>, val id: Int) {
+            @Volatile var startedAt = 0L
+            @Volatile var watchToken = 0L
+            @Volatile var discardToken = 0L
+            @Volatile var state = "idle"
+            @Volatile var activeSource: CaptureSource? = null
         }
-        fun token() = if (state in busy) watchToken else 0L
-        fun watchSave(context: Context, expected: Long): Boolean {
-            val source = activeSource ?: return false
-            if (!MediaPolicy.canSave(expected, token(), watchState())) return false
-            return command(context, source, "stop", null) == "saving"
-        }
+        private val audio = Track("audio", LiveCaptureService::class.java, ID)
+        private val video = Track("video", LiveVideoCaptureService::class.java, 19812)
         private val busy = setOf("starting", "reconnecting", "audio", "video", "saving")
-        @Volatile private var state = "idle"
-        @Volatile private var activeSource: CaptureSource? = null
         private val gate = Any()
-        @Volatile private var discardToken = 0L
-        init { RecordingService.captureGuard = RecordingService.CaptureGuard { state in busy } }
+        // Legacy single-session callers and the watch target the active audio first.
+        private fun select(kind: String?) = when (kind) {
+            "audio" -> audio
+            "video" -> video
+            else -> if (audio.state in busy || video.state !in busy) audio else video
+        }
+        fun watchState(): String = with(select(null)) {
+            when {
+                state == "saving" -> "finishing"
+                state !in busy -> "idle"
+                else -> kind
+            }
+        }
+        fun token() = with(select(null)) { if (state in busy) watchToken else 0L }
+        fun watchSave(context: Context, expected: Long): Boolean = synchronized(gate) {
+            val target = select(null)
+            val source = target.activeSource ?: return false
+            if (!MediaPolicy.canSave(expected, token(), watchState())) return false
+            command(context, source, "stop", target.kind) == "saving"
+        }
+        init { RecordingService.captureGuard = RecordingService.CaptureGuard { audio.state in busy || video.state in busy } }
         fun discard(expected: Long): Boolean = synchronized(gate) {
+            val target = select(null)
             if (!MediaPolicy.canSave(expected, token(), watchState())) false
             else {
-                discardToken = expected
-                state = "saving"
+                target.discardToken = expected
+                target.state = "saving"
                 true
             }
         }
         private fun root(context: Context) = File(context.filesDir, "live_capture")
-        private fun recoverable(context: Context, source: CaptureSource): Pair<File, File>? {
+        private fun recoverable(context: Context, source: CaptureSource, kind: String): Pair<File, File>? {
             val folder = root(context)
-            val pattern = Regex("^" + source.id + "-(audio|video)-[a-f0-9-]{36}\\.part$")
+            val pattern = Regex("^" + source.id + "-" + kind + "-[a-f0-9-]{36}\\.part$")
             return folder.listFiles()?.asSequence()?.filter { pattern.matches(it.name) }
                 ?.sortedByDescending { it.lastModified() }?.mapNotNull { file ->
                     val mark = File(folder, file.name.removeSuffix(".part") + ".checkpoint")
@@ -352,42 +367,48 @@ class LiveCaptureService : Service() {
                     if (valid) file to mark else null
                 }?.firstOrNull()
         }
-        fun status(context: Context, source: CaptureSource): Map<String, Any> = mapOf(
+        fun status(context: Context, source: CaptureSource, kind: String? = null): Map<String, Any> =
+            with(select(kind)) { mapOf(
             "state" to (if (RecordingService.activeNow) "busyOther" else if (activeSource == source) state else if (state in busy) "busyOther" else "idle"),
             "elapsed" to (if (activeSource == source && state in busy)
                 (SystemClock.elapsedRealtime() - startedAt) / 1000 else 0L),
-            "canRecover" to (state !in busy && recoverable(context, source) != null),
-        )
-        fun isBusy(): Boolean = state in busy || RecordingService.activeNow
+            "canRecover" to (state !in busy && recoverable(context, source, this.kind) != null),
+        ) }
+        fun isBusy(): Boolean = audio.state in busy || video.state in busy || RecordingService.activeNow
+        fun busyFor(kind: String?) = select(kind).state in busy || RecordingService.activeNow
         fun command(context: Context, source: CaptureSource, command: String, kind: String?, minutes: Int = 60, alarmToken: String? = null): String {
-            if (command == "stop") {
-                if (activeSource == source && state in setOf("starting", "reconnecting", "audio", "video")) {
-                    context.startService(Intent(context, LiveCaptureService::class.java).setAction("stop").putExtra("source", source.id))
-                    return "saving"
+            synchronized(gate) {
+                val track = select(kind)
+                with(track) {
+                    if (command == "stop") {
+                        if (activeSource == source && state in setOf("starting", "reconnecting", "audio", "video")) {
+                            context.startService(Intent(context, track.service).setAction("stop").putExtra("source", source.id))
+                            return "saving"
+                        }
+                        return if (activeSource == source) state else "busyOther"
+                    }
+                    if (RecordingService.activeNow) return "busyOther"
+                    if (state in busy) return if (activeSource == source) state else "busyOther"
+                    if (command != "start" && command != "recover") return "failed"
+                    if (command == "start" && kind !in setOf("audio", "video")) return "failed"
+                    if (command == "start" && !com.church.recordmod.AppSettings.wifiAllowed(context)) return "wifiOnly"
+                    if (command == "start" && !com.church.recordmod.AppSettings.enabled(context,
+                            if (kind == "audio") com.church.recordmod.AppSettings.AUDIO_RECORD
+                            else com.church.recordmod.AppSettings.VIDEO_RECORD)) return "disabled"
+                    watchToken = maxOf(audio.watchToken + 1, video.watchToken + 1, System.currentTimeMillis())
+                    startedAt = SystemClock.elapsedRealtime()
+                    activeSource = source
+                    state = if (command == "recover") "saving" else "starting"
+                    return try {
+                        context.startForegroundService(Intent(context, track.service)
+                            .setAction(command).putExtra("source", source.id).putExtra("kind", kind)
+                            .putExtra("minutes", minutes).putExtra("alarmToken", alarmToken))
+                        state
+                    } catch (_: Exception) {
+                        state = "failed"
+                        state
+                    }
                 }
-                return if (activeSource == source) state else "busyOther"
-            }
-            if (RecordingService.activeNow) return "busyOther"
-            if (state in busy) return if (activeSource == source) state else "busyOther"
-            if (command != "start" && command != "recover") return "failed"
-            if (command == "start" && kind !in setOf("audio", "video")) return "failed"
-            if (command == "start" && !com.church.recordmod.AppSettings.wifiAllowed(context)) return "wifiOnly"
-            if (command == "start" && !com.church.recordmod.AppSettings.enabled(context,
-                    if (kind == "audio") com.church.recordmod.AppSettings.AUDIO_RECORD
-                    else com.church.recordmod.AppSettings.VIDEO_RECORD)) return "disabled"
-            watchToken = maxOf(watchToken + 1, System.currentTimeMillis())
-            recordingAudio = kind == "audio"
-            startedAt = SystemClock.elapsedRealtime()
-            activeSource = source
-            state = if (command == "recover") "saving" else "starting"
-            return try {
-                context.startForegroundService(Intent(context, LiveCaptureService::class.java)
-                    .setAction(command).putExtra("source", source.id).putExtra("kind", kind)
-                    .putExtra("minutes", minutes).putExtra("alarmToken", alarmToken))
-                state
-            } catch (_: Exception) {
-                state = "failed"
-                state
             }
         }
     }

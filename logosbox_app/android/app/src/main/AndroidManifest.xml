@@ -35,6 +35,8 @@
         <provider android:name=".SavedDownloadProvider"
             android:authorities="${applicationId}.savedmedia"
             android:exported="false" android:grantUriPermissions="false" />
+        <service android:name=".LiveVideoCaptureService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service android:name=".LiveCaptureService" android:exported="false"
             android:foregroundServiceType="dataSync" />
         <activity

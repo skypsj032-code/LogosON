@@ -5,15 +5,34 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 
-class LiveCaptureControl extends StatefulWidget {
+class LiveCaptureControl extends StatelessWidget {
   const LiveCaptureControl({super.key, required this.source});
   final LiveAudioSource source;
 
   @override
-  State<LiveCaptureControl> createState() => _LiveCaptureControlState();
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final kind in ['audio', 'video']) ...[
+        if (kind == 'video') const SizedBox(width: 10),
+        Expanded(child: _CaptureButton(
+          key: ValueKey((source, kind)), source: source, kind: kind,
+        )),
+      ],
+    ],
+  );
 }
 
-class _LiveCaptureControlState extends State<LiveCaptureControl> {
+class _CaptureButton extends StatefulWidget {
+  const _CaptureButton({super.key, required this.source, required this.kind});
+  final LiveAudioSource source;
+  final String kind;
+
+  @override
+  State<_CaptureButton> createState() => _LiveCaptureControlState();
+}
+
+class _LiveCaptureControlState extends State<_CaptureButton> {
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
   String _state = 'idle';
   bool _recover = false;
@@ -39,7 +58,7 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
     try {
       final next = await _channel.invokeMapMethod<String, dynamic>(
         'liveCaptureStatus',
-        {'source': widget.source.name},
+        {'source': widget.source.name, 'kind': widget.kind},
       );
       if (!mounted || request != _request || next == null) return;
       final state = next['state'] as String? ?? 'idle';
@@ -61,7 +80,7 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
     }
   }
 
-  Future<void> _command(String command, {String? kind}) async {
+  Future<void> _command(String command) async {
     if (_busy) return;
     ++_request;
     setState(() => _busy = true);
@@ -71,7 +90,7 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
           await _channel.invokeMethod<String>('liveCaptureCommand', {
             'source': widget.source.name,
             'command': command,
-            'kind': ?kind,
+            'kind': widget.kind,
           }) ??
           'failed';
     } on PlatformException {
@@ -103,6 +122,8 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
 
   @override
   Widget build(BuildContext context) {
+    final audio = widget.kind == 'audio';
+    final title = audio ? '녹음' : '녹화';
     final active = {'starting', 'reconnecting', 'audio', 'video'}.contains(_state);
     final available = !_busy && !{'busyOther', 'saving'}.contains(_state);
     final clock = Duration(seconds: _elapsed).toString().split('.').first;
@@ -129,35 +150,21 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (active)
-          OutlinedButton.icon(
-            onPressed: available ? () => _command('stop') : null,
-            icon: const Icon(Icons.stop),
-            label: const Text('중지·저장'),
-          )
-        else ...[
-          Row(children: [
-            Expanded(child: OutlinedButton.icon(
-              onPressed: available ? () => _command('start', kind: 'audio') : null,
-              icon: const Icon(Icons.mic_none, size: 18),
-              label: const Text('라이브 녹음'),
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-            )),
-            const SizedBox(width: 10),
-            Expanded(child: OutlinedButton.icon(
-              onPressed: available ? () => _command('start', kind: 'video') : null,
-              icon: const Icon(Icons.videocam_outlined, size: 18),
-              label: const Text('라이브 녹화'),
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-            )),
-          ]),
-          if (_recover)
-            OutlinedButton(
-              onPressed: available ? () => _command('recover') : null,
-              child: const Text('중단된 파일 복구'),
-            ),
-        ],
-        if (status != null) Semantics(liveRegion: true, child: Text(status)),
+        OutlinedButton.icon(
+          onPressed: available ? () => _command(active ? 'stop' : 'start') : null,
+          icon: Icon(active ? Icons.stop : audio ? Icons.mic_none : Icons.videocam_outlined, size: 18),
+          label: Text(active ? '$title 중지·저장' : '라이브 $title'),
+          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+        ),
+        if (_recover && !active)
+          OutlinedButton(
+            onPressed: available ? () => _command('recover') : null,
+            child: Text('중단된 $title 복구'),
+          ),
+        if (status != null) Semantics(
+          liveRegion: !active,
+          child: Text(status, textAlign: TextAlign.center),
+        ),
       ],
     );
   }

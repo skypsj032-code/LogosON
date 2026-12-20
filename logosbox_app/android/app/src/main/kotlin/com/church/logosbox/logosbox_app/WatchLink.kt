@@ -45,7 +45,7 @@ class WatchLink : WearableListenerService() {
                 val supported = Build.VERSION.SDK_INT >= 29
                 var queued = false
                 var detail = "휴대폰 연결됨"
-                if (cmd == "start" && supported && !LiveCaptureService.isBusy()) {
+                if (cmd == "start" && supported && !LiveCaptureService.busyFor("audio")) {
                     queued = LiveCaptureService.command(this,CaptureSource.CHURCH,"start","audio") == "starting"
                     detail = if (queued) "교회 라이브 녹음 요청" else "휴대폰에서 녹음을 시작해 주세요."
                 } else if (cmd.startsWith("save:") && supported) {

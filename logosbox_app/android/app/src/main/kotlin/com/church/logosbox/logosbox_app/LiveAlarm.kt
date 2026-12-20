@@ -31,7 +31,7 @@ class LiveAlarm : BroadcastReceiver() {
             if (action != token) continue
             val audio = p.getString("kind", "") == "play"
             val decision = CapturePlan.decision(at, intent.getLongExtra("at", 0L), now,
-                !audio && LiveCaptureService.isBusy())
+                !audio && LiveCaptureService.busyFor(p.getString("kind", "")))
             if (decision == "ignore") return
             if (days == 0) p.edit().remove("at").remove("token").apply()
             else install(context, p, LiveWeek.next(now, days, minute, java.time.ZoneId.systemDefault()))

@@ -209,7 +209,8 @@ class MainActivity : FlutterActivity() {
                     if (source == null || Build.VERSION.SDK_INT < 29) result.success(mapOf("state" to "unsupported"))
                     else {
                         val app = applicationContext
-                        queries.execute { result.success(LiveCaptureService.status(app, source)) }
+                        val kind = call.argument<String>("kind")
+                        queries.execute { result.success(LiveCaptureService.status(app, source, kind)) }
                     }
                 }
 
