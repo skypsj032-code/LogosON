@@ -42,7 +42,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
-        if (pipVisible && !isChangingConfigurations) pipBridge?.invokeMethod("stopped", null)
+        val interactive = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        if (pipVisible && interactive && !isChangingConfigurations) {
+            pipBridge?.invokeMethod("stopped", null)
+        }
         super.onStop()
     }
 

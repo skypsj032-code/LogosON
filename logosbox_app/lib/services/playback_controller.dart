@@ -75,7 +75,13 @@ class PlaybackController extends ChangeNotifier {
     }
 
     try {
-      final ctrl = VideoPlayerController.networkUrl(Uri.parse(video.url));
+      final ctrl = VideoPlayerController.networkUrl(
+        Uri.parse(video.url),
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: isLive && !kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.android,
+        ),
+      );
       _controller = ctrl;
       ctrl.addListener(_onControllerTick);
       await ctrl.initialize();

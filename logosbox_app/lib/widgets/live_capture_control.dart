@@ -103,17 +103,18 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
 
   @override
   Widget build(BuildContext context) {
-    final active = {'starting', 'audio', 'video'}.contains(_state);
+    final active = {'starting', 'reconnecting', 'audio', 'video'}.contains(_state);
     final available = !_busy && !{'busyOther', 'saving'}.contains(_state);
     final clock = Duration(seconds: _elapsed).toString().split('.').first;
     final status = switch (_state) {
       'starting' => '라이브 연결 중…',
+      'reconnecting' => '방송 재연결 중 · 수신이 끊긴 구간은 빠질 수 있어요.',
       'audio' => '라이브 녹음 중 · $clock',
       'video' => '라이브 녹화 중 · $clock',
       'saving' => '파일 확인 및 저장 중…',
       'discarded' => '저장하지 않고 취소했어요.',
       'saved' => '저장 완료 · 보관함에서 확인',
-      'partial' => '연결이 끊기기 전까지 저장했어요.',
+      'partial' => '수신한 부분만 저장했어요. 일부 구간이 빠졌을 수 있어요.',
       'recovered' => '중단된 파일 복구 완료',
       'recoverable' => '저장하지 못한 분량을 복구할 수 있어요.',
       'busyOther' => '다른 라이브를 저장 중이에요.',

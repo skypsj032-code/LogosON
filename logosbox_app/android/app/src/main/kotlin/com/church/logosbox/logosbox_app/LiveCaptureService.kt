@@ -142,7 +142,7 @@ class LiveCaptureService : Service() {
     private fun capture(source: CaptureSource, kind: LiveCaptureFiles.Kind, minutes: Int): String {
         val currentToken = watchToken
         if (stopping || currentToken == discardToken) return "empty"
-        var playlist = sourceUri(source)
+        var playlist: URI? = null
         val staging = root(this).also { check(it.isDirectory || it.mkdirs()) }
         val base = File(staging, "${source.id}-${kind.name.lowercase(Locale.US)}-${UUID.randomUUID()}")
         val part = File("${base.path}.part")
@@ -151,7 +151,7 @@ class LiveCaptureService : Service() {
         val deadline = SystemClock.elapsedRealtime() + minutes * 60 * 1000L
         var committed = 0L
         var failures = 0
-        var retryUntil = 0L
+        var lastKey: String? = null
         var emptyPolls = 0
         var depth = 0
         var partial = false
@@ -159,12 +159,8 @@ class LiveCaptureService : Service() {
         try {
             loop@ while (currentToken != discardToken && !stopping && SystemClock.elapsedRealtime() < deadline) {
                 try {
-                    if (retryUntil > 0L && SystemClock.elapsedRealtime() >= retryUntil) {
-                        if (committed == 0L) throw IOException("Live unavailable")
-                        partial = true
-                        break
-                    }
-                    val (address, body) = fetch(playlist, 512 * 1024)
+                    val endpoint = playlist ?: sourceUri(source).also { playlist = it }
+                    val (address, body) = fetch(endpoint, 512 * 1024)
                     val list = LiveRecordingPlaylist.parse(address, String(body, Charsets.UTF_8))
                     val variant = list.variant()
                     if (variant != null) {
@@ -178,6 +174,10 @@ class LiveCaptureService : Service() {
                         segments.dropLast(1).forEach { seen.add(it.key()) }
                         segments = segments.takeLast(1)
                     }
+                    // A sliding playlist may have lost segments during an outage.
+                    if (failures > 0 && lastKey != null && segments.isNotEmpty() && segments.none { it.key().toString() == lastKey }) {
+                        partial = true
+                    }
                     var wrote = false
                     for (segment in segments) {
                         if (currentToken == discardToken || stopping || SystemClock.elapsedRealtime() >= deadline) break@loop
@@ -189,7 +189,13 @@ class LiveCaptureService : Service() {
                         val chunk = fetch(segment.uri(), 24 * 1024 * 1024).second
                         if (chunk.isEmpty()) throw IOException("Empty segment")
                         if (committed + chunk.size > LIMIT) { partial = true; break@loop }
-                        journal.append(chunk)
+                        // Never repeat a potentially non-atomic disk write as a network retry.
+                        try {
+                            journal.append(chunk)
+                        } catch (error: IOException) {
+                            throw IllegalStateException("Capture storage unavailable", error)
+                        }
+                        lastKey = segment.key().toString()
                         committed += chunk.size
                         wrote = true
                         seen.add(segment.key())
@@ -198,26 +204,31 @@ class LiveCaptureService : Service() {
                                 state = if (kind == LiveCaptureFiles.Kind.VIDEO) "video" else "audio"
                         }
                     }
-                    failures = 0
-                    retryUntil = 0L
+                    if (wrote) failures = 0
                     emptyPolls = if (wrote) 0 else emptyPolls + 1
                     if (list.ended()) break
                     if (emptyPolls >= 20) {
-                        partial = committed > 0
-                        break
+                        if (committed == 0L) return "empty"
+                        emptyPolls = 0
+                        throw IOException("Stalled live stream")
                     }
                     waitToPoll(list.pollMillis())
+                } catch (_: NoBroadcast) {
+                    if (committed == 0L) throw NoBroadcast()
+                    break
                 } catch (_: IOException) {
-                    if (stopping) break
-                    val now = SystemClock.elapsedRealtime()
-                    if (failures == 0) retryUntil = minOf(deadline, now + 45_000L)
+                    if (stopping || currentToken == discardToken) break
                     failures++
-                    if (now >= retryUntil || (committed == 0L && failures >= 4)) {
-                        if (committed == 0L) throw IOException("Live unavailable")
-                        partial = true
-                        break
+                    if (committed == 0L && failures >= 4) throw IOException("Live unavailable")
+                    if (failures % 3 == 0 || playlist == null) {
+                        playlist = null
+                        depth = 0
                     }
-                    waitToPoll(minOf(1000L * failures, 5000L, retryUntil - now))
+                    synchronized(gate) {
+                        if (!stopping && currentToken != discardToken) state = "reconnecting"
+                    }
+                    waitToPoll(minOf(1000L * failures, 5000L,
+                        deadline - SystemClock.elapsedRealtime()))
                 } catch (e: IllegalArgumentException) {
                     if (committed == 0L) throw e
                     partial = true
@@ -315,7 +326,7 @@ class LiveCaptureService : Service() {
             if (!MediaPolicy.canSave(expected, token(), watchState())) return false
             return command(context, source, "stop", null) == "saving"
         }
-        private val busy = setOf("starting", "audio", "video", "saving")
+        private val busy = setOf("starting", "reconnecting", "audio", "video", "saving")
         @Volatile private var state = "idle"
         @Volatile private var activeSource: CaptureSource? = null
         private val gate = Any()
@@ -350,7 +361,7 @@ class LiveCaptureService : Service() {
         fun isBusy(): Boolean = state in busy || RecordingService.activeNow
         fun command(context: Context, source: CaptureSource, command: String, kind: String?, minutes: Int = 60, alarmToken: String? = null): String {
             if (command == "stop") {
-                if (activeSource == source && state in setOf("starting", "audio", "video")) {
+                if (activeSource == source && state in setOf("starting", "reconnecting", "audio", "video")) {
                     context.startService(Intent(context, LiveCaptureService::class.java).setAction("stop").putExtra("source", source.id))
                     return "saving"
                 }
