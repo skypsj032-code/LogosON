@@ -1,3 +1,6 @@
+import 'package:flutter/services.dart';
+import 'package:logosbox_app/data/models.dart';
+import 'package:logosbox_app/screens/player_screen.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -101,6 +104,57 @@ AppState _buildTestState(LocalStore store) {
 }
 
 void main() {
+  for (final live in [false, true]) {
+    testWidgets('One player restores inline layout after fullscreen (live=$live)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final state = _buildTestState(await LocalStore.open());
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(354, 768);
+      addTearDown(tester.view.reset);
+      const channel = MethodChannel('com.church.logosbox/native_engine');
+      final events = <String>[];
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'playerOrientation') events.add(call.arguments['mode'] as String);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await state.playback.open(
+        const VideoItem(title: '재생 확인', date: '', url: 'https://example.org/video.mp4'),
+        isLive: live, startAtMs: live ? null : 991000);
+      await tester.pumpWidget(AppStateScope(state: state,
+        child: const MaterialApp(home: PlayerScreen())));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('고급 플레이어'), findsNothing);
+      await tester.scrollUntilVisible(find.text('재생 제스처'), 100, scrollable: find.byType(Scrollable).first);
+      expect(find.textContaining('10초 이동'), live ? findsNothing : findsOneWidget);
+      if (!live) {
+        expect(find.text('16:31'), findsOneWidget);
+        expect(find.text('00:00'), findsNothing);
+      }
+      await tester.tap(find.byTooltip('전체화면'));
+      tester.view.physicalSize = const Size(768,354);
+      await tester.pumpAndSettle();
+      expect(find.text('재생 제스처'), findsNothing);
+      await tester.tap(find.byTooltip('화면 잠금'));
+      await tester.pump();
+      expect(find.byTooltip('화면 잠금 해제'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('전체화면 닫기'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(354,768);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('전체화면'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(events, ['inline','full','inline','leave']);
+      expect(tester.takeException(), isNull);
+      state.dispose();
+    });
+  }
+
   testWidgets('Phone layout renders tabs, search, sermon browser, and player safely', (
     tester,
   ) async {

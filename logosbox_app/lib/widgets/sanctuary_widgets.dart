@@ -526,62 +526,29 @@ class VideoPosterCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(LogosGeometry.cardRadius - 1),
-            ),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _PosterArtwork(
-                    imageUrl: hasThumb ? video.thumbnail : '',
-                    startColor: c.posterFallbackStart,
-                    endColor: c.posterFallbackEnd,
-                  ),
-                  Positioned(
-                    right: 10,
-                    bottom: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: c.overlay.withValues(alpha: 0.84),
-                        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.play_arrow_rounded, size: 16, color: Colors.white),
-                          SizedBox(width: 3),
-                          Text(
-                            '재생',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (resumePos != null && resumePos.durationMs > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                        value: resumePos.progress,
-                        minHeight: 3.5,
-                        backgroundColor: Colors.black.withValues(alpha: 0.35),
-                        valueColor: AlwaysStoppedAnimation<Color>(c.liveDot),
-                      ),
-                    ),
-                ],
+          if (hasThumb)
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(LogosGeometry.cardRadius - 1),
+              ),
+              child: Image.network(
+                video.thumbnail,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                frameBuilder: (context, image, frame, _) => AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: frame == null ? ColoredBox(color: c.softRed) : image,
+                ),
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
-          ),
+          if (resumePos != null && resumePos.durationMs > 0)
+            LinearProgressIndicator(
+              value: resumePos.progress,
+              minHeight: 3,
+              backgroundColor: c.softAccentBorder,
+              valueColor: AlwaysStoppedAnimation<Color>(c.liveDot),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             child: Column(
@@ -672,56 +639,6 @@ class VideoPosterCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PosterArtwork extends StatelessWidget {
-  const _PosterArtwork({
-    required this.imageUrl,
-    required this.startColor,
-    required this.endColor,
-  });
-
-  final String imageUrl;
-  final Color startColor;
-  final Color endColor;
-
-  Widget _fallback() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [startColor, endColor],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.menu_book_rounded,
-        size: 42,
-        color: Colors.white.withValues(alpha: 0.42),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (imageUrl.isEmpty) return _fallback();
-    return Image.network(
-      imageUrl,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => _fallback(),
-      loadingBuilder: (context, child, progress) {
-        if (progress == null) return child;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            _fallback(),
-            Container(color: Colors.black.withValues(alpha: 0.08)),
-          ],
-        );
-      },
     );
   }
 }

@@ -3,6 +3,7 @@ package com.church.logosbox.logosbox_app
 import android.app.PictureInPictureParams
 import com.church.recordmod.PhoneFeatures
 import android.content.pm.PackageManager
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
@@ -11,6 +12,24 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private var beforePlayer: Int? = null
+
+    private fun orientPlayer(mode: String?) {
+        if (mode == "leave") {
+            val prior = beforePlayer
+            beforePlayer = null
+            restoreBrightness()
+            if (prior != null && requestedOrientation != prior) requestedOrientation = prior
+            return
+        }
+        if (mode != "inline" && mode != "full") return
+        if (resources.configuration.smallestScreenWidthDp >= 600 || isInMultiWindowMode) return
+        if (beforePlayer == null) beforePlayer = requestedOrientation
+        val target = if (mode == "full") ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (requestedOrientation != target) requestedOrientation = target
+    }
+
     private var previousBrightness: Float? = null
     private fun restoreBrightness() {
         val original = previousBrightness ?: return
@@ -32,6 +51,14 @@ class MainActivity : FlutterActivity() {
             CHANNEL_NAME,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "playerOrientation" -> {
+                    try {
+                        orientPlayer(call.argument<String>("mode"))
+                        result.success(null)
+                    } catch (_: IllegalStateException) {
+                        result.error("orientation", "화면 방향을 변경할 수 없어요.", null)
+                    }
+                }
                 "videoBrightness" -> {
                     val step = call.argument<Number>("step")?.toFloat()
                     if (step == null) {
@@ -165,6 +192,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        orientPlayer("leave")
         WatchLink.channel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }

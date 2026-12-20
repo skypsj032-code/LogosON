@@ -108,40 +108,36 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
       _ => null,
     };
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            if (active)
-              OutlinedButton.icon(
-                onPressed: available ? () => _command('stop') : null,
-                icon: const Icon(Icons.stop),
-                label: const Text('중지·저장'),
-              )
-            else ...[
-              OutlinedButton.icon(
-                onPressed: available
-                    ? () => _command('start', kind: 'audio')
-                    : null,
-                icon: const Icon(Icons.mic_none),
-                label: const Text('라이브 녹음'),
-              ),
-              OutlinedButton.icon(
-                onPressed: available
-                    ? () => _command('start', kind: 'video')
-                    : null,
-                icon: const Icon(Icons.videocam_outlined),
-                label: const Text('라이브 녹화'),
-              ),
-              if (_recover)
-                OutlinedButton(
-                  onPressed: available ? () => _command('recover') : null,
-                  child: const Text('중단된 파일 복구'),
-                ),
-            ],
-          ],
-        ),
+        if (active)
+          OutlinedButton.icon(
+            onPressed: available ? () => _command('stop') : null,
+            icon: const Icon(Icons.stop),
+            label: const Text('중지·저장'),
+          )
+        else ...[
+          Row(children: [
+            Expanded(child: OutlinedButton.icon(
+              onPressed: available ? () => _command('start', kind: 'audio') : null,
+              icon: const Icon(Icons.mic_none, size: 18),
+              label: const Text('라이브 녹음'),
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+            )),
+            const SizedBox(width: 10),
+            Expanded(child: OutlinedButton.icon(
+              onPressed: available ? () => _command('start', kind: 'video') : null,
+              icon: const Icon(Icons.videocam_outlined, size: 18),
+              label: const Text('라이브 녹화'),
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+            )),
+          ]),
+          if (_recover)
+            OutlinedButton(
+              onPressed: available ? () => _command('recover') : null,
+              child: const Text('중단된 파일 복구'),
+            ),
+        ],
         if (status != null) Semantics(liveRegion: true, child: Text(status)),
       ],
     );

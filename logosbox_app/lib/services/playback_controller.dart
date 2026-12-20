@@ -51,6 +51,7 @@ class PlaybackController extends ChangeNotifier {
   }) async {
     final op = ++_generation;
     await _teardownController();
+    if (op != _generation) return;
     _currentVideo = video;
     _isLive = isLive;
     _liveAudioSource = isLive ? liveAudioSource : null;
@@ -81,8 +82,11 @@ class PlaybackController extends ChangeNotifier {
       if (!isLive && startAtMs != null && startAtMs > 1500) {
         await ctrl.seekTo(Duration(milliseconds: startAtMs));
       }
+      if (op != _generation) return;
       await ctrl.setPlaybackSpeed(_speed);
+      if (op != _generation) return;
       await ctrl.play();
+      if (op != _generation) return;
       _loading = false;
       _isPlaying = true;
       _syncFromController(ctrl);
@@ -104,8 +108,8 @@ class PlaybackController extends ChangeNotifier {
     if (ctrl == null) return;
     final val = ctrl.value;
     _isPlaying = val.isPlaying;
-    _position = val.position;
-    _duration = val.duration;
+    if (!_loading || val.position > Duration.zero) _position = val.position;
+    if (val.duration > Duration.zero) _duration = val.duration;
     if (val.hasError && _errorMessage == null) {
       _errorMessage = '재생 중 연결이 끊어졌습니다. 다시 시도해 주세요.';
     }
@@ -116,7 +120,7 @@ class PlaybackController extends ChangeNotifier {
     final val = ctrl.value;
     _isPlaying = val.isPlaying;
     _position = val.position;
-    _duration = val.duration;
+    if (val.duration > Duration.zero) _duration = val.duration;
   }
 
   Future<void> togglePlayPause() async {
@@ -136,7 +140,8 @@ class PlaybackController extends ChangeNotifier {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized || _isLive) return;
     final maxMs = _duration.inMilliseconds;
-    final clampedMs = target.inMilliseconds.clamp(0, maxMs > 0 ? maxMs : target.inMilliseconds);
+    if (maxMs <= 0) return;
+    final clampedMs = target.inMilliseconds.clamp(0, maxMs).toInt();
     final clamped = Duration(milliseconds: clampedMs);
     await ctrl.seekTo(clamped);
     _position = clamped;
