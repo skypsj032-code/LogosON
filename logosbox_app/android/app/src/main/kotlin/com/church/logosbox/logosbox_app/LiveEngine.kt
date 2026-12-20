@@ -74,7 +74,11 @@ private class LiveData(private val source: String, private val upstream: DataSou
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-internal class LiveEngine(private val context: Context, private val engine: FlutterEngine) {
+internal class LiveEngine(
+    private val context: Context,
+    private val engine: FlutterEngine,
+    private val onOpening: (() -> Unit)? = null,
+) {
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "logoson/live-engine")
     private val main = Handler(Looper.getMainLooper())
     private var texture: TextureRegistry.SurfaceProducer? = null
@@ -88,12 +92,14 @@ internal class LiveEngine(private val context: Context, private val engine: Flut
     private var lastState: Map<String, Any>? = null
     private var title = ""
     private var foreground = false
+    val isActive: Boolean get() = player != null
 
     init {
         channel.setMethodCallHandler { call, result ->
             try {
                 val id = call.argument<Number>("id")?.toLong() ?: error("id")
                 if (call.method == "open") {
+                    onOpening?.invoke()
                     close()
                     generation = id
                     waiting = result
@@ -217,8 +223,26 @@ internal class LiveEngine(private val context: Context, private val engine: Flut
         if (playing != foreground) {
             foreground = playing
             if (playing) {
-                session?.let { LivePlaybackNotice.show(context, it.sessionToken, title) }
-            } else LivePlaybackNotice.hide(context)
+                session?.let { s ->
+                    LivePlaybackNotice.show(
+                        context = context,
+                        token = s.sessionToken,
+                        title = title,
+                        subtitle = if (listen) "라이브 듣기 중" else "라이브 재생 중",
+                        playing = true,
+                        allowSeek = false,
+                        onAction = { action ->
+                            main.post {
+                                if (player !== p) return@post
+                                when (action) {
+                                    LivePlaybackNotice.ACTION_PLAY -> p.play()
+                                    LivePlaybackNotice.ACTION_PAUSE, LivePlaybackNotice.ACTION_STOP -> p.pause()
+                                }
+                            }
+                        },
+                    )
+                }
+            } else LivePlaybackNotice.hide(context, session?.sessionToken)
         }
         session?.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY or
             PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP)
@@ -233,7 +257,7 @@ internal class LiveEngine(private val context: Context, private val engine: Flut
         main.removeCallbacksAndMessages(null)
         val old = player
         player = null
-        if (foreground) LivePlaybackNotice.hide(context)
+        if (foreground) LivePlaybackNotice.hide(context, session?.sessionToken)
         foreground = false
         session?.release()
         session = null
@@ -246,27 +270,74 @@ internal class LiveEngine(private val context: Context, private val engine: Flut
     fun dispose() { channel.setMethodCallHandler(null); close() }
 }
 
-// Carries only the system controls. LiveEngine remains the sole player owner.
+// Carries only the system controls. LiveEngine or MediaControlSession owns the player.
 class LivePlaybackNotice : Service() {
     companion object {
         private const val CHANNEL = "logoson_playing"
         private const val ID = 19814
+        const val ACTION_PLAY = "logoson.notice.PLAY"
+        const val ACTION_PAUSE = "logoson.notice.PAUSE"
+        const val ACTION_REWIND = "logoson.notice.REWIND"
+        const val ACTION_FORWARD = "logoson.notice.FORWARD"
+        const val ACTION_STOP = "logoson.notice.STOP"
         private var wanted: MediaSession.Token? = null
-        fun show(context: Context, token: MediaSession.Token, title: String) {
+        private var actionHandler: ((String) -> Unit)? = null
+
+        fun show(
+            context: Context,
+            token: MediaSession.Token,
+            title: String,
+            subtitle: String = "라이브 재생 중",
+            playing: Boolean = true,
+            allowSeek: Boolean = false,
+            onAction: ((String) -> Unit)? = null,
+        ) {
+            if (Build.VERSION.SDK_INT < 26) return
             wanted = token
+            actionHandler = onAction
             runCatching {
                 context.startForegroundService(Intent(context, LivePlaybackNotice::class.java)
-                    .putExtra("token", token).putExtra("title", title))
+                    .putExtra("token", token)
+                    .putExtra("title", title)
+                    .putExtra("subtitle", subtitle)
+                    .putExtra("playing", playing)
+                    .putExtra("allowSeek", allowSeek))
             }
         }
-        fun hide(context: Context) {
+
+        fun hide(context: Context, token: MediaSession.Token? = null) {
+            if (token != null && wanted != null && token != wanted) return
             wanted = null
+            actionHandler = null
             runCatching { context.stopService(Intent(context, LivePlaybackNotice::class.java)) }
         }
     }
+
+    private fun actionIntent(action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            this,
+            requestCode,
+            Intent(this, LivePlaybackNotice::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
     override fun onBind(intent: Intent?): IBinder? = null
+
     @Suppress("DEPRECATION")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Build.VERSION.SDK_INT < 26) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        val action = intent?.action
+        if (action in setOf(ACTION_PLAY, ACTION_PAUSE, ACTION_REWIND, ACTION_FORWARD, ACTION_STOP)) {
+            if (wanted != null) actionHandler?.invoke(action!!)
+            if (action == ACTION_STOP) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
+            return START_NOT_STICKY
+        }
         val token = intent?.getParcelableExtra<MediaSession.Token>("token")
         if (token == null || token != wanted) {
             stopSelf(startId)
@@ -274,17 +345,49 @@ class LivePlaybackNotice : Service() {
         }
         try {
             val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(NotificationChannel(CHANNEL,"라이브 재생", NotificationManager.IMPORTANCE_LOW))
+            manager?.createNotificationChannel(NotificationChannel(CHANNEL, "미디어 재생", NotificationManager.IMPORTANCE_LOW))
             val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val notification = Notification.Builder(this,CHANNEL)
-                .setContentTitle(intent?.getStringExtra("title"))
-                .setContentText("라이브 재생 중")
+            val playing = intent.getBooleanExtra("playing", true)
+            val allowSeek = intent.getBooleanExtra("allowSeek", false)
+            val subtitle = intent.getStringExtra("subtitle") ?: "라이브 재생 중"
+            val builder = Notification.Builder(this, CHANNEL)
+                .setContentTitle(intent.getStringExtra("title"))
+                .setContentText(subtitle)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentIntent(open)
-                .setStyle(Notification.MediaStyle().setMediaSession(token))
-                .setOnlyAlertOnce(true).setOngoing(true).build()
-            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+            val compactIndices = mutableListOf<Int>()
+            var idx = 0
+            if (allowSeek) {
+                builder.addAction(Notification.Action.Builder(
+                    android.R.drawable.ic_media_rew, "10초 뒤로", actionIntent(ACTION_REWIND, 19821)).build())
+                compactIndices.add(idx++)
+            }
+            if (playing) {
+                builder.addAction(Notification.Action.Builder(
+                    android.R.drawable.ic_media_pause, "일시정지", actionIntent(ACTION_PAUSE, 19822)).build())
+            } else {
+                builder.addAction(Notification.Action.Builder(
+                    android.R.drawable.ic_media_play, "재생", actionIntent(ACTION_PLAY, 19823)).build())
+            }
+            compactIndices.add(idx++)
+            if (allowSeek) {
+                builder.addAction(Notification.Action.Builder(
+                    android.R.drawable.ic_media_ff, "10초 앞으로", actionIntent(ACTION_FORWARD, 19824)).build())
+                compactIndices.add(idx++)
+            } else {
+                builder.addAction(Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel, "중지", actionIntent(ACTION_STOP, 19825)).build())
+                compactIndices.add(idx++)
+            }
+            val style = Notification.MediaStyle().setMediaSession(token)
+            if (compactIndices.isNotEmpty()) {
+                style.setShowActionsInCompactView(*compactIndices.take(3).toIntArray())
+            }
+            builder.setStyle(style)
+            startForeground(ID, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } catch (_: RuntimeException) { stopSelf(startId) }
         return START_NOT_STICKY
     }

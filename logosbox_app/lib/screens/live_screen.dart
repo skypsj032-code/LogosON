@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'live_alarm.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../data/church_api.dart';
 import '../data/models.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
+import '../widgets/live_capture_control.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
 
@@ -15,36 +18,103 @@ class LiveScreen extends StatefulWidget {
   State<LiveScreen> createState() => _LiveScreenState();
 }
 
-class _LiveScreenState extends State<LiveScreen> {
+class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   bool _loading = true;
+  bool _visible = true;
+  bool _showCtsCapture = false;
+  bool _wasWaiting = false;
+  String? _autoEnteredUrl;
   LiveStatus? _status;
   String? _error;
+  Timer? _waitTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final life = WidgetsBinding.instance.lifecycleState;
+    _visible = life == null || life == AppLifecycleState.resumed;
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLive());
   }
 
-  Future<void> _checkLive() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = state == AppLifecycleState.resumed;
+    _waitTimer?.cancel();
+    if (_visible && !(_status?.open ?? false)) {
+      _scheduleWaitPoll();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _waitTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleWaitPoll() {
+    _waitTimer?.cancel();
+    if (!mounted || !_visible) return;
     final state = AppStateScope.of(context);
-    setState(() {
-      _loading = true;
-      _error = null;
+    final settings = state.playbackSettings;
+    if (!settings.liveWait || (_status?.open ?? false)) return;
+    final seconds = settings.liveIntervalSec.clamp(10, 120);
+    _waitTimer = Timer(Duration(seconds: seconds), () {
+      if (mounted && _visible) unawaited(_checkLive(fromTimer: true));
     });
+  }
+
+  Future<void> _checkLive({bool fromTimer = false}) async {
+    _waitTimer?.cancel();
+    final state = AppStateScope.of(context);
+    if (!fromTimer) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final result = await state.api.fetchLiveStatus();
       if (!mounted) return;
+      final enteredFromWait = fromTimer &&
+          _wasWaiting &&
+          result.open &&
+          result.url.isNotEmpty &&
+          !state.playback.hasSession &&
+          _autoEnteredUrl != result.url;
       setState(() {
         _status = result;
         _loading = false;
+        _error = null;
+        if (!result.open) _wasWaiting = true;
       });
+      if (enteredFromWait) {
+        _autoEnteredUrl = result.url;
+        unawaited(
+          openPlaybackScreen(
+            context,
+            VideoItem(
+              title: '연세중앙교회 생방송',
+              date: '',
+              url: result.url,
+              category: '생방송',
+            ),
+            isLive: true,
+            liveAudioSource: LiveAudioSource.church,
+          ),
+        );
+      } else if (!result.open) {
+        _scheduleWaitPoll();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
         _error = '방송 상태를 확인하지 못했어요. 잠시 후 다시 눌러 주세요.';
+        _wasWaiting = true;
       });
+      _scheduleWaitPoll();
     }
   }
 
@@ -53,6 +123,13 @@ class _LiveScreenState extends State<LiveScreen> {
     final state = AppStateScope.of(context);
     final c = context.logos;
     final open = _status?.open ?? false;
+    final settings = state.playbackSettings;
+    final canCapture = state.capabilities.sdkInt >= 29;
+    final autoRecordLabel = switch (settings.liveAutoRecord) {
+      'video' => '자동 녹화',
+      'audio' => '자동 녹음',
+      _ => '사용 안 함',
+    };
 
     return Column(
       children: [
@@ -70,13 +147,18 @@ class _LiveScreenState extends State<LiveScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (state.capabilities.sdkInt >= 29)
+                        if (canCapture) ...[
                           OutlinedButton.icon(
-                            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
-                              builder: (_) => const ScheduleList(live: true))),
+                            onPressed: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => const ScheduleList(live: true),
+                              ),
+                            ),
                             icon: const Icon(Icons.alarm),
                             label: const Text('라이브 녹음·녹화 예약'),
                           ),
+                          const SizedBox(height: 12),
+                        ],
                         SanctuaryCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,13 +199,40 @@ class _LiveScreenState extends State<LiveScreen> {
                               Text(
                                 open
                                     ? '영상 시청 또는 듣기 모드로 실시간 예배에 참여할 수 있습니다.'
-                                    : '방송이 시작되면 ‘지금 방송 확인’을 눌러 바로 입장할 수 있습니다.',
+                                    : (settings.liveWait
+                                        ? '${settings.liveIntervalSec}초마다 자동으로 확인하며 방송이 시작되면 바로 입장합니다.'
+                                        : '방송이 시작되면 ‘지금 방송 확인’을 눌러 바로 입장할 수 있습니다.'),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   height: 1.45,
                                   color: c.secondary,
                                 ),
                               ),
+                              if (!open && state.capabilities.sdkInt >= 24) ...[
+                                const SizedBox(height: 10),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  title: Text(
+                                    '방송 시작 자동 확인 (${settings.liveIntervalSec}초 간격)',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                  value: settings.liveWait,
+                                  onChanged: (enabled) async {
+                                    await state.updatePlaybackSetting('live_wait', enabled);
+                                    if (!mounted) return;
+                                    if (enabled) {
+                                      _scheduleWaitPoll();
+                                    } else {
+                                      _waitTimer?.cancel();
+                                    }
+                                  },
+                                ),
+                              ],
                               if (open) ...[
                                 const SizedBox(height: 16),
                                 Row(
@@ -166,6 +275,13 @@ class _LiveScreenState extends State<LiveScreen> {
                                     ),
                                   ],
                                 ),
+                                if (canCapture) ...[
+                                  const SizedBox(height: 14),
+                                  const LiveCaptureControl(
+                                    key: ValueKey('live-tab-church'),
+                                    source: LiveAudioSource.church,
+                                  ),
+                                ],
                               ],
                             ],
                           ),
@@ -179,7 +295,7 @@ class _LiveScreenState extends State<LiveScreen> {
                             SanctuaryMenuRow(
                               icon: Icons.live_tv_rounded,
                               title: ChurchApi.ctsLiveTitle,
-                              subtitle: '24시간 실시간 TV · 바로 재생',
+                              subtitle: '힐웨이즈 워십 · 화 21:00 본방 · 토 22:40 재방',
                               onTap: () => openPlaybackScreen(
                                 context,
                                 const VideoItem(
@@ -192,8 +308,27 @@ class _LiveScreenState extends State<LiveScreen> {
                                 liveAudioSource: LiveAudioSource.cts,
                               ),
                             ),
+                            if (canCapture)
+                              SanctuaryMenuRow(
+                                icon: _showCtsCapture
+                                    ? Icons.expand_less_rounded
+                                    : Icons.fiber_manual_record_outlined,
+                                title: _showCtsCapture
+                                    ? 'CTS 녹음·녹화 패널 닫기'
+                                    : 'CTS 녹음·녹화 바로 제어',
+                                onTap: () => setState(() => _showCtsCapture = !_showCtsCapture),
+                              ),
                           ],
                         ),
+                        if (canCapture && _showCtsCapture) ...[
+                          const SizedBox(height: 10),
+                          const SanctuaryCard(
+                            child: LiveCaptureControl(
+                              key: ValueKey('live-tab-cts'),
+                              source: LiveAudioSource.cts,
+                            ),
+                          ),
+                        ],
                         const SanctuarySectionHeader(
                           title: '실시간 녹화 · 연동 상태',
                           compact: true,
@@ -204,11 +339,14 @@ class _LiveScreenState extends State<LiveScreen> {
                             children: [
                               SanctuaryStatusBadge(
                                 label:
-                                    '${state.nativeBridge.platformLabel} · ${state.capabilities.engineStage.toUpperCase()}',
+                                    '${state.nativeBridge.platformLabel} · ${canCapture ? "녹음·녹화·워치 연동" : state.capabilities.engineStage.toUpperCase()}',
+                                highlighted: canCapture,
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                '백그라운드 예약 녹화 · Wear OS 워치 연동은 다음 네이티브 브릿지 단계(2단계)에서 기존 안드로이드 녹화 엔진과 직접 연결됩니다.',
+                                canCapture
+                                    ? '동시 녹음·녹화, 중단 구간 복구, 잠금화면·블루투스 재생 제어, Wear OS 워치 연동을 지원합니다.\n라이브 자동 확인: ${settings.liveWait ? "${settings.liveIntervalSec}초" : "꺼짐"} · 입장 시 자동 저장: $autoRecordLabel'
+                                    : 'Android 10 이상에서 실시간 동시 녹음·녹화, 중단 복구, Wear OS 워치 연동을 지원합니다.',
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   height: 1.45,

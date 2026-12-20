@@ -50,6 +50,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String? _hint;
   Timer? _hide;
   Timer? _controls;
+  Timer? _autoRecordTimer;
+  int _autoRecordGen = -1;
   bool _controlsPlaying = false;
 
   Future<void> _orient(String mode) async {
@@ -99,6 +101,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _locked = false;
       unawaited(_orient('inline'));
     }
+    _maybeScheduleAutoRecord(AppStateScope.of(context));
+  }
+
+  void _maybeScheduleAutoRecord(AppState state) {
+    final playback = state.playback;
+    final gen = playback.playbackGeneration;
+    if (_autoRecordGen == gen) return;
+    final kind = state.playbackSettings.liveAutoRecord;
+    if (state.capabilities.sdkInt < 29 ||
+        !playback.isLive ||
+        playback.liveAudioSource != LiveAudioSource.church ||
+        !playback.isPlaying ||
+        (kind != 'audio' && kind != 'video')) {
+      return;
+    }
+    _autoRecordGen = gen;
+    _autoRecordTimer?.cancel();
+    _autoRecordTimer = Timer(const Duration(milliseconds: 1700), () async {
+      if (!mounted ||
+          playback.playbackGeneration != gen ||
+          !playback.isLive ||
+          playback.liveAudioSource != LiveAudioSource.church) {
+        return;
+      }
+      try {
+        final reply = await _channel.invokeMethod<String>('liveCaptureCommand', {
+          'source': LiveAudioSource.church.name,
+          'command': 'start',
+          'kind': kind,
+          'minutes': 60,
+        });
+        if (!mounted || playback.playbackGeneration != gen) return;
+        if (reply == 'starting' || reply == 'audio' || reply == 'video') {
+          _notice(kind == 'video' ? '라이브 자동 녹화 시작' : '라이브 자동 녹음 시작');
+        }
+      } on PlatformException {
+        // Auto-record is best effort.
+      } on MissingPluginException {
+        // Android only.
+      }
+    });
   }
 
   @override
@@ -132,6 +175,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void dispose() {
     _controls?.cancel();
     _hide?.cancel();
+    _autoRecordTimer?.cancel();
     unawaited(_orient('leave'));
     super.dispose();
   }
@@ -465,6 +509,57 @@ class _PlayerScreenState extends State<PlayerScreen> {
               IgnorePointer(child: Center(child: Container(
                 color: Colors.black87, padding: const EdgeInsets.all(10),
                 child: Text(_hint!,style: const TextStyle(color: Colors.white))))),
+            if (_fullscreen && playback.autoplaySeconds != null && playback.nextVideo != null)
+              Center(
+                child: Container(
+                  width: 280,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: c.overlay.withValues(alpha: 0.88),
+                    borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${playback.autoplaySeconds}초 뒤 다음 ${playback.audioOnly ? "듣기" : "영상"}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        playback.nextVideo!.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: playback.cancelAutoplay,
+                              style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                              child: const Text('취소'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => playback.playNext(),
+                              child: const Text('지금 재생'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -513,7 +608,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
           ),
-        if (state.capabilities.supportsPip && !playback.audioOnly && ready)
+        if (state.capabilities.supportsPip &&
+            state.playbackSettings.pipButton &&
+            !playback.audioOnly &&
+            ready)
           IconButton(
             onPressed: () async {
               final entered = await state.nativeBridge.enterPip();
@@ -619,6 +717,82 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ],
             ),
             const SizedBox(height: 12),
+            if (!playback.isLive &&
+                (playback.previousVideo != null || playback.nextVideo != null)) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.surfaceMuted,
+                  borderRadius: BorderRadius.circular(LogosGeometry.subCardRadius),
+                  border: Border.all(color: c.separator),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (playback.nextVideo != null) ...[
+                      Text(
+                        playback.autoplaySeconds != null
+                            ? '${playback.autoplaySeconds}초 뒤 다음 ${playback.audioOnly ? "듣기" : "영상"} 자동 재생'
+                            : (playback.audioOnly ? '다음 듣기' : '다음 영상'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: playback.autoplaySeconds != null ? c.accent : c.secondary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        playback.nextVideo!.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (playback.autoplaySeconds != null) ...[
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: playback.cancelAutoplay,
+                                child: const Text('취소'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              onPressed: () => playback.playNext(),
+                              icon: const Icon(Icons.skip_next_rounded, size: 18),
+                              label: const Text('지금 재생'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (playback.previousVideo != null) ...[
+                      if (playback.nextVideo != null) const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => playback.playPrevious(),
+                          icon: const Icon(Icons.skip_previous_rounded, size: 18),
+                          label: Text(
+                            '이전 영상 · ${playback.previousVideo!.title}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (state.capabilities.sdkInt >= 29 && captureSource != null)
               LiveCaptureControl(key: ValueKey(captureSource), source: captureSource),
             if (!playback.isLive && state.capabilities.sdkInt >= 24)

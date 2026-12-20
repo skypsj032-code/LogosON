@@ -341,6 +341,8 @@ void main() {
     await tester.tap(find.text('라이브'));
     await tester.pumpAndSettle();
     expect(find.text('연세중앙교회 생방송 송출 중'), findsOneWidget);
+    expect(find.textContaining('2단계'), findsNothing);
+    expect(find.textContaining('힐웨이즈 워십'), findsOneWidget);
 
     await tester.tap(find.text('보관함'));
     await tester.pumpAndSettle();
@@ -396,5 +398,30 @@ void main() {
         ready: bit(3), failed: bit(4), completed: bit(5),
       ), mask == 13, reason: 'state $mask');
     }
+  });
+
+  test('Playlist tracks nextVideo and previousVideo across VOD items', () async {
+    SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
+    final state = _buildTestState(await LocalStore.open());
+    addTearDown(state.dispose);
+    final playback = state.playback;
+    const list = [
+      VideoItem(title: '1부 예배', date: '', url: 'https://example.org/1.mp4'),
+      VideoItem(title: '2부 예배', date: '', url: 'https://example.org/2.mp4'),
+      VideoItem(title: '3부 예배', date: '', url: 'https://example.org/3.mp4'),
+    ];
+    await playback.open(list[0], playlist: list);
+    expect(playback.previousVideo, isNull);
+    expect(playback.nextVideo?.title, '2부 예배');
+    await playback.playNext();
+    expect(playback.currentVideo?.title, '2부 예배');
+    expect(playback.previousVideo?.title, '1부 예배');
+    expect(playback.nextVideo?.title, '3부 예배');
+    await playback.playPrevious();
+    expect(playback.currentVideo?.title, '1부 예배');
+    await playback.stop();
+    expect(playback.nextVideo, isNull);
+    expect(playback.previousVideo, isNull);
+    expect(playback.liveAudioSource, isNull);
   });
 }

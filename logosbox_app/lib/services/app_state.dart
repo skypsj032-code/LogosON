@@ -37,6 +37,7 @@ class AppState extends ChangeNotifier {
   late Map<String, ResumeRecord> _resumeRecords;
   late double _guideFontSize;
   NativeCapabilities _capabilities = NativeCapabilities.fallback;
+  PlaybackSettings _playbackSettings = const PlaybackSettings();
 
   AppThemePreference get themeMode => _themeMode;
   List<HomeCardSetting> get homeLayout => List.unmodifiable(_homeLayout);
@@ -44,6 +45,35 @@ class AppState extends ChangeNotifier {
   Map<String, ResumeRecord> get resumeMap => Map.unmodifiable(_resumeRecords);
   double get guideFontSize => _guideFontSize;
   NativeCapabilities get capabilities => _capabilities;
+  PlaybackSettings get playbackSettings => _playbackSettings;
+
+  Future<void> refreshPlaybackSettings() async {
+    _playbackSettings = await nativeBridge.getPlaybackSettings();
+    playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);
+    notifyListeners();
+  }
+
+  Future<void> updatePlaybackSetting(String key, Object value) async {
+    final ok = await nativeBridge.setPlaybackSetting(key, value);
+    if (!ok) return;
+    _playbackSettings = switch (key) {
+      'background_audio' => _playbackSettings.copyWith(backgroundAudio: value == true),
+      'pip_button' => _playbackSettings.copyWith(pipButton: value == true),
+      'live_wait' => _playbackSettings.copyWith(liveWait: value == true),
+      'live_interval' => _playbackSettings.copyWith(
+          liveIntervalSec: int.tryParse(value.toString()) ?? _playbackSettings.liveIntervalSec),
+      'live_auto_record' => _playbackSettings.copyWith(liveAutoRecord: value.toString()),
+      'orientation' => _playbackSettings.copyWith(orientation: value.toString()),
+      'pip_home' => _playbackSettings.copyWith(pipHome: value == true),
+      'wifi_only' => _playbackSettings.copyWith(wifiOnly: value == true),
+      'download_wifi_only' => _playbackSettings.copyWith(downloadWifiOnly: value == true),
+      'video_record' => _playbackSettings.copyWith(videoRecord: value == true),
+      'audio_record' => _playbackSettings.copyWith(audioRecord: value == true),
+      _ => _playbackSettings,
+    };
+    playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);
+    notifyListeners();
+  }
 
   ThemeMode get materialThemeMode {
     switch (_themeMode) {
@@ -99,6 +129,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> initCapabilities() async {
     _capabilities = await nativeBridge.getCapabilities();
+    _playbackSettings = await nativeBridge.getPlaybackSettings();
+    playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);
     if (_capabilities.supportsPip) {
       _pip.setMethodCallHandler((call) async {
         if (call.method == 'visible') {

@@ -262,11 +262,12 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                               child: VideoPosterCard(
                                 video: v,
                                 resume: state.resumeFor(v),
-                                onPlay: () => openPlaybackScreen(context, v),
+                                onPlay: () => openPlaybackScreen(context, v, playlist: items),
                                 onListen: () => openPlaybackScreen(
                                   context,
                                   v,
                                   audioOnly: true,
+                                  playlist: items,
                                 ),
                               ),
                             ),

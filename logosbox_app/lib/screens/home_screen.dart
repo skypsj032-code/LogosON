@@ -847,7 +847,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       video: video,
                       compact: true,
                       resume: state.resumeFor(video),
-                      onPlay: () => openPlaybackScreen(context, video),
+                      onPlay: () => openPlaybackScreen(context, video, playlist: section.videos),
                     );
                   },
                 )
@@ -858,11 +858,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: VideoPosterCard(
                           video: video,
                           resume: state.resumeFor(video),
-                          onPlay: () => openPlaybackScreen(context, video),
+                          onPlay: () => openPlaybackScreen(context, video, playlist: section.videos),
                           onListen: () => openPlaybackScreen(
                             context,
                             video,
                             audioOnly: true,
+                            playlist: section.videos,
                           ),
                         ),
                       ),

@@ -60,6 +60,50 @@ class NativeBridge {
     return _channel.invokeListMethod<Map<Object?, Object?>>('listRecordings');
   }
 
+  Future<PlaybackSettings> getPlaybackSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const PlaybackSettings();
+    }
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('playbackSettings');
+      if (raw == null) return const PlaybackSettings();
+      final interval = (raw['liveIntervalSec'] as num?)?.toInt() ?? 20;
+      return PlaybackSettings(
+        backgroundAudio: (raw['backgroundAudio'] as bool?) ?? true,
+        pipButton: (raw['pipButton'] as bool?) ?? true,
+        liveWait: (raw['liveWait'] as bool?) ?? true,
+        liveIntervalSec: const {10, 20, 30, 60, 120}.contains(interval) ? interval : 20,
+        liveAutoRecord: (raw['liveAutoRecord'] as String?) ?? 'off',
+        orientation: (raw['orientation'] as String?) ?? 'auto',
+        pipHome: (raw['pipHome'] as bool?) ?? true,
+        wifiOnly: (raw['wifiOnly'] as bool?) ?? false,
+        downloadWifiOnly: (raw['downloadWifiOnly'] as bool?) ?? false,
+        videoRecord: (raw['videoRecord'] as bool?) ?? true,
+        audioRecord: (raw['audioRecord'] as bool?) ?? true,
+        hasAnyPref: (raw['hasAnyPref'] as bool?) ?? false,
+      );
+    } on MissingPluginException {
+      return const PlaybackSettings();
+    } on PlatformException {
+      return const PlaybackSettings();
+    }
+  }
+
+  Future<bool> setPlaybackSetting(String key, Object value) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('setPlaybackSetting', {
+            'key': key,
+            'value': value,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<bool> enterPip() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return false;

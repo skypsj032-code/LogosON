@@ -281,11 +281,12 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               child: VideoPosterCard(
                                 video: v,
                                 resume: state.resumeFor(v),
-                                onPlay: () => openPlaybackScreen(context, v),
+                                onPlay: () => openPlaybackScreen(context, v, playlist: _results),
                                 onListen: () => openPlaybackScreen(
                                   context,
                                   v,
                                   audioOnly: true,
+                                  playlist: _results,
                                 ),
                               ),
                             ),

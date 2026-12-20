@@ -13,6 +13,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private var liveEngine: LiveEngine? = null
+    private var mediaControl: MediaControlSession? = null
     private var pipBridge: MethodChannel? = null
     private var videoPlaying = false
     private var pipVisible = false
@@ -111,7 +112,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        if (Build.VERSION.SDK_INT >= 29) liveEngine = LiveEngine(applicationContext,flutterEngine)
+        if (Build.VERSION.SDK_INT >= 29) liveEngine = LiveEngine(applicationContext, flutterEngine) {
+            mediaControl?.clear()
+        }
+        mediaControl = MediaControlSession(applicationContext, flutterEngine) {
+            liveEngine?.isActive == true
+        }
         pipBridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 if (call.method != "videoPlaying") {
@@ -178,6 +184,56 @@ class MainActivity : FlutterActivity() {
                         window.attributes = params
                         result.success((params.screenBrightness * 100).toInt())
                     }
+                }
+                "playbackSettings" -> {
+                    val prefs = com.church.recordmod.AppSettings.prefs(this)
+                    result.success(mapOf(
+                        "backgroundAudio" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.BACKGROUND_AUDIO),
+                        "pipButton" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.PIP_BUTTON),
+                        "liveWait" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.LIVE_WAIT),
+                        "liveIntervalSec" to (com.church.recordmod.AppSettings.pollMs(this) / 1000),
+                        "liveAutoRecord" to com.church.recordmod.AppSettings.autoRecord(this),
+                        "orientation" to com.church.recordmod.AppSettings.orientation(this),
+                        "pipHome" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.PIP_HOME),
+                        "wifiOnly" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.WIFI_ONLY),
+                        "downloadWifiOnly" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.DOWNLOAD_WIFI_ONLY),
+                        "videoRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.VIDEO_RECORD),
+                        "audioRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.AUDIO_RECORD),
+                        "hasAnyPref" to prefs.all.isNotEmpty(),
+                    ))
+                }
+                "setPlaybackSetting" -> {
+                    val key = call.argument<String>("key")
+                    val prefs = com.church.recordmod.AppSettings.prefs(this)
+                    val editor = prefs.edit()
+                    when (key) {
+                        "live_wait", "background_audio", "pip_button", "pip_home",
+                        "wifi_only", "download_wifi_only", "video_record", "audio_record" ->
+                            editor.putBoolean(key, call.argument<Boolean>("value") == true).apply()
+                        "live_interval" -> {
+                            val raw = call.argument<String>("value")
+                            if (raw !in setOf("10", "20", "30", "60", "120")) {
+                                result.error("setting", "지원하지 않는 확인 간격입니다.", null); return@setMethodCallHandler
+                            }
+                            editor.putString(key, raw).apply()
+                        }
+                        "live_auto_record" -> {
+                            val raw = call.argument<String>("value")
+                            if (raw !in setOf("off", "audio", "video")) {
+                                result.error("setting", "지원하지 않는 자동 저장 설정입니다.", null); return@setMethodCallHandler
+                            }
+                            editor.putString(key, raw).apply()
+                        }
+                        "orientation" -> {
+                            val raw = call.argument<String>("value")
+                            if (raw !in setOf("auto", "portrait", "landscape")) {
+                                result.error("setting", "지원하지 않는 화면 방향입니다.", null); return@setMethodCallHandler
+                            }
+                            editor.putString(key, raw).apply()
+                        }
+                        else -> { result.error("setting", "지원하지 않는 설정입니다.", null); return@setMethodCallHandler }
+                    }
+                    result.success(true)
                 }
                 "phoneResume" -> {
                     val key = com.church.recordmod.SermonPlaybackResume.key(
@@ -323,6 +379,8 @@ class MainActivity : FlutterActivity() {
         pendingPipExit = null
         liveEngine?.dispose()
         liveEngine = null
+        mediaControl?.dispose()
+        mediaControl = null
         orientPlayer("leave")
         pipBridge?.setMethodCallHandler(null)
         pipBridge = null

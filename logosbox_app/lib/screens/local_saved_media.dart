@@ -1,9 +1,16 @@
-import 'phone_features.dart';
-import 'media_tools.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
+import '../services/app_state.dart';
+import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import 'media_tools.dart';
+import 'phone_features.dart';
 
 class LocalSavedMedia extends StatefulWidget {
   const LocalSavedMedia({
@@ -22,102 +29,770 @@ class LocalSavedMedia extends StatefulWidget {
 }
 
 class _LocalSavedMediaState extends State<LocalSavedMedia> {
+  static const _channel = MethodChannel('com.church.logosbox/native_engine');
+  static const _mediaChannel = MethodChannel('logoson/media-session');
+  static const _speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+
   late final VideoPlayerController _player = VideoPlayerController.contentUri(
     widget.uri,
+    videoPlayerOptions: VideoPlayerOptions(
+      allowBackgroundPlayback: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+    ),
   );
   late final Future<void> _initialize = _load();
+
+  bool _showOverlay = true;
+  bool _fullscreen = false;
+  bool _locked = false;
+  bool _gestures = true;
+  bool _left = false;
+  bool _centerDrag = false;
+  bool _changedLight = false;
+  double _speed = 1.0;
+  double? _scrubMs;
+  double _vertical = 0;
+  double _seekStart = 0;
+  double _seekDelta = 0;
+  int _jump = 0;
+  int _volumeRequest = 0;
+  String? _hint;
+  Timer? _hide;
+  Timer? _controls;
+  bool _lastMediaPlaying = false;
+  int _lastMediaPosMs = -100000;
+  int _lastMediaDurMs = -1;
+
   Future<void> _load() async {
     await _player.initialize();
-    if (mounted) await _player.play();
+    if (!mounted) return;
+    _player.addListener(_onPlayerTick);
+    _bindMediaSession();
+    await _player.play();
+    _syncMediaSession(force: true);
+  }
+
+  void _bindMediaSession() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    _mediaChannel.setMethodCallHandler((call) async {
+      if (call.method != 'command') return null;
+      final args = call.arguments;
+      if (args is! Map || args['owner'] != 'saved') return null;
+      final cmd = args['command'] as String?;
+      switch (cmd) {
+        case 'play':
+          await _player.play();
+        case 'pause':
+          await _player.pause();
+        case 'stop':
+          await _player.pause();
+        case 'rewind':
+          await _skipBy(const Duration(seconds: -10));
+        case 'forward':
+          await _skipBy(const Duration(seconds: 10));
+        case 'seek':
+          final ms = (args['positionMs'] as num?)?.toInt();
+          if (ms != null) await _seekTo(Duration(milliseconds: ms));
+      }
+      return null;
+    });
+  }
+
+  void _onPlayerTick() {
+    if (!mounted) return;
+    final val = _player.value;
+    if (val.isPlaying != _lastMediaPlaying) {
+      _resetTimer();
+    }
+    _syncMediaSession();
+  }
+
+  void _syncMediaSession({bool force = false}) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final val = _player.value;
+    if (!val.isInitialized) return;
+    final posMs = val.position.inMilliseconds;
+    final durMs = val.duration.inMilliseconds;
+    final changed = force ||
+        val.isPlaying != _lastMediaPlaying ||
+        durMs != _lastMediaDurMs ||
+        (posMs - _lastMediaPosMs).abs() > 2500;
+    if (!changed) return;
+    _lastMediaPlaying = val.isPlaying;
+    _lastMediaDurMs = durMs;
+    _lastMediaPosMs = posMs;
+    unawaited(
+      _mediaChannel.invokeMethod<void>('update', {
+        'owner': 'saved',
+        'title': widget.title,
+        'playing': val.isPlaying,
+        'isLive': false,
+        'positionMs': posMs,
+        'durationMs': durMs,
+        'speed': _speed,
+      }).catchError((Object _) {}),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _gestures = p.getBool('videoGestures') ?? true);
+    });
+  }
+
+  Future<void> _orient(String mode) async {
+    try {
+      await _channel.invokeMethod<void>('playerOrientation', {'mode': mode});
+    } on MissingPluginException {
+      // Non-Android.
+    } on PlatformException {
+      // Resizable hosts may decline rotation changes.
+    }
+  }
+
+  void _setFull(bool full) {
+    if (!widget.video) return;
+    if (!full && _changedLight) unawaited(_light(null));
+    setState(() {
+      _fullscreen = full;
+      _locked = false;
+      _showOverlay = true;
+      _scrubMs = null;
+    });
+    _resetTimer();
+    unawaited(_orient(full ? 'full' : 'inline'));
+  }
+
+  void _resetTimer() {
+    _controls?.cancel();
+    if (!widget.video || _locked || !_showOverlay || !_player.value.isPlaying || _scrubMs != null) {
+      return;
+    }
+    _controls = Timer(const Duration(seconds: 3), () {
+      if (mounted && _player.value.isPlaying && _scrubMs == null) {
+        setState(() => _showOverlay = false);
+      }
+    });
+  }
+
+  void _notice(String value) {
+    if (!mounted) return;
+    setState(() => _hint = value);
+    _hide?.cancel();
+    _hide = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _hint = null);
+    });
+  }
+
+  Future<void> _light(double? step) async {
+    try {
+      _changedLight = step != null;
+      final value = await _channel.invokeMethod<int>('videoBrightness', {'step': step});
+      if (value != null && mounted) _notice('밝기 $value%');
+    } on PlatformException {
+      _notice('밝기를 조절하지 못했어요.');
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> _mediaVolume(double fraction, {bool start = false}) async {
+    final request = ++_volumeRequest;
+    try {
+      final percent = await _channel.invokeMethod<int>('mediaVolume', {
+        'start': start,
+        'fraction': fraction,
+      });
+      if (mounted && request == _volumeRequest && percent != null && !start) {
+        _notice('미디어 음량 $percent%');
+      }
+    } on PlatformException {
+      if (mounted && request == _volumeRequest) _notice('미디어 음량을 변경할 수 없어요.');
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> _seekTo(Duration target) async {
+    final maxMs = _player.value.duration.inMilliseconds;
+    if (maxMs <= 0) return;
+    final clamped = Duration(milliseconds: target.inMilliseconds.clamp(0, maxMs).toInt());
+    await _player.seekTo(clamped);
+    _syncMediaSession(force: true);
+  }
+
+  Future<void> _skipBy(Duration delta) => _seekTo(_player.value.position + delta);
+
+  Future<void> _cycleSpeed() async {
+    final idx = _speeds.indexWhere((s) => (s - _speed).abs() < 0.05);
+    final next = _speeds[(idx + 1) % _speeds.length];
+    setState(() => _speed = next);
+    await _player.setPlaybackSpeed(next);
+    _syncMediaSession(force: true);
   }
 
   @override
   void dispose() {
+    _controls?.cancel();
+    _hide?.cancel();
+    if (_changedLight) unawaited(_light(null));
+    if (_fullscreen) unawaited(_orient('leave'));
+    _player.removeListener(_onPlayerTick);
+    unawaited(
+      _mediaChannel.invokeMethod<void>('clear', {'owner': 'saved'}).catchError((Object _) {}),
+    );
     _player.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Column(
-        children: [
-          SanctuaryHeader(
-            title: widget.title,
-            onBack: () => Navigator.of(context).maybePop(),
-          ),
-          Expanded(
-            child: FutureBuilder<void>(
-              future: _initialize,
-              builder: (_, loading) {
-                if (loading.hasError) {
-                  return const Center(child: Text('저장 파일을 재생하지 못했어요.'));
-                }
-                if (loading.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                return ValueListenableBuilder<VideoPlayerValue>(
-                  valueListenable: _player,
-                  builder: (_, value, _) {
-                    final end = value.duration.inMilliseconds;
-                    final pos = value.position.inMilliseconds.clamp(0, end);
-                    return ListView(
-                      padding: const EdgeInsets.all(16),
+  Widget build(BuildContext context) {
+    final state = AppStateScope.of(context);
+    final c = context.logos;
+
+    return PopScope<void>(
+      canPop: !_fullscreen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _fullscreen) {
+          if (_locked) {
+            setState(() {
+              _locked = false;
+              _showOverlay = true;
+            });
+            _resetTimer();
+          } else {
+            _setFull(false);
+          }
+        }
+      },
+      child: Scaffold(
+        backgroundColor: _fullscreen ? Colors.black : c.canvas,
+        body: SafeArea(
+          child: FutureBuilder<void>(
+            future: _initialize,
+            builder: (_, loading) {
+              if (loading.hasError) {
+                return Column(
+                  children: [
+                    SanctuaryHeader(
+                      title: widget.title,
+                      onBack: () => Navigator.of(context).maybePop(),
+                    ),
+                    const Expanded(child: Center(child: Text('저장 파일을 재생하지 못했어요.'))),
+                  ],
+                );
+              }
+              if (loading.connectionState != ConnectionState.done) {
+                return Column(
+                  children: [
+                    SanctuaryHeader(
+                      title: widget.title,
+                      onBack: () => Navigator.of(context).maybePop(),
+                    ),
+                    const Expanded(child: Center(child: CircularProgressIndicator())),
+                  ],
+                );
+              }
+              return ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: _player,
+                builder: (_, value, _) {
+                  final end = value.duration.inMilliseconds;
+                  final rawPos = value.position.inMilliseconds.clamp(0, end > 0 ? end : 1 << 30).toInt();
+                  final displayPos =
+                      (_scrubMs?.round() ?? rawPos).clamp(0, end > 0 ? end : 1 << 30).toInt();
+                  final statusLabel = widget.video
+                      ? (value.isPlaying ? '영상 정상 재생 중. 저장 영상 재생 중' : '저장 영상 일시정지')
+                      : (value.isCompleted ? '녹음 재생 완료' : (value.isPlaying ? '녹음 재생 중' : '녹음 일시정지'));
+
+                  if (widget.video && _fullscreen) {
+                    return Stack(
+                      fit: StackFit.expand,
                       children: [
-                        if (widget.video)
-                          AspectRatio(
-                            aspectRatio: value.aspectRatio > 0
-                                ? value.aspectRatio
-                                : 16 / 9,
-                            child: VideoPlayer(_player),
-                          )
-                        else
-                          const Icon(Icons.headphones, size: 60),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.more_horiz),
-                          label: const Text('이름 변경·공유·다른 앱으로 열기'),
-                          onPressed: () async {
-                            await _player.pause();
-                            if (context.mounted) await phonePage(context, 'saved', uri: widget.uri, title: widget.title);
-                          },
+                        AbsorbPointer(
+                          absorbing: _locked,
+                          child: _buildVideoStage(value, end, rawPos, displayPos, c),
                         ),
-                        if (!widget.video && end > 0)
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.content_cut),
-                            label: const Text('파형·구간 편집'),
-                            onPressed: () async {
-                              await _player.pause();
-                              if (!context.mounted) return;
-                              await Navigator.of(context).push<void>(MaterialPageRoute(
-                                builder: (_) => AudioEditor(uri: widget.uri, title: widget.title, duration: end)));
-                            },
-                          ),
-                        if (end > 0)
-                          Slider(
-                            value: pos.toDouble(),
-                            max: end.toDouble(),
-                            onChanged: (ms) => _player.seekTo(
-                              Duration(milliseconds: ms.round()),
+                        if (_showOverlay && !_locked)
+                          Positioned(
+                            right: 64,
+                            top: 6,
+                            child: Material(
+                              color: Colors.black54,
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                tooltip: _gestures ? '제스처 끄기' : '제스처 켜기',
+                                icon: Icon(
+                                  Icons.touch_app,
+                                  color: _gestures ? Colors.white : Colors.white38,
+                                ),
+                                onPressed: () async {
+                                  final enabled = !_gestures;
+                                  setState(() => _gestures = enabled);
+                                  _resetTimer();
+                                  _notice(enabled ? '제스처 켜짐' : '제스처 꺼짐');
+                                  final prefs = await SharedPreferences.getInstance();
+                                  await prefs.setBool('videoGestures', enabled);
+                                },
+                              ),
                             ),
+                          ),
+                        if (_locked || _showOverlay)
+                          Positioned(
+                            right: 8,
+                            top: 6,
+                            child: Material(
+                              color: Colors.black54,
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                tooltip: _locked ? '화면 잠금 해제' : '화면 잠금',
+                                icon: Icon(
+                                  _locked ? Icons.lock : Icons.lock_open,
+                                  color: Colors.white,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _locked = !_locked;
+                                    _showOverlay = !_locked;
+                                  });
+                                  _resetTimer();
+                                },
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      SanctuaryHeader(
+                        title: widget.title,
+                        onBack: () => Navigator.of(context).maybePop(),
+                      ),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 820),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Semantics(
+                                      label: statusLabel,
+                                      liveRegion: !value.isPlaying,
+                                      child: widget.video
+                                          ? ClipRRect(
+                                              borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+                                              child: AspectRatio(
+                                                aspectRatio: value.aspectRatio > 0 ? value.aspectRatio : 16 / 9,
+                                                child: _buildVideoStage(value, end, rawPos, displayPos, c),
+                                              ),
+                                            )
+                                          : SanctuaryCard(
+                                              child: Column(
+                                                children: [
+                                                  const SizedBox(height: 12),
+                                                  Icon(
+                                                    value.isCompleted
+                                                        ? Icons.check_circle_outline_rounded
+                                                        : Icons.headphones_rounded,
+                                                    size: 64,
+                                                    color: c.accent,
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  Text(
+                                                    statusLabel,
+                                                    style: TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: c.secondary,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                ],
+                                              ),
+                                            ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    SanctuaryCard(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          if (end > 0) ...[
+                                            Slider(
+                                              value: displayPos.toDouble(),
+                                              max: end.toDouble(),
+                                              onChanged: (ms) => setState(() => _scrubMs = ms),
+                                              onChangeEnd: (ms) async {
+                                                setState(() => _scrubMs = null);
+                                                await _seekTo(Duration(milliseconds: ms.round()));
+                                              },
+                                            ),
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                                              child: Row(
+                                                children: [
+                                                  Text(
+                                                    formatDurationMs(displayPos),
+                                                    style: TextStyle(fontSize: 12.5, color: c.secondary),
+                                                  ),
+                                                  const Spacer(),
+                                                  Text(
+                                                    formatDurationMs(end),
+                                                    style: TextStyle(fontSize: 12.5, color: c.secondary),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              if (end > 0)
+                                                IconButton(
+                                                  tooltip: '10초 뒤로',
+                                                  icon: const Icon(Icons.replay_10_rounded, size: 28),
+                                                  onPressed: () => _skipBy(const Duration(seconds: -10)),
+                                                ),
+                                              const SizedBox(width: 8),
+                                              IconButton.filled(
+                                                tooltip: value.isPlaying ? '일시정지' : '재생',
+                                                icon: Icon(
+                                                  value.isPlaying
+                                                      ? Icons.pause_rounded
+                                                      : Icons.play_arrow_rounded,
+                                                  size: 32,
+                                                ),
+                                                onPressed: () async {
+                                                  if (value.isPlaying) {
+                                                    await _player.pause();
+                                                  } else {
+                                                    await _player.play();
+                                                  }
+                                                  _syncMediaSession(force: true);
+                                                },
+                                              ),
+                                              const SizedBox(width: 8),
+                                              if (end > 0)
+                                                IconButton(
+                                                  tooltip: '10초 앞으로',
+                                                  icon: const Icon(Icons.forward_10_rounded, size: 28),
+                                                  onPressed: () => _skipBy(const Duration(seconds: 10)),
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            alignment: WrapAlignment.center,
+                                            children: [
+                                              OutlinedButton.icon(
+                                                onPressed: _cycleSpeed,
+                                                icon: const Icon(Icons.speed_rounded, size: 18),
+                                                label: Text(
+                                                  '${_speed.toStringAsFixed(_speed == 1.0 || _speed == 2.0 ? 1 : 2)}x',
+                                                ),
+                                              ),
+                                              if (widget.video)
+                                                OutlinedButton.icon(
+                                                  onPressed: () => _setFull(true),
+                                                  icon: const Icon(Icons.fullscreen_rounded, size: 18),
+                                                  label: const Text('전체화면'),
+                                                ),
+                                              if (widget.video &&
+                                                  state.capabilities.supportsPip &&
+                                                  state.playbackSettings.pipButton)
+                                                OutlinedButton.icon(
+                                                  onPressed: () => state.nativeBridge.enterPip(),
+                                                  icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 18),
+                                                  label: const Text('작은 화면'),
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 12),
+                                          if (!widget.video && end > 0) ...[
+                                            OutlinedButton.icon(
+                                              icon: const Icon(Icons.content_cut),
+                                              label: const Text('파형·구간 편집'),
+                                              onPressed: () async {
+                                                await _player.pause();
+                                                if (!context.mounted) return;
+                                                await Navigator.of(context).push<void>(
+                                                  MaterialPageRoute(
+                                                    builder: (_) => AudioEditor(
+                                                      uri: widget.uri,
+                                                      title: widget.title,
+                                                      duration: end,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                            const SizedBox(height: 8),
+                                          ],
+                                          OutlinedButton.icon(
+                                            icon: const Icon(Icons.more_horiz),
+                                            label: const Text('이름 변경·공유·다른 앱으로 열기'),
+                                            onPressed: () async {
+                                              await _player.pause();
+                                              if (context.mounted) {
+                                                await phonePage(
+                                                  context,
+                                                  'saved',
+                                                  uri: widget.uri,
+                                                  title: widget.title,
+                                                );
+                                              }
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVideoStage(
+    VideoPlayerValue value,
+    int end,
+    int rawPos,
+    int displayPos,
+    LogosColors c,
+  ) {
+    final gestureMode = _fullscreen && _gestures && !_locked;
+    final allowDrag = !_locked && (!_fullscreen || _gestures);
+    final canSeek = gestureMode && end > 0;
+
+    return LayoutBuilder(
+      builder: (context, box) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _locked
+            ? null
+            : () {
+                setState(() => _showOverlay = !_showOverlay);
+                _resetTimer();
+              },
+        onDoubleTapDown: canSeek
+            ? (d) => _jump = d.localPosition.dx < box.maxWidth / 2 ? -10 : 10
+            : null,
+        onDoubleTap: canSeek
+            ? () {
+                unawaited(_skipBy(Duration(seconds: _jump)));
+                _notice(_jump < 0 ? '10초 뒤로' : '10초 앞으로');
+              }
+            : null,
+        onHorizontalDragStart: canSeek
+            ? (_) {
+                _controls?.cancel();
+                _seekStart = rawPos.toDouble();
+                _seekDelta = 0;
+              }
+            : null,
+        onHorizontalDragUpdate: canSeek
+            ? (d) {
+                _seekDelta += d.delta.dx / box.maxWidth * end.clamp(1, 120000);
+                _scrubMs = (_seekStart + _seekDelta).clamp(0.0, end.toDouble());
+                _notice(formatDurationMs(_scrubMs!.round()));
+              }
+            : null,
+        onHorizontalDragCancel: canSeek
+            ? () {
+                setState(() => _scrubMs = null);
+                _resetTimer();
+              }
+            : null,
+        onHorizontalDragEnd: canSeek
+            ? (_) {
+                final target = _scrubMs;
+                setState(() => _scrubMs = null);
+                _resetTimer();
+                if (target != null) {
+                  unawaited(_seekTo(Duration(milliseconds: target.round())));
+                }
+              }
+            : null,
+        onVerticalDragStart: allowDrag
+            ? (d) {
+                _vertical = 0;
+                final x = d.localPosition.dx / box.maxWidth;
+                _centerDrag = !_fullscreen || (x >= .38 && x <= .62);
+                _left = x < .5;
+                if (!_centerDrag && !_left) unawaited(_mediaVolume(0, start: true));
+              }
+            : null,
+        onVerticalDragUpdate: allowDrag
+            ? (d) {
+                _vertical += d.delta.dy;
+                if (_centerDrag) return;
+                if (_left) {
+                  unawaited(_light(-d.delta.dy / box.maxHeight));
+                } else {
+                  unawaited(_mediaVolume(-_vertical / box.maxHeight));
+                }
+              }
+            : null,
+        onVerticalDragEnd: allowDrag
+            ? (d) {
+                if (!_centerDrag) return;
+                final delta = _vertical + (d.primaryVelocity ?? 0).clamp(-800, 800) * .05;
+                if (!_fullscreen && delta <= -36) {
+                  _setFull(true);
+                } else if (_fullscreen && delta >= 36) {
+                  _setFull(false);
+                }
+              }
+            : null,
+        child: Container(
+          color: Colors.black,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: AspectRatio(
+                  aspectRatio: value.aspectRatio > 0 ? value.aspectRatio : 16 / 9,
+                  child: VideoPlayer(_player),
+                ),
+              ),
+              if (_showOverlay)
+                Container(color: c.overlay.withValues(alpha: 0.14)),
+              if (_showOverlay)
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: c.overlay.withValues(alpha: 0.61),
+                      borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (end > 0)
+                          IconButton(
+                            tooltip: '10초 뒤로',
+                            onPressed: () => _skipBy(const Duration(seconds: -10)),
+                            icon: const Icon(Icons.replay_10_rounded, color: Colors.white, size: 28),
                           ),
                         IconButton(
                           tooltip: value.isPlaying ? '일시정지' : '재생',
+                          onPressed: () async {
+                            if (value.isPlaying) {
+                              await _player.pause();
+                            } else {
+                              await _player.play();
+                            }
+                            _syncMediaSession(force: true);
+                          },
                           icon: Icon(
-                            value.isPlaying ? Icons.pause : Icons.play_arrow,
+                            value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 36,
                           ),
-                          onPressed: () => value.isPlaying
-                              ? _player.pause()
-                              : _player.play(),
+                        ),
+                        if (end > 0)
+                          IconButton(
+                            tooltip: '10초 앞으로',
+                            onPressed: () => _skipBy(const Duration(seconds: 10)),
+                            icon: const Icon(Icons.forward_10_rounded, color: Colors.white, size: 28),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_showOverlay)
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: c.overlay.withValues(alpha: 0.64),
+                      borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          formatDurationMs(displayPos),
+                          style: const TextStyle(fontSize: 12, color: Colors.white),
+                        ),
+                        Expanded(
+                          child: Slider(
+                            value: end > 0 ? displayPos.toDouble() : 0,
+                            max: end > 0 ? end.toDouble() : 1,
+                            activeColor: c.liveDot,
+                            inactiveColor: Colors.white.withValues(alpha: 0.25),
+                            onChanged: end > 0 ? (ms) => setState(() => _scrubMs = ms) : null,
+                            onChangeEnd: end > 0
+                                ? (ms) async {
+                                    setState(() => _scrubMs = null);
+                                    _resetTimer();
+                                    await _seekTo(Duration(milliseconds: ms.round()));
+                                  }
+                                : null,
+                          ),
+                        ),
+                        Text(
+                          end > 0 ? formatDurationMs(end) : '–:––',
+                          style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.8)),
+                        ),
+                        IconButton(
+                          onPressed: () => _setFull(!_fullscreen),
+                          tooltip: _fullscreen ? '기본 화면' : '전체화면',
+                          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            _fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
                         ),
                       ],
-                    );
-                  },
-                );
-              },
-            ),
+                    ),
+                  ),
+                ),
+              if (_fullscreen && _showOverlay)
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: IconButton(
+                    onPressed: () => _setFull(false),
+                    tooltip: '전체화면 닫기',
+                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  ),
+                ),
+              if (_hint != null)
+                IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      color: Colors.black87,
+                      padding: const EdgeInsets.all(10),
+                      child: Text(_hint!, style: const TextStyle(color: Colors.white)),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

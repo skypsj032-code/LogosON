@@ -382,3 +382,63 @@ class NativeCapabilities {
     engineStage: 'phase1',
   );
 }
+
+@immutable
+class PlaybackSettings {
+  const PlaybackSettings({
+    this.backgroundAudio = true,
+    this.pipButton = true,
+    this.liveWait = true,
+    this.liveIntervalSec = 20,
+    this.liveAutoRecord = 'off',
+    this.orientation = 'auto',
+    this.pipHome = true,
+    this.wifiOnly = false,
+    this.downloadWifiOnly = false,
+    this.videoRecord = true,
+    this.audioRecord = true,
+    this.hasAnyPref = false,
+  });
+
+  final bool backgroundAudio;
+  final bool pipButton;
+  final bool liveWait;
+  final int liveIntervalSec;
+  final String liveAutoRecord;
+  final String orientation;
+  final bool pipHome;
+  final bool wifiOnly;
+  final bool downloadWifiOnly;
+  final bool videoRecord;
+  final bool audioRecord;
+  final bool hasAnyPref;
+
+  PlaybackSettings copyWith({
+    bool? backgroundAudio,
+    bool? pipButton,
+    bool? liveWait,
+    int? liveIntervalSec,
+    String? liveAutoRecord,
+    String? orientation,
+    bool? pipHome,
+    bool? wifiOnly,
+    bool? downloadWifiOnly,
+    bool? videoRecord,
+    bool? audioRecord,
+    bool? hasAnyPref,
+  }) =>
+      PlaybackSettings(
+        backgroundAudio: backgroundAudio ?? this.backgroundAudio,
+        pipButton: pipButton ?? this.pipButton,
+        liveWait: liveWait ?? this.liveWait,
+        liveIntervalSec: liveIntervalSec ?? this.liveIntervalSec,
+        liveAutoRecord: liveAutoRecord ?? this.liveAutoRecord,
+        orientation: orientation ?? this.orientation,
+        pipHome: pipHome ?? this.pipHome,
+        wifiOnly: wifiOnly ?? this.wifiOnly,
+        downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
+        videoRecord: videoRecord ?? this.videoRecord,
+        audioRecord: audioRecord ?? this.audioRecord,
+        hasAnyPref: hasAnyPref ?? this.hasAnyPref,
+      );
+}

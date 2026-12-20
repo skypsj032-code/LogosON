@@ -12,6 +12,7 @@ Future<void> openPlaybackScreen(
   LiveAudioSource? liveAudioSource,
   bool audioOnly = false,
   int? startAtMs,
+  List<VideoItem>? playlist,
 }) async {
   final state = AppStateScope.of(context);
   final saved = isLive ? null : state.resumeFor(video);
@@ -34,6 +35,7 @@ Future<void> openPlaybackScreen(
     liveAudioSource: liveAudioSource,
     audioOnly: audioOnly,
     startAtMs: effectiveStart,
+    playlist: playlist,
   );
   await navigator.push<void>(
     MaterialPageRoute<void>(

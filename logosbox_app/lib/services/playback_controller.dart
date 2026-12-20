@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding, AppLifecycleState;
 import 'package:video_player/video_player.dart';
 
@@ -39,6 +39,141 @@ class PlaybackController extends ChangeNotifier {
   bool _videoSwitchFailed = false;
   bool get videoSwitchFailed => _videoSwitchFailed;
   int _switchId = 0;
+
+  bool _backgroundAudio = true;
+  bool get backgroundAudio => _backgroundAudio;
+  void setBackgroundAudioEnabled(bool value) {
+    _backgroundAudio = value;
+  }
+
+  // Playlist / ReplayAutoplay state
+  List<VideoItem> _playlist = const [];
+  int _playlistIndex = -1;
+  VideoItem? _previousVideo;
+  Timer? _autoplayTimer;
+  int? _autoplaySeconds;
+  int _autoplayDismissedGen = -1;
+
+  VideoItem? get previousVideo => _isLive ? null : _previousVideo;
+  int? get autoplaySeconds => _autoplaySeconds;
+  VideoItem? get nextVideo {
+    if (_isLive || _currentVideo == null || _playlist.isEmpty || _playlistIndex < 0) {
+      return null;
+    }
+    final currentUrl = _currentVideo!.url;
+    for (var i = _playlistIndex + 1; i < _playlist.length; i++) {
+      final candidate = _playlist[i];
+      if (_isOnlinePlayable(candidate.url) && candidate.url != currentUrl) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  static bool _isOnlinePlayable(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+  }
+
+  // MediaSession bridge for VOD / replay / live fallback
+  static const _mediaChannel = MethodChannel('logoson/media-session');
+  bool _mediaHandlerBound = false;
+  bool _mediaSessionActive = false;
+  String? _lastMediaTitle;
+  bool? _lastMediaPlaying;
+  bool? _lastMediaLive;
+  int _lastMediaDurMs = -1;
+  int _lastMediaPosMs = -100000;
+  double _lastMediaSpeed = -1;
+  DateTime _lastMediaPushAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _ensureMediaHandler() {
+    if (_mediaHandlerBound || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    _mediaHandlerBound = true;
+    _mediaChannel.setMethodCallHandler((call) async {
+      if (call.method != 'command') return null;
+      final args = call.arguments;
+      if (args is! Map || args['owner'] != 'main') return null;
+      final cmd = args['command'] as String?;
+      switch (cmd) {
+        case 'play':
+          if (!_isPlaying) await togglePlayPause();
+        case 'pause':
+          if (_isPlaying) await togglePlayPause();
+        case 'stop':
+          await stop();
+        case 'rewind':
+          await skipBy(const Duration(seconds: -10));
+        case 'forward':
+          await skipBy(const Duration(seconds: 10));
+        case 'seek':
+          final ms = (args['positionMs'] as num?)?.toInt();
+          if (ms != null) await seekTo(Duration(milliseconds: ms));
+      }
+      return null;
+    });
+  }
+
+  void _syncMediaSession({bool force = false}) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final ctrl = _controller;
+    final video = _currentVideo;
+    if (ctrl == null || video == null || ctrl is AndroidLiveController || !ctrl.value.isInitialized) {
+      if (_mediaSessionActive) unawaited(_clearMediaSession());
+      return;
+    }
+    _ensureMediaHandler();
+    final posMs = _position.inMilliseconds;
+    final durMs = _duration.inMilliseconds;
+    final now = DateTime.now();
+    final metadataChanged = _lastMediaTitle != video.title ||
+        _lastMediaPlaying != _isPlaying ||
+        _lastMediaLive != _isLive ||
+        _lastMediaDurMs != durMs ||
+        _lastMediaSpeed != _speed;
+    final jumped = (posMs - _lastMediaPosMs).abs() > 2500;
+    final stale = now.difference(_lastMediaPushAt).inSeconds >= 5;
+    if (!force && !metadataChanged && !jumped && !stale) return;
+    _mediaSessionActive = true;
+    _lastMediaTitle = video.title;
+    _lastMediaPlaying = _isPlaying;
+    _lastMediaLive = _isLive;
+    _lastMediaDurMs = durMs;
+    _lastMediaPosMs = posMs;
+    _lastMediaSpeed = _speed;
+    _lastMediaPushAt = now;
+    unawaited(
+      _mediaChannel.invokeMethod<void>('update', {
+        'owner': 'main',
+        'title': video.title,
+        'playing': _isPlaying,
+        'isLive': _isLive,
+        'positionMs': posMs,
+        'durationMs': durMs,
+        'speed': _speed,
+      }).catchError((Object _) {}),
+    );
+  }
+
+  Future<void> _clearMediaSession() async {
+    if (!_mediaSessionActive) return;
+    _mediaSessionActive = false;
+    _lastMediaTitle = null;
+    _lastMediaPlaying = null;
+    _lastMediaLive = null;
+    _lastMediaDurMs = -1;
+    _lastMediaPosMs = -100000;
+    _lastMediaSpeed = -1;
+    try {
+      await _mediaChannel.invokeMethod<void>('clear', {'owner': 'main'});
+    } on MissingPluginException {
+      // Android only.
+    } on PlatformException {
+      // Ignore teardown errors.
+    }
+  }
 
   static const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
@@ -172,15 +307,22 @@ class PlaybackController extends ChangeNotifier {
   Duration get duration => _duration;
   VideoPlayerController? get controller => _controller;
 
+  int get playbackGeneration => _generation;
+
   Future<void> open(
     VideoItem video, {
     bool isLive = false,
     LiveAudioSource? liveAudioSource,
     bool audioOnly = false,
     int? startAtMs,
+    List<VideoItem>? playlist,
+    bool fromAutoplay = false,
+    bool keepPrevious = false,
   }) async {
     final op = ++_generation;
-    if (_currentVideo != null) {
+    _cancelAutoplayTimer(notify: false);
+    final priorVideo = _currentVideo;
+    if (priorVideo != null) {
       await persistCurrentProgress();
       if (op != _generation) return;
     }
@@ -195,6 +337,23 @@ class PlaybackController extends ChangeNotifier {
     _errorMessage = null;
     _position = Duration(milliseconds: startAtMs ?? 0);
     _duration = Duration.zero;
+    if (isLive) {
+      _playlist = const [];
+      _playlistIndex = -1;
+      _previousVideo = null;
+    } else if (playlist != null) {
+      _playlist = List<VideoItem>.unmodifiable(playlist);
+      _playlistIndex = _playlist.indexWhere((item) => item.url == video.url);
+      _previousVideo = (fromAutoplay || keepPrevious) ? priorVideo : null;
+    } else if (fromAutoplay || keepPrevious) {
+      _previousVideo = priorVideo;
+      _playlistIndex = _playlist.indexWhere((item) => item.url == video.url);
+    } else {
+      _playlist = const [];
+      _playlistIndex = -1;
+      _previousVideo = null;
+    }
+    _autoplayDismissedGen = -1;
     notifyListeners();
 
     if (!enableVideoPlugin) {
@@ -243,7 +402,7 @@ class PlaybackController extends ChangeNotifier {
       _loading = false;
       _isPlaying = true;
       _syncFromController(ctrl);
-      if (isLive && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         final lifecycle = WidgetsBinding.instance.lifecycleState;
         _hidden = lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused;
         _visibility = AppLifecycleListener(
@@ -252,12 +411,18 @@ class PlaybackController extends ChangeNotifier {
             final hide = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
             if (_hidden == hide) return;
             _hidden = hide;
-            _updateLiveQuality();
+            if (hide && !_backgroundAudio && _isPlaying) {
+              unawaited(ctrl.pause());
+            }
+            if (isLive) _updateLiveQuality();
           },
         );
-        if (ctrl is AndroidLiveController || _hidden || _audioOnly) _updateLiveQuality();
-        if (_audioOnly) unawaited(_switchLiveStream(true));
+        if (isLive) {
+          if (ctrl is AndroidLiveController || _hidden || _audioOnly) _updateLiveQuality();
+          if (_audioOnly) unawaited(_switchLiveStream(true));
+        }
       }
+      _syncMediaSession(force: true);
       _startResumeTimer();
       notifyListeners();
     } catch (_) {
@@ -277,16 +442,86 @@ class PlaybackController extends ChangeNotifier {
     final val = ctrl.value;
     _isPlaying = val.isPlaying && !val.hasError;
     if (val.hasError) {
+      _cancelAutoplayTimer(notify: false);
       if (_directAudio && _errorMessage == null) {
         unawaited(_switchLiveStream(false, fallback: true));
       }
       _errorMessage ??= '재생 중 연결이 끊어졌습니다. 다시 시도해 주세요.';
+      _syncMediaSession(force: true);
       notifyListeners();
       return;
     }
     if (!_loading || val.position > Duration.zero) _position = val.position;
     if (val.duration > Duration.zero) _duration = val.duration;
+    _maybeScheduleAutoplay(val);
+    _syncMediaSession();
     notifyListeners();
+  }
+
+  void _maybeScheduleAutoplay(VideoPlayerValue val) {
+    if (_isLive || _loading || _errorMessage != null) return;
+    if (_autoplayDismissedGen == _generation) return;
+    final dur = val.duration;
+    if (dur <= Duration.zero) return;
+    final ended = val.isCompleted ||
+        (!val.isPlaying && val.position >= dur - const Duration(milliseconds: 500));
+    if (!ended) {
+      if (_autoplayTimer != null) _cancelAutoplayTimer(notify: false);
+      return;
+    }
+    if (_autoplayTimer != null || nextVideo == null) return;
+    _autoplaySeconds = 10;
+    _autoplayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_autoplaySeconds == null || nextVideo == null) {
+        _cancelAutoplayTimer();
+        return;
+      }
+      final left = _autoplaySeconds! - 1;
+      if (left <= 0) {
+        _cancelAutoplayTimer(notify: false);
+        unawaited(playNext(fromAutoplay: true));
+      } else {
+        _autoplaySeconds = left;
+        notifyListeners();
+      }
+    });
+  }
+
+  void _cancelAutoplayTimer({bool notify = true}) {
+    _autoplayTimer?.cancel();
+    _autoplayTimer = null;
+    if (_autoplaySeconds != null) {
+      _autoplaySeconds = null;
+      if (notify) notifyListeners();
+    }
+  }
+
+  void cancelAutoplay() {
+    _autoplayDismissedGen = _generation;
+    _cancelAutoplayTimer();
+  }
+
+  Future<void> playNext({bool fromAutoplay = false}) async {
+    final target = nextVideo;
+    if (target == null) return;
+    await open(
+      target,
+      audioOnly: _audioOnly,
+      playlist: _playlist,
+      fromAutoplay: fromAutoplay,
+      keepPrevious: true,
+    );
+  }
+
+  Future<void> playPrevious() async {
+    final target = previousVideo;
+    if (target == null) return;
+    await open(
+      target,
+      audioOnly: _audioOnly,
+      playlist: _playlist.isEmpty ? null : _playlist,
+      keepPrevious: false,
+    );
   }
 
   void _syncFromController(VideoPlayerController ctrl) {
@@ -299,13 +534,21 @@ class PlaybackController extends ChangeNotifier {
   Future<void> retry() async {
     final video = _currentVideo;
     if (video == null || _loading) return;
-    await open(video, isLive: _isLive, liveAudioSource: _liveAudioSource,
-        audioOnly: _audioOnly, startAtMs: _isLive ? null : _position.inMilliseconds);
+    await open(
+      video,
+      isLive: _isLive,
+      liveAudioSource: _liveAudioSource,
+      audioOnly: _audioOnly,
+      startAtMs: _isLive ? null : _position.inMilliseconds,
+      playlist: _playlist.isEmpty ? null : _playlist,
+      keepPrevious: _previousVideo != null,
+    );
   }
 
   Future<void> togglePlayPause() async {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized) return;
+    _cancelAutoplayTimer(notify: false);
     if (ctrl.value.isPlaying) {
       await ctrl.pause();
       if (ctrl != _controller) return;
@@ -315,6 +558,7 @@ class PlaybackController extends ChangeNotifier {
     }
     if (ctrl != _controller) return;
     _syncFromController(ctrl);
+    _syncMediaSession(force: true);
     notifyListeners();
   }
 
@@ -323,11 +567,13 @@ class PlaybackController extends ChangeNotifier {
     if (ctrl == null || !ctrl.value.isInitialized || _isLive) return;
     final maxMs = _duration.inMilliseconds;
     if (maxMs <= 0) return;
+    _cancelAutoplayTimer(notify: false);
     final clampedMs = target.inMilliseconds.clamp(0, maxMs).toInt();
     final clamped = Duration(milliseconds: clampedMs);
     await ctrl.seekTo(clamped);
     if (ctrl != _controller) return;
     _position = clamped;
+    _syncMediaSession(force: true);
     await persistCurrentProgress();
     if (ctrl == _controller) notifyListeners();
   }
@@ -343,6 +589,7 @@ class PlaybackController extends ChangeNotifier {
     if (ctrl != null && ctrl.value.isInitialized && !_isLive) {
       await ctrl.setPlaybackSpeed(value);
     }
+    _syncMediaSession(force: true);
     notifyListeners();
   }
 
@@ -391,13 +638,18 @@ class PlaybackController extends ChangeNotifier {
 
   Future<void> stop() async {
     final op = ++_generation;
+    _cancelAutoplayTimer(notify: false);
     await persistCurrentProgress();
     if (op != _generation) return;
     await _teardownController();
     if (op != _generation) return;
     _currentVideo = null;
     _isLive = false;
+    _liveAudioSource = null;
     _audioOnly = false;
+    _playlist = const [];
+    _playlistIndex = -1;
+    _previousVideo = null;
     _loading = false;
     _isPlaying = false;
     _errorMessage = null;
@@ -408,8 +660,10 @@ class PlaybackController extends ChangeNotifier {
 
   Future<void> _teardownController() async {
     _stopQualityUpdates();
+    _cancelAutoplayTimer(notify: false);
     _resumeTimer?.cancel();
     _resumeTimer = null;
+    unawaited(_clearMediaSession());
     final ctrl = _controller;
     _controller = null;
     if (ctrl != null) {
@@ -423,8 +677,14 @@ class PlaybackController extends ChangeNotifier {
   @override
   void dispose() {
     _stopQualityUpdates();
+    _cancelAutoplayTimer(notify: false);
     _generation++;
     _resumeTimer?.cancel();
+    if (_mediaHandlerBound) {
+      _mediaHandlerBound = false;
+      _mediaChannel.setMethodCallHandler(null);
+    }
+    unawaited(_clearMediaSession());
     final ctrl = _controller;
     _controller = null;
     if (ctrl != null) {

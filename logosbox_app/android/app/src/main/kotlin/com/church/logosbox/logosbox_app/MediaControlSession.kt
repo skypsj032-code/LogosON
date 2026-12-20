@@ -1,0 +1,176 @@
+package com.church.logosbox.logosbox_app
+
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Exposes system MediaSession, lockscreen, Bluetooth, and notification controls
+ * for Flutter-owned playback (VOD, replay, saved media, and live fallback).
+ * LiveEngine keeps sole ownership when its native ExoPlayer session is active.
+ */
+internal class MediaControlSession(
+    private val context: android.content.Context,
+    engine: FlutterEngine,
+    private val isLiveEngineActive: () -> Boolean,
+) {
+    private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "logoson/media-session")
+    private val main = Handler(Looper.getMainLooper())
+    private var session: MediaSession? = null
+    private var currentTitle = ""
+    private var currentOwner = ""
+    private var isLive = false
+    private var isPlaying = false
+    private var durationMs = 0L
+    private var positionMs = 0L
+    private var speed = 1f
+    private var foreground = false
+
+    init {
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "update" -> {
+                    val owner = call.argument<String>("owner").orEmpty()
+                    if (owner != "saved" && isLiveEngineActive()) {
+                        clear()
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    val title = call.argument<String>("title").orEmpty()
+                    val playing = call.argument<Boolean>("playing") == true
+                    val live = call.argument<Boolean>("isLive") == true
+                    val pos = (call.argument<Number>("positionMs")?.toLong() ?: 0L).coerceAtLeast(0L)
+                    val dur = (call.argument<Number>("durationMs")?.toLong() ?: 0L).coerceAtLeast(0L)
+                    val rate = (call.argument<Number>("speed")?.toFloat() ?: 1f).coerceIn(0.25f, 4f)
+                    update(owner, title, playing, live, pos, dur, rate)
+                    result.success(null)
+                }
+                "clear" -> {
+                    val owner = call.argument<String>("owner")
+                    if (owner == null || owner == currentOwner) clear()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun ensureSession(): MediaSession {
+        session?.let { return it }
+        val s = MediaSession(context, "LogosOnPlayback")
+        s.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() = dispatch("play", null)
+            override fun onPause() = dispatch("pause", null)
+            override fun onStop() = dispatch("stop", null)
+            override fun onRewind() = dispatch("rewind", null)
+            override fun onFastForward() = dispatch("forward", null)
+            override fun onSeekTo(pos: Long) = dispatch("seek", pos.coerceAtLeast(0L))
+        }, main)
+        s.isActive = true
+        session = s
+        return s
+    }
+
+    private fun dispatch(command: String, position: Long?) {
+        val owner = currentOwner
+        if (owner.isEmpty()) return
+        val args = mutableMapOf<String, Any>("owner" to owner, "command" to command)
+        if (position != null) args["positionMs"] = position
+        main.post {
+            if (currentOwner == owner) channel.invokeMethod("command", args)
+        }
+    }
+
+    private fun update(
+        owner: String,
+        title: String,
+        playing: Boolean,
+        live: Boolean,
+        pos: Long,
+        dur: Long,
+        rate: Float,
+    ) {
+        val ownerChanged = currentOwner != owner
+        val metaChanged = ownerChanged || currentTitle != title || isLive != live || durationMs != dur
+        currentOwner = owner
+        currentTitle = title
+        isLive = live
+        isPlaying = playing
+        positionMs = pos
+        durationMs = dur
+        speed = rate
+
+        val s = ensureSession()
+        if (metaChanged) {
+            val meta = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            if (!live && dur > 0L) meta.putLong(MediaMetadata.METADATA_KEY_DURATION, dur)
+            s.setMetadata(meta.build())
+        }
+        val canSeek = !live && dur > 0L
+        var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
+        if (canSeek) {
+            actions = actions or PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD
+        }
+        val statePos = if (live) PlaybackState.PLAYBACK_POSITION_UNKNOWN else pos
+        s.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(actions)
+                .setState(
+                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    statePos,
+                    if (playing) rate else 0f,
+                )
+                .build(),
+        )
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (playing) {
+                foreground = true
+                LivePlaybackNotice.show(
+                    context = context,
+                    token = s.sessionToken,
+                    title = title,
+                    subtitle = if (live) "라이브 재생 중" else "재생 중",
+                    playing = true,
+                    allowSeek = canSeek,
+                    onAction = { action ->
+                        when (action) {
+                            LivePlaybackNotice.ACTION_PLAY -> dispatch("play", null)
+                            LivePlaybackNotice.ACTION_PAUSE -> dispatch("pause", null)
+                            LivePlaybackNotice.ACTION_REWIND -> dispatch("rewind", null)
+                            LivePlaybackNotice.ACTION_FORWARD -> dispatch("forward", null)
+                            LivePlaybackNotice.ACTION_STOP -> dispatch("stop", null)
+                        }
+                    },
+                )
+            } else if (foreground) {
+                foreground = false
+                LivePlaybackNotice.hide(context, s.sessionToken)
+            }
+        }
+    }
+
+    fun clear() {
+        val old = session
+        session = null
+        currentOwner = ""
+        currentTitle = ""
+        isPlaying = false
+        if (foreground) {
+            foreground = false
+            LivePlaybackNotice.hide(context, old?.sessionToken)
+        }
+        old?.release()
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        clear()
+    }
+}

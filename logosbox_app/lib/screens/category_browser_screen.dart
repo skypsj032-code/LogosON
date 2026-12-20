@@ -122,11 +122,12 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
                               child: VideoPosterCard(
                                 video: v,
                                 resume: state.resumeFor(v),
-                                onPlay: () => openPlaybackScreen(context, v),
+                                onPlay: () => openPlaybackScreen(context, v, playlist: _items),
                                 onListen: () => openPlaybackScreen(
                                   context,
                                   v,
                                   audioOnly: true,
+                                  playlist: _items,
                                 ),
                               ),
                             ),
