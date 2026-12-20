@@ -73,7 +73,7 @@ open class LiveCaptureService : Service() {
         if (job != null) return START_NOT_STICKY
         stopping = false
         alarmToken = intent?.getStringExtra("alarmToken")
-        val duration = (intent?.getIntExtra("minutes", 60) ?: 60).coerceIn(1, 60)
+        val duration = (intent?.getIntExtra("minutes", 60) ?: 60).coerceIn(1, 180)
         val kind = if (track === video) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
         if (source == null || Build.VERSION.SDK_INT < 29) {
             finish("failed")
@@ -110,6 +110,7 @@ open class LiveCaptureService : Service() {
         alarmToken = null
         job = null
         track.state = result
+        shared.clear()
         WatchLink.publish(this, isBusy())
         if (result in setOf("saved", "partial", "recovered")) mediaSaved?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -189,12 +190,16 @@ open class LiveCaptureService : Service() {
                             partial = true
                             break@loop
                         }
-                        val chunk = fetch(segment.uri(), 24 * 1024 * 1024).second
+                        val other = if (track === audio) video else audio
+                        val chunk = if (other.activeSource == source && other.state in busy) {
+                            val key = "${source.id}\n${segment.key()}\n${segment.uri()}"
+                            shared.read(key) { fetch(segment.uri(), 24 * 1024 * 1024).second }
+                        } else fetch(segment.uri(), 24 * 1024 * 1024).second
+                        if (stopping || currentToken == track.discardToken) break@loop
                         if (chunk.isEmpty()) throw IOException("Empty segment")
-                        if (committed + chunk.size > LIMIT) { partial = true; break@loop }
                         // Never repeat a potentially non-atomic disk write as a network retry.
                         try {
-                            journal.append(chunk)
+                            journal.appendLive(chunk, SystemClock.elapsedRealtime(), 256L * 1024 * 1024)
                         } catch (error: IOException) {
                             throw IllegalStateException("Capture storage unavailable", error)
                         }
@@ -244,11 +249,10 @@ open class LiveCaptureService : Service() {
                 track.state = "saving"
             }
             LiveCaptureFiles.save(this, journal, kind, captureName(source, false))
-            mark.delete()
-            part.delete()
+            journal.clearParts()
             return if (partial || failures > 0) "partial" else "saved"
         } finally {
-            if (currentToken == track.discardToken) { mark.delete(); part.delete() }
+            if (currentToken == track.discardToken) journal.clearParts()
             else if (committed == 0L && !mark.exists()) part.delete()
         }
     }
@@ -256,9 +260,9 @@ open class LiveCaptureService : Service() {
     private fun recover(source: CaptureSource): String {
         val (part, mark) = recoverable(this, source, track.kind) ?: return "empty"
         val kind = if (part.name.startsWith("${source.id}-video-")) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
-        LiveCaptureFiles.save(this, CaptureJournal(part.toPath(), mark.toPath(), LIMIT), kind, captureName(source, true))
-        mark.delete()
-        part.delete()
+        val journal = CaptureJournal(part.toPath(), mark.toPath(), LIMIT)
+        LiveCaptureFiles.save(this, journal, kind, captureName(source, true))
+        journal.clearParts()
         return "recovered"
     }
 
@@ -311,6 +315,7 @@ open class LiveCaptureService : Service() {
     internal companion object {
         var mediaSaved: (() -> Unit)? = null
         private const val OFFICIAL_LIVE = "https://app.yonsei.or.kr/pro/liveurl.php?userid="
+        private val shared = SharedSegments(12 * 1024 * 1024)
         private const val LIMIT = 512L * 1024 * 1024
         private const val CHANNEL = "logoson_live_capture"
         private const val ID = 9812

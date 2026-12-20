@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding, AppLifecycleState;
 import 'package:video_player/video_player.dart';
 
 import '../data/models.dart';
@@ -28,6 +29,44 @@ class PlaybackController extends ChangeNotifier {
   VideoPlayerController? _controller;
   Timer? _resumeTimer;
   int _generation = 0;
+  AppLifecycleListener? _visibility;
+  bool _hidden = false;
+  bool _reduced = false;
+  Future<void> _quality = Future<void>.value();
+
+  void _updateLiveQuality() {
+    final ctrl = _controller;
+    if (ctrl == null || _visibility == null) return;
+    // Serialize changes when locking and unlocking during a track query.
+    _quality = _quality.then((_) async {
+      if (ctrl != _controller) return;
+      try {
+        if (!ctrl.isVideoTrackSupportAvailable()) return;
+        if (!_hidden && !_audioOnly) {
+          if (_reduced) await ctrl.selectVideoTrack(null);
+          if (ctrl == _controller) _reduced = false;
+          return;
+        }
+        if (_reduced) return;
+        final tracks = (await ctrl.getVideoTracks())
+            .where((track) => (track.bitrate ?? 0) > 0)
+            .toList()..sort((a, b) => a.bitrate!.compareTo(b.bitrate!));
+        if (ctrl != _controller || (!_hidden && !_audioOnly) || tracks.length < 2) return;
+        await ctrl.selectVideoTrack(tracks.first);
+        if (ctrl == _controller) _reduced = true;
+      } catch (_) {
+        // A single-quality stream or unsupported device must keep playing.
+      }
+    });
+  }
+
+  void _stopQualityUpdates() {
+    _visibility?.dispose();
+    _visibility = null;
+    _hidden = false;
+    _reduced = false;
+    _quality = Future<void>.value();
+  }
 
   VideoItem? get currentVideo => _currentVideo;
   bool get hasSession => _currentVideo != null;
@@ -97,6 +136,15 @@ class PlaybackController extends ChangeNotifier {
       _loading = false;
       _isPlaying = true;
       _syncFromController(ctrl);
+      if (isLive && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        _hidden = lifecycle == AppLifecycleState.hidden || lifecycle == AppLifecycleState.paused;
+        _visibility = AppLifecycleListener(
+          onHide: () { _hidden = true; _updateLiveQuality(); },
+          onShow: () { _hidden = false; _updateLiveQuality(); },
+        );
+        if (_hidden || _audioOnly) _updateLiveQuality();
+      }
       _startResumeTimer();
       notifyListeners();
     } catch (_) {
@@ -184,6 +232,7 @@ class PlaybackController extends ChangeNotifier {
 
   void toggleAudioOnly() {
     _audioOnly = !_audioOnly;
+    _updateLiveQuality();
     notifyListeners();
   }
 
@@ -235,6 +284,7 @@ class PlaybackController extends ChangeNotifier {
   }
 
   Future<void> _teardownController() async {
+    _stopQualityUpdates();
     _resumeTimer?.cancel();
     _resumeTimer = null;
     final ctrl = _controller;
@@ -249,6 +299,7 @@ class PlaybackController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopQualityUpdates();
     _generation++;
     _resumeTimer?.cancel();
     final ctrl = _controller;

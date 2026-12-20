@@ -204,6 +204,23 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "liveCaptureStatuses" -> {
+                    val source = CaptureSource.parse(call.argument<String>("source"))
+                    if (source == null || Build.VERSION.SDK_INT < 29) result.success(emptyMap<String, Any>())
+                    else {
+                        val app = applicationContext
+                        queries.execute {
+                            try {
+                                result.success(listOf("audio", "video").associateWith {
+                                    LiveCaptureService.status(app, source, it)
+                                })
+                            } catch (_: Exception) {
+                                result.error("capture_status", "상태를 확인할 수 없어요.", null)
+                            }
+                        }
+                    }
+                }
+
                 "liveCaptureStatus" -> {
                     val source = CaptureSource.parse(call.argument<String>("source"))
                     if (source == null || Build.VERSION.SDK_INT < 29) result.success(mapOf("state" to "unsupported"))
@@ -218,7 +235,8 @@ class MainActivity : FlutterActivity() {
                     val source = CaptureSource.parse(call.argument<String>("source"))
                     val command = call.argument<String>("command")
                     val reply = if (source == null || command == null || Build.VERSION.SDK_INT < 29 || isFinishing || isDestroyed) "failed"
-                    else try { LiveCaptureService.command(this, source, command, call.argument<String>("kind")) }
+                    else try { LiveCaptureService.command(this, source, command, call.argument<String>("kind"),
+                        (call.argument<Int>("minutes") ?: 60).coerceIn(1, 180)) }
                     catch (_: Exception) { "failed" }
                     result.success(reply)
                 }

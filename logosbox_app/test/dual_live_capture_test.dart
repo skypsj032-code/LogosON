@@ -11,15 +11,19 @@ void main() {
         const channel = MethodChannel('com.church.logosbox/native_engine');
         final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         final running = <String>{};
-        final queried = <String>{};
+        var polls = 0;
         messenger.setMockMethodCallHandler(channel, (call) async {
           expect(call.arguments['source'], source.name);
-          final kind = call.arguments['kind'] as String;
-          if (call.method == 'liveCaptureStatus') {
-            queried.add(kind);
-            return {'state': running.contains(kind) ? kind : 'idle', 'elapsed': 12};
+          if (call.method == 'liveCaptureStatuses') {
+            polls++;
+            return {
+              for (final kind in ['audio','video'])
+                kind: {'state': running.contains(kind) ? kind : 'idle', 'elapsed': 12},
+            };
           }
           expect(call.method, 'liveCaptureCommand');
+          expect(call.arguments['minutes'], 60);
+          final kind = call.arguments['kind'] as String;
           if (call.arguments['command'] == 'start') {
             running.add(kind);
             return 'starting';
@@ -33,7 +37,13 @@ void main() {
           body: SizedBox(width: 330, child: LiveCaptureControl(source: source)),
         )));
         await tester.pump();
-        expect(queried, {'audio', 'video'});
+        expect(polls, 1);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump(const Duration(seconds: 16));
+        expect(polls, 1);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(polls, 2);
         final second = first == 'audio' ? 'video' : 'audio';
         String label(String kind) => kind == 'audio' ? '녹음' : '녹화';
         for (final kind in [first, second]) {

@@ -1,109 +1,116 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 
-class LiveCaptureControl extends StatelessWidget {
+class LiveCaptureControl extends StatefulWidget {
   const LiveCaptureControl({super.key, required this.source});
   final LiveAudioSource source;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final kind in ['audio', 'video']) ...[
-        if (kind == 'video') const SizedBox(width: 10),
-        Expanded(child: _CaptureButton(
-          key: ValueKey((source, kind)), source: source, kind: kind,
-        )),
-      ],
-    ],
-  );
+  State<LiveCaptureControl> createState() => _PanelState();
 }
 
-class _CaptureButton extends StatefulWidget {
-  const _CaptureButton({super.key, required this.source, required this.kind});
-  final LiveAudioSource source;
-  final String kind;
-
-  @override
-  State<_CaptureButton> createState() => _LiveCaptureControlState();
-}
-
-class _LiveCaptureControlState extends State<_CaptureButton> {
+class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver {
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
-  String _state = 'idle';
-  bool _recover = false;
-  int _elapsed = 0;
-  bool _busy = false;
+  final _states = <String, Map<dynamic, dynamic>>{};
+  final _busy = <String>{};
   Timer? _timer;
-  int _request = 0;
+  int _revision = 0;
+  int _minutes = 60;
+  bool _visible = true;
   bool _reading = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _visible = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed ||
+        WidgetsBinding.instance.lifecycleState == null;
     unawaited(_read());
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_busy) unawaited(_read());
-    });
+  }
+
+  @override
+  void didUpdateWidget(LiveCaptureControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source != oldWidget.source) {
+      _revision++;
+      _states.clear();
+      _busy.clear();
+      unawaited(_read());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _visible = state == AppLifecycleState.resumed;
+    _timer?.cancel();
+    if (_visible) unawaited(_read());
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    if (!mounted || !_visible) return;
+    final active = _states.values.any((row) =>
+        const {'starting', 'audio', 'video', 'saving', 'busyOther', 'reconnecting'}.contains(row['state']));
+    _timer = Timer(Duration(seconds: active ? 1 : 15), _read);
   }
 
   Future<void> _read() async {
-    if (_reading || _busy) return;
+    if (!mounted || !_visible || _reading) return;
+    _timer?.cancel();
     _reading = true;
-    final request = ++_request;
+    final rev = _revision;
     try {
-      final next = await _channel.invokeMapMethod<String, dynamic>(
-        'liveCaptureStatus',
-        {'source': widget.source.name, 'kind': widget.kind},
+      final rows = await _channel.invokeMapMethod<String, dynamic>(
+        'liveCaptureStatuses', {'source': widget.source.name},
       );
-      if (!mounted || request != _request || next == null) return;
-      final state = next['state'] as String? ?? 'idle';
-      final recovery = next['canRecover'] == true;
-      final elapsed = next['elapsed'] as int? ?? 0;
-      if (state != _state || recovery != _recover || elapsed != _elapsed) {
-        _elapsed = elapsed;
-        setState(() {
-          _state = state;
-          _recover = recovery;
-        });
+      if (!mounted || rev != _revision || rows == null) return;
+      for (final kind in ['audio', 'video']) {
+        final row = rows[kind];
+        if (!_busy.contains(kind) && row is Map && !mapEquals(_states[kind], row)) {
+          setState(() => _states[kind] = row);
+        }
       }
     } on PlatformException {
-      // A failed poll cannot turn a recording into a successful one.
+      // Keep the last confirmed state on a transient error.
     } on MissingPluginException {
       // Android only.
     } finally {
       _reading = false;
+      if (mounted && rev != _revision && _visible) {
+        unawaited(_read());
+      } else {
+        _schedule();
+      }
     }
   }
 
-  Future<void> _command(String command) async {
-    if (_busy) return;
-    ++_request;
-    setState(() => _busy = true);
+  Future<void> _command(String kind, String command) async {
+    if (_busy.contains(kind)) return;
+    final source = widget.source;
+    _revision++;
+    setState(() => _busy.add(kind));
     var state = 'failed';
     try {
-      state =
-          await _channel.invokeMethod<String>('liveCaptureCommand', {
-            'source': widget.source.name,
-            'command': command,
-            'kind': widget.kind,
-          }) ??
-          'failed';
+      state = await _channel.invokeMethod<String>('liveCaptureCommand', {
+        'source': source.name, 'command': command, 'kind': kind, 'minutes': _minutes,
+      }) ?? 'failed';
     } on PlatformException {
-      // The visible status remains failed.
+      // Surface the error below.
     } on MissingPluginException {
-      // The visible status remains failed.
+      // Surface the error below.
     }
-    if (!mounted) return;
+    if (!mounted || widget.source != source) return;
+    _revision++;
     setState(() {
-      _state = state;
-      _busy = false;
-      if (command == 'start') _elapsed = 0;
+      _busy.remove(kind);
+      _states[kind] = {'state': state};
     });
+    _schedule();
     if (const {'disabled', 'wifiOnly', 'failed'}.contains(state)) {
       final message = switch (state) {
         'disabled' => '설정에서 녹음·녹화 기능을 켜 주세요.',
@@ -116,18 +123,42 @@ class _LiveCaptureControlState extends State<_CaptureButton> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final audio = widget.kind == 'audio';
+  Widget build(BuildContext context) => Column(children: [
+    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: _button('audio')),
+      const SizedBox(width: 10),
+      Expanded(child: _button('video')),
+    ]),
+    DropdownButton<int>(
+      value: _minutes,
+      isExpanded: true,
+      items: [
+        for (final n in [30, 60, 90, 120, 180])
+          DropdownMenuItem(value: n, child: Text('다음 녹음·녹화 시간 · $n분')),
+      ],
+      onChanged: (value) {
+        if (value != null) setState(() => _minutes = value);
+      },
+    ),
+  ]);
+
+  Widget _button(String kind) {
+    final row = _states[kind];
+    final state = row?['state'] as String? ?? 'idle';
+    final recover = row?['canRecover'] == true;
+    final elapsed = row?['elapsed'] as int? ?? 0;
+    final audio = kind == 'audio';
     final title = audio ? '녹음' : '녹화';
-    final active = {'starting', 'reconnecting', 'audio', 'video'}.contains(_state);
-    final available = !_busy && !{'busyOther', 'saving'}.contains(_state);
-    final clock = Duration(seconds: _elapsed).toString().split('.').first;
-    final status = switch (_state) {
+    final active = {'starting', 'reconnecting', 'audio', 'video'}.contains(state);
+    final available = !_busy.contains(kind) && !{'busyOther', 'saving'}.contains(state);
+    final clock = Duration(seconds: elapsed).toString().split('.').first;
+    final status = switch (state) {
       'starting' => '라이브 연결 중…',
       'reconnecting' => '방송 재연결 중 · 수신이 끊긴 구간은 빠질 수 있어요.',
       'audio' => '라이브 녹음 중 · $clock',
@@ -151,14 +182,14 @@ class _LiveCaptureControlState extends State<_CaptureButton> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         OutlinedButton.icon(
-          onPressed: available ? () => _command(active ? 'stop' : 'start') : null,
+          onPressed: available ? () => _command(kind, active ? 'stop' : 'start') : null,
           icon: Icon(active ? Icons.stop : audio ? Icons.mic_none : Icons.videocam_outlined, size: 18),
           label: Text(active ? '$title 중지·저장' : '라이브 $title'),
           style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
         ),
-        if (_recover && !active)
+        if (recover && !active)
           OutlinedButton(
-            onPressed: available ? () => _command('recover') : null,
+            onPressed: available ? () => _command(kind, 'recover') : null,
             child: Text('중단된 $title 복구'),
           ),
         if (status != null) Semantics(
