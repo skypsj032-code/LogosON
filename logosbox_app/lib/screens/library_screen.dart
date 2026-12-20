@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'phone_features.dart';
 import 'live_alarm.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,20 +21,53 @@ enum _LibraryFilter {
 }
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, this.active = true});
+  final bool active;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserver {
+  static const _updates = MethodChannel('logoson/saved-media');
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _updates.setMethodCallHandler((call) async {
+      if (call.method == 'changed' && mounted && _visible) _reload();
+      return null;
+    });
+  }
+
+  void _reload() {
+    final next = AppStateScope.of(context).nativeBridge.listRecordings();
+    setState(() => _local = next);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _visible) _reload();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _updates.setMethodCallHandler(null);
+    super.dispose();
+  }
+
   _LibraryFilter _filter = _LibraryFilter.all;
   Future<List<Map<Object?, Object?>>?>? _local;
 
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
-    _local ??= state.nativeBridge.listRecordings();
+    final visible = widget.active && (ModalRoute.isCurrentOf(context) ?? true);
+    if (visible && !_visible) _local = state.nativeBridge.listRecordings();
+    _visible = visible;
     final c = context.logos;
     final resumeList = state.sortedResumeList;
 

@@ -74,6 +74,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!_locked) _showOverlay = true;
       _resetTimer();
     }
+    if (playback.errorMessage != null && !_locked) _showOverlay = true;
     if (!playback.hasSession && _fullscreen) {
       _fullscreen = false;
       _locked = false;
@@ -128,7 +129,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openExternally(String rawUrl) async {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final playback = AppStateScope.of(context).playback;
+    final ctrl = playback.controller;
+    final wasPlaying = ctrl?.value.isPlaying == true;
+    if (wasPlaying) await ctrl?.pause();
+    if (!mounted || playback.controller != ctrl) return;
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } on PlatformException {
+      // Restore playback when Android cannot resolve the link.
+    }
+    if (!mounted || playback.controller != ctrl) return;
+    if (wasPlaying) await ctrl?.play();
+    _notice('외부 앱을 열 수 없어요.');
   }
 
   @override
@@ -159,7 +172,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     final captureSource = playback.liveAudioSource;
     final ctrl = playback.controller;
-    final ready = ctrl != null && ctrl.value.isInitialized;
+    final failed = playback.errorMessage != null && !playback.loading;
+    final ready = ctrl != null && ctrl.value.isInitialized && !failed;
     final gestureMode = _fullscreen && _gestures && !_locked && !playback.audioOnly;
     final allowDrag = gestureMode && ready &&
         state.capabilities.sdkInt >= 24;
@@ -260,12 +274,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           ),
                         ),
                       IconButton(
-                        onPressed: ready ? playback.togglePlayPause : null,
-                        tooltip: playback.isPlaying
+                        onPressed: failed ? playback.retry : ready ? playback.togglePlayPause : null,
+                        tooltip: failed ? '다시 시도' : playback.isPlaying
                             ? '일시정지'
                             : '재생',
                         icon: Icon(
-                          playback.isPlaying
+                          failed ? Icons.refresh : playback.isPlaying
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
                           color: Colors.white,

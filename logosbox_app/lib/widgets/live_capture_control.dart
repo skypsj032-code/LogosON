@@ -20,6 +20,8 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
   int _elapsed = 0;
   bool _busy = false;
   Timer? _timer;
+  int _request = 0;
+  bool _reading = false;
 
   @override
   void initState() {
@@ -31,12 +33,15 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
   }
 
   Future<void> _read() async {
+    if (_reading || _busy) return;
+    _reading = true;
+    final request = ++_request;
     try {
       final next = await _channel.invokeMapMethod<String, dynamic>(
         'liveCaptureStatus',
         {'source': widget.source.name},
       );
-      if (!mounted || _busy || next == null) return;
+      if (!mounted || request != _request || next == null) return;
       final state = next['state'] as String? ?? 'idle';
       final recovery = next['canRecover'] == true;
       final elapsed = next['elapsed'] as int? ?? 0;
@@ -51,10 +56,14 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
       // A failed poll cannot turn a recording into a successful one.
     } on MissingPluginException {
       // Android only.
+    } finally {
+      _reading = false;
     }
   }
 
   Future<void> _command(String command, {String? kind}) async {
+    if (_busy) return;
+    ++_request;
     setState(() => _busy = true);
     var state = 'failed';
     try {
@@ -74,7 +83,16 @@ class _LiveCaptureControlState extends State<LiveCaptureControl> {
     setState(() {
       _state = state;
       _busy = false;
+      if (command == 'start') _elapsed = 0;
     });
+    if (const {'disabled', 'wifiOnly', 'failed'}.contains(state)) {
+      final message = switch (state) {
+        'disabled' => '설정에서 녹음·녹화 기능을 켜 주세요.',
+        'wifiOnly' => 'Wi-Fi에 연결한 뒤 다시 시도해 주세요.',
+        _ => '요청을 처리하지 못했어요. 다시 시도해 주세요.',
+      };
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   @override

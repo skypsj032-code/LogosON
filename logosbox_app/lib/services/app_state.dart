@@ -78,7 +78,7 @@ class AppState extends ChangeNotifier {
     final active = shouldAutoPip(
       session: playback.hasSession, audioOnly: playback.audioOnly,
       playing: playback.isPlaying, ready: value?.isInitialized ?? false,
-      failed: value?.hasError ?? false, completed: value?.isCompleted ?? false,
+      failed: playback.errorMessage != null || (value?.hasError ?? false), completed: value?.isCompleted ?? false,
     );
     if (_reportedVideo == active) return;
     _reportedVideo = active;

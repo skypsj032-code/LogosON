@@ -105,7 +105,7 @@ class LogosWordmark extends StatelessWidget {
   const LogosWordmark({
     super.key,
     this.subtitle = '연세중앙교회',
-    this.title = '로고스박스',
+    this.title = '로고스온',
   });
 
   final String subtitle;

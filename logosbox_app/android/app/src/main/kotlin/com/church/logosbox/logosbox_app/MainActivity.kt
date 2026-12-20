@@ -92,6 +92,10 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val updates = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/saved-media")
+            LiveCaptureService.mediaSaved = { updates.invokeMethod("changed", null) }
+        }
         WatchLink.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/watch")
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -225,6 +229,7 @@ class MainActivity : FlutterActivity() {
         pipBridge?.setMethodCallHandler(null)
         pipBridge = null
         videoPlaying = false
+        if (Build.VERSION.SDK_INT >= 29) LiveCaptureService.mediaSaved = null
         WatchLink.channel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }

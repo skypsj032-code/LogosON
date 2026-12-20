@@ -87,6 +87,7 @@ class LiveCaptureService : Service() {
         alarmToken = null
         job = null
         state = result
+        if (result in setOf("saved", "partial", "recovered")) mediaSaved?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -262,6 +263,7 @@ class LiveCaptureService : Service() {
 
     private class NoBroadcast : Exception()
     internal companion object {
+        var mediaSaved: (() -> Unit)? = null
         private const val OFFICIAL_LIVE = "https://app.yonsei.or.kr/pro/liveurl.php?userid="
         private const val LIMIT = 512L * 1024 * 1024
         private const val CHANNEL = "logoson_live_capture"

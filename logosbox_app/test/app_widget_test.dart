@@ -125,6 +125,10 @@ void main() {
       await tester.pumpWidget(AppStateScope(state: state,
         child: const MaterialApp(home: PlayerScreen())));
       await tester.pumpAndSettle();
+      expect(find.byTooltip('다시 시도'), findsOneWidget);
+      await tester.tap(find.byTooltip('다시 시도'));
+      await tester.pumpAndSettle();
+      expect(state.playback.isLive, live);
       expect(find.textContaining('고급 플레이어'), findsNothing);
       expect(find.text('재생 제스처'), findsNothing);
       expect(find.byTooltip('제스처 끄기'), findsNothing);
@@ -161,6 +165,33 @@ void main() {
     });
   }
 
+  test('Retry preserves CTS source and listening mode', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = _buildTestState(await LocalStore.open());
+    addTearDown(state.dispose);
+    final playback = state.playback;
+    await playback.open(
+      const VideoItem(title: 'CTS', date: '', url: 'https://example.org/live.m3u8'),
+      isLive: true, liveAudioSource: LiveAudioSource.cts, audioOnly: true,
+    );
+    await playback.retry();
+    expect(playback.liveAudioSource, LiveAudioSource.cts);
+    expect(playback.audioOnly, isTrue);
+    expect(playback.position, Duration.zero);
+  });
+
+  test('An older stop cannot clear a newer playback session', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = _buildTestState(await LocalStore.open());
+    addTearDown(state.dispose);
+    final playback = state.playback;
+    await playback.open(const VideoItem(title: 'A', date: '', url: 'https://example.org/a'));
+    final closing = playback.stop();
+    await playback.open(const VideoItem(title: 'B', date: '', url: 'https://example.org/b'));
+    await closing;
+    expect(playback.currentVideo?.title, 'B');
+  });
+
   testWidgets('Phone layout renders tabs, search, sermon browser, and player safely', (
     tester,
   ) async {
@@ -168,6 +199,17 @@ void main() {
     final store = await LocalStore.open();
     final state = _buildTestState(store);
 
+    const channel = MethodChannel('com.church.logosbox/native_engine');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var reads = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'listRecordings') {
+        reads++;
+        return <Object?>[];
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -175,7 +217,7 @@ void main() {
     await tester.pumpWidget(LogosBoxApp(appState: state));
     await tester.pumpAndSettle();
 
-    expect(find.text('로고스박스'), findsOneWidget);
+    expect(find.text('로고스온'), findsOneWidget);
     expect(find.text('방송 중'), findsOneWidget);
     expect(find.text('주일 2부 예배 - 믿음의 역사'), findsOneWidget);
 
@@ -186,6 +228,12 @@ void main() {
     await tester.tap(find.text('보관함'));
     await tester.pumpAndSettle();
     expect(find.text('이어보기 (0)'), findsOneWidget);
+    expect(reads, 1);
+    await tester.tap(find.text('라이브'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('보관함'));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
 
     await tester.tap(find.text('더보기'));
     await tester.pumpAndSettle();
@@ -220,7 +268,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.text('로고스박스'), findsOneWidget);
+    expect(find.text('로고스온'), findsOneWidget);
   });
 
   test('Only active video sessions request automatic PiP', () {

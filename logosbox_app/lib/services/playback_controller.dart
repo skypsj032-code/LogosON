@@ -50,6 +50,10 @@ class PlaybackController extends ChangeNotifier {
     int? startAtMs,
   }) async {
     final op = ++_generation;
+    if (_currentVideo != null) {
+      await persistCurrentProgress();
+      if (op != _generation) return;
+    }
     await _teardownController();
     if (op != _generation) return;
     _currentVideo = video;
@@ -75,15 +79,12 @@ class PlaybackController extends ChangeNotifier {
       _controller = ctrl;
       ctrl.addListener(_onControllerTick);
       await ctrl.initialize();
-      if (op != _generation) {
-        await ctrl.dispose();
-        return;
-      }
+      if (op != _generation) return;
       if (!isLive && startAtMs != null && startAtMs > 1500) {
         await ctrl.seekTo(Duration(milliseconds: startAtMs));
       }
       if (op != _generation) return;
-      await ctrl.setPlaybackSpeed(_speed);
+      if (!isLive) await ctrl.setPlaybackSpeed(_speed);
       if (op != _generation) return;
       await ctrl.play();
       if (op != _generation) return;
@@ -107,12 +108,14 @@ class PlaybackController extends ChangeNotifier {
     final ctrl = _controller;
     if (ctrl == null) return;
     final val = ctrl.value;
-    _isPlaying = val.isPlaying;
+    _isPlaying = val.isPlaying && !val.hasError;
+    if (val.hasError) {
+      _errorMessage ??= '재생 중 연결이 끊어졌습니다. 다시 시도해 주세요.';
+      notifyListeners();
+      return;
+    }
     if (!_loading || val.position > Duration.zero) _position = val.position;
     if (val.duration > Duration.zero) _duration = val.duration;
-    if (val.hasError && _errorMessage == null) {
-      _errorMessage = '재생 중 연결이 끊어졌습니다. 다시 시도해 주세요.';
-    }
     notifyListeners();
   }
 
@@ -123,15 +126,24 @@ class PlaybackController extends ChangeNotifier {
     if (val.duration > Duration.zero) _duration = val.duration;
   }
 
+  Future<void> retry() async {
+    final video = _currentVideo;
+    if (video == null || _loading) return;
+    await open(video, isLive: _isLive, liveAudioSource: _liveAudioSource,
+        audioOnly: _audioOnly, startAtMs: _isLive ? null : _position.inMilliseconds);
+  }
+
   Future<void> togglePlayPause() async {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized) return;
     if (ctrl.value.isPlaying) {
       await ctrl.pause();
+      if (ctrl != _controller) return;
       await persistCurrentProgress();
     } else {
       await ctrl.play();
     }
+    if (ctrl != _controller) return;
     _syncFromController(ctrl);
     notifyListeners();
   }
@@ -144,9 +156,10 @@ class PlaybackController extends ChangeNotifier {
     final clampedMs = target.inMilliseconds.clamp(0, maxMs).toInt();
     final clamped = Duration(milliseconds: clampedMs);
     await ctrl.seekTo(clamped);
+    if (ctrl != _controller) return;
     _position = clamped;
     await persistCurrentProgress();
-    notifyListeners();
+    if (ctrl == _controller) notifyListeners();
   }
 
   Future<void> skipBy(Duration delta) async {
@@ -181,6 +194,7 @@ class PlaybackController extends ChangeNotifier {
     if (video == null || _isLive) return;
     final posMs = _position.inMilliseconds;
     final durMs = _duration.inMilliseconds;
+    if (durMs <= 0) return;
     if (posMs < 2000) return;
     await store.saveResumeRecord(
       ResumeRecord(
@@ -198,9 +212,11 @@ class PlaybackController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
-    _generation++;
+    final op = ++_generation;
     await persistCurrentProgress();
+    if (op != _generation) return;
     await _teardownController();
+    if (op != _generation) return;
     _currentVideo = null;
     _isLive = false;
     _audioOnly = false;
@@ -227,6 +243,7 @@ class PlaybackController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _generation++;
     _resumeTimer?.cancel();
     final ctrl = _controller;
     _controller = null;

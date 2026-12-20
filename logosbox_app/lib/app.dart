@@ -86,11 +86,11 @@ class _MainShellState extends State<MainShell> {
 
     final body = IndexedStack(
       index: _tab,
-      children: const [
-        HomeScreen(),
-        LiveScreen(),
-        LibraryScreen(),
-        MoreScreen(),
+      children: [
+        const HomeScreen(),
+        const LiveScreen(),
+        LibraryScreen(active: _tab == 2),
+        const MoreScreen(),
       ],
     );
 
