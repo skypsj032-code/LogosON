@@ -307,6 +307,68 @@ class PlaybackController extends ChangeNotifier {
   Duration get duration => _duration;
   VideoPlayerController? get controller => _controller;
 
+  Duration? repeatStart, repeatEnd;
+  bool _loopSeeking = false;
+  Timer? _sleep;
+  DateTime? sleepAt;
+  double? _originalVolume;
+  int _sleepId = 0;
+
+  String markRepeat() {
+    if (_isLive || _duration <= Duration.zero) return '다시보기에서 사용할 수 있어요.';
+    if (repeatEnd != null) {
+      repeatStart = repeatEnd = null;
+      notifyListeners();
+      return '구간 반복 해제';
+    }
+    if (repeatStart == null) {
+      repeatStart = _position;
+      notifyListeners();
+      return '반복 시작점을 저장했어요.';
+    }
+    if (_position - repeatStart! < const Duration(seconds:1)) return '시작점보다 1초 이상 뒤에서 눌러 주세요.';
+    repeatEnd = _position;
+    notifyListeners();
+    return 'A–B 구간 반복 중';
+  }
+
+  void _cancelSleep() {
+    _sleepId++;
+    _sleep?.cancel();
+    _sleep = null;
+    sleepAt = null;
+    final volume = _originalVolume;
+    _originalVolume = null;
+    if (volume != null) unawaited(_controller?.setVolume(volume));
+  }
+
+  void sleepAfter(int minutes) {
+    _cancelSleep();
+    final ctrl = _controller;
+    if (minutes > 0 && ctrl != null) {
+      final id = _sleepId;
+      final end = DateTime.now().add(Duration(minutes: minutes));
+      sleepAt = end;
+      _sleep = Timer.periodic(const Duration(seconds: 1), (timer) async {
+        if (id != _sleepId || ctrl != _controller) return;
+        final left = end.difference(DateTime.now()).inMilliseconds;
+        if (left <= 0) {
+          timer.cancel();
+          try { await ctrl.pause(); } finally {
+            if (id == _sleepId) {
+              _cancelSleep();
+              notifyListeners();
+            }
+          }
+        } else if (left <= 15000 && ctrl.value.isPlaying) {
+          _originalVolume ??= ctrl.value.volume;
+          await ctrl.setVolume(_originalVolume! * left / 15000);
+        }
+      });
+    }
+    notifyListeners();
+  }
+
   int get playbackGeneration => _generation;
 
   Future<void> open(
@@ -453,6 +515,16 @@ class PlaybackController extends ChangeNotifier {
     }
     if (!_loading || val.position > Duration.zero) _position = val.position;
     if (val.duration > Duration.zero) _duration = val.duration;
+    if (repeatEnd != null && repeatStart != null && _position >= repeatEnd!) {
+      if (!_loopSeeking) {
+        _loopSeeking = true;
+        final wasPlaying = val.isPlaying || val.isCompleted;
+        unawaited(ctrl.seekTo(repeatStart!).then((_) async {
+          if (ctrl == _controller && wasPlaying && val.isCompleted && repeatEnd != null) await ctrl.play();
+        }).whenComplete(() => _loopSeeking = false));
+      }
+      return;
+    }
     _maybeScheduleAutoplay(val);
     _syncMediaSession();
     notifyListeners();
@@ -659,6 +731,8 @@ class PlaybackController extends ChangeNotifier {
   }
 
   Future<void> _teardownController() async {
+    _cancelSleep();
+    repeatStart = repeatEnd = null;
     _stopQualityUpdates();
     _cancelAutoplayTimer(notify: false);
     _resumeTimer?.cancel();
@@ -676,6 +750,8 @@ class PlaybackController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cancelSleep();
+    repeatStart = repeatEnd = null;
     _stopQualityUpdates();
     _cancelAutoplayTimer(notify: false);
     _generation++;

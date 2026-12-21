@@ -53,6 +53,8 @@ class AndroidLiveController extends VideoPlayerController {
     if (!_closed) await _channel.invokeMethod<void>(name, {'id': _id, ...args});
   }
 
+  Future<void> limitHeight(int height) => _send('quality', {'height':height});
+
   Future<void> visibility(bool hidden, bool audio) async {
     try {
       await _send('visibility', {'hidden': hidden, 'listen': audio});

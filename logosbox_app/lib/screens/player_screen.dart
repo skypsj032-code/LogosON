@@ -28,6 +28,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
   bool _locked = false, _gestures = true, _left = false, _changedLight = false;
   int _jump = 0;
+  int _jumpTotal = 0;
+  DateTime? _lastJump;
+  int _session = -1;
+  double _zoom = 1, _pinchScale = 1;
+  final _touches = <int,Offset>{};
+  double? _pinchDistance;
+  bool _pinching = false;
+  VoidCallback? _releaseSpeed;
+
+  void _endBoost() {
+    _releaseSpeed?.call();
+    _releaseSpeed = null;
+  }
+
+  void _lift(PointerEvent e) {
+    _touches.remove(e.pointer);
+    if (_touches.length < 2) _pinchDistance = null;
+    if (_touches.isEmpty) _endBoost();
+  }
+
   double _vertical = 0;
   bool _centerDrag = false;
   double _seekStart = 0, _seekDelta = 0;
@@ -76,6 +96,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _setFull(bool full) {
+    _endBoost();
+    _touches.clear();
+    _zoom = 1;
     if (!full && _changedLight) unawaited(_light(null));
     setState(() {
       _fullscreen = full;
@@ -91,6 +114,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final playback = AppStateScope.of(context).playback;
+    if (_session != playback.playbackGeneration) {
+      _session = playback.playbackGeneration;
+      _zoom = 1;
+      _lastJump = null;
+      _releaseSpeed = null;
+    }
     if (_controlsPlaying != playback.isPlaying) {
       _controlsPlaying = playback.isPlaying;
       if (!_locked) _showOverlay = true;
@@ -177,6 +206,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _controls?.cancel();
     _hide?.cancel();
     _autoRecordTimer?.cancel();
+    _endBoost();
     unawaited(_orient('leave'));
     super.dispose();
   }
@@ -206,6 +236,48 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted || playback.controller != ctrl) return;
     if (wasPlaying) await ctrl?.play();
     _notice('외부 앱을 열 수 없어요.');
+  }
+
+  Future<void> _tools(AppState state) async {
+    final p = state.playback;
+    final ctrl = p.controller;
+    final source = p.liveAudioSource;
+    _controls?.cancel();
+    await showModalBottomSheet<void>(context: context, isScrollControlled:true, builder: (sheet) =>
+      SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.all(18),child: Column(
+        mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (p.isLive && source != null && state.capabilities.sdkInt >= 29)
+            LiveCaptureControl(source:source),
+          if (!p.isLive && p.duration > Duration.zero)
+            ListTile(leading:const Icon(Icons.repeat), title:Text(p.repeatStart==null?'반복 시작점 A 지정':p.repeatEnd==null?'반복 끝점 B 지정':'구간 반복 해제'),
+              onTap: () {Navigator.pop(sheet);_notice(p.markRepeat());}),
+          if (_zoom > 1)
+            ListTile(title: const Text('원래 크기로'), onTap:(){Navigator.pop(sheet);setState(()=>_zoom=1);}),
+          const Text('취침 타이머 · 마지막 15초 동안 소리가 작아져요'),
+          Wrap(children: [for(final n in [15,30,60,90,0])
+            TextButton(onPressed:(){Navigator.pop(sheet);p.sleepAfter(n);_notice(n==0?'타이머 해제':'$n분 뒤 재생 종료');}, child:Text(n==0?'해제':'$n분'))]),
+          if (!p.audioOnly && ctrl != null) ...[
+            const Text('화질 상한 · 방송에서 제공하는 화질에 따라 달라져요'),
+            Wrap(children:[for(final height in [0,360,480,720,1080])
+              TextButton(child:Text(height==0?'자동':'${height}p'),onPressed:() async {
+                Navigator.pop(sheet);
+                try {
+                  if (ctrl is AndroidLiveController) {
+                    await ctrl.limitHeight(height);
+                  } else if (height == 0) {
+                    await ctrl.selectVideoTrack(null);
+                  } else {
+                    final tracks = (await ctrl.getVideoTracks()).where((t)=>t.height!=null && t.height!<=height).toList()
+                      ..sort((a,b)=>b.height!.compareTo(a.height!));
+                    if (tracks.isEmpty) { _notice('선택 가능한 화질이 없어요.'); return; }
+                    await ctrl.selectVideoTrack(tracks.first);
+                  }
+                  _notice(height==0?'자동 화질':'최대 ${height}p');
+                } catch (_) { _notice('이 영상은 화질을 변경할 수 없어요.'); }
+              })]),
+          ],
+        ]))));
+    if(mounted) _resetTimer();
   }
 
   @override
@@ -252,12 +324,49 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final displayPosMs =
         (_scrubMs?.round() ?? rawPosMs).clamp(0, durMs > 0 ? durMs : 1 << 30).toInt();
 
-    final stage = LayoutBuilder(builder: (context, box) => GestureDetector(
+    final stage = LayoutBuilder(builder: (context, box) => Listener(
+      onPointerDown: (e) {
+        if (_touches.isEmpty) _pinching = false;
+        _touches[e.pointer] = e.localPosition;
+        if (_touches.length == 2 && gestureMode) {
+          _endBoost();
+          _pinching = true;
+          _pinchDistance = (_touches.values.first - _touches.values.last).distance;
+          _pinchScale = _zoom;
+          setState(() => _scrubMs = null);
+        }
+      },
+      onPointerUp: _lift, onPointerCancel: _lift,
+      onPointerMove: (e) {
+        if (!_touches.containsKey(e.pointer)) return;
+        _touches[e.pointer] = e.localPosition;
+        if (_pinching && gestureMode && (_pinchDistance ?? 0) > 1) {
+          _zoom = (_pinchScale * (_touches.values.first - _touches.values.last).distance / _pinchDistance!).clamp(1.0,3.0);
+          _notice('확대 ${(_zoom*100).round()}%');
+        }
+      },
+      child: GestureDetector(
+      onLongPressStart: canSeek ? (_) {
+        if (_pinching) return;
+        final original = playback.speed;
+        _releaseSpeed = () {
+          if (playback.controller == ctrl) unawaited(ctrl.setPlaybackSpeed(original));
+        };
+        unawaited(ctrl.setPlaybackSpeed(2));
+        _notice('2배속');
+      } : null,
+      onLongPressEnd: canSeek ? (_) => _endBoost() : null,
+      onLongPressCancel: canSeek ? _endBoost : null,
       onDoubleTapDown: gestureMode && seekable && !playback.isLive
         ? (d) => _jump = d.localPosition.dx < box.maxWidth/2 ? -10 : 10 : null,
       onDoubleTap: gestureMode && seekable && !playback.isLive ? () {
+        if (_pinching) return;
+        final now = DateTime.now();
+        final again = _lastJump != null && now.difference(_lastJump!).inMilliseconds < 1100 && _jumpTotal.sign == _jump.sign;
+        _jumpTotal = again ? _jumpTotal + _jump : _jump;
+        _lastJump = now;
         playback.skipBy(Duration(seconds: _jump));
-        _notice(_jump < 0 ? '10초 뒤로' : '10초 앞으로');
+        _notice('${_jumpTotal.abs()}초 ${_jump < 0 ? "뒤로" : "앞으로"}');
       } : null,
       key: const ValueKey('playback-stage'),
       behavior: HitTestBehavior.opaque,
@@ -267,6 +376,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _seekDelta = 0;
       } : null,
       onHorizontalDragUpdate: canSeek ? (d) {
+        if (_pinching) return;
         _seekDelta += d.delta.dx / box.maxWidth * durMs.clamp(1, 120000);
         _scrubMs = (_seekStart + _seekDelta).clamp(0.0, durMs.toDouble());
         _notice(formatDurationMs(_scrubMs!.round()));
@@ -276,6 +386,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _resetTimer();
       } : null,
       onHorizontalDragEnd: canSeek ? (_) {
+        if (_pinching) return;
         final target = _scrubMs;
         setState(() => _scrubMs = null);
         _resetTimer();
@@ -293,6 +404,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       } : null,
       onVerticalDragUpdate: allowDrag ? (d) {
+        if (_pinching) return;
         _vertical += d.delta.dy;
         if (_centerDrag || !ready) return;
         if (_left) {
@@ -302,6 +414,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       } : null,
       onVerticalDragEnd: allowDrag ? (d) {
+        if (_pinching) return;
         if (!_centerDrag) return;
         final delta = _vertical + (d.primaryVelocity ?? 0).clamp(-800,800) * .05;
         if (!_fullscreen && delta <= -36) {
@@ -334,7 +447,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   aspectRatio: ctrl.value.aspectRatio > 0
                       ? ctrl.value.aspectRatio
                       : 16 / 9,
-                  child: playbackSurface(ctrl),
+                  child: Transform.scale(scale: _zoom,child: playbackSurface(ctrl)),
                 ),
               )
             else
@@ -500,6 +613,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               ),
+            if (_fullscreen && _showOverlay && !_locked)
+              Positioned(top: 6, left: 58, child: IconButton(
+                tooltip: '재생 도구', icon: const Icon(Icons.tune,color: Colors.white),
+                onPressed: () => _tools(state))),
             if (_fullscreen && _showOverlay)
                   Positioned(top: 6, left: 6, child: IconButton(
                     onPressed: () => _setFull(false),
@@ -564,7 +681,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ],
         ),
       ),
-    ));
+    )));
 
     final header = SizedBox(
       height: 52,
@@ -794,6 +911,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               const SizedBox(height: 12),
             ],
+            if (ready)
+              TextButton.icon(onPressed: () => _tools(state), icon: const Icon(Icons.tune), label: const Text('재생 도구')),
             if (state.capabilities.sdkInt >= 29 && captureSource != null)
               LiveCaptureControl(key: ValueKey(captureSource), source: captureSource),
             if (!playback.isLive && state.capabilities.sdkInt >= 24)

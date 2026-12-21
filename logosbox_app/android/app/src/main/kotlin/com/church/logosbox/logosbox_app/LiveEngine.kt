@@ -116,6 +116,16 @@ internal class LiveEngine(
                         "play" -> player?.play()
                         "pause" -> player?.pause()
                         "volume" -> player?.volume = call.argument<Number>("volume")!!.toFloat().coerceIn(0f,1f)
+                        "quality" -> {
+                            val height = call.argument<Number>("height")?.toInt() ?: 0
+                            val current = player
+                            if (current != null) {
+                                val params = current.trackSelectionParameters.buildUpon()
+                                if (height in setOf(360,480,720,1080)) params.setMaxVideoSize(Int.MAX_VALUE, height)
+                                else params.clearVideoSizeConstraints()
+                                current.trackSelectionParameters = params.build()
+                            }
+                        }
                         "visibility" -> {
                             listen = call.argument<Boolean>("listen") == true
                             hidden = call.argument<Boolean>("hidden") == true
