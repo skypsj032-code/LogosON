@@ -89,7 +89,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     }
   }
 
-  Future<void> _command(String kind, String command) async {
+  Future<void> _command(String kind, String command, [int? extra]) async {
     if (_busy.contains(kind)) return;
     final source = widget.source;
     _revision++;
@@ -97,7 +97,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     var state = 'failed';
     try {
       state = await _channel.invokeMethod<String>('liveCaptureCommand', {
-        'source': source.name, 'command': command, 'kind': kind, 'minutes': _minutes,
+        'source': source.name, 'command': command, 'kind': kind, 'minutes': extra ?? _minutes,
       }) ?? 'failed';
     } on PlatformException {
       // Surface the error below.
@@ -108,9 +108,16 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     _revision++;
     setState(() {
       _busy.remove(kind);
-      _states[kind] = {'state': state};
+      if (extra == null) _states[kind] = {'state': state};
     });
     _schedule();
+    if (extra != null) {
+      await _read();
+      if (!mounted) return;
+      final ok = {'audio','video','reconnecting'}.contains(state);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(ok ? '$extra분 연장했어요.' : '연장할 수 없어요. 최대 180분까지 가능해요.')));
+      return;
+    }
     if (const {'disabled', 'wifiOnly', 'failed'}.contains(state)) {
       final message = switch (state) {
         'disabled' => '설정에서 녹음·녹화 기능을 켜 주세요.',
@@ -140,7 +147,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       isExpanded: true,
       items: [
         for (final n in ({30, 60, 90, 120, 180, _minutes}.toList()..sort()))
-          DropdownMenuItem(value: n, child: Text('다음 녹음·녹화 시간 · $n분')),
+          DropdownMenuItem(value: n, child: Text(n == 180 ? '방송 종료까지 · 최대 180분' : '다음 녹음·녹화 시간 · $n분')),
         const DropdownMenuItem(value: -1, child: Text('직접 입력 (1~180분)…')),
       ],
       onChanged: (value) async {
@@ -188,6 +195,13 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     final recover = row?['canRecover'] == true;
     final elapsed = row?['elapsed'] as int? ?? 0;
     final bytes = row?['bytes'] as int? ?? 0;
+    final left = row?['remaining'] as int?;
+    final extra = row?['extendable'] as int? ?? 0;
+    final gaps = row?['gaps'] as String? ?? '';
+    final free = row?['free'] as int?;
+    final combined = row?['combined'] as int? ?? 0;
+    final estimate = elapsed >= 30 && combined > 0 && free != null
+        ? (free * elapsed / combined / 120).floor() : null;
     final received = bytes > 0 ? '\n수신 ${(bytes / 1048576).toStringAsFixed(1)} MB' : '';
     final audio = kind == 'audio';
     final title = audio ? '녹음' : '녹화';
@@ -225,6 +239,16 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
           label: Text(active ? '$title 중지·저장' : '라이브 $title'),
           style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
         ),
+        if (active && left != null)
+          Text('남은 시간 ${Duration(seconds: left).toString().split('.').first}', textAlign: TextAlign.center),
+        if (active && extra >= 30 && state != 'starting')
+          Wrap(alignment: WrapAlignment.center, children: [
+            for (final n in [30,60]) if (extra >= n)
+              TextButton(onPressed: available ? () => _command(kind,'extend',n) : null, child: Text('+$n분')),
+          ]),
+        if (active && estimate != null)
+          Text('저장 공간 약 $estimate분 분량', textAlign: TextAlign.center),
+        if (gaps.isNotEmpty) Text('수신 불안정 $gaps'),
         if (recover && !active)
           OutlinedButton(
             onPressed: available ? () => _command(kind, 'recover') : null,

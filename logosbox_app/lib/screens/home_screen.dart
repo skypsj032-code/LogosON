@@ -66,9 +66,8 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                       shrinkWrap: true,
                       buildDefaultDragHandles: false,
                       itemCount: draft.length,
-                      onReorder: (oldIndex, newIndex) {
+                      onReorderItem: (oldIndex, newIndex) {
                         setSheetState(() {
-                          if (newIndex > oldIndex) newIndex--;
                           final moved = draft.removeAt(oldIndex);
                           draft.insert(newIndex, moved);
                         });

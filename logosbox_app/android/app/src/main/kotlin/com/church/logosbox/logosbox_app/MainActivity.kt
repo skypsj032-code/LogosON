@@ -440,6 +440,7 @@ class MainActivity : FlutterActivity() {
                     else audioProbes.execute { result.success(LiveAudioPlaylist.resolve(url)) }
                 }
 
+                "captureHistory" -> result.success(getSharedPreferences("capture_history", 0).getString("rows", "[]"))
                 "liveCaptureStatuses" -> {
                     val source = CaptureSource.parse(call.argument<String>("source"))
                     if (source == null || Build.VERSION.SDK_INT < 29) result.success(emptyMap<String, Any>())

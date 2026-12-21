@@ -50,7 +50,6 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
 
   Future<void> _loadSection(YbsSection section, {int page = 1}) async {
     final state = AppStateScope.of(context);
-    if (page == 1) await state.rememberSearch(trimmed);
     setState(() {
       _selectedSection = section;
       _searchQuery = '';
@@ -80,6 +79,7 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
     if (trimmed.isEmpty) return;
     final state = AppStateScope.of(context);
     if (page == 1) await state.rememberSearch(trimmed);
+    if (!mounted) return;
     setState(() {
       _searchQuery = trimmed;
       _selectedSection = null;

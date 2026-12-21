@@ -1,3 +1,4 @@
+import 'capture_history.dart';
 import 'phone_features.dart';
 import 'settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,6 +46,8 @@ class MoreScreen extends StatelessWidget {
                             onTap: () => phonePage(context, 'home')),
                           SanctuaryMenuRow(icon: Icons.settings, title: '플레이어·녹음·다운로드 설정',
                             onTap: () => _push(context, const SettingsScreen())),
+                          SanctuaryMenuRow(icon: Icons.history, title: '녹음·녹화 기록',
+                            onTap: () => _push(context, const CaptureHistory())),
                           SanctuaryMenuRow(icon: Icons.folder_open, title: '파일 관리·다운로드 상태',
                             onTap: () => phonePage(context, 'library')),
                           SanctuaryMenuRow(icon: Icons.alarm, title: '기존 녹화 예약 관리',
