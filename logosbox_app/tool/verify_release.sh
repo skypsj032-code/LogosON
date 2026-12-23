@@ -11,8 +11,8 @@ for n in 1 2 3; do
     exit 1
   fi
 done
-if grep -Fq "Signer #2" <<<"$report"; then
-  echo "ERROR: multiple signers detected:" >&2
+if ! grep -Fxiq "Number of signers: 1" <<<"$report" || grep -Fq "Signer #2" <<<"$report"; then
+  echo "ERROR: expected exactly 1 signer:" >&2
   echo "$report" >&2
   exit 1
 fi
@@ -22,7 +22,7 @@ if grep -Fiq "proof-of-rotation" <<<"$report"; then
   exit 1
 fi
 expected=66280b273e979dda66da5fa96d3d1db9f04fdf075cde35e85ff034a7e1cac1aa
-if ! grep -Fxiq "Signer #1 certificate SHA-256 digest: $expected" <<<"$report"; then
+if ! grep -Eiq "^(Signer #1|V3\.0 Signer:) certificate SHA-256 digest: $expected$" <<<"$report"; then
   echo "ERROR: unexpected signer certificate SHA-256:" >&2
   echo "$report" >&2
   exit 1
