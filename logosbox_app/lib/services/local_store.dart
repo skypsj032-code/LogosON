@@ -19,6 +19,7 @@ class LocalStore {
   static const _kRecentSearches = 'logosbox.recent_searches';
   static const _kResumeMap = 'logosbox.resume_map';
   static const _kGuideFontSize = 'logosbox.guide_font_size';
+  static const _kAmbientPlayerBg = 'logosbox.ambient_player_bg';
   static const _kTrendClient = 'logosbox.trend_client_id';
   static const _kTrendRotatedMs = 'logosbox.trend_client_rotated_ms';
   static const _kHeartbeatDay = 'logosbox.usage_heartbeat_day';
@@ -90,6 +91,12 @@ class LocalStore {
 
   Future<void> saveGuideFontSize(double size) async {
     await _prefs.setDouble(_kGuideFontSize, size.clamp(13.0, 24.0));
+  }
+
+  bool loadAmbientPlayerBg() => _prefs.getBool(_kAmbientPlayerBg) ?? false;
+
+  Future<void> saveAmbientPlayerBg(bool enabled) async {
+    await _prefs.setBool(_kAmbientPlayerBg, enabled);
   }
 
   List<HomeCardSetting> loadHomeLayout() {

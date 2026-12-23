@@ -22,6 +22,7 @@ class AppState extends ChangeNotifier {
     _recentSearches = store.loadRecentSearches();
     _resumeRecords = store.loadResumeMap();
     _guideFontSize = store.loadGuideFontSize();
+    _ambientPlayerBg = store.loadAmbientPlayerBg();
     playback.addListener(_onPlaybackChanged);
   }
 
@@ -36,6 +37,7 @@ class AppState extends ChangeNotifier {
   late List<String> _recentSearches;
   late Map<String, ResumeRecord> _resumeRecords;
   late double _guideFontSize;
+  late bool _ambientPlayerBg;
   NativeCapabilities _capabilities = NativeCapabilities.fallback;
   PlaybackSettings _playbackSettings = const PlaybackSettings();
   String _appVersion = '';
@@ -45,6 +47,14 @@ class AppState extends ChangeNotifier {
   List<String> get recentSearches => List.unmodifiable(_recentSearches);
   Map<String, ResumeRecord> get resumeMap => Map.unmodifiable(_resumeRecords);
   double get guideFontSize => _guideFontSize;
+  bool get ambientPlayerBg => _ambientPlayerBg;
+
+  Future<void> setAmbientPlayerBg(bool enabled) async {
+    if (_ambientPlayerBg == enabled) return;
+    _ambientPlayerBg = enabled;
+    await store.saveAmbientPlayerBg(enabled);
+    notifyListeners();
+  }
   NativeCapabilities get capabilities => _capabilities;
   PlaybackSettings get playbackSettings => _playbackSettings;
   String get appVersion => _appVersion;

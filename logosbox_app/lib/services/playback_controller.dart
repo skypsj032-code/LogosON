@@ -54,6 +54,7 @@ class PlaybackController extends ChangeNotifier {
   int? _autoplaySeconds;
   int _autoplayDismissedGen = -1;
 
+  List<VideoItem> get playlist => List.unmodifiable(_playlist);
   VideoItem? get previousVideo => _isLive ? null : _previousVideo;
   int? get autoplaySeconds => _autoplaySeconds;
   VideoItem? get nextVideo {

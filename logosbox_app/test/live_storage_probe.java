@@ -21,7 +21,10 @@ class LiveStorageProbe {
         System.out.println("PASS: 10 HLS audio selection and fallback cases");
         java.time.ZoneId zone = java.time.ZoneId.of("Asia/Seoul");
         long start = java.time.ZonedDateTime.of(2026,12,20,23,30,0,0,zone).toInstant().toEpochMilli();
-        for (int n : new int[]{15,30,45,60,90,120,180}) assert CapturePlan.valid("church","audio",n);
+        for (int n : new int[]{0,15,30,45,60,90,120,180}) assert CapturePlan.valid("church","audio",n);
+        assert CapturePlan.valid("cts","video",0);
+        assert !CapturePlan.validScheduled("cts","video",0);
+        assert CapturePlan.validScheduled("church","audio",60);
         assert !CapturePlan.valid("cts","video",181);
         assert !CapturePlan.conflicts("video",start,0,120,"audio",start,0,120,zone);
         assert CapturePlan.conflicts("audio",start,0,90,"audio",start+89*60000L,0,30,zone);
