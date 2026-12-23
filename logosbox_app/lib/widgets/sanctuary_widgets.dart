@@ -506,6 +506,7 @@ class VideoPosterCard extends StatelessWidget {
     this.onListen,
     this.onDownloadVideo,
     this.onDownloadAudio,
+    this.onAddToPlaylist,
     this.resume,
     this.compact = false,
   });
@@ -515,6 +516,7 @@ class VideoPosterCard extends StatelessWidget {
   final VoidCallback? onListen;
   final VoidCallback? onDownloadVideo;
   final VoidCallback? onDownloadAudio;
+  final VoidCallback? onAddToPlaylist;
   final ResumeRecord? resume;
   final bool compact;
 
@@ -685,6 +687,29 @@ class VideoPosterCard extends StatelessWidget {
                           ),
                         ),
                     ],
+                  ),
+                ],
+                if (!compact && onAddToPlaylist != null) ...[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onAddToPlaylist,
+                      icon: const Icon(Icons.playlist_add_rounded, size: 17),
+                      label: const Text('재생목록에 추가'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: const StadiumBorder(),
+                        side: BorderSide(color: c.separator),
+                        foregroundColor: c.ink,
+                        textStyle: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ],
