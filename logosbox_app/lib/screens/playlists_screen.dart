@@ -387,8 +387,7 @@ class _PlaylistRow extends StatelessWidget {
                   builder: (dialog) => AlertDialog(
                     title: const Text('재생목록 삭제'),
                     content: Text(
-                      '‘${playlist.name}’ 목록을 삭제할까요?
-목록만 지워지고 원본 영상과 저장 파일은 그대로 남습니다.',
+                      '‘${playlist.name}’ 목록을 삭제할까요?\n목록만 지워지고 원본 영상과 저장 파일은 그대로 남습니다.',
                     ),
                     actions: [
                       TextButton(

@@ -59,8 +59,6 @@ void main() {
         date: v1.date,
         url: v1.url,
         thumbnail: v1.thumbnail,
-        seq: v1.seq,
-        detailUrl: v1.detailUrl,
         positionMs: 120000,
         durationMs: 600000,
         updatedAtMs: 1000,
