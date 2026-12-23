@@ -25,9 +25,73 @@ jobs:
         run: |
           git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - name: Run native and Flutter tests and compile unsigned ARM64 APK
-        run: bash logosbox_app/tool/check_android.sh
-      - uses: actions/upload-artifact@v4
+      - name: Prepare release signing key from GitHub Secrets (when configured)
+        id: signing
+        shell: bash
+        env:
+          LOGOSBOX_KEYSTORE_BASE64: ${{ secrets.LOGOSBOX_KEYSTORE_BASE64 }}
+          LOGOSBOX_KEYSTORE_PASSWORD: ${{ secrets.LOGOSBOX_KEYSTORE_PASSWORD }}
+          LOGOSBOX_KEY_ALIAS: ${{ secrets.LOGOSBOX_KEY_ALIAS }}
+          LOGOSBOX_KEY_PASSWORD: ${{ secrets.LOGOSBOX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "${LOGOSBOX_KEYSTORE_BASE64:-}" ]] || missing+=("LOGOSBOX_KEYSTORE_BASE64")
+          [[ -n "${LOGOSBOX_KEYSTORE_PASSWORD:-}" ]] || missing+=("LOGOSBOX_KEYSTORE_PASSWORD")
+          [[ -n "${LOGOSBOX_KEY_ALIAS:-}" ]] || missing+=("LOGOSBOX_KEY_ALIAS")
+          [[ -n "${LOGOSBOX_KEY_PASSWORD:-}" ]] || missing+=("LOGOSBOX_KEY_PASSWORD")
+          if [[ "${#missing[@]}" -eq 0 ]]; then
+            umask 077
+            ks="$RUNNER_TEMP/logosbox-release.jks"
+            printf '%s' "$LOGOSBOX_KEYSTORE_BASE64" | base64 --decode > "$ks"
+            test -s "$ks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$ks" >> "$GITHUB_OUTPUT"
+            echo "Release signing configured from GitHub Secrets."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            echo "Release signing skipped; missing GitHub Secrets: ${missing[*]}"
+          fi
+      - name: Run native and Flutter tests and compile ARM64 APK
+        shell: bash
+        env:
+          LOGOSBOX_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          LOGOSBOX_KEYSTORE_PASSWORD: ${{ secrets.LOGOSBOX_KEYSTORE_PASSWORD }}
+          LOGOSBOX_KEY_ALIAS: ${{ secrets.LOGOSBOX_KEY_ALIAS }}
+          LOGOSBOX_KEY_PASSWORD: ${{ secrets.LOGOSBOX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          bash logosbox_app/tool/check_android.sh
+          if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then
+            sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+            bin="${BUILD_TOOLS:-$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)}"
+            report="$("$bin/apksigner" verify --verbose --print-certs logosbox_app/build/app/outputs/flutter-apk/app-release.apk)"
+            if grep -Fq "Signer #2" <<<"$report"; then
+              echo "ERROR: multiple signers detected" >&2
+              exit 1
+            fi
+            if grep -Fiq "proof-of-rotation" <<<"$report"; then
+              echo "ERROR: v3 signing rotation/lineage detected" >&2
+              exit 1
+            fi
+            echo "Single-signer verification passed (no Signer #2, no v3 rotation)."
+          fi
+      - name: Clean up temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/logosbox-release.jks"
+      - name: Upload signed ARM64 APK
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: logoson-signed-arm64
+          path: logosbox_app/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload unsigned ARM64 APK
+        if: steps.signing.outputs.signed != 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: logoson-unsigned-arm64
           path: logosbox_app/build/app/outputs/flutter-apk/*.apk
