@@ -504,6 +504,8 @@ class VideoPosterCard extends StatelessWidget {
     required this.video,
     required this.onPlay,
     this.onListen,
+    this.onDownloadVideo,
+    this.onDownloadAudio,
     this.resume,
     this.compact = false,
   });
@@ -511,6 +513,8 @@ class VideoPosterCard extends StatelessWidget {
   final VideoItem video;
   final VoidCallback onPlay;
   final VoidCallback? onListen;
+  final VoidCallback? onDownloadVideo;
+  final VoidCallback? onDownloadAudio;
   final ResumeRecord? resume;
   final bool compact;
 
@@ -631,6 +635,55 @@ class VideoPosterCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                ],
+                if (!compact && (onDownloadVideo != null || onDownloadAudio != null)) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (onDownloadVideo != null)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: onDownloadVideo,
+                            icon: const Icon(Icons.download_rounded, size: 16),
+                            label: const Text('영상 받기'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 34),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: const StadiumBorder(),
+                              side: BorderSide(color: c.separator),
+                              foregroundColor: c.secondary,
+                              textStyle: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (onDownloadVideo != null && onDownloadAudio != null)
+                        const SizedBox(width: 8),
+                      if (onDownloadAudio != null)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: onDownloadAudio,
+                            icon: const Icon(Icons.audiotrack_rounded, size: 16),
+                            label: const Text('음성 받기'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 34),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: const StadiumBorder(),
+                              side: BorderSide(color: c.separator),
+                              foregroundColor: c.secondary,
+                              textStyle: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ],
