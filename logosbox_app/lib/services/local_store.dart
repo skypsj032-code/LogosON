@@ -20,6 +20,7 @@ class LocalStore {
   static const _kResumeMap = 'logosbox.resume_map';
   static const _kGuideFontSize = 'logosbox.guide_font_size';
   static const _kAmbientPlayerBg = 'logosbox.ambient_player_bg';
+  static const _kUserPlaylists = 'logosbox.user_playlists';
   static const _kTrendClient = 'logosbox.trend_client_id';
   static const _kTrendRotatedMs = 'logosbox.trend_client_rotated_ms';
   static const _kHeartbeatDay = 'logosbox.usage_heartbeat_day';
@@ -203,5 +204,31 @@ class LocalStore {
 
   Future<void> clearResumeRecords() async {
     await _prefs.remove(_kResumeMap);
+  }
+
+  List<UserPlaylist> loadUserPlaylists() {
+    final raw = _prefs.getString(_kUserPlaylists);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final result = <UserPlaylist>[];
+      for (final entry in decoded) {
+        if (entry is Map<String, dynamic>) {
+          final parsed = UserPlaylist.fromJson(entry);
+          if (parsed.id.isNotEmpty && parsed.name.isNotEmpty) {
+            result.add(parsed);
+          }
+        }
+      }
+      return List<UserPlaylist>.unmodifiable(result);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveUserPlaylists(List<UserPlaylist> playlists) async {
+    final payload = playlists.map((p) => p.toJson()).toList(growable: false);
+    await _prefs.setString(_kUserPlaylists, jsonEncode(payload));
   }
 }

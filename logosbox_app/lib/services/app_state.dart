@@ -23,6 +23,7 @@ class AppState extends ChangeNotifier {
     _resumeRecords = store.loadResumeMap();
     _guideFontSize = store.loadGuideFontSize();
     _ambientPlayerBg = store.loadAmbientPlayerBg();
+    _userPlaylists = store.loadUserPlaylists().toList();
     playback.addListener(_onPlaybackChanged);
   }
 
@@ -38,6 +39,7 @@ class AppState extends ChangeNotifier {
   late Map<String, ResumeRecord> _resumeRecords;
   late double _guideFontSize;
   late bool _ambientPlayerBg;
+  late List<UserPlaylist> _userPlaylists;
   NativeCapabilities _capabilities = NativeCapabilities.fallback;
   PlaybackSettings _playbackSettings = const PlaybackSettings();
   String _appVersion = '';
@@ -48,6 +50,7 @@ class AppState extends ChangeNotifier {
   Map<String, ResumeRecord> get resumeMap => Map.unmodifiable(_resumeRecords);
   double get guideFontSize => _guideFontSize;
   bool get ambientPlayerBg => _ambientPlayerBg;
+  List<UserPlaylist> get userPlaylists => List.unmodifiable(_userPlaylists);
 
   Future<void> setAmbientPlayerBg(bool enabled) async {
     if (_ambientPlayerBg == enabled) return;
@@ -272,6 +275,99 @@ class AppState extends ChangeNotifier {
     await store.clearResumeRecords();
     _resumeRecords = {};
     notifyListeners();
+  }
+
+  Future<UserPlaylist?> createPlaylist(
+    String name, {
+    VideoItem? initialVideo,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return null;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final playlist = UserPlaylist(
+      id: 'pl_${now}_${_userPlaylists.length}',
+      name: trimmed,
+      videos: initialVideo == null
+          ? const []
+          : List<VideoItem>.unmodifiable([initialVideo]),
+      createdAtMs: now,
+    );
+    _userPlaylists = [playlist, ..._userPlaylists];
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+    return playlist;
+  }
+
+  Future<void> renamePlaylist(String playlistId, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final updated = List<UserPlaylist>.from(_userPlaylists);
+    updated[idx] = updated[idx].copyWith(name: trimmed);
+    _userPlaylists = updated;
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+  }
+
+  Future<void> deletePlaylist(String playlistId) async {
+    final before = _userPlaylists.length;
+    _userPlaylists = _userPlaylists.where((p) => p.id != playlistId).toList();
+    if (_userPlaylists.length == before) return;
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+  }
+
+  Future<void> addVideoToPlaylist(String playlistId, VideoItem video) async {
+    final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final target = _userPlaylists[idx];
+    if (target.containsVideo(video)) return;
+    final updated = List<UserPlaylist>.from(_userPlaylists);
+    updated[idx] = target.copyWith(
+      videos: List<VideoItem>.unmodifiable([...target.videos, video]),
+    );
+    _userPlaylists = updated;
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+  }
+
+  Future<void> removeVideoFromPlaylist(String playlistId, VideoItem video) async {
+    final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final target = _userPlaylists[idx];
+    final nextVideos = target.videos
+        .where(
+          (v) =>
+              v.resumeKey != video.resumeKey &&
+              !(v.url.isNotEmpty && v.url == video.url),
+        )
+        .toList(growable: false);
+    if (nextVideos.length == target.videos.length) return;
+    final updated = List<UserPlaylist>.from(_userPlaylists);
+    updated[idx] = target.copyWith(
+      videos: List<VideoItem>.unmodifiable(nextVideos),
+    );
+    _userPlaylists = updated;
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+  }
+
+  Future<bool> toggleVideoInPlaylist(String playlistId, VideoItem video) async {
+    final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return false;
+    if (_userPlaylists[idx].containsVideo(video)) {
+      await removeVideoFromPlaylist(playlistId, video);
+      return false;
+    }
+    await addVideoToPlaylist(playlistId, video);
+    return true;
+  }
+
+  List<UserPlaylist> playlistsContaining(VideoItem video) {
+    return _userPlaylists
+        .where((p) => p.containsVideo(video))
+        .toList(growable: false);
   }
 
   Future<void> refreshResumeMap() async {

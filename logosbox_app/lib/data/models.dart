@@ -59,6 +59,30 @@ class VideoItem {
       source: source ?? this.source,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'date': date,
+        'url': url,
+        'thumbnail': thumbnail,
+        'seq': seq,
+        'category': category,
+        'detailUrl': detailUrl,
+        'source': source,
+      };
+
+  factory VideoItem.fromJson(Map<String, dynamic> json) {
+    return VideoItem(
+      title: (json['title'] as String?) ?? '',
+      date: (json['date'] as String?) ?? '',
+      url: (json['url'] as String?) ?? '',
+      thumbnail: (json['thumbnail'] as String?) ?? '',
+      seq: (json['seq'] as String?) ?? '',
+      category: (json['category'] as String?) ?? '',
+      detailUrl: (json['detailUrl'] as String?) ?? '',
+      source: (json['source'] as String?) ?? 'logos',
+    );
+  }
 }
 
 @immutable
@@ -465,4 +489,67 @@ class PlaybackSettings {
         backgroundRecord: backgroundRecord ?? this.backgroundRecord,
         hasAnyPref: hasAnyPref ?? this.hasAnyPref,
       );
+}
+
+@immutable
+class UserPlaylist {
+  const UserPlaylist({
+    required this.id,
+    required this.name,
+    required this.videos,
+    required this.createdAtMs,
+  });
+
+  final String id;
+  final String name;
+  final List<VideoItem> videos;
+  final int createdAtMs;
+
+  bool containsVideo(VideoItem video) {
+    return videos.any(
+      (v) =>
+          v.resumeKey == video.resumeKey ||
+          (v.url.isNotEmpty && v.url == video.url),
+    );
+  }
+
+  UserPlaylist copyWith({
+    String? name,
+    List<VideoItem>? videos,
+  }) {
+    return UserPlaylist(
+      id: id,
+      name: name ?? this.name,
+      videos: videos ?? this.videos,
+      createdAtMs: createdAtMs,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'createdAtMs': createdAtMs,
+        'videos': videos.map((v) => v.toJson()).toList(growable: false),
+      };
+
+  factory UserPlaylist.fromJson(Map<String, dynamic> json) {
+    final rawVideos = json['videos'];
+    final parsed = <VideoItem>[];
+    if (rawVideos is List) {
+      for (final item in rawVideos) {
+        if (item is Map<String, dynamic>) {
+          final v = VideoItem.fromJson(item);
+          if (v.url.isNotEmpty && v.title.isNotEmpty) {
+            parsed.add(v);
+          }
+        }
+      }
+    }
+    return UserPlaylist(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      videos: List<VideoItem>.unmodifiable(parsed),
+      createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
+    );
+  }
 }

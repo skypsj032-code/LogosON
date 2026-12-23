@@ -71,6 +71,35 @@ class NativeBridge {
     }
   }
 
+  Future<bool> renameRecording(String uri, String newName) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('renameRecording', {
+            'uri': uri,
+            'name': newName,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> deleteLegacySchedule(int id) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('deleteLegacySchedule', {
+            'id': id,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<PlaybackSettings> getPlaybackSettings() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const PlaybackSettings();
