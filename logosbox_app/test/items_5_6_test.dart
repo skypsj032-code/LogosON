@@ -193,7 +193,11 @@ void main() {
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('더보기'), findsOneWidget);
-    expect(find.byTooltip('더보기 탭'), findsOneWidget);
+    final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(navBar.destinations, hasLength(4));
+    final fourthDest = navBar.destinations[3] as NavigationDestination;
+    expect(fourthDest.label, '더보기');
+    expect(fourthDest.tooltip, '더보기 탭');
     expect(tester.takeException(), isNull);
 
     // Unfolded foldable width (680 x 820) switches to NavigationRail
