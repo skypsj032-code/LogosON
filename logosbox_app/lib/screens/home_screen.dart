@@ -14,6 +14,7 @@ import 'category_browser_screen.dart';
 import 'church_guide_screen.dart';
 import 'phone_features.dart';
 import 'playback_launcher.dart';
+import 'playlists_screen.dart';
 import 'sermon_browser_screen.dart';
 import 'video_search_screen.dart';
 
@@ -1031,7 +1032,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return LayoutBuilder(
       builder: (ctx, constraints) {
-        final wide = constraints.maxWidth >= 700;
+        final wide = constraints.maxWidth >= 600;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1146,6 +1147,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                           onDownloadVideo: () => queueDirectDownload(context, video, audio: false),
                           onDownloadAudio: () => queueDirectDownload(context, video, audio: true),
+                          onAddToPlaylist: () => showAddToPlaylistSheet(context, video),
                         ),
                       ),
                     ),

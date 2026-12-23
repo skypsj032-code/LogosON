@@ -1,5 +1,7 @@
-import 'services/live_engine.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'services/live_engine.dart';
 
 import 'services/app_state.dart';
 import 'theme/logos_theme.dart';
@@ -51,6 +53,12 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
 
+  void _selectTab(int idx) {
+    if (_tab == idx) return;
+    HapticFeedback.selectionClick();
+    setState(() => _tab = idx);
+  }
+
   static const _tabs = [
     (
       label: '홈',
@@ -81,8 +89,9 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
-    final width = MediaQuery.sizeOf(context).width;
-    final isWide = width >= 840;
+    final size = MediaQuery.sizeOf(context);
+    final isWide = size.width >= 600;
+    final isCompactCover = size.width <= 360 || size.height <= 440;
 
     final body = IndexedStack(
       index: _tab,
@@ -101,7 +110,7 @@ class _MainShellState extends State<MainShell> {
           children: [
             NavigationRail(
               selectedIndex: _tab,
-              onDestinationSelected: (idx) => setState(() => _tab = idx),
+              onDestinationSelected: _selectTab,
               labelType: NavigationRailLabelType.all,
               destinations: _tabs
                   .map(
@@ -144,8 +153,9 @@ class _MainShellState extends State<MainShell> {
           border: Border(top: BorderSide(color: c.separator, width: 1)),
         ),
         child: NavigationBar(
+          height: isCompactCover ? 58 : null,
           selectedIndex: _tab,
-          onDestinationSelected: (idx) => setState(() => _tab = idx),
+          onDestinationSelected: _selectTab,
           destinations: _tabs
               .map(
                 (t) => NavigationDestination(

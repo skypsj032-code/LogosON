@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -6,6 +7,23 @@ import '../data/models.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+
+/// Returns the adjacent index when moving by [delta] (-1 prev, +1 next)
+/// inside [section]'s current entry list, or null if unsupported/out of bounds.
+int? churchGuideAdjacentIndex({
+  required ChurchGuideSection section,
+  required int currentIndex,
+  required int totalCount,
+  required int delta,
+}) {
+  if (section == ChurchGuideSection.worship) return null;
+  if (totalCount <= 1 || currentIndex < 0 || currentIndex >= totalCount) {
+    return null;
+  }
+  final next = currentIndex + delta;
+  if (next < 0 || next >= totalCount) return null;
+  return next;
+}
 
 enum ChurchGuideSection {
   bulletins('교회 주보'),
@@ -23,10 +41,12 @@ class ChurchGuideScreen extends StatefulWidget {
     super.key,
     required this.section,
     this.initialEntry,
+    this.initialEntries,
   });
 
   final ChurchGuideSection section;
   final GuideEntry? initialEntry;
+  final List<GuideEntry>? initialEntries;
 
   @override
   State<ChurchGuideScreen> createState() => _ChurchGuideScreenState();
@@ -47,17 +67,67 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
   bool _articleLoading = false;
   String? _articleError;
   List<ArticlePiece> _pieces = const [];
+  double? _dragStartX;
+  double _dragDx = 0;
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialEntries != null) {
+      _entries = widget.initialEntries!;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.initialEntry != null) {
         _openEntry(widget.initialEntry!);
+        if (_entries.isEmpty && widget.section != ChurchGuideSection.worship) {
+          _loadEntriesSilently();
+        }
       } else {
         _loadList();
       }
     });
+  }
+
+  Future<void> _loadEntriesSilently() async {
+    final state = AppStateScope.of(context);
+    try {
+      final res = switch (widget.section) {
+        ChurchGuideSection.bulletins => await state.guideApi.bulletins(1),
+        ChurchGuideSection.news => await state.guideApi.news(1),
+        ChurchGuideSection.newspaper =>
+          await state.guideApi.newspaper(_newsSection, 1),
+        ChurchGuideSection.worship => null,
+      };
+      if (!mounted || res == null) return;
+      setState(() {
+        _entries = res.entries;
+        _hasMore = res.hasMore;
+      });
+    } catch (_) {
+      // Keep current opened entry without disturbing reading.
+    }
+  }
+
+  int _currentEntryIndex() {
+    final opened = _openedEntry;
+    if (opened == null || _entries.isEmpty) return -1;
+    return _entries.indexWhere(
+      (e) =>
+          (opened.id.isNotEmpty && e.id == opened.id) ||
+          (opened.url.isNotEmpty && e.url == opened.url),
+    );
+  }
+
+  void _navigateArticle(int delta) {
+    final target = churchGuideAdjacentIndex(
+      section: widget.section,
+      currentIndex: _currentEntryIndex(),
+      totalCount: _entries.length,
+      delta: delta,
+    );
+    if (target == null) return;
+    HapticFeedback.selectionClick();
+    _openEntry(_entries[target]);
   }
 
   Future<void> _loadList({int page = 1}) async {
@@ -467,7 +537,24 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
 
   Widget _buildArticle(AppState state, LogosColors c) {
     final entry = _openedEntry!;
-    return ListView(
+    final currentIdx = _currentEntryIndex();
+    final prevIdx = churchGuideAdjacentIndex(
+      section: widget.section,
+      currentIndex: currentIdx,
+      totalCount: _entries.length,
+      delta: -1,
+    );
+    final nextIdx = churchGuideAdjacentIndex(
+      section: widget.section,
+      currentIndex: currentIdx,
+      totalCount: _entries.length,
+      delta: 1,
+    );
+    final swipeEnabled =
+        widget.section != ChurchGuideSection.worship && _entries.length > 1;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+
+    final listView = ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Center(
@@ -553,7 +640,89 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
             ),
           ),
         ),
+        if (swipeEnabled && currentIdx >= 0) ...[
+          const SizedBox(height: 14),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: prevIdx == null
+                          ? null
+                          : () => _navigateArticle(-1),
+                      icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                      label: const Text('이전 글'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      '${currentIdx + 1} / ${_entries.length}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.secondary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: nextIdx == null
+                          ? null
+                          : () => _navigateArticle(1),
+                      icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                      label: const Text('다음 글'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
+    );
+
+    if (!swipeEnabled) return listView;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (details) {
+        _dragStartX = details.globalPosition.dx;
+        _dragDx = 0;
+      },
+      onHorizontalDragUpdate: (details) {
+        final startX = _dragStartX;
+        if (startX == null || startX < 36 || startX > screenWidth - 36) return;
+        _dragDx += details.delta.dx;
+      },
+      onHorizontalDragEnd: (details) {
+        final startX = _dragStartX;
+        final dx = _dragDx;
+        _dragStartX = null;
+        _dragDx = 0;
+        if (startX == null || startX < 36 || startX > screenWidth - 36) return;
+        final vx = details.primaryVelocity ?? 0;
+        if (vx < -250 || dx < -64) {
+          _navigateArticle(1);
+        } else if (vx > 250 || dx > 64) {
+          _navigateArticle(-1);
+        }
+      },
+      onHorizontalDragCancel: () {
+        _dragStartX = null;
+        _dragDx = 0;
+      },
+      child: listView,
     );
   }
 }

@@ -11,6 +11,8 @@ import 'live_alarm.dart';
 import 'local_saved_media.dart';
 import 'phone_features.dart';
 import 'playback_launcher.dart';
+import 'playlists_screen.dart';
+import 'rename_recording_dialog.dart';
 
 enum _LibraryFilter {
   all('전체'),
@@ -288,6 +290,21 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ),
                         const SizedBox(height: 12),
                       ],
+                      SanctuaryMenuGroup(
+                        children: [
+                          SanctuaryMenuRow(
+                            icon: Icons.playlist_play_rounded,
+                            title: '재생목록 · ${state.userPlaylists.length}개',
+                            subtitle: '직접 만든 말씀·찬양 목록 열기',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const PlaylistsScreen(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                       SanctuarySegmentBar<_LibraryFilter>(
                         options: _LibraryFilter.values
                             .map((f) => SanctuarySegmentOption(value: f, label: f.label))
@@ -543,6 +560,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       onSelected: (action) async {
                                         if (action == 'deleteSaved') {
                                           await _deleteSaved(row);
+                                          return;
+                                        }
+                                        if (action == 'renameSaved') {
+                                          final rawUri = row['uri']?.toString() ?? '';
+                                          if (rawUri.isEmpty) return;
+                                          final renamed = await showRenameRecordingDialog(
+                                            context,
+                                            uri: rawUri,
+                                            currentName: row['name']?.toString() ?? '저장 파일',
+                                          );
+                                          if (renamed && mounted) _reload();
                                           return;
                                         }
                                         final uri = Uri.tryParse(row['uri']?.toString() ?? '');
