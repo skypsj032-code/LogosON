@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
 int clampScheduledMinutes(int minutes) {
-  return minutes.clamp(1, 360);
+  return minutes.clamp(1, 180);
 }
 
 int legacyRepeatToDaysMask(String? repeat, int weekday) {
@@ -99,7 +99,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
               controller: minutesCtrl,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
-                labelText: '녹화 시간(분)',
+                labelText: '저장 시간(분)',
                 hintText: '예: 60',
                 isDense: true,
                 border: OutlineInputBorder(),

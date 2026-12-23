@@ -165,7 +165,8 @@ void main() {
     expect(clampScheduledMinutes(0), 1);
     expect(clampScheduledMinutes(30), 30);
     expect(clampScheduledMinutes(60), 60);
-    expect(clampScheduledMinutes(500), 360);
+    expect(clampScheduledMinutes(500), 180);
+    expect(clampScheduledMinutes(200), 180);
 
     expect(legacyRepeatToDaysMask('daily', DateTime.monday), 127);
     expect(legacyRepeatToDaysMask('weekly', DateTime.wednesday), 1 << 2);

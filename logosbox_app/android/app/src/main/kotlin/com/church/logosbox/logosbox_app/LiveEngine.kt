@@ -292,6 +292,9 @@ class LivePlaybackNotice : Service() {
         const val ACTION_STOP = "logoson.notice.STOP"
         private var wanted: MediaSession.Token? = null
         private var actionHandler: ((String) -> Unit)? = null
+        // True while a LivePlaybackNotice instance is running as a foreground service.
+        @Volatile private var runningInForeground = false
+        @Volatile private var instance: LivePlaybackNotice? = null
 
         fun show(
             context: Context,
@@ -305,21 +308,31 @@ class LivePlaybackNotice : Service() {
             if (Build.VERSION.SDK_INT < 26) return
             wanted = token
             actionHandler = onAction
-            runCatching {
-                context.startForegroundService(Intent(context, LivePlaybackNotice::class.java)
-                    .putExtra("token", token)
-                    .putExtra("title", title)
-                    .putExtra("subtitle", subtitle)
-                    .putExtra("playing", playing)
-                    .putExtra("allowSeek", allowSeek))
+            val intent = Intent(context, LivePlaybackNotice::class.java)
+                .putExtra("token", token)
+                .putExtra("title", title)
+                .putExtra("subtitle", subtitle)
+                .putExtra("playing", playing)
+                .putExtra("allowSeek", allowSeek)
+            val running = instance
+            if (runningInForeground && running != null) {
+                // Already foreground: refresh in place instead of issuing another
+                // startForegroundService() that must be matched by startForeground().
+                running.mainHandler.post { runCatching { running.refresh(intent) } }
+                return
             }
+            runCatching { context.startForegroundService(intent) }
         }
 
         fun hide(context: Context, token: MediaSession.Token? = null) {
             if (token != null && wanted != null && token != wanted) return
             wanted = null
             actionHandler = null
-            runCatching { context.stopService(Intent(context, LivePlaybackNotice::class.java)) }
+            if (runningInForeground) {
+                runCatching { context.stopService(Intent(context, LivePlaybackNotice::class.java)) }
+            }
+            // If a startForegroundService() is still pending, leave it queued: its
+            // onStartCommand sees wanted == null and calls startForeground() before stopping.
         }
     }
 
@@ -333,6 +346,52 @@ class LivePlaybackNotice : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    internal val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
+    override fun onDestroy() {
+        if (instance === this) {
+            instance = null
+            runningInForeground = false
+        }
+        super.onDestroy()
+    }
+
+    private fun ensureChannel() {
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+            NotificationChannel(CHANNEL, "미디어 재생", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    /** Satisfies the startForegroundService() contract before the service stops itself. */
+    private fun promoteThenStop(startId: Int) {
+        if (!runningInForeground) {
+            runCatching {
+                ensureChannel()
+                val fallback = Notification.Builder(this, CHANNEL)
+                    .setSmallIcon(android.R.drawable.ic_media_play)
+                    .setContentTitle("로고스온")
+                    .build()
+                startForeground(ID, fallback, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            }
+        }
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        runningInForeground = false
+        stopSelf(startId)
+    }
+
+    internal fun refresh(intent: Intent) {
+        if (!runningInForeground) return
+        val token = intent.getParcelableExtra<MediaSession.Token>("token")
+        if (token == null || token != wanted) return
+        runCatching {
+            getSystemService(NotificationManager::class.java)?.notify(ID, buildNotification(intent, token))
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (Build.VERSION.SDK_INT < 26) {
@@ -343,19 +402,30 @@ class LivePlaybackNotice : Service() {
         if (action in setOf(ACTION_PLAY, ACTION_PAUSE, ACTION_REWIND, ACTION_FORWARD, ACTION_STOP)) {
             if (wanted != null) actionHandler?.invoke(action!!)
             if (action == ACTION_STOP) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf(startId)
+                promoteThenStop(startId)
+            } else if (!runningInForeground && wanted == null) {
+                promoteThenStop(startId)
             }
             return START_NOT_STICKY
         }
         val token = intent?.getParcelableExtra<MediaSession.Token>("token")
-        if (token == null || token != wanted) {
-            stopSelf(startId)
+        if (intent == null || token == null || token != wanted) {
+            // The notice was hidden (e.g. playback ended) before this start was delivered.
+            // Still call startForeground() first so Android never raises
+            // ForegroundServiceDidNotStartInTimeException.
+            promoteThenStop(startId)
             return START_NOT_STICKY
         }
         try {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(NotificationChannel(CHANNEL, "미디어 재생", NotificationManager.IMPORTANCE_LOW))
+            ensureChannel()
+            startForeground(ID, buildNotification(intent, token), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            runningInForeground = true
+        } catch (_: RuntimeException) { promoteThenStop(startId) }
+        return START_NOT_STICKY
+    }
+
+    @Suppress("DEPRECATION")
+    private fun buildNotification(intent: Intent, token: MediaSession.Token): Notification {
             val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val playing = intent.getBooleanExtra("playing", true)
@@ -390,15 +460,12 @@ class LivePlaybackNotice : Service() {
             } else {
                 builder.addAction(Notification.Action.Builder(
                     android.R.drawable.ic_menu_close_clear_cancel, "중지", actionIntent(ACTION_STOP, 19825)).build())
-                compactIndices.add(idx++)
             }
             val style = Notification.MediaStyle().setMediaSession(token)
             if (compactIndices.isNotEmpty()) {
                 style.setShowActionsInCompactView(*compactIndices.take(3).toIntArray())
             }
             builder.setStyle(style)
-            startForeground(ID, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        } catch (_: RuntimeException) { stopSelf(startId) }
-        return START_NOT_STICKY
+            return builder.build()
     }
 }

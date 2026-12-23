@@ -30,6 +30,7 @@ internal class MediaControlSession(
     private var positionMs = 0L
     private var speed = 1f
     private var foreground = false
+    private var noticeSignature: String? = null
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -132,8 +133,14 @@ internal class MediaControlSession(
                     .build(),
             )
             if (Build.VERSION.SDK_INT >= 26) {
+                // Only (re)post the foreground notice when it is not showing yet or its
+                // content changed. Re-issuing startForegroundService on every position tick
+                // raced with hide() at playback end and crashed the app (FGS timeout).
+                val signature = listOf(title, live, canSeek).joinToString("|")
                 if (playing) {
+                    if (!foreground || noticeSignature != signature) {
                     foreground = true
+                    noticeSignature = signature
                     LivePlaybackNotice.show(
                         context = context,
                         token = s.sessionToken,
@@ -151,8 +158,10 @@ internal class MediaControlSession(
                             }
                         },
                     )
+                    }
                 } else if (foreground) {
                     foreground = false
+                    noticeSignature = null
                     LivePlaybackNotice.hide(context, s.sessionToken)
                 }
             }
@@ -165,6 +174,7 @@ internal class MediaControlSession(
         currentOwner = ""
         currentTitle = ""
         isPlaying = false
+        noticeSignature = null
         if (foreground) {
             foreground = false
             runCatching { LivePlaybackNotice.hide(context, old?.sessionToken) }

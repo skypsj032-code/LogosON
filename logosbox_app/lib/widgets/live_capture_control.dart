@@ -234,34 +234,14 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       onChanged: (value) async {
         if (value == null) return;
         if (value == -1) {
-          final ctrl = TextEditingController(text: _minutes > 0 ? _minutes.toString() : '60');
+          // The dialog owns and disposes its TextEditingController, so the
+          // controller lives until the exit animation has fully removed it.
           final chosen = await showDialog<int>(
             context: context,
-            builder: (d) => AlertDialog(
-              title: const Text('녹음·녹화 시간 제한 직접 입력'),
-              content: TextField(
-                controller: ctrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: '저장 시간 (기본 제한 없음)',
-                  suffixText: '분',
-                ),
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
-                FilledButton(
-                  onPressed: () {
-                    final parsed = int.tryParse(ctrl.text.trim());
-                    if (parsed != null && parsed >= 1 && parsed <= 180) {
-                      Navigator.pop(d, parsed);
-                    }
-                  },
-                  child: const Text('적용'),
-                ),
-              ],
+            builder: (d) => _DirectMinutesDialog(
+              initialText: _minutes > 0 ? _minutes.toString() : '60',
             ),
           );
-          ctrl.dispose();
           if (chosen != null && mounted) setState(() => _minutes = chosen);
           return;
         }
@@ -340,6 +320,56 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
           liveRegion: !active,
           child: Text(status, textAlign: TextAlign.center),
         ),
+      ],
+    );
+  }
+}
+
+class _DirectMinutesDialog extends StatefulWidget {
+  const _DirectMinutesDialog({required this.initialText});
+  final String initialText;
+
+  @override
+  State<_DirectMinutesDialog> createState() => _DirectMinutesDialogState();
+}
+
+class _DirectMinutesDialogState extends State<_DirectMinutesDialog> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initialText);
+  String? _inputError;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final raw = _ctrl.text.trim();
+    final parsed = raw.isEmpty ? 0 : int.tryParse(raw);
+    if (parsed != null && parsed >= 0 && parsed <= 180) {
+      Navigator.pop(context, parsed);
+    } else {
+      setState(() => _inputError = '1~180 사이의 숫자를 입력해 주세요.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('녹음·녹화 시간 제한 직접 입력'),
+      content: TextField(
+        controller: _ctrl,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          labelText: '저장 시간 (기본 제한 없음)',
+          suffixText: '분',
+          helperText: '1~180분 입력 (비우면 제한 없음)',
+          errorText: _inputError,
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+        FilledButton(onPressed: _apply, child: const Text('적용')),
       ],
     );
   }

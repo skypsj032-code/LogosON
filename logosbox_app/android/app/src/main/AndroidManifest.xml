@@ -17,7 +17,7 @@
     <application
         android:label="로고스온"
         android:name="com.church.recordmod.LogosApp"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@drawable/church_launcher_record">
         <service android:name=".LivePlaybackNotice" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service android:name=".ScheduledAudio" android:exported="false"
@@ -230,7 +230,7 @@
         <activity-alias android:name="com.church.recordmod.IconRecord"
             android:targetActivity="com.church.logosbox.logosbox_app.MainActivity"
             android:enabled="true" android:exported="true"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/church_launcher_record"
             android:label="로고스온">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/logos_shortcuts" />
             <intent-filter>
@@ -242,7 +242,7 @@
         <activity-alias android:name="com.church.recordmod.IconOriginal"
             android:targetActivity="com.church.logosbox.logosbox_app.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@mipmap/ic_launcher_original"
+            android:icon="@drawable/church_launcher_original"
             android:label="로고스온">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/logos_shortcuts" />
             <intent-filter>

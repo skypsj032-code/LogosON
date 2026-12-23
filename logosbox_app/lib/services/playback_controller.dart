@@ -799,6 +799,25 @@ class PlaybackController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Waits until the frame that unmounts the old video surface has finished
+  /// building, so the platform texture is not released while still displayed.
+  /// Falls back after a short timeout so widget tests without frames never hang.
+  Future<void> _waitForUnmountFrame() async {
+    final binding = WidgetsBinding.instance;
+    // Widget tests drive frames manually (fake async), so awaiting endOfFrame
+    // there would hang tests that never pump. Keep the old microtask yield.
+    if (binding.runtimeType.toString().contains('TestWidgetsFlutterBinding')) {
+      await Future<void>.microtask(() {});
+      return;
+    }
+    final done = Completer<void>();
+    binding.addPostFrameCallback((_) {
+      if (!done.isCompleted) done.complete();
+    });
+    binding.scheduleFrame();
+    await done.future.timeout(const Duration(milliseconds: 100), onTimeout: () {});
+  }
+
   Future<void> _teardownController() async {
     _cancelSleep();
     repeatStart = repeatEnd = null;
@@ -813,7 +832,7 @@ class PlaybackController extends ChangeNotifier {
       _controller = null;
       _isPlaying = false;
       if (!_disposed) notifyListeners();
-      await Future<void>.microtask(() {});
+      await _waitForUnmountFrame();
       try {
         await ctrl.dispose();
       } catch (_) {}
