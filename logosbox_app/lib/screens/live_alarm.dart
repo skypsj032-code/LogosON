@@ -1,8 +1,31 @@
 import 'package:flutter/services.dart';
-import 'phone_features.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
+
+int clampScheduledMinutes(int minutes) {
+  const allowed = [15, 30, 45, 60, 90, 120, 180];
+  final clamped = minutes.clamp(15, 180);
+  if (allowed.contains(clamped)) return clamped;
+  var best = allowed.first;
+  var bestDist = (clamped - best).abs();
+  for (final n in allowed) {
+    final dist = (clamped - n).abs();
+    if (dist < bestDist) {
+      best = n;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+int legacyRepeatToDaysMask(String? repeat, int weekday) {
+  return switch (repeat) {
+    'daily' => 127,
+    'weekly' => 1 << ((weekday - 1).clamp(0, 6)),
+    _ => 0,
+  };
+}
 
 Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved = const {}}) async {
   void tell(String text) {
@@ -24,13 +47,18 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
 
   try {
     final play = saved['kind'] == 'play';
+    final isLegacy = saved['legacy'] == true;
+    final legacyId = (saved['legacyId'] as num?)?.toInt();
     if (!context.mounted) return;
     final at = saved['at'] as int?;
     var source = saved['source'] as String? ?? 'church';
     var kind = saved['kind'] as String? ?? 'audio';
-    var minutes = saved['minutes'] as int? ?? 30;
+    var minutes = clampScheduledMinutes((saved['minutes'] as num?)?.toInt() ?? 30);
     const names = ['월', '화', '수', '목', '금', '토', '일'];
-    var days = saved['days'] as int? ?? 0;
+    final atDate = at == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(at);
+    var days = isLegacy
+        ? legacyRepeatToDaysMask(saved['repeat']?.toString(), atDate.weekday)
+        : (saved['days'] as int? ?? 0);
     final failed = saved['restoreFailed'] == true;
     String repeatLabel() => days == 0 ? '한 번' : days == 127 ? '매일' :
         '매주 ${[for (var i = 0; i < 7; i++) if ((days & (1 << i)) != 0) names[i]].join("·")}';
@@ -99,7 +127,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('닫기')),
-            if (saved['id'] != null)
+            if (saved['id'] != null || isLegacy)
               TextButton(onPressed: () => Navigator.pop(dialog, 'cancel'), child: Text(at == null ? '기록 삭제' : '예약 취소')),
             TextButton(onPressed: () => Navigator.pop(dialog, 'set'), child: const Text('시간 선택')),
           ],
@@ -108,8 +136,17 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
     );
     if (op == null || !context.mounted) return;
     if (op == 'cancel') {
-      await send('cancel');
-      tell('목록에서 삭제했어요.');
+      if (isLegacy && legacyId != null) {
+        final deleted = await _bridge.invokeMethod<bool>(
+              'deleteLegacySchedule',
+              {'id': legacyId},
+            ) ??
+            false;
+        tell(deleted ? '기존 예약을 삭제했어요.' : '예약을 삭제하지 못했어요.');
+      } else {
+        await send('cancel');
+        tell('목록에서 삭제했어요.');
+      }
       return;
     }
     final time = await showTimePicker(context: context,
@@ -134,6 +171,9 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
     final reply = await send('set', {'source': source, 'kind': kind,
       'days': days, 'minute': time.hour * 60 + time.minute,
       'title': saved['title'], 'url': saved['url'], 'at': date.millisecondsSinceEpoch, 'minutes': minutes});
+    if (reply['status'] == 'ok' && isLegacy && legacyId != null) {
+      await _bridge.invokeMethod<bool>('deleteLegacySchedule', {'id': legacyId});
+    }
     tell(switch (reply['status']) {
       'ok' => '$label · ${summary()} 예약 완료',
       'conflict' => '같은 종류의 예약과 시간이 겹쳐요. 시작 시간이나 길이를 바꿔 주세요.',
@@ -192,14 +232,8 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
     body: ListView(padding: const EdgeInsets.all(16), children: [
       if (widget.live) OutlinedButton.icon(onPressed: () => edit(), icon: const Icon(Icons.add),
         label: const Text('라이브 녹음·녹화 추가')),
-      if (widget.live) ...[
+      if (widget.live)
         const Text('녹음과 녹화를 같은 시각에 각각 예약할 수 있어요.'),
-        TextButton.icon(
-          onPressed: () => phonePage(context, 'timer'),
-          icon: const Icon(Icons.history),
-          label: const Text('이전 버전에서 등록한 예약 확인'),
-        ),
-      ],
       const Text('말씀·찬양은 플레이어의 알람 버튼에서 추가하세요. 항목을 누르면 변경하거나 취소할 수 있어요.'),
       if (failed) const Text('목록을 불러오지 못했어요.')
       else if (items == null) const LinearProgressIndicator()
@@ -219,7 +253,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
         leading: Icon(audio ? Icons.mic_none : Icons.videocam_outlined),
         title: Text("기존 ${audio ? '녹음' : '녹화'} 예약 · ${row['minutes']}분"),
         subtitle: Text('$whenText · $repeat'),
-        onTap: () => phonePage(context, 'timer'),
+        onTap: () => edit(row),
       );
     }
     final play = row['kind'] == 'play';

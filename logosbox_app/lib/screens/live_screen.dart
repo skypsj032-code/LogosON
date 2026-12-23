@@ -270,7 +270,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                           audioOnly: true,
                                         ),
                                         icon: const Icon(Icons.headphones_rounded),
-                                        label: const Text('음성으로 듣기'),
+                                        label: const Text('듣기 모드'),
                                       ),
                                     ),
                                   ],

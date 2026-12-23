@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'phone_features.dart';
+import 'playlists_screen.dart';
 import 'media_tools.dart';
 import 'scheduled_audio.dart';
 import 'sermon_browser_screen.dart';
@@ -1142,6 +1143,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ],
               ),
             ],
+            if (!playback.isLive && !playback.audioOnly) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => showAddToPlaylistSheet(context, video),
+                  icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                  label: const Text('재생목록에 추가'),
+                  style: OutlinedButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size(0, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (!playback.isLive &&
                 (playback.previousVideo != null || playback.nextVideo != null)) ...[
@@ -1232,7 +1249,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 children: [
                   SizedBox(width: double.infinity, child: OutlinedButton(
                     onPressed: () => queueMedia(context, video),
-                    child: const Text('백그라운드 다운로드'),
+                    child: const Text('영상·음성 받기 (백그라운드)'),
                   )),
                   if (state.capabilities.sdkInt >= 29) ...[
                     const SizedBox(height: 8),

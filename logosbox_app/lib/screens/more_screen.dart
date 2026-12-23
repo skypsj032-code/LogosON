@@ -1,5 +1,7 @@
 import 'capture_history.dart';
-import 'phone_features.dart';
+import 'live_alarm.dart';
+import 'notebook_lm_screen.dart';
+import 'playlists_screen.dart';
 import 'settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,24 +41,41 @@ class MoreScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (state.capabilities.sdkInt >= 24) ...[
-                        const SanctuarySectionHeader(title: '재생 및 저장', compact: true),
-                        SanctuaryMenuGroup(children: [
-                          SanctuaryMenuRow(icon: Icons.home_rounded, title: '기존 로고스박스 홈 열기',
-                            onTap: () => phonePage(context, 'home')),
-                          SanctuaryMenuRow(icon: Icons.settings, title: '플레이어·녹음·다운로드 설정',
-                            onTap: () => _push(context, const SettingsScreen())),
-                          SanctuaryMenuRow(icon: Icons.history, title: '녹음·녹화 기록',
-                            onTap: () => _push(context, const CaptureHistory())),
-                          SanctuaryMenuRow(icon: Icons.folder_open, title: '파일 관리·다운로드 상태',
-                            onTap: () => phonePage(context, 'library')),
-                          SanctuaryMenuRow(icon: Icons.alarm, title: '기존 녹화 예약 관리',
-                            onTap: () => phonePage(context, 'timer')),
-                          SanctuaryMenuRow(icon: Icons.share, title: 'NotebookLM으로 보내기',
-                            onTap: () => phonePage(context, 'notebook')),
-                        ]),
-                        const SizedBox(height: 16),
-                      ],
+                      const SanctuarySectionHeader(title: '재생 및 저장', compact: true),
+                      SanctuaryMenuGroup(children: [
+                        if (state.capabilities.sdkInt >= 24) ...[
+                          SanctuaryMenuRow(
+                            icon: Icons.settings_rounded,
+                            title: '플레이어·녹음·다운로드 설정',
+                            onTap: () => _push(context, const SettingsScreen()),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.history_rounded,
+                            title: '녹음·녹화 기록',
+                            onTap: () => _push(context, const CaptureHistory()),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.alarm_rounded,
+                            title: '녹화·재생 예약 관리',
+                            onTap: () => _push(
+                              context,
+                              ScheduleList(live: state.capabilities.sdkInt >= 29),
+                            ),
+                          ),
+                        ],
+                        SanctuaryMenuRow(
+                          icon: Icons.playlist_play_rounded,
+                          title: '재생목록',
+                          subtitle: '${state.userPlaylists.length}개',
+                          onTap: () => _push(context, const PlaylistsScreen()),
+                        ),
+                        SanctuaryMenuRow(
+                          icon: Icons.auto_stories_rounded,
+                          title: 'NotebookLM으로 보내기',
+                          onTap: () => _push(context, const NotebookLmScreen()),
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
                       const SanctuarySectionHeader(title: '교회 안내', compact: true),
                       SanctuaryMenuGroup(
                         children: [
@@ -232,8 +251,8 @@ class MoreScreen extends StatelessWidget {
                             icon: Icons.verified_outlined,
                             title: '로고스온 통합 앱',
                             subtitle: state.appVersion.isNotEmpty
-                                ? '버전 ${state.appVersion} · A안 따뜻한 성소'
-                                : 'A안 따뜻한 성소',
+                                ? '버전 ${state.appVersion}'
+                                : '로고스온',
                           ),
                           SanctuaryMenuRow(
                             icon: Icons.devices_rounded,
