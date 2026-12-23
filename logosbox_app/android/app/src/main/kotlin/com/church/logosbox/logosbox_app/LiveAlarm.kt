@@ -53,7 +53,7 @@ class LiveAlarm : BroadcastReceiver() {
                     val source = CaptureSource.parse(p.getString("source", null)) ?: return
                     val kind = p.getString("kind", "") ?: return
                     val minutes = p.getInt("minutes", 0)
-                    if (CapturePlan.valid(source.id, kind, minutes))
+                    if (CapturePlan.validScheduled(source.id, kind, minutes))
                         LiveCaptureService.command(context, source, "start", kind, minutes, token)
                     else "failed"
                 }
@@ -170,7 +170,7 @@ class LiveAlarm : BroadcastReceiver() {
                     val title = call.argument<String>("title") ?: ""
                     val valid = if (kind == "play") Uri.parse(url).let {
                         it.scheme in setOf("https","http") && !it.host.isNullOrEmpty()
-                    } else Build.VERSION.SDK_INT >= 29 && CapturePlan.valid(source, kind, minutes)
+                    } else Build.VERSION.SDK_INT >= 29 && CapturePlan.validScheduled(source, kind, minutes)
                     if (!valid || !validTime)
                         return reply("invalid")
                     if (list(c).any { row ->

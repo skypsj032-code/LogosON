@@ -51,7 +51,7 @@ open class LiveCaptureService : Service() {
         val power = getSystemService(PowerManager::class.java) ?: return
         val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LogosOn:LiveCapture")
         lock.setReferenceCounted(false)
-        lock.acquire((minutes + 5L) * 60_000L)
+        lock.acquire(if (minutes <= 0) 12L * 60 * 60_000L else (minutes + 5L) * 60_000L)
         captureLock = lock
         // Each recording owns its lock so stopping audio never releases video.
         @Suppress("DEPRECATION")
@@ -98,7 +98,7 @@ open class LiveCaptureService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "로고스온 라이브 저장", NotificationManager.IMPORTANCE_LOW))
             startForeground(track.id, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            keepCpuAwake(if (intent?.action == "recover") 1 else 180)
+            keepCpuAwake(if (intent?.action == "recover") 1 else intent?.getIntExtra("minutes", 0) ?: 0)
             WatchLink.publish(this, true)
             job = thread(name = "logoson-live-${track.kind}") {
                 val result = try {
@@ -242,7 +242,7 @@ open class LiveCaptureService : Service() {
         var lowSpace = false
         val seen = HashSet<String>()
         try {
-            loop@ while (currentToken != track.discardToken && !stopping && SystemClock.elapsedRealtime() < track.deadline) {
+            loop@ while (currentToken != track.discardToken && !stopping && (track.unlimited || SystemClock.elapsedRealtime() < track.deadline)) {
                 try {
                     if (!com.church.recordmod.AppSettings.wifiAllowed(this)) {
                         if (committed == 0L) return "wifiOnly"
@@ -273,7 +273,7 @@ open class LiveCaptureService : Service() {
                     }
                     var wrote = false
                     for (segment in segments) {
-                        if (currentToken == track.discardToken || stopping || SystemClock.elapsedRealtime() >= track.deadline) break@loop
+                        if (currentToken == track.discardToken || stopping || (!track.unlimited && SystemClock.elapsedRealtime() >= track.deadline)) break@loop
                         if (segment.key() in seen) continue
                         val key = "${source.id}\n${segment.key()}\n${segment.uri()}"
                         val chunk = shared.read(key) { fetch(segment.uri(), 24 * 1024 * 1024).second }
@@ -335,8 +335,8 @@ open class LiveCaptureService : Service() {
                     synchronized(gate) {
                         if (!stopping && currentToken != track.discardToken) track.state = "reconnecting"
                     }
-                    waitToPoll(minOf(1000L * failures, 5000L,
-                        track.deadline - SystemClock.elapsedRealtime()))
+                    val backoff = minOf(1000L * failures, 5000L)
+                    waitToPoll(if (track.unlimited) backoff else minOf(backoff, track.deadline - SystemClock.elapsedRealtime()))
                 } catch (e: IllegalArgumentException) {
                     if (committed == 0L) throw e
                     partial = true
@@ -442,6 +442,7 @@ open class LiveCaptureService : Service() {
             @Volatile var bytes = 0L
             @Volatile var wallStart = 0L
             @Volatile var deadline = 0L
+            @Volatile var unlimited = false
             @Volatile var scheduled = false
             @Volatile var gaps: List<String> = emptyList()
             @Volatile var disconnectedAt = 0L
@@ -511,8 +512,9 @@ open class LiveCaptureService : Service() {
             "elapsed" to (if (activeSource == source && state in busy)
                 (SystemClock.elapsedRealtime() - startedAt) / 1000 else 0L),
             "bytes" to (if (activeSource == source && state in busy) bytes else 0L),
-            "remaining" to ((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L) / 1000L),
-            "extendable" to (if (!scheduled && activeSource == source) 180 - ((deadline - startedAt) / 60000L).toInt() else 0),
+            "unlimited" to (activeSource == source && state in busy && unlimited),
+            "remaining" to (if (unlimited) -1L else (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L) / 1000L),
+            "extendable" to (if (!scheduled && !unlimited && activeSource == source) 180 - ((deadline - startedAt) / 60000L).toInt() else 0),
             "free" to (context.filesDir.usableSpace - audio.bytes - video.bytes - 128L*1024*1024).coerceAtLeast(0L),
             "combined" to (audio.bytes + video.bytes),
             "gaps" to (if (activeSource == source) gaps.joinToString(", ") else ""),
@@ -521,13 +523,13 @@ open class LiveCaptureService : Service() {
         ) }
         fun isBusy(): Boolean = audio.state in busy || video.state in busy || RecordingService.activeNow
         fun busyFor(kind: String?) = select(kind).state in busy || RecordingService.activeNow
-        fun command(context: Context, source: CaptureSource, command: String, kind: String?, minutes: Int = 60, alarmToken: String? = null): String {
+        fun command(context: Context, source: CaptureSource, command: String, kind: String?, minutes: Int = 0, alarmToken: String? = null): String {
             synchronized(gate) {
                 val track = select(kind)
                 with(track) {
                     if (command == "extend") {
                         val now = SystemClock.elapsedRealtime()
-                        if (kind !in setOf("audio","video") || activeSource != source || scheduled ||
+                        if (kind !in setOf("audio","video") || activeSource != source || scheduled || unlimited ||
                             state !in setOf("audio","video","reconnecting") || deadline <= now ||
                             minutes !in setOf(30,60) || deadline + minutes*60000L > startedAt + 180*60000L) return "limit"
                         deadline += minutes*60000L
@@ -551,7 +553,8 @@ open class LiveCaptureService : Service() {
                     watchToken = maxOf(audio.watchToken + 1, video.watchToken + 1, System.currentTimeMillis())
                     startedAt = SystemClock.elapsedRealtime()
                     wallStart = System.currentTimeMillis()
-                    deadline = startedAt + minutes.coerceIn(1,180) * 60000L
+                    unlimited = alarmToken == null && minutes <= 0
+                    deadline = if (unlimited) 0L else startedAt + minutes.coerceIn(1,180) * 60000L
                     scheduled = alarmToken != null
                     gaps = emptyList()
                     disconnectedAt = 0L

@@ -473,7 +473,7 @@ class MainActivity : FlutterActivity() {
                     val command = call.argument<String>("command")
                     val reply = if (source == null || command == null || Build.VERSION.SDK_INT < 29 || isFinishing || isDestroyed) "failed"
                     else try { LiveCaptureService.command(this, source, command, call.argument<String>("kind"),
-                        (call.argument<Int>("minutes") ?: 60).coerceIn(1, 180)) }
+                        (call.argument<Int>("minutes") ?: 0).coerceIn(0, 180)) }
                     catch (_: Exception) { "failed" }
                     result.success(reply)
                 }
