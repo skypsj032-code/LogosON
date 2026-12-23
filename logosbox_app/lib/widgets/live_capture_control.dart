@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../screens/rename_recording_dialog.dart';
 
 class LiveCaptureControl extends StatefulWidget {
   const LiveCaptureControl({super.key, required this.source});
@@ -125,7 +126,51 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
         _ => '요청을 처리하지 못했어요. 다시 시도해 주세요.',
       };
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+      return;
     }
+    if (command == 'stop' &&
+        (state == 'saving' || state == 'saved' || state == 'stopped') &&
+        mounted) {
+      _offerQuickRename(kind);
+    }
+  }
+
+  void _offerQuickRename(String kind) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(kind == 'video' ? '녹화를 저장했어요.' : '녹음을 저장했어요.'),
+          action: SnackBarAction(
+            label: '이름 변경',
+            onPressed: () async {
+              try {
+                final rows = await _channel
+                    .invokeListMethod<Map<Object?, Object?>>('listRecordings');
+                if (!mounted || rows == null || rows.isEmpty) return;
+                final match = rows.firstWhere(
+                  (r) => r['kind'] == kind && r['origin'] == 'recording',
+                  orElse: () => rows.first,
+                );
+                final uri = match['uri']?.toString() ?? '';
+                final name = match['name']?.toString() ?? '';
+                if (uri.isEmpty || !mounted) return;
+                await showRenameRecordingDialog(
+                  context,
+                  uri: uri,
+                  currentName: name,
+                );
+              } on PlatformException {
+                // Ignore if recording is still finalizing.
+              } on MissingPluginException {
+                // Android only.
+              }
+            },
+          ),
+        ),
+      );
   }
 
   @override
@@ -165,7 +210,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
                 controller: ctrl,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: '자동 종료 시간 (1~180분)',
+                  labelText: '저장 시간 (기본 제한 없음)',
                   suffixText: '분',
                 ),
               ),

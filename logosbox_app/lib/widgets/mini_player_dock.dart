@@ -55,6 +55,8 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
     if (video == null) return const SizedBox.shrink();
 
     final c = context.logos;
+    final compactCover = MediaQuery.sizeOf(context).width <= 360;
+    final artSize = compactCover ? 34.0 : 40.0;
     final subtitle = playback.isLive
         ? '실시간 방송'
         : playback.audioOnly
@@ -67,13 +69,13 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
           : playback.audioOnly
               ? Icons.headphones_rounded
               : Icons.play_circle_fill_rounded,
-      size: 40,
+      size: artSize,
     );
 
     final Widget artwork = video.thumbnail.isNotEmpty
         ? SizedBox(
-            width: 40,
-            height: 40,
+            width: artSize,
+            height: artSize,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -81,8 +83,8 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                   borderRadius: BorderRadius.circular(LogosGeometry.iconTileRadius),
                   child: Image.network(
                     video.thumbnail,
-                    width: 40,
-                    height: 40,
+                    width: artSize,
+                    height: artSize,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => fallbackTile,
                   ),
@@ -112,7 +114,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
         : fallbackTile;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: EdgeInsets.fromLTRB(compactCover ? 8 : 12, 0, compactCover ? 8 : 12, 8),
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onVerticalDragUpdate: _onVerticalDragUpdate,
@@ -126,13 +128,13 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
             duration: _dragging ? Duration.zero : const Duration(milliseconds: 180),
             opacity: (1 - (_dragOffset / 120)).clamp(0.45, 1.0),
             child: SanctuaryCard(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: compactCover ? 8 : 12, vertical: 8),
               radius: 16,
               onTap: widget.onOpenPlayer,
               child: Row(
                 children: [
                   artwork,
-                  const SizedBox(width: 11),
+                  SizedBox(width: compactCover ? 8 : 11),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

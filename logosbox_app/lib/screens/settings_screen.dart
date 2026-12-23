@@ -5,7 +5,6 @@ import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'home_screen.dart';
-import 'phone_features.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -322,11 +321,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   final ok = await state.nativeBridge.clearAppLog();
                                   _toast(ok ? '오류 로그를 지웠어요.' : '오류 로그를 지우지 못했어요.');
                                 },
-                              ),
-                              SanctuaryMenuRow(
-                                icon: Icons.settings_applications_outlined,
-                                title: '기존 고급 설정 화면 열기',
-                                onTap: () => phonePage(context, 'settings'),
                               ),
                               SanctuaryMenuRow(
                                 icon: Icons.restart_alt_rounded,

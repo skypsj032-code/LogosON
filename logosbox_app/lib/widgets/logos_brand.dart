@@ -126,7 +126,7 @@ class LogosWordmark extends StatelessWidget {
             Text(
               subtitle,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: c.guideOnCanvas,
                 letterSpacing: -0.1,
