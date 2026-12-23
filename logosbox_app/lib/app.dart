@@ -7,8 +7,12 @@ import 'services/app_state.dart';
 import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
 import 'widgets/mini_player_dock.dart';
+import 'dart:async';
+
+import 'screens/church_guide_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/live_alarm.dart';
 import 'screens/live_screen.dart';
 import 'screens/more_screen.dart';
 import 'screens/playback_launcher.dart';
@@ -51,7 +55,72 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  static const _deepLink = MethodChannel('logoson/deep-link');
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _deepLink.setMethodCallHandler((call) async {
+      if (call.method == 'route' && call.arguments is Map) {
+        _applyRoute(Map<Object?, Object?>.from(call.arguments as Map));
+      }
+      return null;
+    });
+    unawaited(_consumeInitialRoute());
+  }
+
+  Future<void> _consumeInitialRoute() async {
+    try {
+      final raw = await _deepLink.invokeMethod<Object?>('consumePendingRoute');
+      if (!mounted || raw is! Map) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyRoute(Map<Object?, Object?>.from(raw));
+      });
+    } on MissingPluginException {
+      // Non-Android / widget tests.
+    } on PlatformException {
+      // Ignore transient startup channel errors.
+    }
+  }
+
+  void _applyRoute(Map<Object?, Object?> route) {
+    if (!mounted) return;
+    final tab = route['tab']?.toString();
+    switch (tab) {
+      case 'home':
+        setState(() => _tab = 0);
+      case 'live':
+        setState(() => _tab = 1);
+      case 'library':
+        setState(() => _tab = 2);
+      case 'more':
+        setState(() => _tab = 3);
+    }
+    final screen = route['screen']?.toString();
+    if (screen == 'bulletins') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
+        ),
+      );
+    } else if (screen == 'news') {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const ChurchGuideScreen(section: ChurchGuideSection.news),
+        ),
+      );
+    } else if (screen == 'schedules') {
+      setState(() => _tab = 2);
+      unawaited(manageLiveAlarm(context));
+    }
+  }
+
+  @override
+  void dispose() {
+    _deepLink.setMethodCallHandler(null);
+    super.dispose();
+  }
 
   void _selectTab(int idx) {
     if (_tab == idx) return;
@@ -103,8 +172,8 @@ class _MainShellState extends State<MainShell> {
       ],
     );
 
-    if (isWide) {
-      return Scaffold(
+    final Widget shell = isWide
+        ? Scaffold(
         backgroundColor: c.canvas,
         body: Row(
           children: [
@@ -135,10 +204,8 @@ class _MainShellState extends State<MainShell> {
             ),
           ],
         ),
-      );
-    }
-
-    return Scaffold(
+      )
+        : Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -168,6 +235,16 @@ class _MainShellState extends State<MainShell> {
               .toList(growable: false),
         ),
       ),
+    );
+
+    return PopScope<void>(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tab != 0) {
+          setState(() => _tab = 0);
+        }
+      },
+      child: shell,
     );
   }
 }

@@ -7,6 +7,7 @@ import '../data/church_guide_api.dart';
 import '../data/models.dart';
 import '../data/sermon_topics.dart';
 import '../services/app_state.dart';
+import '../services/live_engine.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -110,6 +111,7 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                                 ),
                               ),
                               IconButton(
+                                tooltip: '위로 이동',
                                 onPressed: idx > 0
                                     ? () => setSheetState(() {
                                           final moved = draft.removeAt(idx);
@@ -119,6 +121,7 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                                 icon: const Icon(Icons.arrow_upward_rounded, size: 19),
                               ),
                               IconButton(
+                                tooltip: '아래로 이동',
                                 onPressed: idx < draft.length - 1
                                     ? () => setSheetState(() {
                                           final moved = draft.removeAt(idx);
@@ -341,7 +344,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             label: const Text('홈 편집'),
             style: OutlinedButton.styleFrom(
               backgroundColor: c.surface,
-              minimumSize: const Size(0, 40),
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
           ),
@@ -394,7 +397,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               IconButton(
                 onPressed: () => _loadLive(state),
                 tooltip: '방송 상태 새로고침',
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 padding: EdgeInsets.zero,
                 icon: Icon(Icons.refresh_rounded, size: 20, color: c.secondary),
               ),
@@ -437,7 +440,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                     child: Stack(
+                      fit: StackFit.expand,
                       children: [
+                        if (state.playback.isLive &&
+                            !state.playback.audioOnly &&
+                            state.playback.controller != null &&
+                            state.playback.controller!.value.isInitialized)
+                          FittedBox(
+                            fit: BoxFit.cover,
+                            clipBehavior: Clip.hardEdge,
+                            child: SizedBox(
+                              width: state.playback.controller!.value.size.width > 0
+                                  ? state.playback.controller!.value.size.width
+                                  : 1280,
+                              height: state.playback.controller!.value.size.height > 0
+                                  ? state.playback.controller!.value.size.height
+                                  : 720,
+                              child: playbackSurface(state.playback.controller!),
+                            ),
+                          ),
                         Positioned(
                           left: 12,
                           top: 12,
@@ -464,22 +485,68 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-                        Center(
-                          child: Container(
-                            width: 54,
-                            height: 54,
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.45),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.8),
-                                width: 1.5,
+                        if (!(state.playback.isLive &&
+                            !state.playback.audioOnly &&
+                            state.playback.controller != null &&
+                            state.playback.controller!.value.isInitialized))
+                          Center(
+                            child: Container(
+                              width: 54,
+                              height: 54,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 32,
+                                color: Colors.white,
                               ),
                             ),
-                            child: const Icon(
-                              Icons.play_arrow_rounded,
-                              size: 32,
-                              color: Colors.white,
+                          ),
+                        Positioned(
+                          right: 10,
+                          top: 10,
+                          child: Material(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                              onTap: () {
+                                if (state.playback.isLive && state.playback.hasSession) {
+                                  unawaited(state.playback.stop());
+                                } else {
+                                  unawaited(
+                                    state.playback.open(
+                                      VideoItem(
+                                        title: '연세중앙교회 실시간 방송',
+                                        date: '',
+                                        url: _liveStatus!.url,
+                                        category: '생방송',
+                                      ),
+                                      isLive: true,
+                                      liveAudioSource: LiveAudioSource.church,
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                child: Text(
+                                  state.playback.isLive && state.playback.hasSession
+                                      ? '미리보기 끄기'
+                                      : '미리보기',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -646,7 +713,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

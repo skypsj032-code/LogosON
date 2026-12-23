@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:video_player/video_player.dart';
 
 Widget playbackSurface(VideoPlayerController ctrl) => ctrl is AndroidLiveController
-    ? Texture(textureId: ctrl.surfaceId)
-    : VideoPlayer(ctrl);
+    ? Texture(key: ValueKey(ctrl.surfaceId), textureId: ctrl.surfaceId)
+    : VideoPlayer(ctrl, key: ObjectKey(ctrl));
 
 /// Live-only adapter. The standard plugin remains responsible for VOD and fallback.
 class AndroidLiveController extends VideoPlayerController {

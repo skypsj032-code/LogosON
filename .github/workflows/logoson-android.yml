@@ -53,6 +53,8 @@ jobs:
             echo "keystore_path=" >> "$GITHUB_OUTPUT"
             echo "Release signing skipped; missing GitHub Secrets: ${missing[*]}"
           fi
+      - name: Restore official 5.26.117 launcher icons
+        run: python3 logosbox_app/tool/restore_official_icons.py
       - name: Run native and Flutter tests and compile ARM64 APK
         shell: bash
         env:

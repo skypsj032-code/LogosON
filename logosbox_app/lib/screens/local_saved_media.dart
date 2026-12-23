@@ -757,7 +757,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                         IconButton(
                           onPressed: () => _setFull(!_fullscreen),
                           tooltip: _fullscreen ? '기본 화면' : '전체화면',
-                          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                           padding: EdgeInsets.zero,
                           icon: Icon(
                             _fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,

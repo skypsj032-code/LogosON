@@ -204,6 +204,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                   suffixIcon: _filterQuery.isEmpty
                                       ? null
                                       : IconButton(
+                                          tooltip: '검색어 지우기',
                                           onPressed: () {
                                             _queryCtrl.clear();
                                             setState(() => _filterQuery = '');

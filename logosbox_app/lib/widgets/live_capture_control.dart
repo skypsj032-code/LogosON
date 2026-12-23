@@ -131,11 +131,12 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     if (command == 'stop' &&
         (state == 'saving' || state == 'saved' || state == 'stopped') &&
         mounted) {
-      _offerQuickRename(kind);
+      final stoppedAtSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      _offerQuickRename(kind, stoppedAtSec);
     }
   }
 
-  void _offerQuickRename(String kind) {
+  void _offerQuickRename(String kind, int stoppedAtSec) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger
@@ -147,13 +148,40 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
             label: '이름 변경',
             onPressed: () async {
               try {
-                final rows = await _channel
-                    .invokeListMethod<Map<Object?, Object?>>('listRecordings');
-                if (!mounted || rows == null || rows.isEmpty) return;
-                final match = rows.firstWhere(
-                  (r) => r['kind'] == kind && r['origin'] == 'recording',
-                  orElse: () => rows.first,
-                );
+                Map<Object?, Object?>? match;
+                for (var attempt = 0; attempt < 4; attempt++) {
+                  final rows = await _channel
+                      .invokeListMethod<Map<Object?, Object?>>('listRecordings');
+                  if (!mounted) return;
+                  if (rows != null && rows.isNotEmpty) {
+                    final candidates = rows.where((r) {
+                      if (r['kind'] != kind || r['origin'] != 'recording') return false;
+                      final dateSec = (r['dateSeconds'] as num?)?.toInt() ?? 0;
+                      return dateSec >= stoppedAtSec - 20;
+                    }).toList();
+                    if (candidates.isNotEmpty) {
+                      candidates.sort((a, b) =>
+                          ((b['dateSeconds'] as num?)?.toInt() ?? 0)
+                              .compareTo((a['dateSeconds'] as num?)?.toInt() ?? 0));
+                      match = candidates.first;
+                      break;
+                    }
+                  }
+                  if (attempt < 3) {
+                    await Future<void>.delayed(const Duration(milliseconds: 350));
+                  }
+                }
+                if (!mounted) return;
+                if (match == null) {
+                  ScaffoldMessenger.maybeOf(context)
+                    ?..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(
+                        content: Text('저장 마무리 중이에요. 잠시 후 보관함에서 이름을 변경해 주세요.'),
+                      ),
+                    );
+                  return;
+                }
                 final uri = match['uri']?.toString() ?? '';
                 final name = match['name']?.toString() ?? '';
                 if (uri.isEmpty || !mounted) return;
@@ -163,7 +191,14 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
                   currentName: name,
                 );
               } on PlatformException {
-                // Ignore if recording is still finalizing.
+                if (!mounted) return;
+                ScaffoldMessenger.maybeOf(context)
+                  ?..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(
+                      content: Text('저장 마무리 중이에요. 잠시 후 보관함에서 이름을 변경해 주세요.'),
+                    ),
+                  );
               } on MissingPluginException {
                 // Android only.
               }
@@ -191,11 +226,9 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       value: _minutes,
       isExpanded: true,
       items: [
-        for (final n in ({0, 30, 60, 90, 120, 180, _minutes}.toList()..sort()))
-          DropdownMenuItem(
-            value: n,
-            child: Text(n == 0 ? '시간 제한 없음 (기본)' : '다음 녹음·녹화 시간 · $n분'),
-          ),
+        const DropdownMenuItem(value: 0, child: Text('시간 제한 없음 (기본)')),
+        if (_minutes > 0)
+          DropdownMenuItem(value: _minutes, child: Text('직접 입력 · $_minutes분')),
         const DropdownMenuItem(value: -1, child: Text('직접 입력 (분)…')),
       ],
       onChanged: (value) async {

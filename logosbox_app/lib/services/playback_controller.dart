@@ -13,10 +13,12 @@ class PlaybackController extends ChangeNotifier {
   PlaybackController({
     required this.store,
     this.enableVideoPlugin = true,
+    @visibleForTesting this.controllerBuilder,
   });
 
   final LocalStore store;
   final bool enableVideoPlugin;
+  final VideoPlayerController Function(VideoItem video, bool isLive)? controllerBuilder;
 
   VideoItem? _currentVideo;
   bool _isLive = false;
@@ -39,6 +41,8 @@ class PlaybackController extends ChangeNotifier {
   bool _videoSwitchFailed = false;
   bool get videoSwitchFailed => _videoSwitchFailed;
   int _switchId = 0;
+  bool _disposed = false;
+  bool _openingNext = false;
 
   bool _backgroundAudio = true;
   bool get backgroundAudio => _backgroundAudio;
@@ -48,6 +52,7 @@ class PlaybackController extends ChangeNotifier {
 
   // Playlist / ReplayAutoplay state
   List<VideoItem> _playlist = const [];
+  List<VideoItem> _fallbackPlaylist = const [];
   int _playlistIndex = -1;
   VideoItem? _previousVideo;
   Timer? _autoplayTimer;
@@ -57,16 +62,40 @@ class PlaybackController extends ChangeNotifier {
   List<VideoItem> get playlist => List.unmodifiable(_playlist);
   VideoItem? get previousVideo => _isLive ? null : _previousVideo;
   int? get autoplaySeconds => _autoplaySeconds;
-  VideoItem? get nextVideo {
-    if (_isLive || _currentVideo == null || _playlist.isEmpty || _playlistIndex < 0) {
-      return null;
-    }
-    final currentUrl = _currentVideo!.url;
-    for (var i = _playlistIndex + 1; i < _playlist.length; i++) {
-      final candidate = _playlist[i];
+
+  void setFallbackPlaylist(List<VideoItem> items) {
+    _fallbackPlaylist = List<VideoItem>.unmodifiable(items);
+  }
+
+  VideoItem? _nextInList(List<VideoItem> list, String currentUrl, {int? startAfter}) {
+    if (list.isEmpty) return null;
+    final start = startAfter != null ? startAfter + 1 : 0;
+    for (var i = start; i < list.length; i++) {
+      final candidate = list[i];
       if (_isOnlinePlayable(candidate.url) && candidate.url != currentUrl) {
         return candidate;
       }
+    }
+    return null;
+  }
+
+  VideoItem? get nextVideo {
+    if (_isLive || _currentVideo == null) {
+      return null;
+    }
+    final currentUrl = _currentVideo!.url;
+    if (_playlist.isNotEmpty && _playlistIndex >= 0) {
+      final fromExplicit = _nextInList(_playlist, currentUrl, startAfter: _playlistIndex);
+      if (fromExplicit != null) return fromExplicit;
+    }
+    if (_fallbackPlaylist.isNotEmpty) {
+      final fallbackIdx = _fallbackPlaylist.indexWhere((item) => item.url == currentUrl);
+      final fromFallback = _nextInList(
+        _fallbackPlaylist,
+        currentUrl,
+        startAfter: fallbackIdx >= 0 ? fallbackIdx : null,
+      );
+      if (fromFallback != null) return fromFallback;
     }
     return null;
   }
@@ -201,7 +230,10 @@ class PlaybackController extends ChangeNotifier {
       if (!current() || url == null) return;
       final next = VideoPlayerController.networkUrl(
         Uri.parse(url),
-        videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: true),
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: true,
+          mixWithOthers: false,
+        ),
       );
       pending = next;
       await next.initialize().timeout(const Duration(seconds: 8));
@@ -386,11 +418,13 @@ class PlaybackController extends ChangeNotifier {
     _cancelAutoplayTimer(notify: false);
     final priorVideo = _currentVideo;
     if (priorVideo != null) {
-      await persistCurrentProgress();
-      if (op != _generation) return;
+      try {
+        await persistCurrentProgress();
+      } catch (_) {}
+      if (_disposed || op != _generation) return;
     }
     await _teardownController();
-    if (op != _generation) return;
+    if (_disposed || op != _generation) return;
     _currentVideo = video;
     _isLive = isLive;
     _liveAudioSource = isLive ? liveAudioSource : null;
@@ -402,6 +436,7 @@ class PlaybackController extends ChangeNotifier {
     _duration = Duration.zero;
     if (isLive) {
       _playlist = const [];
+      _fallbackPlaylist = const [];
       _playlistIndex = -1;
       _previousVideo = null;
     } else if (playlist != null) {
@@ -432,21 +467,34 @@ class PlaybackController extends ChangeNotifier {
         videoPlayerOptions: VideoPlayerOptions(
           allowBackgroundPlayback: !kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android,
+          mixWithOthers: false,
         ),
       );
       final uri = Uri.parse(video.url);
-      final native = isLive && liveAudioSource != null && uri.scheme == 'https' &&
-          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-      VideoPlayerController ctrl = native
-          ? AndroidLiveController(uri, liveAudioSource.name, video.title, audioOnly)
-          : standard();
+      final native = controllerBuilder == null &&
+          isLive &&
+          liveAudioSource != null &&
+          uri.scheme == 'https' &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android;
+      VideoPlayerController ctrl = controllerBuilder != null
+          ? controllerBuilder!(video, isLive)
+          : (native
+              ? AndroidLiveController(uri, liveAudioSource.name, video.title, audioOnly)
+              : standard());
       _controller = ctrl;
       try {
         await ctrl.initialize();
       } catch (_) {
-        if (!native || op != _generation) rethrow;
-        await ctrl.dispose();
-        if (op != _generation) return;
+        if (!native || _disposed || op != _generation) rethrow;
+        _controller = null;
+        _isPlaying = false;
+        if (!_disposed) notifyListeners();
+        await Future<void>.microtask(() {});
+        try {
+          await ctrl.dispose();
+        } catch (_) {}
+        if (_disposed || op != _generation) return;
         ctrl = standard();
         _controller = ctrl;
         await ctrl.initialize();
@@ -532,7 +580,9 @@ class PlaybackController extends ChangeNotifier {
   }
 
   void _maybeScheduleAutoplay(VideoPlayerValue val) {
-    if (_isLive || _loading || _errorMessage != null) return;
+    if (_disposed || _isLive || _loading || _openingNext || _errorMessage != null || _controller == null) {
+      return;
+    }
     if (_autoplayDismissedGen == _generation) return;
     final dur = val.duration;
     if (dur <= Duration.zero) return;
@@ -543,10 +593,11 @@ class PlaybackController extends ChangeNotifier {
       return;
     }
     if (_autoplayTimer != null || nextVideo == null) return;
+    final gen = _generation;
     _autoplaySeconds = 10;
     _autoplayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_autoplaySeconds == null || nextVideo == null) {
-        _cancelAutoplayTimer();
+      if (_disposed || gen != _generation || _autoplaySeconds == null || nextVideo == null) {
+        _cancelAutoplayTimer(notify: !_disposed);
         return;
       }
       final left = _autoplaySeconds! - 1;
@@ -555,7 +606,7 @@ class PlaybackController extends ChangeNotifier {
         unawaited(playNext(fromAutoplay: true));
       } else {
         _autoplaySeconds = left;
-        notifyListeners();
+        if (!_disposed) notifyListeners();
       }
     });
   }
@@ -575,15 +626,25 @@ class PlaybackController extends ChangeNotifier {
   }
 
   Future<void> playNext({bool fromAutoplay = false}) async {
+    if (_disposed || _openingNext || _loading) return;
     final target = nextVideo;
     if (target == null) return;
-    await open(
-      target,
-      audioOnly: _audioOnly,
-      playlist: _playlist,
-      fromAutoplay: fromAutoplay,
-      keepPrevious: true,
-    );
+    _openingNext = true;
+    try {
+      final inExplicit = _playlist.any((item) => item.url == target.url);
+      final targetList = inExplicit
+          ? _playlist
+          : (_fallbackPlaylist.isNotEmpty ? _fallbackPlaylist : _playlist);
+      await open(
+        target,
+        audioOnly: _audioOnly,
+        playlist: targetList,
+        fromAutoplay: fromAutoplay,
+        keepPrevious: true,
+      );
+    } finally {
+      _openingNext = false;
+    }
   }
 
   Future<void> playPrevious() async {
@@ -694,33 +755,40 @@ class PlaybackController extends ChangeNotifier {
     final durMs = _duration.inMilliseconds;
     if (durMs <= 0) return;
     if (posMs < 2000) return;
-    await store.saveResumeRecord(
-      ResumeRecord(
-        key: video.resumeKey,
-        title: video.title,
-        url: video.url,
-        date: video.date,
-        thumbnail: video.thumbnail,
-        positionMs: posMs,
-        durationMs: durMs,
-        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-        audioOnly: _audioOnly,
-      ),
-    );
+    try {
+      await store.saveResumeRecord(
+        ResumeRecord(
+          key: video.resumeKey,
+          title: video.title,
+          url: video.url,
+          date: video.date,
+          thumbnail: video.thumbnail,
+          positionMs: posMs,
+          durationMs: durMs,
+          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+          audioOnly: _audioOnly,
+        ),
+      );
+    } catch (_) {
+      // Storage failure must never interrupt playback or track transitions.
+    }
   }
 
   Future<void> stop() async {
     final op = ++_generation;
     _cancelAutoplayTimer(notify: false);
-    await persistCurrentProgress();
-    if (op != _generation) return;
+    try {
+      await persistCurrentProgress();
+    } catch (_) {}
+    if (_disposed || op != _generation) return;
     await _teardownController();
-    if (op != _generation) return;
+    if (_disposed || op != _generation) return;
     _currentVideo = null;
     _isLive = false;
     _liveAudioSource = null;
     _audioOnly = false;
     _playlist = const [];
+    _fallbackPlaylist = const [];
     _playlistIndex = -1;
     _previousVideo = null;
     _loading = false;
@@ -728,7 +796,7 @@ class PlaybackController extends ChangeNotifier {
     _errorMessage = null;
     _position = Duration.zero;
     _duration = Duration.zero;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> _teardownController() async {
@@ -740,17 +808,23 @@ class PlaybackController extends ChangeNotifier {
     _resumeTimer = null;
     unawaited(_clearMediaSession());
     final ctrl = _controller;
-    _controller = null;
     if (ctrl != null) {
       ctrl.removeListener(_onControllerTick);
+      _controller = null;
+      _isPlaying = false;
+      if (!_disposed) notifyListeners();
+      await Future<void>.microtask(() {});
       try {
         await ctrl.dispose();
       } catch (_) {}
+    } else {
+      _isPlaying = false;
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _cancelSleep();
     repeatStart = repeatEnd = null;
     _stopQualityUpdates();

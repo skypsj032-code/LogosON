@@ -2,6 +2,7 @@ package com.church.logosbox.logosbox_app
 
 import android.app.PictureInPictureParams
 import com.church.recordmod.PhoneFeatures
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -15,9 +16,36 @@ class MainActivity : FlutterActivity() {
     private var liveEngine: LiveEngine? = null
     private var mediaControl: MediaControlSession? = null
     private var pipBridge: MethodChannel? = null
+    private var deepLinkChannel: MethodChannel? = null
+    private var pendingRoute: Map<String, String>? = null
     private var videoPlaying = false
     private var pipVisible = false
     private var pendingPipExit: Runnable? = null
+
+    private fun extractRoute(intent: Intent?): Map<String, String>? {
+        if (intent == null) return null
+        val tab = intent.getStringExtra("open_tab")?.trim().orEmpty()
+        val screen = intent.getStringExtra("open_screen")?.trim().orEmpty()
+        if (tab.isEmpty() && screen.isEmpty()) return null
+        val map = mutableMapOf<String, String>()
+        if (tab.isNotEmpty()) map["tab"] = tab
+        if (screen.isNotEmpty()) map["screen"] = screen
+        intent.removeExtra("open_tab")
+        intent.removeExtra("open_screen")
+        return map
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = extractRoute(intent) ?: return
+        val ch = deepLinkChannel
+        if (ch != null) {
+            ch.invokeMethod("route", route)
+        } else {
+            pendingRoute = route
+        }
+    }
 
     @android.annotation.TargetApi(26)
     private fun pipParams(): PictureInPictureParams {
@@ -137,6 +165,18 @@ class MainActivity : FlutterActivity() {
             LiveCaptureService.mediaSaved = { updates.invokeMethod("changed", null) }
         }
         WatchLink.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/watch")
+        pendingRoute = extractRoute(intent) ?: pendingRoute
+        deepLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/deep-link").also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                if (call.method == "consumePendingRoute") {
+                    val route = pendingRoute
+                    pendingRoute = null
+                    result.success(route)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,
@@ -458,6 +498,42 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "listDownloadQueue" -> {
+                    val app = applicationContext
+                    queries.execute {
+                        try { result.success(PhoneFeatures.downloadQueue(app)) }
+                        catch (_: Exception) { result.success(emptyList<Map<String, Any>>()) }
+                    }
+                }
+
+                "retryDownload" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    val app = applicationContext
+                    queries.execute {
+                        try { result.success(PhoneFeatures.retryDownload(app, id)) }
+                        catch (_: Exception) { result.success("다시 시도하지 못했어요.") }
+                    }
+                }
+
+                "cancelDownload" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    val app = applicationContext
+                    queries.execute {
+                        try {
+                            PhoneFeatures.cancelDownload(app, id)
+                            result.success(true)
+                        } catch (_: Exception) { result.success(false) }
+                    }
+                }
+
+                "resumeDownloads" -> {
+                    val app = applicationContext
+                    queries.execute {
+                        try { result.success(PhoneFeatures.resumeDownloads(app)) }
+                        catch (_: Exception) { result.success("다운로드를 시작하지 못했어요.") }
+                    }
+                }
+
                 "liveAudioPlaylist" -> {
                     val url = call.argument<String>("url")
                     if (url == null) result.success(null)
@@ -517,6 +593,8 @@ class MainActivity : FlutterActivity() {
         orientPlayer("leave")
         pipBridge?.setMethodCallHandler(null)
         pipBridge = null
+        deepLinkChannel?.setMethodCallHandler(null)
+        deepLinkChannel = null
         videoPlaying = false
         if (Build.VERSION.SDK_INT >= 29) LiveCaptureService.mediaSaved = null
         WatchLink.channel = null

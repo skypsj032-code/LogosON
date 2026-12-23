@@ -1,3 +1,5 @@
+// ignore: deprecated_member_use
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
 import 'logos_tokens.dart';
@@ -44,6 +46,12 @@ abstract final class LogosTheme {
       scaffoldBackgroundColor: colors.canvas,
       canvasColor: colors.canvas,
       textTheme: baseText,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       extensions: [colors],
       dividerTheme: DividerThemeData(
         color: colors.separator,
@@ -64,7 +72,7 @@ abstract final class LogosTheme {
         style: FilledButton.styleFrom(
           backgroundColor: colors.primaryFill,
           foregroundColor: Colors.white,
-          minimumSize: const Size(0, 46),
+          minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
@@ -80,7 +88,7 @@ abstract final class LogosTheme {
         style: OutlinedButton.styleFrom(
           backgroundColor: colors.surfaceMuted,
           foregroundColor: colors.ink,
-          minimumSize: const Size(0, 46),
+          minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           side: BorderSide(color: colors.cardBorder),
           shape: RoundedRectangleBorder(
@@ -96,7 +104,7 @@ abstract final class LogosTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: colors.accent,
-          minimumSize: const Size(40, 40),
+          minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
           ),

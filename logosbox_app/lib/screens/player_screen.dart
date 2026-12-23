@@ -152,6 +152,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final items = <VideoItem>[
           for (final section in feed.sections) ...section.videos,
         ];
+        state.playback.setFallbackPlaylist(items);
         setState(() {
           _fallbackVideos = items;
           _loadingFallback = false;
@@ -289,7 +290,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   if (related.length > 6 && !_relatedExpanded)
                     OutlinedButton(
                       onPressed: () => setState(() => _relatedExpanded = true),
-                      child: const Text('더 보기'),
+                      child: const Text('관련 영상 더 보기'),
                     )
                   else
                     OutlinedButton(
@@ -298,7 +299,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           builder: (_) => const SermonBrowserScreen(),
                         ),
                       ),
-                      child: const Text('더 보기'),
+                      child: const Text('예배 다시보기 열기'),
                     ),
                 ],
               ],
@@ -874,8 +875,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ? '기본 화면'
                             : '전체화면',
                         constraints: const BoxConstraints(
-                          minWidth: 36,
-                          minHeight: 36,
+                          minWidth: 48,
+                          minHeight: 48,
                         ),
                         padding: EdgeInsets.zero,
                         icon: Icon(
@@ -993,7 +994,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             onPressed: () => _cycleSpeed(state),
             style: TextButton.styleFrom(
               foregroundColor: Colors.white,
-              minimumSize: const Size(48, 36),
+              minimumSize: const Size(48, 48),
             ),
             child: Text(
               '${playback.speed.toStringAsFixed(playback.speed == 1.0 || playback.speed == 2.0 ? 1 : 2)}x',

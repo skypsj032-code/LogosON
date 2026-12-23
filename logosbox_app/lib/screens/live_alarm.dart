@@ -4,19 +4,7 @@ import 'package:material_ui/material_ui.dart';
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
 int clampScheduledMinutes(int minutes) {
-  const allowed = [15, 30, 45, 60, 90, 120, 180];
-  final clamped = minutes.clamp(15, 180);
-  if (allowed.contains(clamped)) return clamped;
-  var best = allowed.first;
-  var bestDist = (clamped - best).abs();
-  for (final n in allowed) {
-    final dist = (clamped - n).abs();
-    if (dist < bestDist) {
-      best = n;
-      bestDist = dist;
-    }
-  }
-  return best;
+  return minutes.clamp(1, 360);
 }
 
 int legacyRepeatToDaysMask(String? repeat, int weekday) {
@@ -53,7 +41,8 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
     final at = saved['at'] as int?;
     var source = saved['source'] as String? ?? 'church';
     var kind = saved['kind'] as String? ?? 'audio';
-    var minutes = clampScheduledMinutes((saved['minutes'] as num?)?.toInt() ?? 30);
+    var minutes = clampScheduledMinutes((saved['minutes'] as num?)?.toInt() ?? 60);
+    final minutesCtrl = TextEditingController(text: minutes.toString());
     const names = ['월', '화', '수', '목', '금', '토', '일'];
     final atDate = at == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(at);
     var days = isLegacy
@@ -81,7 +70,9 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
       '' || null => '',
       _ => '저장하지 못했어요. 방송 상태와 저장 공간을 확인해 주세요.',
     };
-    final op = await showDialog<String>(
+    String? op;
+    try {
+      op = await showDialog<String>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (_, update) {
         return AlertDialog(
@@ -103,11 +94,23 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
                 ChoiceChip(label: Text(mode == 'audio' ? '녹음' : '녹화'),
                   selected: kind == mode, onSelected: (_) => update(() => kind = mode)),
             ]),
-            Wrap(spacing: 6, children: [
-              for (final n in [15,30,45,60,90,120,180])
-                ChoiceChip(label: Text('$n분'), selected: minutes == n,
-                  onSelected: (_) => update(() => minutes = n)),
-            ]),
+            const SizedBox(height: 8),
+            TextField(
+              controller: minutesCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: '녹화 시간(분)',
+                hintText: '예: 60',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (raw) {
+                final parsed = int.tryParse(raw.trim());
+                if (parsed != null && parsed > 0) {
+                  minutes = clampScheduledMinutes(parsed);
+                }
+              },
+            ),
             const SizedBox(height: 12),
             ],
             Text('반복 · ${repeatLabel()}'),
@@ -134,6 +137,13 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
         );
       }),
     );
+      final parsedMinutes = int.tryParse(minutesCtrl.text.trim());
+      if (parsedMinutes != null) {
+        minutes = clampScheduledMinutes(parsedMinutes);
+      }
+    } finally {
+      minutesCtrl.dispose();
+    }
     if (op == null || !context.mounted) return;
     if (op == 'cancel') {
       if (isLegacy && legacyId != null) {

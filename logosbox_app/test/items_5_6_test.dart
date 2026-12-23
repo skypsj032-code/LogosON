@@ -162,10 +162,10 @@ void main() {
     expect(text, contains('2. 수요 예배'));
     expect(formatNotebookLmExport(const []), isEmpty);
 
-    expect(clampScheduledMinutes(5), 15);
-    expect(clampScheduledMinutes(240), 180);
+    expect(clampScheduledMinutes(0), 1);
+    expect(clampScheduledMinutes(30), 30);
     expect(clampScheduledMinutes(60), 60);
-    expect(clampScheduledMinutes(50), 45);
+    expect(clampScheduledMinutes(500), 360);
 
     expect(legacyRepeatToDaysMask('daily', DateTime.monday), 127);
     expect(legacyRepeatToDaysMask('weekly', DateTime.wednesday), 1 << 2);

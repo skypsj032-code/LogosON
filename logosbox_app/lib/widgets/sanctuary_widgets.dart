@@ -161,7 +161,7 @@ class SanctuarySectionHeader extends StatelessWidget {
               onTap: onAction,
               borderRadius: BorderRadius.circular(10),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
+                constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                   child: Row(
@@ -214,7 +214,7 @@ class SanctuarySegmentBar<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     return Container(
-      height: 42,
+      height: 48,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.surfaceMuted,
@@ -481,7 +481,7 @@ class SanctuaryFilterChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
           child: Text(
             label,
             maxLines: 1,
@@ -620,7 +620,7 @@ class VideoPosterCard extends StatelessWidget {
                           icon: const Icon(Icons.play_circle_outline_rounded, size: 17),
                           label: const Text('영상 보기'),
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 38),
+                            minimumSize: const Size(0, 48),
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                           ),
                         ),
@@ -632,7 +632,7 @@ class VideoPosterCard extends StatelessWidget {
                           icon: const Icon(Icons.headphones_rounded, size: 17),
                           label: const Text('듣기 모드'),
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 38),
+                            minimumSize: const Size(0, 48),
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                           ),
                         ),
@@ -651,7 +651,7 @@ class VideoPosterCard extends StatelessWidget {
                             icon: const Icon(Icons.download_rounded, size: 16),
                             label: const Text('영상 받기'),
                             style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 34),
+                              minimumSize: const Size(0, 48),
                               tapTargetSize: MaterialTapTargetSize.padded,
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               shape: const StadiumBorder(),
@@ -673,7 +673,7 @@ class VideoPosterCard extends StatelessWidget {
                             icon: const Icon(Icons.audiotrack_rounded, size: 16),
                             label: const Text('음성 받기'),
                             style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 34),
+                              minimumSize: const Size(0, 48),
                               tapTargetSize: MaterialTapTargetSize.padded,
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               shape: const StadiumBorder(),

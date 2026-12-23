@@ -32,12 +32,28 @@ public final class ShortcutActivity extends Activity {
         finish();
     }
 
+    private Intent flutterLaunchIntent() {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            return launch;
+        }
+        return new Intent(this, MobileHomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    }
+
     private void openLive() {
-        LogosMotion.start(this, new Intent(this, MobileHomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("open_tab", "live"));
+        LogosMotion.start(this, flutterLaunchIntent().putExtra("open_tab", "live"));
     }
 
     private void guide(String screen) {
+        String flutterScreen = ChurchGuideActivity.NEWS.equals(screen) ? "news" : "bulletins";
+        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("open_screen", flutterScreen);
+            LogosMotion.start(this, launch);
+            return;
+        }
         LogosMotion.start(this, new Intent(this, ChurchGuideActivity.class).putExtra(ChurchGuideActivity.EXTRA_SCREEN, screen));
     }
 }

@@ -124,6 +124,14 @@ public class ChurchQuickWidget extends AppWidgetProvider {
         if(tab!=null)i.putExtra("open_tab",tab);
         return PendingIntent.getActivity(c,request,i,flags());
     }
+    private static PendingIntent openFlutter(Context c,Class<?> fallbackActivity,int request,String tab,String screen){
+        Intent launch=c.getPackageManager()!=null?c.getPackageManager().getLaunchIntentForPackage(c.getPackageName()):null;
+        Intent i=launch!=null?new Intent(launch):new Intent(c,fallbackActivity);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if(tab!=null)i.putExtra("open_tab",tab);
+        if(screen!=null)i.putExtra("open_screen",screen);
+        return PendingIntent.getActivity(c,request,i,flags());
+    }
     private static int res(Context c,String name,String type){
         return c.getResources().getIdentifier(name,type,c.getPackageName());
     }
@@ -131,9 +139,9 @@ public class ChurchQuickWidget extends AppWidgetProvider {
         RemoteViews v=new RemoteViews(c.getPackageName(),res(c,variant.layout,"layout"));
         if(variant!=Variant.RECORDING){
             v.setOnClickPendingIntent(res(c,"church_widget_live","id"),
-                open(c,MobileHomeActivity.class,610,"live"));
+                openFlutter(c,MobileHomeActivity.class,610,"live",null));
             v.setOnClickPendingIntent(res(c,"church_widget_library","id"),
-                open(c,RecordingLibraryActivity.class,617,null));
+                openFlutter(c,RecordingLibraryActivity.class,617,"library",null));
         }
         if(variant==Variant.WATCH){
             String check=watchCheck;
@@ -148,7 +156,7 @@ public class ChurchQuickWidget extends AppWidgetProvider {
             return v;
         }
         v.setOnClickPendingIntent(res(c,"church_widget_header","id"),
-            open(c,MobileHomeActivity.class,615,null));
+            openFlutter(c,MobileHomeActivity.class,615,"home",null));
         boolean active=RecordingService.activeNow;
         boolean ending=active&&RecordingService.finishingNow;
         long token=active?RecordingService.captureToken():0;
@@ -161,7 +169,7 @@ public class ChurchQuickWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(res(c,"church_widget_discard","id"),
             token!=0&&!ending?RecordingDiscardActivity.confirmationAction(c,token):null);
         v.setOnClickPendingIntent(res(c,"church_widget_schedules","id"),
-            open(c,RecordingScheduleActivity.class,614,null));
+            openFlutter(c,RecordingScheduleActivity.class,614,"library","schedules"));
         v.setOnClickPendingIntent(res(c,"church_widget_duration","id"),
             open(c,WidgetDurationActivity.class,616,null));
         v.setViewVisibility(res(c,"church_widget_idle_actions","id"),active?View.GONE:View.VISIBLE);

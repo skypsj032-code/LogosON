@@ -2,9 +2,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'dart:async';
+
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import 'phone_features.dart';
 
 @immutable
 class NotebookExportItem {
@@ -43,8 +46,45 @@ class NotebookLmScreen extends StatefulWidget {
 }
 
 class _NotebookLmScreenState extends State<NotebookLmScreen> {
+  static const int _notebookMaxBytes = 200 * 1024 * 1024;
   final Set<String> _selectedIds = <String>{};
   final List<NotebookExportItem> _customItems = <NotebookExportItem>[];
+  List<Map<Object?, Object?>> _savedFiles = const [];
+  bool _loadedSaved = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loadedSaved) {
+      _loadedSaved = true;
+      unawaited(_loadSavedFiles());
+    }
+  }
+
+  Future<void> _loadSavedFiles() async {
+    final state = AppStateScope.of(context);
+    if (state.capabilities.sdkInt < 29) return;
+    try {
+      final rows = await state.nativeBridge.listRecordings();
+      if (!mounted) return;
+      setState(() => _savedFiles = rows ?? const []);
+    } catch (_) {
+      // Non-Android / unavailable.
+    }
+  }
+
+  Future<void> _sendSavedFile(Map<Object?, Object?> row) async {
+    final rawUri = row['uri']?.toString() ?? '';
+    final uri = Uri.tryParse(rawUri);
+    if (uri == null || uri.scheme != 'content') return;
+    final name = row['name']?.toString() ?? '저장 파일';
+    await phonePage(
+      context,
+      'notebookSaved',
+      uri: uri,
+      title: name,
+    );
+  }
 
   List<NotebookExportItem> _collectItems(AppState state) {
     final seen = <String>{};
@@ -366,6 +406,70 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
                               ],
                             ),
                           ),
+                        if (_savedFiles.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          SanctuarySectionHeader(
+                            title: '저장된 파일 바로 보내기 (${_savedFiles.length})',
+                            compact: true,
+                          ),
+                          SanctuaryCard(
+                            padding: EdgeInsets.zero,
+                            child: Column(
+                              children: [
+                                for (var i = 0; i < _savedFiles.length; i++) ...[
+                                  Builder(
+                                    builder: (context) {
+                                      final row = _savedFiles[i];
+                                      final name = row['name']?.toString() ?? '저장 파일';
+                                      final bytes = (row['bytes'] as num?)?.toInt() ?? 0;
+                                      final mb = (bytes / 1048576).toStringAsFixed(1);
+                                      final overLimit = bytes > _notebookMaxBytes;
+                                      final isVideo = row['kind'] == 'video';
+                                      return ListTile(
+                                        leading: Icon(
+                                          isVideo ? Icons.videocam_outlined : Icons.headphones_outlined,
+                                          color: c.accent,
+                                        ),
+                                        title: Text(
+                                          name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          overLimit
+                                              ? '$mb MB · 200MB 초과 (음성 추출·분할 전송 안내)'
+                                              : isVideo
+                                                  ? '$mb MB · 음성 추출 후 NotebookLM 전송'
+                                                  : '$mb MB · 바로 전송 가능',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: overLimit ? c.accent : c.secondary,
+                                          ),
+                                        ),
+                                        trailing: OutlinedButton(
+                                          onPressed: () => _sendSavedFile(row),
+                                          child: const Text('보내기'),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  if (i < _savedFiles.length - 1)
+                                    Divider(
+                                      height: 1,
+                                      indent: 16,
+                                      endIndent: 16,
+                                      color: c.separator,
+                                    ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

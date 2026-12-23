@@ -95,63 +95,66 @@ internal class MediaControlSession(
         dur: Long,
         rate: Float,
     ) {
+        val clampedPos = if (!live && dur > 0L) pos.coerceIn(0L, dur) else pos.coerceAtLeast(0L)
         val ownerChanged = currentOwner != owner
         val metaChanged = ownerChanged || currentTitle != title || isLive != live || durationMs != dur
         currentOwner = owner
         currentTitle = title
         isLive = live
         isPlaying = playing
-        positionMs = pos
+        positionMs = clampedPos
         durationMs = dur
         speed = rate
 
-        val s = ensureSession()
-        if (metaChanged) {
-            val meta = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            if (!live && dur > 0L) meta.putLong(MediaMetadata.METADATA_KEY_DURATION, dur)
-            s.setMetadata(meta.build())
-        }
-        val canSeek = !live && dur > 0L
-        var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
-        if (canSeek) {
-            actions = actions or PlaybackState.ACTION_SEEK_TO or
-                PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD
-        }
-        val statePos = if (live) PlaybackState.PLAYBACK_POSITION_UNKNOWN else pos
-        s.setPlaybackState(
-            PlaybackState.Builder()
-                .setActions(actions)
-                .setState(
-                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    statePos,
-                    if (playing) rate else 0f,
-                )
-                .build(),
-        )
-        if (Build.VERSION.SDK_INT >= 26) {
-            if (playing) {
-                foreground = true
-                LivePlaybackNotice.show(
-                    context = context,
-                    token = s.sessionToken,
-                    title = title,
-                    subtitle = if (live) "라이브 재생 중" else "재생 중",
-                    playing = true,
-                    allowSeek = canSeek,
-                    onAction = { action ->
-                        when (action) {
-                            LivePlaybackNotice.ACTION_PLAY -> dispatch("play", null)
-                            LivePlaybackNotice.ACTION_PAUSE -> dispatch("pause", null)
-                            LivePlaybackNotice.ACTION_REWIND -> dispatch("rewind", null)
-                            LivePlaybackNotice.ACTION_FORWARD -> dispatch("forward", null)
-                            LivePlaybackNotice.ACTION_STOP -> dispatch("stop", null)
-                        }
-                    },
-                )
-            } else if (foreground) {
-                foreground = false
-                LivePlaybackNotice.hide(context, s.sessionToken)
+        runCatching {
+            val s = ensureSession()
+            if (metaChanged) {
+                val meta = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                if (!live && dur > 0L) meta.putLong(MediaMetadata.METADATA_KEY_DURATION, dur)
+                s.setMetadata(meta.build())
+            }
+            val canSeek = !live && dur > 0L
+            var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
+            if (canSeek) {
+                actions = actions or PlaybackState.ACTION_SEEK_TO or
+                    PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD
+            }
+            val statePos = if (live) PlaybackState.PLAYBACK_POSITION_UNKNOWN else clampedPos
+            s.setPlaybackState(
+                PlaybackState.Builder()
+                    .setActions(actions)
+                    .setState(
+                        if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                        statePos,
+                        if (playing) rate else 0f,
+                    )
+                    .build(),
+            )
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (playing) {
+                    foreground = true
+                    LivePlaybackNotice.show(
+                        context = context,
+                        token = s.sessionToken,
+                        title = title,
+                        subtitle = if (live) "라이브 재생 중" else "재생 중",
+                        playing = true,
+                        allowSeek = canSeek,
+                        onAction = { action ->
+                            when (action) {
+                                LivePlaybackNotice.ACTION_PLAY -> dispatch("play", null)
+                                LivePlaybackNotice.ACTION_PAUSE -> dispatch("pause", null)
+                                LivePlaybackNotice.ACTION_REWIND -> dispatch("rewind", null)
+                                LivePlaybackNotice.ACTION_FORWARD -> dispatch("forward", null)
+                                LivePlaybackNotice.ACTION_STOP -> dispatch("stop", null)
+                            }
+                        },
+                    )
+                } else if (foreground) {
+                    foreground = false
+                    LivePlaybackNotice.hide(context, s.sessionToken)
+                }
             }
         }
     }
@@ -164,9 +167,12 @@ internal class MediaControlSession(
         isPlaying = false
         if (foreground) {
             foreground = false
-            LivePlaybackNotice.hide(context, old?.sessionToken)
+            runCatching { LivePlaybackNotice.hide(context, old?.sessionToken) }
         }
-        old?.release()
+        runCatching {
+            old?.isActive = false
+            old?.release()
+        }
     }
 
     fun dispose() {

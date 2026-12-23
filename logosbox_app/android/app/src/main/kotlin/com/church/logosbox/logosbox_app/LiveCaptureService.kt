@@ -173,6 +173,8 @@ open class LiveCaptureService : Service() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         if (!manager.areNotificationsEnabled()) return
         val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        launch.putExtra("open_tab", if (result == "recoverable") "live" else "library")
         val open = PendingIntent.getActivity(this, track.id, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val title = if (track === audio) "녹음" else "녹화"
         manager.notify("capture-result", track.id, Notification.Builder(this, CHANNEL)

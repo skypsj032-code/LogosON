@@ -218,6 +218,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                   suffixIcon: _ctrl.text.isEmpty
                                       ? null
                                       : IconButton(
+                                          tooltip: '검색어 지우기',
                                           onPressed: () {
                                             _ctrl.clear();
                                             setState(() {
@@ -248,7 +249,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
-                          height: 36,
+                          height: 48,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             children: _categories
@@ -301,6 +302,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                           ),
                                         ),
                                         trailing: IconButton(
+                                          tooltip: '이 검색어 지우기',
                                           onPressed: () =>
                                               state.removeSearch(term),
                                           icon: Icon(

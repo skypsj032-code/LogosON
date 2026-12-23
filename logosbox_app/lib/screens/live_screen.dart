@@ -179,7 +179,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                     icon: const Icon(Icons.refresh_rounded, size: 17),
                                     label: const Text('지금 방송 확인'),
                                     style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 38),
+                                      minimumSize: const Size(0, 48),
                                     ),
                                   ),
                                 ],

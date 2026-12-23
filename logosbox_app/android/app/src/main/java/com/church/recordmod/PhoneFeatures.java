@@ -28,6 +28,33 @@ public final class PhoneFeatures {
         return OfflineDownloadService.request(c,remote(args),text(args,"title"),text(args,"date"),
             text(args,"thumbnail"),text(args,"seq"),text(args,"alternate"),Boolean.TRUE.equals(args.get("audio")));
     }
+    public static java.util.List<Map<String,Object>> downloadQueue(Context c) {
+        java.util.List<Map<String,Object>> rows=new java.util.ArrayList<>();
+        boolean active=OfflineDownloadService.isActive();
+        String status=OfflineDownloadService.status();
+        for(OfflineQueue.Job job:OfflineJobs.list(c)) {
+            Map<String,Object> row=new java.util.HashMap<>();
+            row.put("id",job.id);
+            row.put("title",job.title);
+            row.put("displayTitle",job.displayTitle());
+            row.put("audioOnly",job.audioOnly());
+            row.put("state",job.state);
+            row.put("message",job.message);
+            row.put("active",active);
+            row.put("status","downloading".equals(job.state)&&status!=null?status:"");
+            rows.add(row);
+        }
+        return rows;
+    }
+    public static String retryDownload(Context c,String id) {
+        return OfflineDownloadService.retry(c,id);
+    }
+    public static void cancelDownload(Context c,String id) {
+        OfflineDownloadService.cancel(c,id);
+    }
+    public static String resumeDownloads(Context c) {
+        return OfflineDownloadService.resume(c);
+    }
     public static java.util.List<Map<String,Object>> legacySchedules(Context c) {
         java.util.List<Map<String,Object>> rows=new java.util.ArrayList<>();
         for(ScheduledRecordingManager.Job job:ScheduledRecordingManager.list(c)) {

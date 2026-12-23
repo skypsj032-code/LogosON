@@ -62,6 +62,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   final TextEditingController _search = TextEditingController();
   Future<List<Map<Object?, Object?>>?>? _local;
   List<({LiveAudioSource source, String kind})> _recoverable = const [];
+  List<Map<Object?, Object?>> _downloadQueue = const [];
   bool _recovering = false;
 
   @override
@@ -78,7 +79,51 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     final state = AppStateScope.of(context);
     final next = state.nativeBridge.listRecordings();
     setState(() => _local = next);
-    if (state.capabilities.sdkInt >= 29) unawaited(_checkRecoverable());
+    if (state.capabilities.sdkInt >= 29) {
+      unawaited(_checkRecoverable());
+      unawaited(_loadDownloadQueue());
+    }
+  }
+
+  Future<void> _loadDownloadQueue() async {
+    try {
+      final rows = await _bridge.invokeListMethod<Map<Object?, Object?>>('listDownloadQueue');
+      if (!mounted) return;
+      setState(() => _downloadQueue = rows ?? const []);
+    } on PlatformException {
+      // Ignore transient queue lookup failures.
+    } on MissingPluginException {
+      // Android only.
+    }
+  }
+
+  Future<void> _retryDownloadJob(String id) async {
+    try {
+      final msg = await _bridge.invokeMethod<String>('retryDownload', {'id': id});
+      if (!mounted) return;
+      if (msg != null && msg.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(msg)));
+      }
+      await _loadDownloadQueue();
+    } on PlatformException {
+      // Ignore.
+    } on MissingPluginException {
+      // Android only.
+    }
+  }
+
+  Future<void> _cancelDownloadJob(String id) async {
+    try {
+      await _bridge.invokeMethod<bool>('cancelDownload', {'id': id});
+      if (!mounted) return;
+      await _loadDownloadQueue();
+    } on PlatformException {
+      // Ignore.
+    } on MissingPluginException {
+      // Android only.
+    }
   }
 
   Future<void> _checkRecoverable() async {
@@ -290,6 +335,104 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ),
                         const SizedBox(height: 12),
                       ],
+                      if (_downloadQueue.isNotEmpty) ...[
+                        SanctuaryCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.downloading_rounded, color: c.accent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '다운로드 대기열 (${_downloadQueue.length})',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: c.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _loadDownloadQueue,
+                                    child: const Text('새로고침'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              for (var i = 0; i < _downloadQueue.length; i++) ...[
+                                if (i > 0) Divider(height: 12, color: c.separator),
+                                Builder(
+                                  builder: (context) {
+                                    final job = _downloadQueue[i];
+                                    final id = job['id']?.toString() ?? '';
+                                    final title = job['displayTitle']?.toString() ??
+                                        job['title']?.toString() ??
+                                        '다운로드';
+                                    final jobState = job['state']?.toString() ?? 'waiting';
+                                    final statusText = job['status']?.toString() ?? '';
+                                    final errMsg = job['message']?.toString() ?? '';
+                                    final subtitle = switch (jobState) {
+                                      'downloading' =>
+                                        statusText.isNotEmpty ? statusText : '다운로드 중…',
+                                      'failed' =>
+                                        errMsg.isNotEmpty ? errMsg : '다운로드 실패',
+                                      _ => '대기 중',
+                                    };
+                                    return Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: c.ink,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                subtitle,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: jobState == 'failed'
+                                                      ? c.accent
+                                                      : c.secondary,
+                                                ),
+                                              ),
+                                              if (jobState == 'downloading') ...[
+                                                const SizedBox(height: 6),
+                                                const LinearProgressIndicator(),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                        if (jobState == 'failed')
+                                          TextButton(
+                                            onPressed: () => _retryDownloadJob(id),
+                                            child: const Text('재시도'),
+                                          ),
+                                        TextButton(
+                                          onPressed: () => _cancelDownloadJob(id),
+                                          child: const Text('취소'),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       SanctuaryMenuGroup(
                         children: [
                           SanctuaryMenuRow(
@@ -313,7 +456,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         onChanged: (next) => setState(() => _filter = next),
                       ),
                       const SizedBox(height: 10),
-                      if (showOffline && state.capabilities.sdkInt >= 29)
+                      if (showOffline && state.capabilities.sdkInt >= 29) ...[
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
@@ -325,14 +468,27 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 selected: _origin == origin,
                                 onSelected: (_) => setState(() => _origin = origin),
                               ),
-                            FilterChip(
-                              label: const Text('Wi-Fi 다운로드'),
-                              selected: state.playbackSettings.downloadWifiOnly,
-                              onSelected: (v) =>
-                                  state.updatePlaybackSetting('download_wifi_only', v),
-                            ),
                           ],
                         ),
+                        const SizedBox(height: 6),
+                        SanctuaryCard(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                          child: SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              'Wi-Fi에서만 다운로드',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: c.ink,
+                              ),
+                            ),
+                            value: state.playbackSettings.downloadWifiOnly,
+                            onChanged: (v) =>
+                                state.updatePlaybackSetting('download_wifi_only', v),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -366,7 +522,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                   PopupMenuItem(value: option, child: Text(option.label)),
                               ],
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                                constraints: const BoxConstraints(minHeight: 48),
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 decoration: BoxDecoration(
                                   color: c.surfaceMuted,
                                   borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
@@ -520,8 +678,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             }
                             final totalBytes = rows.fold<int>(0, (sum, r) => sum + ((r['bytes'] as int?) ?? 0));
                             final headerTitle = rows.isEmpty
-                                ? '저장된 녹화·녹음'
-                                : '저장된 녹화·녹음 (${rows.length} · ${(totalBytes / 1048576).toStringAsFixed(1)} MB)';
+                                ? '저장된 파일'
+                                : '저장된 파일 (${rows.length} · ${(totalBytes / 1048576).toStringAsFixed(1)} MB)';
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -539,7 +697,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 else if (result.data == null)
                                   const Text('이 기기에서는 저장 파일을 볼 수 없어요.')
                                 else if (rows.isEmpty)
-                                  const Text('저장된 녹화·녹음이 없어요.'),
+                                  const Text('저장된 파일이 없어요.'),
                                 for (final row in rows)
                                   ListTile(
                                     leading: Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
