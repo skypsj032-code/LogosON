@@ -22,7 +22,7 @@ void main() {
             };
           }
           expect(call.method, 'liveCaptureCommand');
-          expect(call.arguments['minutes'], 60);
+          expect(call.arguments['minutes'], 0);
           final kind = call.arguments['kind'] as String;
           if (call.arguments['command'] == 'start') {
             running.add(kind);

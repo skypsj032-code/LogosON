@@ -20,7 +20,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
   final _busy = <String>{};
   Timer? _timer;
   int _revision = 0;
-  int _minutes = 60;
+  int _minutes = 0;
   bool _visible = true;
   bool _reading = false;
 
@@ -115,7 +115,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       await _read();
       if (!mounted) return;
       final ok = {'audio','video','reconnecting'}.contains(state);
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(ok ? '$extra분 연장했어요.' : '연장할 수 없어요. 최대 180분까지 가능해요.')));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(ok ? '$extra분 연장했어요.' : '연장할 수 없어요. 시간 제한 모드에서는 최대 180분까지 가능해요.')));
       return;
     }
     if (const {'disabled', 'wifiOnly', 'failed'}.contains(state)) {
@@ -146,23 +146,26 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       value: _minutes,
       isExpanded: true,
       items: [
-        for (final n in ({30, 60, 90, 120, 180, _minutes}.toList()..sort()))
-          DropdownMenuItem(value: n, child: Text(n == 180 ? '방송 종료까지 · 최대 180분' : '다음 녹음·녹화 시간 · $n분')),
-        const DropdownMenuItem(value: -1, child: Text('직접 입력 (1~180분)…')),
+        for (final n in ({0, 30, 60, 90, 120, 180, _minutes}.toList()..sort()))
+          DropdownMenuItem(
+            value: n,
+            child: Text(n == 0 ? '시간 제한 없음 (기본)' : '다음 녹음·녹화 시간 · $n분'),
+          ),
+        const DropdownMenuItem(value: -1, child: Text('직접 입력 (분)…')),
       ],
       onChanged: (value) async {
         if (value == null) return;
         if (value == -1) {
-          final ctrl = TextEditingController(text: _minutes.toString());
+          final ctrl = TextEditingController(text: _minutes > 0 ? _minutes.toString() : '60');
           final chosen = await showDialog<int>(
             context: context,
             builder: (d) => AlertDialog(
-              title: const Text('녹음·녹화 시간 직접 입력'),
+              title: const Text('녹음·녹화 시간 제한 직접 입력'),
               content: TextField(
                 controller: ctrl,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: '분 (1~180)',
+                  labelText: '자동 종료 시간 (1~180분)',
                   suffixText: '분',
                 ),
               ),
@@ -196,6 +199,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     final elapsed = row?['elapsed'] as int? ?? 0;
     final bytes = row?['bytes'] as int? ?? 0;
     final left = row?['remaining'] as int?;
+    final unlimited = row?['unlimited'] == true || (left != null && left < 0);
     final extra = row?['extendable'] as int? ?? 0;
     final gaps = row?['gaps'] as String? ?? '';
     final free = row?['free'] as int?;
@@ -239,9 +243,9 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
           label: Text(active ? '$title 중지·저장' : '라이브 $title'),
           style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
         ),
-        if (active && left != null)
+        if (active && !unlimited && left != null && left >= 0)
           Text('남은 시간 ${Duration(seconds: left).toString().split('.').first}', textAlign: TextAlign.center),
-        if (active && extra >= 30 && state != 'starting')
+        if (active && !unlimited && extra >= 30 && state != 'starting')
           Wrap(alignment: WrapAlignment.center, children: [
             for (final n in [30,60]) if (extra >= n)
               TextButton(onPressed: available ? () => _command(kind,'extend',n) : null, child: Text('+$n분')),

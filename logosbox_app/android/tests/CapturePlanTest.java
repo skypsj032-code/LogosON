@@ -8,7 +8,9 @@ public class CapturePlanTest {
                 for (int n : new int[]{15,30,45,60}) check(CapturePlan.valid(s,k,n));
         check(!CapturePlan.valid("other","audio",30));
         check(!CapturePlan.valid("cts","mic",30));
-        check(!CapturePlan.valid("cts","video",0));
+        check(CapturePlan.valid("cts","video",0));
+        check(!CapturePlan.validScheduled("cts","video",0));
+        check(!CapturePlan.valid("cts","video",-1));
         check(!CapturePlan.valid("church","audio",61));
         long t = 1800000000000L;
         check(CapturePlan.decision(t,t,t,false).equals("start"));
