@@ -96,6 +96,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onChanged: (v) => state.updatePlaybackSetting('orientation', v),
                                 ),
                               ],
+                              const SizedBox(height: 10),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('영상 색으로 배경 바꾸기'),
+                                subtitle: const Text('재생 화면 배경에 영상 분위기에 맞는 은은한 색을 적용해요'),
+                                value: state.ambientPlayerBg,
+                                onChanged: state.setAmbientPlayerBg,
+                              ),
                             ],
                           ),
                         ),
@@ -340,6 +348,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   if (resetOk) {
                                     await state.refreshPlaybackSettings();
                                     await state.resetHomeLayout();
+                                    await state.setAmbientPlayerBg(false);
                                     _toast('설정을 기본값으로 되돌렸어요.');
                                   } else {
                                     _toast('설정을 초기화하지 못했어요.');

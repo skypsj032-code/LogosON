@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'phone_features.dart';
 import 'media_tools.dart';
 import 'scheduled_audio.dart';
+import 'sermon_browser_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/live_engine.dart';
@@ -36,6 +37,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   double? _pinchDistance;
   bool _pinching = false;
   VoidCallback? _releaseSpeed;
+  List<VideoItem> _fallbackVideos = const [];
+  bool _loadingFallback = false;
+  bool _fallbackAttempted = false;
+  bool _relatedExpanded = false;
 
   void _endBoost() {
     _releaseSpeed?.call();
@@ -119,7 +124,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _zoom = 1;
       _lastJump = null;
       _releaseSpeed = null;
+      _relatedExpanded = false;
     }
+    _ensureFallbackVideos(AppStateScope.of(context));
     if (_controlsPlaying != playback.isPlaying) {
       _controlsPlaying = playback.isPlaying;
       if (!_locked) _showOverlay = true;
@@ -132,6 +139,275 @@ class _PlayerScreenState extends State<PlayerScreen> {
       unawaited(_orient('inline'));
     }
     _maybeScheduleAutoRecord(AppStateScope.of(context));
+  }
+
+  void _ensureFallbackVideos(AppState state) {
+    if (_fallbackAttempted || _loadingFallback) return;
+    _fallbackAttempted = true;
+    _loadingFallback = true;
+    unawaited(
+      state.api.fetchHomeFeed().then((feed) {
+        if (!mounted) return;
+        final items = <VideoItem>[
+          for (final section in feed.sections) ...section.videos,
+        ];
+        setState(() {
+          _fallbackVideos = items;
+          _loadingFallback = false;
+        });
+      }).catchError((_) {
+        if (!mounted) return;
+        setState(() => _loadingFallback = false);
+      }),
+    );
+  }
+
+  List<VideoItem> _buildRelatedVideos(VideoItem current, List<VideoItem> playlist) {
+    final seenKeys = <String>{current.resumeKey};
+    final seenUrls = <String>{if (current.url.isNotEmpty) current.url};
+    final result = <VideoItem>[];
+
+    void addIfNew(VideoItem item) {
+      if (item.url.isEmpty) return;
+      if (seenKeys.contains(item.resumeKey) || seenUrls.contains(item.url)) return;
+      seenKeys.add(item.resumeKey);
+      seenUrls.add(item.url);
+      result.add(item);
+    }
+
+    for (final item in playlist) {
+      addIfNew(item);
+    }
+    if (current.category.isNotEmpty || current.date.isNotEmpty) {
+      for (final item in _fallbackVideos) {
+        final sameCat = current.category.isNotEmpty && item.category == current.category;
+        final sameDate = current.date.isNotEmpty && item.date == current.date;
+        if (sameCat || sameDate) addIfNew(item);
+      }
+    }
+    for (final item in _fallbackVideos) {
+      addIfNew(item);
+    }
+    return result.take(18).toList(growable: false);
+  }
+
+  Color _ambientPanelColor(BuildContext context, VideoItem video, LogosColors c, bool enabled) {
+    if (!enabled) return c.canvas;
+    const palette = <Color>[
+      Color(0xFF9E2A3B),
+      Color(0xFF8C5A2B),
+      Color(0xFF3E6B5C),
+      Color(0xFF3B5278),
+      Color(0xFF6B4C7A),
+      Color(0xFF7A5638),
+    ];
+    final key = '${video.category}|${video.thumbnail}|${video.title}';
+    final Color tint;
+    if (video.category.contains('찬양') || video.title.contains('찬양')) {
+      tint = palette[3];
+    } else if (video.category.contains('예배') || video.title.contains('주일')) {
+      tint = palette[0];
+    } else if (video.category.contains('기도') || video.title.contains('기도')) {
+      tint = palette[4];
+    } else {
+      var hash = 0;
+      for (final code in key.codeUnits) {
+        hash = (hash * 31 + code) & 0x7fffffff;
+      }
+      tint = palette[hash % palette.length];
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Color.lerp(c.canvas, tint, isDark ? 0.24 : 0.14) ?? c.canvas;
+  }
+
+  Widget _buildRelatedSection(
+    BuildContext context,
+    AppState state,
+    LogosColors c,
+    VideoItem current,
+  ) {
+    final playback = state.playback;
+    final related = _buildRelatedVideos(current, playback.playlist);
+    if (related.isEmpty && !_loadingFallback) return const SizedBox.shrink();
+
+    final visibleCount = _relatedExpanded ? related.length : related.length.clamp(0, 6);
+    final visible = related.take(visibleCount).toList(growable: false);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: SanctuaryCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '관련 영상',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (related.isNotEmpty)
+                      Text(
+                        '${related.length}편',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: c.tertiary,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (related.isEmpty && _loadingFallback)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Column(
+                      children: [
+                        const LinearProgressIndicator(),
+                        const SizedBox(height: 8),
+                        Text(
+                          '관련 영상을 불러오는 중…',
+                          style: TextStyle(fontSize: 12.5, color: c.secondary),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  for (var i = 0; i < visible.length; i++) ...[
+                    if (i > 0) Divider(height: 16, color: c.separator),
+                    _buildRelatedRow(context, state, c, visible[i], related),
+                  ],
+                  const SizedBox(height: 12),
+                  if (related.length > 6 && !_relatedExpanded)
+                    OutlinedButton(
+                      onPressed: () => setState(() => _relatedExpanded = true),
+                      child: const Text('더 보기'),
+                    )
+                  else
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SermonBrowserScreen(),
+                        ),
+                      ),
+                      child: const Text('더 보기'),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRelatedRow(
+    BuildContext context,
+    AppState state,
+    LogosColors c,
+    VideoItem item,
+    List<VideoItem> relatedList,
+  ) {
+    final playback = state.playback;
+    final resume = state.resumeFor(item);
+    final hasResume = resume != null && resume.positionMs > 1000;
+
+    return InkWell(
+      onTap: () {
+        setState(() => _relatedExpanded = false);
+        unawaited(
+          playback.open(
+            item,
+            audioOnly: playback.audioOnly,
+            startAtMs: hasResume ? resume.positionMs : null,
+            playlist: relatedList,
+          ),
+        );
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 96,
+                height: 54,
+                child: item.thumbnail.isNotEmpty
+                    ? Image.network(
+                        item.thumbnail,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => ColoredBox(
+                          color: c.surfaceMuted,
+                          child: Icon(Icons.play_circle_outline_rounded, color: c.tertiary),
+                        ),
+                      )
+                    : ColoredBox(
+                        color: c.surfaceMuted,
+                        child: Icon(Icons.play_circle_outline_rounded, color: c.tertiary),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
+                      color: c.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (hasResume) ...[
+                        Text(
+                          '이어보기 ${formatDurationMs(resume.positionMs)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: c.accent,
+                          ),
+                        ),
+                        if (item.date.isNotEmpty || item.category.isNotEmpty)
+                          Text(' · ', style: TextStyle(fontSize: 12, color: c.tertiary)),
+                      ],
+                      Flexible(
+                        child: Text(
+                          [
+                            if (item.date.isNotEmpty) item.date,
+                            if (item.category.isNotEmpty) item.category,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: c.secondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _maybeScheduleAutoRecord(AppState state) {
@@ -834,6 +1110,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               ],
             ),
+            if (!playback.isLive) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => queueDirectDownload(context, video, audio: false),
+                      icon: const Icon(Icons.download_rounded, size: 17),
+                      label: const Text('영상 받기'),
+                      style: OutlinedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size(0, 48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => queueDirectDownload(context, video, audio: true),
+                      icon: const Icon(Icons.audiotrack_rounded, size: 17),
+                      label: const Text('음성 받기'),
+                      style: OutlinedButton.styleFrom(
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size(0, 48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             if (!playback.isLive &&
                 (playback.previousVideo != null || playback.nextVideo != null)) ...[
@@ -996,13 +1304,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                     child: AspectRatio(aspectRatio: 16/9, child: stage),
                   ));
-                  final panel = ColoredBox(color: c.canvas,
-                    child: Padding(padding: const EdgeInsets.all(16), child: details));
+                  final panelBg = _ambientPanelColor(context, video, c, state.ambientPlayerBg);
+                  final relatedSection = _buildRelatedSection(context, state, c, video);
+                  final panel = ColoredBox(
+                    color: panelBg,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [details, relatedSection],
+                      ),
+                    ),
+                  );
                   if (short) return ListView(children: [header, player, panel]);
                   return Column(children: [
                     header,
                     player,
-                    Expanded(child: ColoredBox(color: c.canvas, child: ListView(children: [panel]))),
+                    Expanded(child: ColoredBox(color: panelBg, child: ListView(children: [panel]))),
                   ]);
                 }),
           ),

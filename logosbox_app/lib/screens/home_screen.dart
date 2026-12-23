@@ -12,6 +12,7 @@ import '../widgets/logos_brand.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'category_browser_screen.dart';
 import 'church_guide_screen.dart';
+import 'phone_features.dart';
 import 'playback_launcher.dart';
 import 'sermon_browser_screen.dart';
 import 'video_search_screen.dart';
@@ -409,23 +410,156 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 12),
           if (open) ...[
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => openPlaybackScreen(
-                  context,
-                  VideoItem(
-                    title: '연세중앙교회 실시간 방송',
-                    date: '',
-                    url: _liveStatus!.url,
-                    category: '생방송',
-                  ),
-                  isLive: true,
-                  liveAudioSource: LiveAudioSource.church,
+            InkWell(
+              onTap: () => openPlaybackScreen(
+                context,
+                VideoItem(
+                  title: '연세중앙교회 실시간 방송',
+                  date: '',
+                  url: _liveStatus!.url,
+                  category: '생방송',
                 ),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('생방송 바로 보기'),
+                isLive: true,
+                liveAudioSource: LiveAudioSource.church,
               ),
+              borderRadius: BorderRadius.circular(LogosGeometry.subCardRadius),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(LogosGeometry.subCardRadius),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [c.posterFallbackStart, c.overlay],
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 12,
+                          top: 12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: c.liveDot,
+                              borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.sensors_rounded, size: 13, color: Colors.white),
+                                SizedBox(width: 4),
+                                Text(
+                                  'LIVE · 연세중앙교회',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Center(
+                          child: Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.8),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 32,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 10,
+                          child: Text(
+                            _liveStatus!.message.isNotEmpty
+                                ? _liveStatus!.message
+                                : '탭하여 실시간 예배 시청',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => openPlaybackScreen(
+                      context,
+                      VideoItem(
+                        title: '연세중앙교회 실시간 방송',
+                        date: '',
+                        url: _liveStatus!.url,
+                        category: '생방송',
+                      ),
+                      isLive: true,
+                      liveAudioSource: LiveAudioSource.church,
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('생방송 바로 보기'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => openPlaybackScreen(
+                    context,
+                    VideoItem(
+                      title: '연세중앙교회 실시간 방송',
+                      date: '',
+                      url: _liveStatus!.url,
+                      category: '생방송',
+                    ),
+                    isLive: true,
+                    audioOnly: true,
+                    liveAudioSource: LiveAudioSource.church,
+                  ),
+                  icon: const Icon(Icons.headphones_rounded, size: 18),
+                  label: const Text('듣기 모드'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ] else ...[
+            OutlinedButton.icon(
+              onPressed: () => openPlaybackScreen(
+                context,
+                const VideoItem(
+                  title: ChurchApi.ctsLiveTitle,
+                  date: '',
+                  url: ChurchApi.ctsLiveUrl,
+                  category: '생방송',
+                ),
+                isLive: true,
+                liveAudioSource: LiveAudioSource.cts,
+              ),
+              icon: const Icon(Icons.live_tv_rounded, size: 18),
+              label: const Text('CTS 기독교TV 실시간 보기'),
             ),
             const SizedBox(height: 12),
           ],
@@ -1010,6 +1144,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             audioOnly: true,
                             playlist: section.videos,
                           ),
+                          onDownloadVideo: () => queueDirectDownload(context, video, audio: false),
+                          onDownloadAudio: () => queueDirectDownload(context, video, audio: true),
                         ),
                       ),
                     ),

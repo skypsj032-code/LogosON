@@ -56,3 +56,28 @@ Future<void> queueMedia(BuildContext context, VideoItem video) async {
       SnackBar(content: Text(message ?? '다운로드를 시작하지 못했어요.')));
   }
 }
+
+Future<void> queueDirectDownload(
+  BuildContext context,
+  VideoItem video, {
+  required bool audio,
+}) async {
+  String? message;
+  try {
+    message = await _bridge.invokeMethod<String>(
+      'queueDownload',
+      {..._metadata(video), 'audio': audio},
+    );
+  } on MissingPluginException {
+    message = 'Android 기기에서 다운로드를 이용할 수 있어요.';
+  } on PlatformException {
+    message = null;
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message ?? '다운로드를 시작하지 못했어요.')),
+      );
+  }
+}
