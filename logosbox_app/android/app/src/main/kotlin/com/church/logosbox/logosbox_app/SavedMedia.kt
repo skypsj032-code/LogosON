@@ -101,6 +101,40 @@ internal object SavedMedia {
             context.contentResolver.delete(uri, null, null) > 0
         } else false
     }
+
+    @android.annotation.TargetApi(29)
+    fun rename(context: Context, uriString: String, newNameRaw: String): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val cleaned = newNameRaw.trim().replace(Regex("[/\\\\:*?\"<>|]"), "_").trim()
+        if (cleaned.isEmpty()) return false
+        val uri = Uri.parse(uriString)
+        if (uri.scheme != "content") return false
+        val existing = list(context).firstOrNull { it["uri"] == uriString } ?: return false
+        if (uri.authority == context.packageName + ".savedmedia") {
+            val found = find(context, uri) ?: return false
+            val meta = File(found.file.path + ".json")
+            if (!meta.isFile) return false
+            val json = JSONObject(meta.readText())
+            json.put("title", cleaned.take(120))
+            meta.writeText(json.toString())
+            return true
+        }
+        if (uri.authority == "media") {
+            val oldName = existing["name"]?.toString().orEmpty()
+            val dot = oldName.lastIndexOf('.')
+            val ext = if (dot > 0 && dot < oldName.length - 1) oldName.substring(dot) else ""
+            val finalName = if (ext.isNotEmpty() && !cleaned.endsWith(ext, ignoreCase = true)) {
+                cleaned.take(120 - ext.length) + ext
+            } else {
+                cleaned.take(120)
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, finalName)
+            }
+            return context.contentResolver.update(uri, values, null, null) > 0
+        }
+        return false
+    }
 }
 
 class SavedDownloadProvider : ContentProvider() {

@@ -365,6 +365,30 @@ class MainActivity : FlutterActivity() {
                     val previous = runCatching { PhoneFeatures.legacySchedules(this) }.getOrNull().orEmpty()
                     result.success((current + previous).sortedBy { it["at"] as? Long ?: Long.MAX_VALUE })
                 }
+                "deleteLegacySchedule" -> {
+                    val id = call.argument<Number>("id")?.toInt()
+                    if (id == null) {
+                        result.success(false)
+                    } else {
+                        result.success(runCatching { PhoneFeatures.deleteLegacySchedule(this, id) }.getOrDefault(false))
+                    }
+                }
+                "renameRecording" -> {
+                    val app = applicationContext
+                    val uri = call.argument<String>("uri").orEmpty()
+                    val name = call.argument<String>("name").orEmpty()
+                    queries.execute {
+                        try {
+                            val ok = Build.VERSION.SDK_INT >= 29 && SavedMedia.rename(app, uri, name)
+                            if (ok) runOnUiThread {
+                                flutterEngine.dartExecutor.binaryMessenger.let {
+                                    MethodChannel(it, "logoson/saved-media").invokeMethod("changed", null)
+                                }
+                            }
+                            result.success(ok)
+                        } catch (_: Exception) { result.success(false) }
+                    }
+                }
                 "deleteRecording" -> {
                     val app = applicationContext
                     val uri = call.argument<String>("uri").orEmpty()

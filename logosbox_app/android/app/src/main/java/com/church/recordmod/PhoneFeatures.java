@@ -34,6 +34,7 @@ public final class PhoneFeatures {
             long next=ScheduledRecordingManager.nextStart(job,System.currentTimeMillis());
             Map<String,Object> row=new java.util.HashMap<>();
             row.put("legacy",true);
+            row.put("legacyId",job.id);
             row.put("kind",RecordingService.MODE_AUDIO.equals(job.mode)?"audio":"video");
             row.put("minutes",job.durationMinutes);
             row.put("repeat",job.repeat);
@@ -41,6 +42,10 @@ public final class PhoneFeatures {
             rows.add(row);
         }
         return rows;
+    }
+    public static boolean deleteLegacySchedule(Context c,int id) {
+        ScheduledRecordingManager.delete(c,id);
+        return true;
     }
     public static void open(Activity c,Map<?,?> args) {
         Intent intent;
