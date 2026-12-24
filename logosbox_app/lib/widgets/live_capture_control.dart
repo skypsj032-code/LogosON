@@ -8,6 +8,10 @@ import '../data/models.dart';
 import '../screens/rename_recording_dialog.dart';
 import '../services/app_state.dart';
 
+/// 5.26.191: number of 수신 불안정 entries in the comma-separated gap list.
+int gapCount(String gaps) =>
+    gaps.split(',').where((part) => part.trim().isNotEmpty).length;
+
 class LiveCaptureControl extends StatefulWidget {
   const LiveCaptureControl({super.key, required this.source});
   final LiveAudioSource source;
@@ -329,7 +333,14 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
           ]),
         if (active && estimate != null)
           Text('저장 공간 약 $estimate분 분량', textAlign: TextAlign.center),
-        if (gaps.isNotEmpty) Text('수신 불안정 $gaps'),
+        // 5.26.191: compact summary in the narrow half-width column; the full
+        // timestamps stay in the capture history (capture_history.dart).
+        if (gaps.isNotEmpty)
+          Text(
+            '수신 불안정 ${gapCount(gaps)}회',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+          ),
         if (recover && !active)
           OutlinedButton(
             onPressed: available ? () => _command(kind, 'recover') : null,

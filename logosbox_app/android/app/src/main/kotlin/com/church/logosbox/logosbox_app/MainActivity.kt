@@ -397,6 +397,11 @@ class MainActivity : FlutterActivity() {
                     val info = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
                     result.success(info?.versionName ?: "")
                 }
+                "logInfo" -> {
+                    val msg = call.argument<String>("message").orEmpty()
+                    if (msg.isNotBlank()) com.church.recordmod.AppLog.i("Flutter", msg.take(500))
+                    result.success(true)
+                }
                 "logError" -> {
                     val msg = call.argument<String>("message").orEmpty()
                     if (msg.isNotBlank()) com.church.recordmod.AppLog.e("Flutter", msg.take(2000))

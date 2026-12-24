@@ -116,6 +116,16 @@ public final class AppLog {
     }
 
     /** Moves buffered info lines into the file (context for the warning/error that follows). */
+    /** Copy of the buffered info lines (kept for later warning/error context). */
+    private static String snapshotRecent(){
+        synchronized(RECENT){
+            if(RECENT.isEmpty())return "";
+            StringBuilder out=new StringBuilder();
+            for(String line:RECENT)out.append(line);
+            return out.toString();
+        }
+    }
+
     private static String drainRecent(){
         synchronized(RECENT){
             if(RECENT.isEmpty())return "";
@@ -241,6 +251,17 @@ public final class AppLog {
                         stream.write(header(appContext).getBytes(UTF8));
                         boolean any=copy(previous(appContext),stream);
                         any|=copy(current(appContext),stream);
+                        // 5.26.191: info lines (APP_START, playback/recording events) stay in
+                        // the in-memory RECENT buffer until a warning/error flushes them.
+                        // Append a snapshot (without draining) so exports include them
+                        // even when no error was recorded.
+                        String recent=snapshotRecent();
+                        if(!recent.isEmpty()){
+                            if(any)stream.write("\n".getBytes(UTF8));
+                            stream.write("--- recent ---\n".getBytes(UTF8));
+                            stream.write(recent.getBytes(UTF8));
+                            any=true;
+                        }
                         if(!any)stream.write("(기록된 오류가 없어요)\n".getBytes(UTF8));
                     }finally{stream.close();}
                     result=out;

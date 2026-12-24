@@ -173,6 +173,19 @@ class NativeBridge {
     }
   }
 
+  /// 5.26.191: lightweight info log (kept in the native recent-log buffer and
+  /// included in "오류 로그 보내기"). Never pass secrets or URL query strings.
+  Future<void> logInfo(String message) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('logInfo', {'message': message});
+    } on MissingPluginException {
+      // Ignore outside Android.
+    } on PlatformException {
+      // Logging must never break the app.
+    }
+  }
+
   Future<bool> shareAppLog() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {

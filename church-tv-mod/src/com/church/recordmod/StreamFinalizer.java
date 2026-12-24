@@ -19,6 +19,81 @@ import java.util.Arrays;
 public final class StreamFinalizer {
     private StreamFinalizer() { }
 
+    /** Backward reset threshold: a video PTS this far behind the highest seen PTS starts a new segment. */
+    static final long VIDEO_BACKWARD_RESET_US = 1_500_000L;
+    /** Forward gap threshold: a video PTS jumping this far ahead (e.g. dropped segments) starts a new segment. */
+    static final long VIDEO_FORWARD_GAP_US = 5_000_000L;
+
+    /**
+     * 5.26.191: per-track timestamp state for the MP4 remux.
+     * Audio keeps the previous monotonic handling. Video (H.264/H.265) keeps
+     * decode-order B-frames' presentation timestamps exactly, so the MP4 ctts
+     * table preserves presentation order; only genuine segment discontinuities
+     * (backward reset > 1.5s behind the highest PTS, or a > 5s forward jump)
+     * shift the timeline, and then the new segment resumes right after the
+     * highest output PTS written so far.
+     */
+    static final class PtsTimeline {
+        final boolean video;
+        final long nominalStep;
+        long previousPts = -1L;
+        long previousSourcePts;
+        boolean hasPreviousSource;
+        long firstSourcePts = Long.MIN_VALUE;
+        long timeShift;
+        long maxSourcePts = Long.MIN_VALUE;
+        long maxOutputPts = -1L;
+
+        PtsTimeline(boolean video, long nominalStep) {
+            this.video = video;
+            this.nominalStep = Math.max(1L, nominalStep);
+        }
+
+        long normalize(long sourcePts) {
+            if (firstSourcePts == Long.MIN_VALUE) firstSourcePts = sourcePts;
+            long pts = sourcePts - firstSourcePts + timeShift;
+            if (!video) {
+                // Restore a full frame interval for reset/repeated segment PTS.
+                if (previousPts >= 0) {
+                    long sourceDelta = sourcePts - previousSourcePts;
+                    if (sourceDelta <= 0 || pts <= previousPts) {
+                        long corrected = previousPts + nominalStep;
+                        timeShift += corrected - pts;
+                        pts = corrected;
+                    }
+                }
+                previousSourcePts = sourcePts;
+                hasPreviousSource = true;
+                previousPts = pts;
+                return pts;
+            }
+            boolean discontinuity = false;
+            if (maxSourcePts != Long.MIN_VALUE) {
+                discontinuity = sourcePts < maxSourcePts - VIDEO_BACKWARD_RESET_US
+                        || sourcePts > maxSourcePts + VIDEO_FORWARD_GAP_US;
+            }
+            if (discontinuity) {
+                long resume = (maxOutputPts >= 0 ? maxOutputPts : Math.max(0L, previousPts)) + nominalStep;
+                // pts = sourcePts - firstSourcePts + timeShift == resume
+                timeShift = resume - sourcePts + firstSourcePts;
+                pts = resume;
+                maxSourcePts = sourcePts;
+            } else if (hasPreviousSource && sourcePts == previousSourcePts && pts <= previousPts) {
+                // A literally repeated TS packet: nudge this one sample only,
+                // without shifting the rest of the timeline.
+                pts = previousPts + 1L;
+            }
+            // Negative priming timestamps are clamped for this sample only.
+            if (pts < 0) pts = 0L;
+            if (sourcePts > maxSourcePts) maxSourcePts = sourcePts;
+            if (pts > maxOutputPts) maxOutputPts = pts;
+            previousSourcePts = sourcePts;
+            hasPreviousSource = true;
+            previousPts = pts;
+            return pts;
+        }
+    }
+
     public static void remux(File source, File destination, boolean audioOnly)
             throws IOException {
         remux(source,destination,audioOnly,Long.MAX_VALUE);
@@ -85,14 +160,9 @@ public final class StreamFinalizer {
             started = true;
             ByteBuffer buffer = ByteBuffer.allocateDirect(4 * 1024 * 1024);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            long[] previousPts = new long[count];
-            long[] previousSourcePts = new long[count];
-            long[] firstSourcePts = new long[count];
-            long[] timeShift = new long[count];
             long[] nominalStep = new long[count];
-            Arrays.fill(previousPts, -1L);
-            Arrays.fill(previousSourcePts, -1L);
-            Arrays.fill(firstSourcePts, Long.MIN_VALUE);
+            boolean[] videoTrack = new boolean[count];
+            PtsTimeline[] timelines = new PtsTimeline[count];
             Arrays.fill(nominalStep, 23000L); // AAC 1024 samples at 44.1/48kHz
             for(int i=0;i<count;i++){
                 if(mapped[i]<0)continue;
@@ -110,6 +180,8 @@ public final class StreamFinalizer {
                     int fps=fmt.getInteger(MediaFormat.KEY_FRAME_RATE);
                     if(fps>0)nominalStep[i]=1000000L/fps;
                 }
+                videoTrack[i]=trackMime!=null && trackMime.startsWith("video/");
+                timelines[i]=new PtsTimeline(videoTrack[i],nominalStep[i]);
             }
             int samples = 0;
             long audioFirstPts=-1,audioLastPts=-1,videoFirstPts=-1,videoLastPts=-1;
@@ -145,19 +217,7 @@ public final class StreamFinalizer {
                     int frame=grouped?AdtsFrames.frameLength(buffer,offset):size;
                     long sourcePts=grouped?adtsTimes[originalTrack].adjust(
                         samplePts+index*adtsTimes[originalTrack].step()):samplePts;
-                    if(firstSourcePts[originalTrack]==Long.MIN_VALUE)
-                        firstSourcePts[originalTrack]=sourcePts;
-                    long pts=sourcePts-firstSourcePts[originalTrack]+timeShift[originalTrack];
-                    // Restore a full frame interval for reset/repeated segment PTS.
-                    if(previousPts[originalTrack]>=0){
-                        long sourceDelta=sourcePts-previousSourcePts[originalTrack];
-                        if(sourceDelta<=0 || pts<=previousPts[originalTrack]){
-                            long corrected=previousPts[originalTrack]+nominalStep[originalTrack];
-                            timeShift[originalTrack]+=corrected-pts;pts=corrected;
-                        }
-                    }
-                    previousSourcePts[originalTrack]=sourcePts;
-                    previousPts[originalTrack]=pts;
+                    long pts=timelines[originalTrack].normalize(sourcePts);
                     if(pts<=limitUs-nominalStep[originalTrack]){
                         buffer.position(0);buffer.limit(size);
                         info.set(offset+header,frame-header,pts,extractor.getSampleFlags() & 1);

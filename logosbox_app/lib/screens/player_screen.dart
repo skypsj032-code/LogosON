@@ -583,9 +583,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     required VoidCallback onPressed,
     bool primary = false,
     bool active = false,
+    bool compact = false,
     String? semanticsLabel,
   }) {
     final c = context.logos;
+    final pillPadding = EdgeInsets.symmetric(horizontal: compact ? 10 : 14);
     final button = primary
         ? FilledButton.icon(
             key: key,
@@ -594,7 +596,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             label: Text(label),
             style: FilledButton.styleFrom(
               minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: pillPadding,
               shape: const StadiumBorder(),
               textStyle: const TextStyle(
                 fontFamily: 'Pretendard',
@@ -612,7 +614,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               backgroundColor: active ? c.accent.withValues(alpha: 0.14) : c.surfaceMuted,
               foregroundColor: active ? c.accent : c.ink,
               minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: pillPadding,
               shape: const StadiumBorder(),
               elevation: 0,
               textStyle: const TextStyle(
@@ -633,10 +635,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     VideoItem video,
     bool ready,
   ) {
+    final compact = playback.isLive;
     final pills = <Widget>[
       _actionPill(
         key: const ValueKey('player-mode-button'),
         primary: true,
+        compact: compact,
         icon: playback.audioOnly ? Icons.videocam_rounded : Icons.headphones_rounded,
         label: playback.audioOnly ? '영상 보기' : '듣기 모드',
         onPressed: playback.toggleAudioOnly,
@@ -671,6 +675,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (ready && !playback.audioOnly)
         _actionPill(
           key: const ValueKey('quality-panel-button'),
+          compact: compact,
           icon: Icons.high_quality_rounded,
           label: _qualityLabel(playback.qualityHeight),
           semanticsLabel: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
@@ -678,12 +683,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       _actionPill(
         key: const ValueKey('player-more-button'),
+        compact: compact,
         icon: Icons.more_horiz_rounded,
         label: '재생 도구',
         semanticsLabel: '재생 도구',
         onPressed: () => _tools(state),
       ),
     ];
+    if (playback.isLive) {
+      // 5.26.191: live has only 듣기 모드 · 화질 · 재생 도구; lay them out in a
+      // Wrap so 재생 도구 is never clipped or scrolled off at 360dp.
+      return SizedBox(
+        key: const ValueKey('player-action-bar'),
+        width: double.infinity,
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: pills,
+        ),
+      );
+    }
     return SizedBox(
       key: const ValueKey('player-action-bar'),
       height: 48,
@@ -1621,7 +1641,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               ),
-            if (_showOverlay && !_locked && !playback.audioOnly && ready)
+            // 5.26.191: on live portrait the action bar already shows 화질, so the
+            // overlay pill is kept only in fullscreen (and always on VOD).
+            if (_showOverlay &&
+                !_locked &&
+                !playback.audioOnly &&
+                ready &&
+                (_fullscreen || !playback.isLive))
               Positioned(
                 top: 6,
                 right: _fullscreen ? 120 : 8,

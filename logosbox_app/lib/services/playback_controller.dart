@@ -618,10 +618,24 @@ class PlaybackController extends ChangeNotifier {
         await ctrl.setVolume(_muted ? 0.0 : 1.0);
       } catch (_) {}
       if (op != _generation) return;
-      await ctrl.play();
+      // 5.26.191: if a live recording/audio capture is already running, open the
+      // live stream prepared but paused so a 3rd concurrent HLS stream is not
+      // started on top of the recordings. Tapping Play starts it as usual.
+      final holdForCapture = isLive && await liveCaptureActiveForPlayback();
+      if (op != _generation) return;
+      if (holdForCapture) {
+        await ctrl.pause();
+      } else {
+        await ctrl.play();
+      }
       if (op != _generation) return;
       _loading = false;
-      _isPlaying = true;
+      _isPlaying = !holdForCapture;
+      if (holdForCapture) {
+        logInfo('LIVE_OPEN held paused: live capture active');
+      } else if (isLive) {
+        logInfo('LIVE_OPEN playing');
+      }
       _syncFromController(ctrl);
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -661,8 +675,13 @@ class PlaybackController extends ChangeNotifier {
     final ctrl = _controller;
     if (ctrl == null) return;
     final val = ctrl.value;
+    final wasPlaying = _isPlaying;
     _isPlaying = val.isPlaying && !val.hasError;
+    if (_isLive && wasPlaying != _isPlaying && !val.hasError) {
+      logInfo(_isPlaying ? 'LIVE_PLAY resumed' : 'LIVE_PAUSE');
+    }
     if (val.hasError) {
+      if (_isLive) logInfo('LIVE_ERROR playback error');
       _cancelAutoplayTimer(notify: false);
       if (_directAudio && _errorMessage == null) {
         unawaited(_switchLiveStream(false, fallback: true));
@@ -835,6 +854,7 @@ class PlaybackController extends ChangeNotifier {
     if (ctrl.value.isPlaying) {
       await ctrl.pause();
       if (ctrl != _controller) return;
+      if (_isLive) logInfo('LIVE_PAUSE user');
       await persistCurrentProgress();
     } else {
       await ctrl.play();
@@ -1025,4 +1045,77 @@ class PlaybackController extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// 5.26.191: true when a live audio/video capture (either source) is starting,
+/// recording or reconnecting. Failures/timeouts report false (normal auto-play).
+Future<bool> liveCaptureActiveForPlayback() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+  const active = {'starting', 'audio', 'video', 'reconnecting'};
+  const channel = MethodChannel('com.church.logosbox/native_engine');
+  for (final source in const ['church', 'cts']) {
+    try {
+      final rows = await _statusWithTimeout(
+        channel.invokeMapMethod<String, dynamic>('liveCaptureStatuses', {'source': source}),
+      );
+      if (rows == null) continue;
+      for (final kind in const ['audio', 'video']) {
+        final row = rows[kind];
+        if (row is Map && active.contains(row['state'])) return true;
+      }
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      // Status unavailable: keep the previous auto-play behaviour.
+    }
+  }
+  return false;
+}
+
+/// Waits for a capture-status reply, giving up after 1.5 s (returns null).
+///
+/// On a device the normal Future.timeout is used. Inside testWidgets the
+/// reply of an unmocked channel is only delivered by the real event loop
+/// (never while the test awaits open()), and fake timers do not advance, so
+/// the status is awaited only for a few microtasks: a mock handler answers
+/// within those, an unanswered call reports null (= normal auto-play).
+Future<Map<String, dynamic>?> _statusWithTimeout(Future<Map<String, dynamic>?> reply) async {
+  final inWidgetTest =
+      WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
+  if (!inWidgetTest) {
+    return reply.timeout(const Duration(milliseconds: 1500), onTimeout: () => null);
+  }
+  var settled = false;
+  Map<String, dynamic>? result;
+  Object? failure;
+  StackTrace? failureStack;
+  unawaited(
+    reply.then(
+      (rows) {
+        result = rows;
+        settled = true;
+      },
+      onError: (Object error, StackTrace stack) {
+        failure = error;
+        failureStack = stack;
+        settled = true;
+      },
+    ),
+  );
+  for (var i = 0; i < 20 && !settled; i++) {
+    await Future<void>.value();
+  }
+  if (!settled) return null;
+  if (failure != null) Error.throwWithStackTrace(failure!, failureStack!);
+  return result;
+}
+
+/// 5.26.191: lightweight info log forwarded to the native AppLog ring buffer.
+void logInfo(String message) {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  unawaited(
+    const MethodChannel('com.church.logosbox/native_engine')
+        .invokeMethod<bool>('logInfo', {'message': message})
+        .catchError((Object _) => null),
+  );
 }

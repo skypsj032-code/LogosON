@@ -34,5 +34,7 @@ Future<void> main() async {
     nativeBridge: bridge,
   );
   unawaited(appState.initCapabilities());
+  // 5.26.191: record app boot + version in the exportable app log.
+  unawaited(bridge.getAppVersion().then((v) => bridge.logInfo('FLUTTER_BOOT version=$v')));
   runApp(LogosBoxApp(appState: appState));
 }
