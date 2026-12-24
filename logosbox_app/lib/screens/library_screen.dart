@@ -1,4 +1,98 @@
-[... earlier output omitted: 95 lines, 2562 characters dropped from the start ...]
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../services/app_state.dart';
+import '../services/tab_scroll_to_top.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
+import '../widgets/confirm_dialog.dart';
+import 'live_alarm.dart';
+import 'local_saved_media.dart';
+import 'phone_features.dart';
+import 'playback_launcher.dart';
+import 'playlists_screen.dart';
+import '../services/stt_transcript_store.dart';
+import 'rename_recording_dialog.dart';
+import 'stt_transcript_screen.dart';
+
+enum _LibraryFilter {
+  all('전체'),
+  resume('이어보기'),
+  video('저장 영상'),
+  audio('저장 음성'),
+  bookmarks('북마크');
+
+  const _LibraryFilter(this.label);
+  final String label;
+}
+
+enum _OriginFilter {
+  all('전체'),
+  download('받은 파일'),
+  recording('녹화·녹음'),
+  edited('편집본');
+
+  const _OriginFilter(this.label);
+  final String label;
+}
+
+enum _LibrarySort {
+  newest('최신순'),
+  name('이름순'),
+  size('크기순');
+
+  const _LibrarySort(this.label);
+  final String label;
+}
+
+class LibraryScreen extends StatefulWidget {
+  const LibraryScreen({super.key, this.active = true});
+  final bool active;
+
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserver {
+  static const _updates = MethodChannel('logoson/saved-media');
+  static const _bridge = MethodChannel('com.church.logosbox/native_engine');
+
+  bool _visible = false;
+  _LibraryFilter _filter = _LibraryFilter.all;
+  _OriginFilter _origin = _OriginFilter.all;
+  _LibrarySort _sort = _LibrarySort.newest;
+  final TextEditingController _search = TextEditingController();
+  Future<List<Map<Object?, Object?>>?>? _local;
+  List<({LiveAudioSource source, String kind})> _recoverable = const [];
+  List<Map<Object?, Object?>> _downloadQueue = const [];
+  Set<String> _cachedSttUris = const {};
+  bool _recovering = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _updates.setMethodCallHandler((call) async {
+      if (call.method == 'changed' && mounted && _visible) _reload();
+      return null;
+    });
+  }
+
+  /// 5.26.185: pull-to-refresh reuses the header refresh button's reload.
+  Future<void> _pullToRefresh() async {
+    _reload();
+    final pending = _local;
+    if (pending == null) return;
+    try {
+      await pending;
+    } catch (_) {
+      // The list itself shows the load failure; just end the refresh spinner.
+    }
+  }
+
   void _reload() {
     final state = AppStateScope.of(context);
     final next = state.nativeBridge.listRecordings();
