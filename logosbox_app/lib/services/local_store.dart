@@ -205,6 +205,26 @@ class LocalStore {
     await _prefs.setString(_kResumeMap, jsonEncode(payload));
   }
 
+  Future<void> saveResumeMap(Map<String, ResumeRecord> map) async {
+    final valid = <String, ResumeRecord>{};
+    for (final e in map.entries) {
+      if (e.value.key.isNotEmpty && e.value.url.isNotEmpty) {
+        valid[e.key] = e.value;
+      }
+    }
+    if (valid.length > 40) {
+      final sorted = valid.entries.toList()
+        ..sort((a, b) => b.value.updatedAtMs.compareTo(a.value.updatedAtMs));
+      valid
+        ..clear()
+        ..addEntries(sorted.take(40));
+    }
+    final payload = {
+      for (final e in valid.entries) e.key: e.value.toJson(),
+    };
+    await _prefs.setString(_kResumeMap, jsonEncode(payload));
+  }
+
   Future<void> removeResumeRecord(String key) async {
     final current = loadResumeMap();
     current.remove(key);
@@ -296,7 +316,7 @@ class LocalStore {
   Map<String, Object?> snapshotBackupKeys() {
     final keys = [
       _kThemeMode, _kHomeOrder, _kHomeHidden, _kGuideFontSize, _kAmbientPlayerBg,
-      _kAutoPlayNext, _kPlaybackSpeed, _kRecentSearches, _kUserPlaylists, _kBookmarks,
+      _kAutoPlayNext, _kPlaybackSpeed, _kRecentSearches, _kUserPlaylists, _kBookmarks, _kResumeMap,
     ];
     return {for (final k in keys) k: _prefs.get(k)};
   }

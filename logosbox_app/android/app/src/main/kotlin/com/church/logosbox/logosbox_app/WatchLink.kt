@@ -15,12 +15,56 @@ class WatchLink : WearableListenerService() {
     companion object {
         var channel: MethodChannel? = null
         private val files = Executors.newSingleThreadExecutor()
+        private const val STATUS_PREFS = "watch_link_status"
+
         fun publish(c: Context, active: Boolean) {
             runCatching {
                 val data = PutDataMapRequest.create("/logosbox/capture-state")
                 data.dataMap.putBoolean("active",active)
                 data.dataMap.putLong("updated",System.currentTimeMillis())
                 Wearable.getDataClient(c).putDataItem(data.asPutDataRequest().setUrgent())
+            }
+        }
+
+        internal fun recordWatchAction(c: Context, action: String, result: String) {
+            runCatching {
+                c.getSharedPreferences(STATUS_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString("lastAction", action)
+                    .putString("lastResult", result)
+                    .putLong("lastAt", System.currentTimeMillis())
+                    .apply()
+            }
+        }
+
+        /** Read-only query of connected Wear OS nodes and last watch recording status. */
+        fun queryStatus(c: Context, callback: (Map<String, Any>) -> Unit) {
+            val prefs = runCatching { c.getSharedPreferences(STATUS_PREFS, Context.MODE_PRIVATE) }.getOrNull()
+            val lastAction = prefs?.getString("lastAction", "") ?: ""
+            val lastResult = prefs?.getString("lastResult", "") ?: ""
+            val lastAt = prefs?.getLong("lastAt", 0L) ?: 0L
+            val captureState = runCatching { LiveCaptureService.watchState() }.getOrDefault("idle")
+            fun base(available: Boolean, connected: Boolean, nodeName: String, nodeCount: Int): Map<String, Any> = mapOf(
+                "available" to available,
+                "connected" to connected,
+                "nodeName" to nodeName,
+                "nodeCount" to nodeCount,
+                "captureState" to captureState,
+                "lastAction" to lastAction,
+                "lastResult" to lastResult,
+                "lastAt" to lastAt,
+            )
+            try {
+                Wearable.getNodeClient(c).connectedNodes
+                    .addOnSuccessListener { nodes ->
+                        val list = nodes ?: emptyList()
+                        val first = list.firstOrNull()?.displayName.orEmpty()
+                        callback(base(true, list.isNotEmpty(), first, list.size))
+                    }
+                    .addOnFailureListener {
+                        callback(base(false, false, "", 0))
+                    }
+            } catch (_: Throwable) {
+                callback(base(false, false, "", 0))
             }
         }
     }
@@ -48,12 +92,15 @@ class WatchLink : WearableListenerService() {
                 if (cmd == "start" && supported && !LiveCaptureService.busyFor("audio")) {
                     queued = LiveCaptureService.command(this,CaptureSource.CHURCH,"start","audio") == "starting"
                     detail = if (queued) "교회 라이브 녹음 요청" else "휴대폰에서 녹음을 시작해 주세요."
+                    recordWatchAction(this, "start", detail)
                 } else if (cmd.startsWith("save:") && supported) {
                     queued = LiveCaptureService.watchSave(this,cmd.substring(5).toLongOrNull() ?: 0L)
                     detail = if (queued) "저장 중" else "녹음 상태를 다시 확인해 주세요."
+                    recordWatchAction(this, "save", detail)
                 } else if (cmd.startsWith("discard:") && supported) {
                     queued = LiveCaptureService.discard(cmd.substringAfter(':').toLongOrNull() ?: 0L)
                     detail = if (queued) "저장 없이 취소 중" else "현재 녹음 상태를 다시 확인해 주세요."
+                    recordWatchAction(this, "discard", detail)
                 }
                 fun respond(data: Map<*,*>?) {
                     if (answer.task.isComplete) return

@@ -109,11 +109,26 @@ class LiveAlarm : BroadcastReceiver() {
 
         }
 
-        /** 5.26.183: schedules for JSON backup (legacy recording jobs excluded). */
-        fun exportForBackup(c: Context): List<Map<String, Any>> =
-            list(c).filter { it.containsKey("at") && it["legacy"] != true }.map { row ->
+        /** 5.26.187: schedules for JSON backup (includes both Flutter alarms and legacy recording jobs). */
+        fun exportForBackup(c: Context): List<Map<String, Any>> {
+            val modern = list(c).filter { it.containsKey("at") && it["legacy"] != true }.map { row ->
                 row.filterKeys { it in setOf("id", "title", "url", "source", "kind", "at", "days", "minute", "minutes") }
             }
+            val legacy = runCatching {
+                com.church.recordmod.ScheduledRecordingManager.list(c).map { job ->
+                    mapOf<String, Any>(
+                        "legacy" to true,
+                        "legacyId" to job.id,
+                        "kind" to if (com.church.recordmod.RecordingService.MODE_AUDIO == job.mode) "audio" else "video",
+                        "at" to job.atMillis,
+                        "minutes" to job.durationMinutes,
+                        "repeat" to job.repeat,
+                        "waitForLive" to job.waitForLive,
+                    )
+                }
+            }.getOrDefault(emptyList())
+            return modern + legacy
+        }
 
         /**
          * 5.26.183: replace all current schedules with the backup rows.
@@ -129,7 +144,9 @@ class LiveAlarm : BroadcastReceiver() {
                 val zone = java.time.ZoneId.systemDefault()
                 val am = c.getSystemService(AlarmManager::class.java)
                 val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
-                for (row in rows) {
+                val modernRows = rows.filter { it["legacy"] != true }
+                val legacyRows = rows.filter { it["legacy"] == true }
+                for (row in modernRows) {
                     val kind = row["kind"] as? String ?: continue
                     val days = (row["days"] as? Number)?.toInt() ?: 0
                     val minute = (row["minute"] as? Number)?.toInt() ?: -1
@@ -165,10 +182,46 @@ class LiveAlarm : BroadcastReceiver() {
                         p.edit().putBoolean("restoreFailed", true).apply()
                     }
                 }
+                restoreLegacySchedules(c, legacyRows, now)
                 true
             } catch (_: Exception) {
                 runCatching { clearAll(c); writeSnapshot(c, before) }
                 false
+            }
+        }
+
+        private fun restoreLegacySchedules(c: Context, rows: List<Map<String, Any?>>, now: Long) {
+            if (rows.isEmpty()) return
+            for (row in rows) {
+                runCatching {
+                    val kind = row["kind"] as? String ?: return@runCatching
+                    val mode = if (kind == "audio") com.church.recordmod.RecordingService.MODE_AUDIO else "video"
+                    val minutes = (row["minutes"] as? Number)?.toInt() ?: return@runCatching
+                    if (minutes < 1) return@runCatching
+                    val repeat = (row["repeat"] as? String)?.takeIf {
+                        it == com.church.recordmod.ScheduledRecordingManager.ONCE ||
+                            it == com.church.recordmod.ScheduledRecordingManager.DAILY ||
+                            it == com.church.recordmod.ScheduledRecordingManager.WEEKLY
+                    } ?: com.church.recordmod.ScheduledRecordingManager.ONCE
+                    val waitForLive = (row["waitForLive"] as? Boolean) ?: true
+                    val savedAt = (row["at"] as? Number)?.toLong() ?: return@runCatching
+                    if (savedAt <= 0L) return@runCatching
+                    val targetAt = if (savedAt > now + 5000L) savedAt
+                    else if (repeat == com.church.recordmod.ScheduledRecordingManager.ONCE) return@runCatching
+                    else com.church.recordmod.SchedulePolicy.nextOccurrence(savedAt, repeat, now)
+                    if (targetAt <= now + 5000L) return@runCatching
+                    val existing = com.church.recordmod.ScheduledRecordingManager.list(c)
+                    val duplicate = existing.any { job ->
+                        (job.mode == mode && job.repeat == repeat && job.durationMinutes == minutes &&
+                            kotlin.math.abs(com.church.recordmod.ScheduledRecordingManager.nextStart(job, now) - targetAt) < 60_000L) ||
+                            com.church.recordmod.SchedulePolicy.overlaps(
+                                targetAt, minutes, repeat, job.atMillis, job.durationMinutes, job.repeat, now
+                            )
+                    }
+                    if (!duplicate) {
+                        com.church.recordmod.ScheduledRecordingManager.add(c, targetAt, minutes, repeat, mode, waitForLive)
+                    }
+                }
             }
         }
 

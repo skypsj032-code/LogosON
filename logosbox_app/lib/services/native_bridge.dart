@@ -324,4 +324,64 @@ class NativeBridge {
       return (status: 'error', content: null);
     }
   }
+
+  // ---- 5.26.187 notification permission & watch status ----
+
+  /// Requests Android 13+ POST_NOTIFICATIONS permission. Returns true if granted
+  /// or not needed; returns false on decline or error (callers must not block capture).
+  Future<bool> requestNotificationPermission() async {
+    if (!_android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('requestNotificationPermission') ?? false;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Read-only query of Wear OS watch connection & last watch recording state.
+  Future<WatchStatus> fetchWatchStatus() async {
+    if (!_android) return const WatchStatus();
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('watchStatus');
+      if (raw == null) return const WatchStatus();
+      return WatchStatus(
+        available: raw['available'] == true,
+        connected: raw['connected'] == true,
+        nodeName: (raw['nodeName'] as String?) ?? '',
+        nodeCount: (raw['nodeCount'] as num?)?.toInt() ?? 0,
+        captureState: (raw['captureState'] as String?) ?? 'idle',
+        lastAction: (raw['lastAction'] as String?) ?? '',
+        lastResult: (raw['lastResult'] as String?) ?? '',
+        lastAtMs: (raw['lastAt'] as num?)?.toInt() ?? 0,
+      );
+    } on MissingPluginException {
+      return const WatchStatus();
+    } on PlatformException {
+      return const WatchStatus();
+    }
+  }
+}
+
+class WatchStatus {
+  const WatchStatus({
+    this.available = false,
+    this.connected = false,
+    this.nodeName = '',
+    this.nodeCount = 0,
+    this.captureState = 'idle',
+    this.lastAction = '',
+    this.lastResult = '',
+    this.lastAtMs = 0,
+  });
+
+  final bool available;
+  final bool connected;
+  final String nodeName;
+  final int nodeCount;
+  final String captureState;
+  final String lastAction;
+  final String lastResult;
+  final int lastAtMs;
 }

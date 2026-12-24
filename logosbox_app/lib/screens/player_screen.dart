@@ -28,6 +28,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   bool _showOverlay = true;
   bool _fullscreen = false;
+  BoxFit _fullscreenFit = BoxFit.contain;
   double? _scrubMs;
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
   bool _locked = false, _gestures = true, _left = false, _changedLight = false;
@@ -107,6 +108,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() => _showOverlay = false);
       }
     });
+  }
+
+  void _toggleFullscreenFit() {
+    final next = _fullscreenFit == BoxFit.contain ? BoxFit.cover : BoxFit.contain;
+    setState(() {
+      _fullscreenFit = next;
+      _zoom = 1;
+    });
+    _notice(next == BoxFit.cover ? '화면 채우기 · 가장자리 잘림' : '화면에 맞추기');
   }
 
   void _setFull(bool full) {
@@ -1175,6 +1185,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
           if (!p.isLive && p.duration > Duration.zero)
             ListTile(leading:const Icon(Icons.repeat), title:Text(p.repeatStart==null?'반복 시작점 A 지정':p.repeatEnd==null?'반복 끝점 B 지정':'구간 반복 해제'),
               onTap: () {Navigator.pop(sheet);_notice(p.markRepeat());}),
+          if (_fullscreen && !p.audioOnly)
+            ListTile(
+              key: const ValueKey('tools-fullscreen-fit'),
+              minTileHeight: 48,
+              leading: Icon(
+                _fullscreenFit == BoxFit.cover
+                    ? Icons.fit_screen_rounded
+                    : Icons.crop_free_rounded,
+              ),
+              title: Text(
+                _fullscreenFit == BoxFit.cover ? '화면에 맞추기' : '화면 채우기 · 가장자리 잘림',
+              ),
+              onTap: () {
+                Navigator.pop(sheet);
+                _toggleFullscreenFit();
+              },
+            ),
           if (_zoom > 1)
             ListTile(title: const Text('원래 크기로'), onTap:(){Navigator.pop(sheet);setState(()=>_zoom=1);}),
           ListTile(
@@ -1404,14 +1431,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 isLive: playback.isLive,
               )
             else if (ready)
-              Center(
-                child: AspectRatio(
-                  aspectRatio: ctrl.value.aspectRatio > 0
-                      ? ctrl.value.aspectRatio
-                      : 16 / 9,
-                  child: Transform.scale(scale: _zoom,child: playbackSurface(ctrl)),
-                ),
-              )
+              _fullscreen && _fullscreenFit == BoxFit.cover
+                  ? Positioned.fill(
+                      child: ClipRect(
+                        child: FittedBox(
+                          key: const ValueKey('player-video-fitted-cover'),
+                          fit: BoxFit.cover,
+                          child: SizedBox(
+                            width: ctrl.value.size.width > 0 ? ctrl.value.size.width : 16,
+                            height: ctrl.value.size.height > 0 ? ctrl.value.size.height : 9,
+                            child: Transform.scale(scale: _zoom, child: playbackSurface(ctrl)),
+                          ),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: AspectRatio(
+                        aspectRatio: ctrl.value.aspectRatio > 0
+                            ? ctrl.value.aspectRatio
+                            : 16 / 9,
+                        child: Transform.scale(scale: _zoom, child: playbackSurface(ctrl)),
+                      ),
+                    )
             else
               _VideoFallbackStage(
                 thumbnail: video.thumbnail,
@@ -1585,6 +1626,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
               Positioned(top: 6, left: 58, child: IconButton(
                 tooltip: '재생 도구', icon: const Icon(Icons.tune,color: Colors.white),
                 onPressed: () => _tools(state))),
+            if (_fullscreen && _showOverlay && !_locked && !playback.audioOnly && ready)
+              Positioned(
+                top: 6,
+                left: 110,
+                child: IconButton(
+                  key: const ValueKey('player-fullscreen-fit-toggle'),
+                  tooltip: _fullscreenFit == BoxFit.cover ? '화면에 맞추기' : '화면 채우기 · 가장자리 잘림',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: Icon(
+                    _fullscreenFit == BoxFit.cover
+                        ? Icons.fit_screen_rounded
+                        : Icons.crop_free_rounded,
+                    color: Colors.white,
+                  ),
+                  onPressed: _toggleFullscreenFit,
+                ),
+              ),
             if (_fullscreen && _showOverlay)
                   Positioned(top: 6, left: 6, child: IconButton(
                     onPressed: () => _setFull(false),

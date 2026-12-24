@@ -25,6 +25,7 @@ class AppState extends ChangeNotifier {
     _ambientPlayerBg = store.loadAmbientPlayerBg();
     _userPlaylists = store.loadUserPlaylists().toList();
     _bookmarks = store.loadBookmarks().toList();
+    _resumeRecords = store.loadResumeMap();
     playback.addListener(_onPlaybackChanged);
   }
 
@@ -484,6 +485,9 @@ class AppStateScope extends InheritedNotifier<AppState> {
     required AppState state,
     required super.child,
   }) : super(notifier: state);
+
+  static AppState? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppStateScope>()?.notifier;
 
   static AppState of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppStateScope>();

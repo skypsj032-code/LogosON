@@ -159,6 +159,7 @@ public final class NotebookWorkService extends Service {
                 open.putExtra("notebook_ready_bytes", job.ready.bytes);
             }
         }
+        open = FlutterNotificationRoute.open(this, "notebook", open);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent action = PendingIntent.getActivity(this, running ? PROGRESS_ID : RESULT_ID, open, flags);

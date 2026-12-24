@@ -20,9 +20,11 @@ class BackupData {
     required this.playlists,
     required this.schedules,
     required this.bookmarks,
+    this.resumeMap = const {},
     this.hasPlaylists = true,
     this.hasSchedules = true,
     this.hasBookmarks = true,
+    this.hasResumeMap = false,
   });
 
   final Map<String, dynamic> settings;
@@ -30,9 +32,11 @@ class BackupData {
   final List<UserPlaylist> playlists;
   final List<Map<String, dynamic>> schedules;
   final List<SermonBookmark> bookmarks;
+  final Map<String, ResumeRecord> resumeMap;
   final bool hasPlaylists;
   final bool hasSchedules;
   final bool hasBookmarks;
+  final bool hasResumeMap;
 }
 
 String backupFileName([DateTime? now]) {
@@ -47,6 +51,7 @@ String encodeBackup({
   required List<UserPlaylist> playlists,
   required List<Map<String, dynamic>> schedules,
   required List<SermonBookmark> bookmarks,
+  Map<String, ResumeRecord> resumeMap = const {},
   DateTime? now,
 }) {
   return const JsonEncoder.withIndent('  ').convert({
@@ -58,6 +63,7 @@ String encodeBackup({
     'playlists': playlists.map((p) => p.toJson()).toList(growable: false),
     'schedules': schedules,
     'bookmarks': bookmarks.map((b) => b.toJson()).toList(growable: false),
+    'resumeMap': {for (final e in resumeMap.entries) e.key: e.value.toJson()},
   });
 }
 
@@ -138,7 +144,27 @@ BackupData parseBackup(String text) {
     bookmarks.add(b);
   }
 
-  if (settingsRaw == null && playlistsRaw == null && schedulesRaw == null && bookmarksRaw == null) {
+  final resumeRaw = root.containsKey('resumeMap') ? root['resumeMap'] : root['resume_map'];
+  if (resumeRaw != null && resumeRaw is! Map) {
+    throw const BackupFormatException('resumeMap');
+  }
+  final resumeMap = <String, ResumeRecord>{};
+  if (resumeRaw is Map) {
+    for (final entry in resumeRaw.entries) {
+      final val = entry.value;
+      if (val is! Map) throw const BackupFormatException('resumeMap');
+      final parsed = ResumeRecord.fromJson(Map<String, dynamic>.from(val));
+      if (parsed.key.isNotEmpty && parsed.url.isNotEmpty) {
+        resumeMap[entry.key.toString()] = parsed;
+      }
+    }
+  }
+
+  if (settingsRaw == null &&
+      playlistsRaw == null &&
+      schedulesRaw == null &&
+      bookmarksRaw == null &&
+      resumeRaw == null) {
     throw const BackupFormatException('empty');
   }
 
@@ -148,12 +174,15 @@ BackupData parseBackup(String text) {
     playlists: playlists,
     schedules: schedules,
     bookmarks: bookmarks,
+    resumeMap: resumeMap,
     hasPlaylists: playlistsRaw != null,
     hasSchedules: schedulesRaw != null,
     hasBookmarks: bookmarksRaw != null,
+    hasResumeMap: resumeRaw != null,
   );
 }
 
 String restoreConfirmMessage(BackupData data) =>
-    '설정 · 재생목록 ${data.playlists.length}개 · 예약 ${data.schedules.length}개 · 북마크 ${data.bookmarks.length}개를 불러옵니다. '
+    '설정 · 재생목록 ${data.playlists.length}개 · 예약 ${data.schedules.length}개 · 북마크 ${data.bookmarks.length}개'
+    '${data.resumeMap.isNotEmpty ? ' · 이어보기 ${data.resumeMap.length}개' : ''}를 불러옵니다. '
     '현재 목록을 덮어쓸까요? (저장한 영상·녹음 파일은 지워지지 않아요)';

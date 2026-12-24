@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
     private var pendingBackupSave: MethodChannel.Result? = null
     private var pendingBackupSaveContent: String? = null
     private var pendingBackupPick: MethodChannel.Result? = null
+    private var pendingNotificationPermission: MethodChannel.Result? = null
 
     private fun extractRoute(intent: Intent?): Map<String, String>? {
         if (intent == null) return null
@@ -39,6 +40,7 @@ class MainActivity : FlutterActivity() {
             "more" -> { tab = "more"; screen = "" }
             "player" -> { tab = ""; screen = "player" }
             "schedule", "schedules" -> { tab = "library"; screen = "schedules" }
+            "notebook" -> { tab = "more"; screen = "notebook" }
         }
         intent.removeExtra("logoson_route")
         if (tab.isEmpty() && screen.isEmpty()) return null
@@ -48,6 +50,20 @@ class MainActivity : FlutterActivity() {
         intent.removeExtra("open_tab")
         intent.removeExtra("open_screen")
         return map
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIF_PERM_REQUEST) {
+            val reply = pendingNotificationPermission ?: return
+            pendingNotificationPermission = null
+            val granted = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            reply.success(granted)
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -679,9 +695,42 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "requestNotificationPermission" -> {
+                    if (Build.VERSION.SDK_INT < 33) {
+                        result.success(true)
+                    } else if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        result.success(true)
+                    } else if (pendingNotificationPermission != null || isFinishing || isDestroyed) {
+                        result.success(false)
+                    } else {
+                        pendingNotificationPermission = result
+                        try {
+                            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), NOTIF_PERM_REQUEST)
+                        } catch (_: Exception) {
+                            pendingNotificationPermission = null
+                            result.success(false)
+                        }
+                    }
+                }
+
+                "watchStatus" -> {
+                    WatchLink.queryStatus(this) { info ->
+                        runOnUiThread { result.success(info) }
+                    }
+                }
+
                 "liveCaptureCommand" -> {
                     val source = CaptureSource.parse(call.argument<String>("source"))
                     val command = call.argument<String>("command")
+                    if (command == "start" && Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission("android.permission.POST_NOTIFICATIONS") !=
+                            android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                        pendingNotificationPermission == null && !isFinishing && !isDestroyed) {
+                        runCatching {
+                            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), NOTIF_PERM_REQUEST)
+                        }
+                    }
                     val reply = if (source == null || command == null || Build.VERSION.SDK_INT < 29 || isFinishing || isDestroyed) "failed"
                     else try { LiveCaptureService.command(this, source, command, call.argument<String>("kind"),
                         (call.argument<Int>("minutes") ?: 0).coerceAtLeast(0)) }
@@ -719,6 +768,7 @@ class MainActivity : FlutterActivity() {
         const val CHANNEL_NAME = "com.church.logosbox/native_engine"
         const val BACKUP_SAVE_REQUEST = 5183
         const val BACKUP_PICK_REQUEST = 5184
+        const val NOTIF_PERM_REQUEST = 5187
         const val BACKUP_MAX_BYTES = 4 * 1024 * 1024
     }
 }

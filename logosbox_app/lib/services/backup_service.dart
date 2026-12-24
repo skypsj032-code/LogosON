@@ -14,6 +14,7 @@ Future<String> buildBackupJson(AppState state) async {
     playlists: state.userPlaylists,
     schedules: schedules,
     bookmarks: state.bookmarks,
+    resumeMap: state.store.loadResumeMap(),
   );
 }
 
@@ -67,6 +68,7 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
     await store.applyLocalSettings(data.settings);
     if (data.hasPlaylists) await store.saveUserPlaylists(data.playlists);
     if (data.hasBookmarks) await store.saveBookmarks(data.bookmarks);
+    if (data.hasResumeMap) await store.saveResumeMap(data.resumeMap);
     await _applyNativeSettings(state, data.nativeSettings);
     if (data.hasSchedules) {
       final ok = await bridge.restoreSchedules(data.schedules);

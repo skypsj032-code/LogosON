@@ -53,12 +53,106 @@ public class ChurchQuickWidget extends AppWidgetProvider {
             updateAll(context);
     }
 
+    private static final String FLUTTER_BRIDGE = "com.church.logosbox.logosbox_app.LiveCaptureWidgetBridge";
+
+    private static Class<?> flutterBridgeClass(Context context) {
+        if (!FlutterNotificationRoute.isFlutterApp(context)) return null;
+        try {
+            return Class.forName(FLUTTER_BRIDGE, true, context.getClassLoader());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isFlutterCaptureActive(Context context) {
+        Class<?> bridge = flutterBridgeClass(context);
+        if (bridge == null) return false;
+        try {
+            return Boolean.TRUE.equals(bridge.getMethod("isActive").invoke(null));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isFlutterCaptureEnding(Context context) {
+        Class<?> bridge = flutterBridgeClass(context);
+        if (bridge == null) return false;
+        try {
+            return Boolean.TRUE.equals(bridge.getMethod("isEnding").invoke(null));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static long flutterCaptureToken(Context context) {
+        Class<?> bridge = flutterBridgeClass(context);
+        if (bridge == null) return 0L;
+        try {
+            Object v = bridge.getMethod("token").invoke(null);
+            return v instanceof Number ? ((Number) v).longValue() : 0L;
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    private static String flutterCaptureStatus(Context context) {
+        Class<?> bridge = flutterBridgeClass(context);
+        if (bridge == null) return "";
+        try {
+            Object v = bridge.getMethod("statusText").invoke(null);
+            return v instanceof String ? (String) v : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String startFlutterCapture(Context context, String kind, int minutes) {
+        Class<?> bridge = flutterBridgeClass(context);
+        if (bridge == null) return "unavailable";
+        try {
+            Object v = bridge.getMethod("start", Context.class, String.class, int.class)
+                .invoke(null, context.getApplicationContext(), kind, minutes);
+            return v instanceof String ? (String) v : "failed";
+        } catch (Throwable ignored) {
+            return "failed";
+        }
+    }
+
+    private static boolean stopFlutterCapture(Context context, long token) {
+        Class<?> bridge = flutterBridgeClass(context);
+        if (bridge == null) return false;
+        try {
+            return Boolean.TRUE.equals(bridge.getMethod("stop", Context.class, long.class)
+                .invoke(null, context.getApplicationContext(), token));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     static boolean handleQuickAction(Context context,Intent command){
         String action=command.getAction();
         if(action==null)return false;
         boolean accepted=false;
         if(ACTION_VIDEO.equals(action)||ACTION_AUDIO.equals(action)){
-            if(!RecordingService.activeNow){
+            if(FlutterNotificationRoute.isFlutterApp(context)){
+                if(!isFlutterCaptureActive(context)&&!RecordingService.activeNow){
+                    String kind=ACTION_AUDIO.equals(action)?"audio":"video";
+                    int duration=AppSettings.widgetDuration(context);
+                    String res=startFlutterCapture(context,kind,duration);
+                    if("starting".equals(res)||"audio".equals(res)||"video".equals(res)){
+                        accepted=true;
+                    }else if("wifiOnly".equals(res)){
+                        showResult(context,"Wi-Fi 연결 후 다시 시도해 주세요");
+                    }else if("disabled".equals(res)){
+                        showResult(context,"설정에서 녹음·녹화가 꺼져 있어요");
+                    }else if("busyOther".equals(res)){
+                        showResult(context,"이미 녹음·녹화가 진행 중이에요");
+                    }else{
+                        AppLog.e("ChurchWidget","Flutter quick capture failed: "+res);
+                        showResult(context,"녹화 시작 실패: 앱에서 확인해 주세요");
+                    }
+                }
+            }else if(!RecordingService.activeNow){
                 RecordingService.showQuickCheck(context,
                     ACTION_AUDIO.equals(action)?"라이브 음성 녹음 준비 중":"라이브 영상 녹화 준비 중");
                 Intent start=new Intent(context,RecordingService.class);
@@ -85,11 +179,14 @@ public class ChurchQuickWidget extends AppWidgetProvider {
             updateAll(context);
         }else if(ACTION_STOP.equals(action)){
             long token=command.getLongExtra(RecordingService.EXTRA_CAPTURE_TOKEN,0);
-            if(token!=0&&token==RecordingService.captureToken()&&
-               RecordingService.activeNow&&!RecordingService.finishingNow){
+            if(FlutterNotificationRoute.isFlutterApp(context)&&isFlutterCaptureActive(context)){
+                if(stopFlutterCapture(context,token))accepted=true;
+            }
+            if(RecordingService.activeNow&&!RecordingService.finishingNow&&
+               (token==0||token==RecordingService.captureToken())){
                 Intent stop=new Intent(context,RecordingService.class);
                 stop.setAction(RecordingService.ACTION_STOP);
-                stop.putExtra(RecordingService.EXTRA_CAPTURE_TOKEN,token);
+                stop.putExtra(RecordingService.EXTRA_CAPTURE_TOKEN,RecordingService.captureToken());
                 try{
                     context.startService(stop);
                     accepted=true;
@@ -157,17 +254,21 @@ public class ChurchQuickWidget extends AppWidgetProvider {
         }
         v.setOnClickPendingIntent(res(c,"church_widget_header","id"),
             openFlutter(c,MobileHomeActivity.class,615,"home",null));
-        boolean active=RecordingService.activeNow;
-        boolean ending=active&&RecordingService.finishingNow;
-        long token=active?RecordingService.captureToken():0;
+        boolean flutterActive=isFlutterCaptureActive(c);
+        boolean legacyActive=RecordingService.activeNow;
+        boolean active=flutterActive||legacyActive;
+        boolean ending=flutterActive?isFlutterCaptureEnding(c):(legacyActive&&RecordingService.finishingNow);
+        long token=flutterActive?flutterCaptureToken(c):(legacyActive?RecordingService.captureToken():0);
         v.setOnClickPendingIntent(res(c,"church_widget_video","id"),
             broadcast(c,ACTION_VIDEO,611));
         v.setOnClickPendingIntent(res(c,"church_widget_audio","id"),
             broadcast(c,ACTION_AUDIO,612));
         v.setOnClickPendingIntent(res(c,"church_widget_stop","id"),
-            token!=0&&!ending?stop(c,token):null);
-        v.setOnClickPendingIntent(res(c,"church_widget_discard","id"),
-            token!=0&&!ending?RecordingDiscardActivity.confirmationAction(c,token):null);
+            active&&!ending?stop(c,token):null);
+        int discardId=res(c,"church_widget_discard","id");
+        v.setViewVisibility(discardId,legacyActive&&!flutterActive?View.VISIBLE:View.GONE);
+        v.setOnClickPendingIntent(discardId,
+            legacyActive&&!flutterActive&&token!=0&&!ending?RecordingDiscardActivity.confirmationAction(c,token):null);
         v.setOnClickPendingIntent(res(c,"church_widget_schedules","id"),
             openFlutter(c,RecordingScheduleActivity.class,614,"library","schedules"));
         v.setOnClickPendingIntent(res(c,"church_widget_duration","id"),
@@ -192,7 +293,7 @@ public class ChurchQuickWidget extends AppWidgetProvider {
         v.setTextViewText(scheduleId,scheduleTime.isEmpty()?"예약":"예약\n"+scheduleTime);
         v.setContentDescription(scheduleId,scheduleTime.isEmpty()?"녹화 예약 열기":
             "다음 예약 "+scheduleTime+" · 녹화 예약 열기");
-        String status=active?RecordingService.widgetStatus():result;
+        String status=flutterActive?flutterCaptureStatus(c):(legacyActive?RecordingService.widgetStatus():result);
         v.setViewVisibility(res(c,"church_widget_title","id"),active?View.GONE:View.VISIBLE);
         v.setViewVisibility(res(c,"church_widget_status","id"),status.isEmpty()?View.GONE:View.VISIBLE);
         v.setTextViewText(res(c,"church_widget_status","id"),status);

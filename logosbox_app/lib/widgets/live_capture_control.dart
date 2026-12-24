@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../screens/rename_recording_dialog.dart';
+import '../services/app_state.dart';
 
 class LiveCaptureControl extends StatefulWidget {
   const LiveCaptureControl({super.key, required this.source});
@@ -24,6 +25,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
   int _minutes = 0;
   bool _visible = true;
   bool _reading = false;
+  bool _askedNotifPermission = false;
 
   @override
   void initState() {
@@ -95,6 +97,18 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     final source = widget.source;
     _revision++;
     setState(() => _busy.add(kind));
+    if (command == 'start' && !_askedNotifPermission) {
+      _askedNotifPermission = true;
+      final bridge = AppStateScope.maybeOf(context)?.nativeBridge;
+      if (bridge != null) {
+        try {
+          await bridge.requestNotificationPermission();
+        } catch (_) {
+          // Never block capture if notification permission prompt fails or is declined.
+        }
+      }
+      if (!mounted || widget.source != source) return;
+    }
     var state = 'failed';
     try {
       state = await _channel.invokeMethod<String>('liveCaptureCommand', {

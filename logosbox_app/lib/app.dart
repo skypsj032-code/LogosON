@@ -17,6 +17,7 @@ import 'screens/library_screen.dart';
 import 'screens/live_alarm.dart';
 import 'screens/live_screen.dart';
 import 'screens/more_screen.dart';
+import 'screens/notebook_lm_screen.dart';
 import 'screens/playback_launcher.dart';
 
 class LogosBoxApp extends StatelessWidget {
@@ -126,6 +127,11 @@ class _MainShellState extends State<MainShell> {
       unawaited(manageLiveAlarm(context));
     } else if (screen == 'player') {
       _openPlayerRoute();
+    } else if (screen == 'notebook') {
+      setState(() => _tab = 3);
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const NotebookLmScreen()),
+      );
     }
   }
 

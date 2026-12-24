@@ -1124,6 +1124,7 @@ public class RecordingService extends Service {
             direct.putExtra(RecordedMediaActivity.EXTRA_FILENAME,savedMediaName);
             direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|
                 Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            direct=FlutterNotificationRoute.open(this,"library",direct);
             PendingIntent play=PendingIntent.getActivity(this,97,direct,mutableFlags());
             b.addAction(android.R.drawable.ic_media_play,"저장 파일 재생",play);
         }else if(recoveryPending){

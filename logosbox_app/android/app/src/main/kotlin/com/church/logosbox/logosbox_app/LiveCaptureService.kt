@@ -1,5 +1,6 @@
 package com.church.logosbox.logosbox_app
 
+import com.church.recordmod.ChurchQuickWidget
 import com.church.recordmod.RecordingService
 import android.app.Notification
 import android.app.NotificationChannel
@@ -81,6 +82,8 @@ open class LiveCaptureService : Service() {
             if (source == track.activeSource && job != null) {
                 stopping = true
                 track.state = "saving"
+                notifyWidget(this)
+                notifyWidget(this)
             }
             if (job == null) stopSelf()
             return START_NOT_STICKY
@@ -100,6 +103,7 @@ open class LiveCaptureService : Service() {
             startForeground(track.id, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             keepCpuAwake(if (intent?.action == "recover") 1 else intent?.getIntExtra("minutes", 0) ?: 0)
             WatchLink.publish(this, true)
+            notifyWidget(this)
             job = thread(name = "logoson-live-${track.kind}") {
                 val result = try {
                     if (intent?.action == "recover") recover(source) else capture(source, kind)
@@ -124,6 +128,7 @@ open class LiveCaptureService : Service() {
         stopping = true
         releaseCpu()
         track.state = "saving"
+        notifyWidget(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -154,6 +159,7 @@ open class LiveCaptureService : Service() {
         track.state = result
         shared.clear()
         WatchLink.publish(this, isBusy())
+        notifyWidget(this)
         if (result in setOf("saved", "partial", "spaceSaved", "recovered")) mediaSaved?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
         runCatching { reportIssue(result) }
@@ -314,7 +320,10 @@ open class LiveCaptureService : Service() {
                         seen.add(segment.key())
                         synchronized(gate) {
                             if (!stopping && currentToken != track.discardToken)
-                                track.state = if (kind == LiveCaptureFiles.Kind.VIDEO) "video" else "audio"
+                                val nextState = if (kind == LiveCaptureFiles.Kind.VIDEO) "video" else "audio"
+                                val changed = track.state != nextState
+                                track.state = nextState
+                                if (changed) notifyWidget(this)
                         }
                     }
                     if (wrote) {
@@ -346,7 +355,10 @@ open class LiveCaptureService : Service() {
                         depth = 0
                     }
                     synchronized(gate) {
-                        if (!stopping && currentToken != track.discardToken) track.state = "reconnecting"
+                        if (!stopping && currentToken != track.discardToken && track.state != "reconnecting") {
+                            track.state = "reconnecting"
+                            notifyWidget(this)
+                        }
                     }
                     val backoff = minOf(1000L * failures, 5000L)
                     waitToPoll(if (track.unlimited) backoff else minOf(backoff, track.deadline - SystemClock.elapsedRealtime()))
@@ -573,7 +585,7 @@ open class LiveCaptureService : Service() {
                     disconnectedAt = 0L
                     activeSource = source
                     state = if (command == "recover") "saving" else "starting"
-                    return try {
+                    val out = try {
                         context.startForegroundService(Intent(context, track.service)
                             .setAction(command).putExtra("source", source.id).putExtra("kind", kind)
                             .putExtra("minutes", minutes).putExtra("alarmToken", alarmToken))
@@ -582,8 +594,59 @@ open class LiveCaptureService : Service() {
                         state = "failed"
                         state
                     }
+                    notifyWidget(context)
+                    return out
                 }
             }
         }
+
+        fun notifyWidget(context: Context) {
+            runCatching { ChurchQuickWidget.updateAll(context.applicationContext) }
+        }
+
+        fun isFlutterActive(): Boolean = audio.state in busy || video.state in busy
+
+        fun isFlutterEnding(): Boolean {
+            val activeTracks = listOf(audio, video).filter { it.state in busy }
+            return activeTracks.isNotEmpty() && activeTracks.all { it.state == "saving" }
+        }
+
+        fun widgetStatusText(): String {
+            if (simultaneous()) return "라이브 녹음·녹화 중"
+            val t = select(null)
+            return when (t.state) {
+                "saving" -> "저장 마무리 중"
+                "starting" -> "라이브 저장 준비 중"
+                "reconnecting" -> "방송 다시 연결 중"
+                "video" -> "라이브 녹화 중"
+                "audio" -> "라이브 녹음 중"
+                else -> ""
+            }
+        }
+
+        fun stopAllActive(context: Context, expectedToken: Long = 0L): Boolean = synchronized(gate) {
+            if (expectedToken != 0L && expectedToken != token()) return false
+            var stopped = false
+            for (t in listOf(audio, video)) {
+                val src = t.activeSource ?: continue
+                if (t.state in setOf("starting", "reconnecting", "audio", "video")) {
+                    if (command(context, src, "stop", t.kind) == "saving") stopped = true
+                }
+            }
+            if (stopped) notifyWidget(context)
+            stopped
+        }
     }
+}
+
+/** Public reflection entry point for ChurchQuickWidget (no compile-time Java->Kotlin dependency). */
+object LiveCaptureWidgetBridge {
+    @JvmStatic fun isActive(): Boolean = LiveCaptureService.isFlutterActive()
+    @JvmStatic fun isEnding(): Boolean = LiveCaptureService.isFlutterEnding()
+    @JvmStatic fun token(): Long = LiveCaptureService.token()
+    @JvmStatic fun statusText(): String = LiveCaptureService.widgetStatusText()
+    @JvmStatic fun start(context: Context, kind: String, minutes: Int): String =
+        LiveCaptureService.command(context.applicationContext, CaptureSource.CHURCH, "start", kind, minutes)
+    @JvmStatic fun stop(context: Context, token: Long): Boolean =
+        LiveCaptureService.stopAllActive(context.applicationContext, token)
 }

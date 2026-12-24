@@ -193,6 +193,34 @@ class _CoverNowPlayingScreenState extends State<CoverNowPlayingScreen> {
           ),
         ),
         if (!playback.isLive) ...[
+          SizedBox(height: short ? 2 : 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _CoverSeekButton(
+                  key: const ValueKey('cover-seek-back-10'),
+                  icon: Icons.replay_10_rounded,
+                  label: '-10초',
+                  tooltip: '10초 뒤로',
+                  onPressed: () => unawaited(
+                    playback.seekTo(_clampedCoverSeek(playback, const Duration(seconds: -10))),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _CoverSeekButton(
+                  key: const ValueKey('cover-seek-forward-10'),
+                  icon: Icons.forward_10_rounded,
+                  label: '+10초',
+                  tooltip: '10초 앞으로',
+                  onPressed: () => unawaited(
+                    playback.seekTo(_clampedCoverSeek(playback, const Duration(seconds: 10))),
+                  ),
+                ),
+              ],
+            ),
+          ),
           SizedBox(height: short ? 4 : 10),
           _liveButton(context, label: '라이브 시청'),
         ],
@@ -287,6 +315,53 @@ class _CoverButton extends StatelessWidget {
           foregroundColor: primary ? Colors.white : c.ink,
         ),
         icon: Icon(icon),
+      ),
+    );
+  }
+}
+
+Duration _clampedCoverSeek(PlaybackController playback, Duration delta) {
+  final target = playback.position + delta;
+  if (target < Duration.zero) return Duration.zero;
+  final dur = playback.duration;
+  if (dur > Duration.zero && target > dur) return dur;
+  return target;
+}
+
+class _CoverSeekButton extends StatelessWidget {
+  const _CoverSeekButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Tooltip(
+      message: tooltip,
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          foregroundColor: c.ink,
+          side: BorderSide(color: c.controlBorder),
+        ),
+        icon: Icon(icon, size: 18),
+        label: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+        ),
       ),
     );
   }

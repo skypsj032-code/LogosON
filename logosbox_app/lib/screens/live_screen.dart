@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/church_api.dart';
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/native_bridge.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/live_capture_control.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -27,6 +28,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   LiveStatus? _status;
   String? _error;
   Timer? _waitTimer;
+  WatchStatus? _watchStatus;
 
   @override
   void initState() {
@@ -34,7 +36,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     final life = WidgetsBinding.instance.lifecycleState;
     _visible = life == null || life == AppLifecycleState.resumed;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkLive());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkLive());
+      unawaited(_refreshWatchStatus());
+    });
   }
 
   @override
@@ -63,6 +68,20 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _waitTimer = Timer(Duration(seconds: seconds), () {
       if (mounted && _visible) unawaited(_checkLive(fromTimer: true));
     });
+  }
+
+  Future<void> _refreshWatchStatus() async {
+    final state = AppStateScope.of(context);
+    final info = await state.nativeBridge.fetchWatchStatus();
+    if (!mounted) return;
+    setState(() => _watchStatus = info);
+  }
+
+  String _formatWatchTime(int epochMs) {
+    if (epochMs <= 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(epochMs);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.month)}/${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
   }
 
   Future<void> _checkLive({bool fromTimer = false}) async {
@@ -136,7 +155,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         const SanctuaryHeader(title: '라이브'),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: _checkLive,
+            onRefresh: () async {
+              await Future.wait([_checkLive(), _refreshWatchStatus()]);
+            },
             color: c.accent,
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -356,6 +377,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        _watchStatusCard(c),
                       ],
                     ),
                   ),
@@ -365,6 +388,62 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _watchStatusCard(LogosColors c) {
+    final watch = _watchStatus;
+    final String badgeLabel;
+    final bool highlighted;
+    if (watch == null || !watch.available) {
+      badgeLabel = '워치 상태 · 확인 안 됨';
+      highlighted = false;
+    } else if (watch.connected) {
+      final name = watch.nodeName.isNotEmpty ? watch.nodeName : '${watch.nodeCount}대';
+      badgeLabel = '워치 연결됨 · $name';
+      highlighted = true;
+    } else {
+      badgeLabel = '워치 연결 안 됨';
+      highlighted = false;
+    }
+    final hasLast = watch != null && watch.lastAtMs > 0 && watch.lastResult.isNotEmpty;
+    final subtitle = hasLast
+        ? '최근 워치 녹음: ${watch.lastResult} (${_formatWatchTime(watch.lastAtMs)})'
+        : (watch != null && watch.connected
+            ? '워치에서 라이브 녹음 시작·저장과 재생 제어를 바로 할 수 있어요.'
+            : 'Wear OS 워치가 연결되면 라이브 녹음·재생 제어 상태가 표시돼요.');
+    return SanctuaryCard(
+      key: const ValueKey('live-watch-status-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.watch_rounded,
+                size: 18,
+                color: highlighted ? c.accent : c.secondary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SanctuaryStatusBadge(
+                  label: badgeLabel,
+                  highlighted: highlighted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: c.secondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
