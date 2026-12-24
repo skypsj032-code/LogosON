@@ -9,6 +9,7 @@ import '../data/models.dart';
 import 'local_store.dart';
 import 'native_bridge.dart';
 import 'playback_controller.dart';
+import '../widgets/video_preview_overlay.dart';
 
 class AppState extends ChangeNotifier {
   AppState({
@@ -197,6 +198,18 @@ class AppState extends ChangeNotifier {
   bool? _reportedVideo;
   bool get inPip => _inPip;
 
+  /// 5.26.193: set by the app shell to bring PlayerScreen to the top.
+  void Function()? onPipReturnedToApp;
+
+  Future<void> handlePipDismissed() async {
+    _inPip = false;
+    InlineVideoPreviewManager.instance.stop();
+    final ctrl = playback.controller;
+    if (ctrl != null && ctrl.value.isPlaying) await ctrl.pause();
+    await playback.persistCurrentProgress();
+    notifyListeners();
+  }
+
   static bool shouldAutoPip({
     required bool session, required bool audioOnly, required bool playing,
     required bool ready, required bool failed, required bool completed,
@@ -244,6 +257,14 @@ class AppState extends ChangeNotifier {
           final ctrl = playback.controller;
           if (ctrl != null && ctrl.value.isPlaying) await ctrl.pause();
           await playback.persistCurrentProgress();
+        } else if (call.method == 'dismissed') {
+          // 5.26.193: PiP closed with X -> pause, never open the player.
+          await handlePipDismissed();
+        } else if (call.method == 'returned') {
+          // 5.26.193: PiP expanded back into the app -> player on top.
+          _inPip = false;
+          notifyListeners();
+          onPipReturnedToApp?.call();
         }
         return null;
       });

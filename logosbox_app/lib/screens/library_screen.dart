@@ -709,6 +709,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             (record) => Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: LongPressVideoPreview(
+                                          inlineBelow: true,
                                 source: record.audioOnly
                                     ? const PreviewSource.audio()
                                     : PreviewSource.video(
@@ -841,6 +842,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: LongPressVideoPreview(
+                                          inlineBelow: true,
                                 source: mark.audioOnly
                                     ? const PreviewSource.audio()
                                     : PreviewSource.video(
@@ -980,6 +982,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                   const Text('저장된 파일이 없어요.'),
                                 for (final row in rows)
                                   LongPressVideoPreview(
+                                          inlineBelow: true,
                                     source: row['kind'] == 'video' &&
                                             Uri.tryParse(row['uri']?.toString() ?? '') != null
                                         ? PreviewSource.localVideo(

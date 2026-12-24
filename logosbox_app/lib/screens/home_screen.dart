@@ -1233,7 +1233,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onAction: () => _push(const SermonBrowserScreen()),
         ),
         SizedBox(
-          height: 38,
+          height: 48,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: previewTopics.length,

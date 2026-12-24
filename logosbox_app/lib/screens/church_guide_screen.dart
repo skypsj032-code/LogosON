@@ -352,7 +352,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     )];
     return [
       SizedBox(
-        height: 40,
+        height: 48,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: _worshipGroups.length,

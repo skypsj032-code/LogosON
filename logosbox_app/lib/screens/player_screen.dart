@@ -380,6 +380,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         PlaybackController.shouldApplyResume(resume.positionMs, resume.durationMs);
 
     return LongPressVideoPreview(
+                                          inlineBelow: true,
       source: PreviewSource.video(
         title: item.title,
         url: item.url,

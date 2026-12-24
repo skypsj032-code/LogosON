@@ -583,6 +583,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         LongPressVideoPreview(
+                                          inlineBelow: true,
                                           source: PreviewSource.video(
                                             title: video.title,
                                             url: video.url,

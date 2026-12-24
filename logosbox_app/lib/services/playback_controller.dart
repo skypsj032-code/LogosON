@@ -502,6 +502,9 @@ class PlaybackController extends ChangeNotifier {
 
   int get playbackGeneration => _generation;
 
+  /// 5.26.193: notified whenever full playback opens, so an inline preview stops.
+  static void Function()? onPlaybackOpened;
+
   Future<void> open(
     VideoItem video, {
     bool isLive = false,
@@ -514,6 +517,7 @@ class PlaybackController extends ChangeNotifier {
     bool startMuted = false,
   }) async {
     final op = ++_generation;
+    onPlaybackOpened?.call();
     _muted = startMuted;
     _qualityHeight = 0;
     _cancelAutoplayTimer(notify: false);

@@ -7,6 +7,9 @@ import '../services/app_state.dart';
 import '../services/playback_controller.dart';
 import 'player_screen.dart';
 
+/// 5.26.193: route name used to detect / bring back the player after PiP.
+const String playerRouteName = 'logoson/player';
+
 Future<void> openPlaybackScreen(
   BuildContext context,
   VideoItem video, {
@@ -48,6 +51,7 @@ Future<void> openPlaybackScreen(
   );
   await navigator.push<void>(
     MaterialPageRoute<void>(
+      settings: const RouteSettings(name: playerRouteName),
       builder: (_) => const PlayerScreen(),
     ),
   );
@@ -59,6 +63,7 @@ Future<void> openCurrentPlayerScreen(BuildContext context) async {
   if (playback.isMuted) unawaited(playback.setMuted(false));
   await Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
+      settings: const RouteSettings(name: playerRouteName),
       builder: (_) => const PlayerScreen(),
     ),
   );

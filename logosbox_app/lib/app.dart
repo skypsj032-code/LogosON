@@ -19,6 +19,7 @@ import 'screens/live_screen.dart';
 import 'screens/more_screen.dart';
 import 'screens/notebook_lm_screen.dart';
 import 'screens/playback_launcher.dart';
+import 'screens/player_screen.dart';
 
 class LogosBoxApp extends StatelessWidget {
   const LogosBoxApp({
@@ -53,6 +54,8 @@ class LogosBoxApp extends StatelessWidget {
               ),
               child: _PipSurface(state: appState, child: child!),
             ),
+            navigatorKey: logosonNavigatorKey,
+            navigatorObservers: [logosonRouteObserver],
             home: const MainShell(),
           );
         },
@@ -77,6 +80,11 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppStateScope.of(context).onPipReturnedToApp =
+          () => bringPlayerToTopAfterPip(AppStateScope.of(context));
+    });
     _deepLink.setMethodCallHandler((call) async {
       if (call.method == 'route' && call.arguments is Map) {
         _applyRoute(Map<Object?, Object?>.from(call.arguments as Map));
@@ -351,4 +359,68 @@ class _PipSurface extends StatelessWidget {
       },
     );
   }
+}
+
+/// 5.26.193: root navigator access for PiP return handling.
+final GlobalKey<NavigatorState> logosonNavigatorKey = GlobalKey<NavigatorState>();
+final LogosonRouteObserver logosonRouteObserver = LogosonRouteObserver();
+
+class LogosonRouteObserver extends NavigatorObserver {
+  final List<Route<dynamic>> stack = <Route<dynamic>>[];
+
+  Route<dynamic>? get top => stack.isEmpty ? null : stack.last;
+
+  bool get playerInStack =>
+      stack.any((r) => r.settings.name == playerRouteName);
+
+  bool get playerOnTop => top?.settings.name == playerRouteName;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    stack.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    stack.remove(route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    stack.remove(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : stack.indexOf(oldRoute);
+    if (index >= 0) {
+      if (newRoute != null) {
+        stack[index] = newRoute;
+      } else {
+        stack.removeAt(index);
+      }
+    } else if (newRoute != null) {
+      stack.add(newRoute);
+    }
+  }
+}
+
+/// 5.26.193: PiP expanded back into the app -> show the current player on top.
+void bringPlayerToTopAfterPip(AppState state) {
+  final playback = state.playback;
+  if (!playback.hasSession || playback.audioOnly) return;
+  final navigator = logosonNavigatorKey.currentState;
+  if (navigator == null) return;
+  if (logosonRouteObserver.playerOnTop) return;
+  if (logosonRouteObserver.playerInStack) {
+    navigator.popUntil((route) =>
+        route.settings.name == playerRouteName || route.isFirst);
+    if (logosonRouteObserver.playerOnTop) return;
+  }
+  navigator.push<void>(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: playerRouteName),
+      builder: (_) => const PlayerScreen(),
+    ),
+  );
 }

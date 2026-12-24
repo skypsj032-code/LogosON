@@ -104,7 +104,7 @@ void main() {
     );
   }
 
-  testWidgets('long-press on VideoPosterCard opens muted floating preview; release closes it',
+  testWidgets('long-press on VideoPosterCard opens inline preview with sound; release closes it',
       (tester) async {
     final s = await state();
     addTearDown(s.dispose);
@@ -115,17 +115,17 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(find.text(_a.title)));
     await tester.pump(const Duration(milliseconds: 450));
     await _settle(tester);
-    expect(find.byKey(const ValueKey('long-press-preview-overlay')), findsOneWidget);
-    expect(find.text('손을 떼면 닫힘'), findsOneWidget);
-    expect(find.text('미리보기 · 음소거'), findsOneWidget);
-    expect(find.text('소리 켜기'), findsOneWidget);
+    expect(find.byKey(const ValueKey('long-press-preview-overlay')), findsNothing);
+    expect(find.byKey(const ValueKey('inline-preview-surface')), findsOneWidget);
+    expect(find.text('3초 누르면 계속 재생'), findsOneWidget);
+    expect(find.text('음소거'), findsOneWidget);
     expect(created, hasLength(1));
-    expect(created.single.lastVolume, 0.0);
+    expect(created.single.lastVolume, 1.0);
     expect(VideoPreviewOverlay.instance.isShowing, isTrue);
 
     await gesture.up();
     await _settle(tester);
-    expect(find.byKey(const ValueKey('long-press-preview-overlay')), findsNothing);
+    expect(find.byKey(const ValueKey('inline-preview-surface')), findsNothing);
     expect(created.single.disposed, isTrue);
     expect(VideoPreviewOverlay.instance.isShowing, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -144,15 +144,15 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(find.text(_a.title)));
     await tester.pump(const Duration(milliseconds: 450));
     await _settle(tester);
-    expect(find.byKey(const ValueKey('long-press-preview-overlay')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inline-preview-surface')), findsOneWidget);
     await gesture.cancel();
     await _settle(tester);
-    expect(find.byKey(const ValueKey('long-press-preview-overlay')), findsNothing);
+    expect(find.byKey(const ValueKey('inline-preview-surface')), findsNothing);
     expect(created.single.disposed, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('sound button unmutes the preview only', (tester) async {
+  testWidgets('sound button mutes the inline preview only', (tester) async {
     final s = await state();
     addTearDown(s.dispose);
     await tester.pumpWidget(_app(
@@ -162,10 +162,10 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(find.text(_a.title)));
     await tester.pump(const Duration(milliseconds: 450));
     await _settle(tester);
-    await tester.tap(find.byKey(const ValueKey('long-press-preview-sound')));
+    await tester.tap(find.byKey(const ValueKey('inline-preview-sound')));
     await _settle(tester);
-    expect(created.single.lastVolume, 1.0);
-    expect(find.text('미리보기 · 소리 켜짐'), findsOneWidget);
+    expect(created.single.lastVolume, 0.0);
+    expect(find.text('미리보기 · 음소거'), findsOneWidget);
     await gesture.up();
     await _settle(tester);
     expect(created.single.disposed, isTrue);
@@ -201,7 +201,7 @@ void main() {
     expect(created, hasLength(2));
     expect(created.first.disposed, isTrue);
     expect(created.last.disposed, isFalse);
-    expect(find.byKey(const ValueKey('long-press-preview-overlay')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inline-preview-surface')), findsOneWidget);
     expect(VideoPreviewOverlay.instance.currentSource?.title, 'B');
     // Releasing the first owner must not close the second preview.
     VideoPreviewOverlay.instance.end(ownerA);

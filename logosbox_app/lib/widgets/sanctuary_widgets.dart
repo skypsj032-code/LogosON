@@ -627,7 +627,7 @@ class VideoPosterCard extends StatelessWidget {
     final hasThumb = video.thumbnail.isNotEmpty;
     final resumePos = resume != null && resume!.positionMs > 1000 ? resume : null;
 
-    // 5.26.192: hold the card to show a muted floating preview.
+    // 5.26.193: hold the card to play an inline preview inside the thumbnail.
     return LongPressVideoPreview(
       source: PreviewSource.video(
         title: video.title,
@@ -645,7 +645,15 @@ class VideoPosterCard extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(LogosGeometry.cardRadius - 1),
               ),
-              child: Stack(
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: InlinePreviewSlot(
+                  source: PreviewSource.video(
+                    title: video.title,
+                    url: video.url,
+                    thumbnail: video.thumbnail,
+                  ),
+                  child: Stack(
                 children: [
                   Image.network(
                 video.thumbnail,
@@ -672,9 +680,13 @@ class VideoPosterCard extends StatelessWidget {
                       ),
                     ),
                 ],
+                  ),
+                ),
               ),
             )
-          else if (resumePos != null && resumePos.durationMs > 0)
+          else
+            _InlinePreviewFallbackSlot(video: video),
+          if (!hasThumb && resumePos != null && resumePos.durationMs > 0)
             LinearProgressIndicator(
               key: const ValueKey('card-resume-progress'),
               value: resumePos.progress,
@@ -937,6 +949,31 @@ class BookmarkCopyButton extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       icon: const Icon(Icons.content_copy_rounded),
       onPressed: () => _copy(context),
+    );
+  }
+}
+
+/// 5.26.193: cards without a thumbnail still get an inline 16:9 preview slot
+/// while their preview is active (nothing is shown otherwise).
+class _InlinePreviewFallbackSlot extends StatelessWidget {
+  const _InlinePreviewFallbackSlot({required this.video});
+
+  final VideoItem video;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = PreviewSource.video(title: video.title, url: video.url);
+    return AnimatedBuilder(
+      animation: InlineVideoPreviewManager.instance,
+      builder: (context, _) {
+        if (!InlineVideoPreviewManager.instance.isActiveFor(source)) {
+          return const SizedBox.shrink();
+        }
+        return AspectRatio(
+          aspectRatio: 16 / 9,
+          child: InlinePreviewSlot(source: source, child: const SizedBox.shrink()),
+        );
+      },
     );
   }
 }

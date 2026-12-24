@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
     private var videoPlaying = false
     private var pipVisible = false
     private var pendingPipExit: Runnable? = null
+    private var pendingPipExitKind: Runnable? = null
 
     // 5.26.183: pending JSON backup save / open requests (system document picker).
     private var pendingBackupSave: MethodChannel.Result? = null
@@ -168,8 +169,32 @@ class MainActivity : FlutterActivity() {
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(inPip, config)
+        val wasPip = pipVisible
         pipVisible = inPip
         pipBridge?.invokeMethod("visible", inPip)
+        // 5.26.193: leaving PiP either expands back into the app (activity stays
+        // STARTED/RESUMED) or is closed with X / dismissed (activity is CREATED
+        // because onStop already ran). Tell Flutter which one happened.
+        if (!inPip && wasPip) {
+            pendingPipExitKind?.let { window.decorView.removeCallbacks(it) }
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                pendingPipExitKind = null
+                pipBridge?.invokeMethod("dismissed", null)
+            } else {
+                // Some Android versions deliver onStop just after this callback
+                // when PiP is closed with X, so confirm shortly afterwards.
+                val check = Runnable {
+                    pendingPipExitKind = null
+                    if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                        pipBridge?.invokeMethod("returned", null)
+                    } else {
+                        pipBridge?.invokeMethod("dismissed", null)
+                    }
+                }
+                pendingPipExitKind = check
+                window.decorView.postDelayed(check, 350L)
+            }
+        }
     }
 
     override fun onStop() {
