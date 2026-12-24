@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../theme/logos_tokens.dart';
 import '../screens/phone_features.dart';
+import 'video_preview_overlay.dart';
 
 class SanctuaryCard extends StatelessWidget {
   const SanctuaryCard({
@@ -626,7 +627,14 @@ class VideoPosterCard extends StatelessWidget {
     final hasThumb = video.thumbnail.isNotEmpty;
     final resumePos = resume != null && resume!.positionMs > 1000 ? resume : null;
 
-    return SanctuaryCard(
+    // 5.26.192: hold the card to show a muted floating preview.
+    return LongPressVideoPreview(
+      source: PreviewSource.video(
+        title: video.title,
+        url: video.url,
+        thumbnail: video.thumbnail,
+      ),
+      child: SanctuaryCard(
       padding: EdgeInsets.zero,
       onTap: onPlay,
       child: Column(
@@ -785,6 +793,7 @@ class VideoPosterCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

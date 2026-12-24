@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/video_preview_overlay.dart';
 import 'playback_launcher.dart';
 
 Future<String?> _promptPlaylistName(
@@ -581,7 +582,13 @@ class PlaylistDetailScreen extends StatelessWidget {
                                       key: ValueKey('playlist-item-${video.resumeKey}'),
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        ListTile(
+                                        LongPressVideoPreview(
+                                          source: PreviewSource.video(
+                                            title: video.title,
+                                            url: video.url,
+                                            thumbnail: video.thumbnail,
+                                          ),
+                                          child: ListTile(
                                           minTileHeight: 56,
                                           leading: CircleAvatar(
                                             radius: 15,
@@ -669,6 +676,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                                               ),
                                             ],
                                           ),
+                                        ),
                                         ),
                                         if (i < playlist.videos.length - 1)
                                           Divider(

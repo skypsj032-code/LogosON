@@ -8,6 +8,7 @@ import '../services/app_state.dart';
 import '../services/tab_scroll_to_top.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/video_preview_overlay.dart';
 import '../widgets/confirm_dialog.dart';
 import 'live_alarm.dart';
 import 'local_saved_media.dart';
@@ -707,7 +708,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           ...resumeList.map(
                             (record) => Padding(
                               padding: const EdgeInsets.only(bottom: 10),
-                              child: SanctuaryCard(
+                              child: LongPressVideoPreview(
+                                source: record.audioOnly
+                                    ? const PreviewSource.audio()
+                                    : PreviewSource.video(
+                                        title: record.toVideoItem().title,
+                                        url: record.toVideoItem().url,
+                                        thumbnail: record.thumbnail,
+                                      ),
+                                child: SanctuaryCard(
                                 onTap: () => openPlaybackScreen(
                                   context,
                                   record.toVideoItem(),
@@ -808,6 +817,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                   ],
                                 ),
                               ),
+                                ),
                             ),
                           ),
                       ],
@@ -830,7 +840,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           for (final mark in bookmarkList)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 10),
-                              child: SanctuaryCard(
+                              child: LongPressVideoPreview(
+                                source: mark.audioOnly
+                                    ? const PreviewSource.audio()
+                                    : PreviewSource.video(
+                                        title: mark.video.title,
+                                        url: mark.video.url,
+                                        thumbnail: mark.video.thumbnail,
+                                      ),
+                                child: SanctuaryCard(
                                 key: ValueKey('library-bookmark-${mark.id}'),
                                 onTap: () => openPlaybackScreen(
                                   context,
@@ -903,6 +921,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                   ],
                                 ),
                               ),
+                                ),
                             ),
                         const SizedBox(height: 6),
                       ],
@@ -960,7 +979,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 else if (rows.isEmpty)
                                   const Text('저장된 파일이 없어요.'),
                                 for (final row in rows)
-                                  ListTile(
+                                  LongPressVideoPreview(
+                                    source: row['kind'] == 'video' &&
+                                            Uri.tryParse(row['uri']?.toString() ?? '') != null
+                                        ? PreviewSource.localVideo(
+                                            title: row['name']?.toString() ?? '저장 파일',
+                                            uri: Uri.parse(row['uri'].toString()),
+                                          )
+                                        : const PreviewSource.audio(),
+                                    child: ListTile(
                                     leading: Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
                                     title: Text(row['name']?.toString() ?? '저장 파일'),
                                     subtitle: Text(
@@ -1076,6 +1103,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       );
                                       if (mounted) _reload();
                                     },
+                                  ),
                                   ),
                               ],
                             );

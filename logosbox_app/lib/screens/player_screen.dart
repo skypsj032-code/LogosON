@@ -15,6 +15,7 @@ import '../services/app_state.dart';
 import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/video_preview_overlay.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/live_capture_control.dart';
 
@@ -378,7 +379,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final hasResume = resume != null &&
         PlaybackController.shouldApplyResume(resume.positionMs, resume.durationMs);
 
-    return InkWell(
+    return LongPressVideoPreview(
+      source: PreviewSource.video(
+        title: item.title,
+        url: item.url,
+        thumbnail: item.thumbnail,
+      ),
+      child: InkWell(
       onTap: () {
         setState(() => _relatedExpanded = false);
         unawaited(
@@ -466,6 +473,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
