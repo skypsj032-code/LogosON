@@ -298,7 +298,7 @@ void main() {
       expect(h.playback.isMuted, isTrue);
       expect(h.current.value.volume, 0.0);
 
-      await tester.tap(find.text('생방송 바로 보기'));
+      await tester.tap(find.text('생방송 보기'));
       await _settle(tester);
       expect(find.byType(PlayerScreen), findsOneWidget);
       expect(h.playback.isMuted, isFalse);
@@ -498,7 +498,17 @@ void main() {
       expect(find.text('화질 · 자동'), findsWidgets);
       expect(find.byKey(const ValueKey('quality-overlay-button')), findsOneWidget);
       final panel = find.byKey(const ValueKey('quality-panel-button'));
-      await tester.scrollUntilVisible(panel, 200, scrollable: find.byType(Scrollable).first);
+      final barScroll = find.descendant(
+        of: find.byKey(const ValueKey('player-action-bar')),
+        matching: find.byType(Scrollable),
+      );
+      // 5.26.184: 화질 pill moved after 저장 · 북마크 · 배속, scroll the bar to it.
+      for (var i = 0; i < 6 && panel.evaluate().isEmpty; i++) {
+        await tester.drag(barScroll, const Offset(-120, 0));
+        await _settle(tester);
+      }
+      await tester.ensureVisible(panel);
+      await _settle(tester);
       expect(panel, findsOneWidget);
       expect(find.descendant(of: panel, matching: find.text('화질 · 자동')), findsOneWidget);
 

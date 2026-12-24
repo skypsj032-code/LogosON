@@ -267,20 +267,23 @@ void main() {
         final mode = find.byKey(const ValueKey('player-mode-button'));
         expect(find.descendant(of: mode, matching: find.text('듣기 모드')), findsOneWidget);
         final quality = find.byKey(const ValueKey('quality-panel-button'));
+        await _revealInBar(tester, quality);
         expect(find.descendant(of: quality, matching: find.text('화질 · 자동')), findsOneWidget);
         final barScroll = find.descendant(of: bar, matching: find.byType(Scrollable));
-        for (final label in ['저장', '목록 담기', '더보기']) {
-          await tester.scrollUntilVisible(find.text(label), 60, scrollable: barScroll);
+        // 5.26.184: 「목록 담기」 moved into the 「재생 도구」 sheet as 「재생목록에 추가」.
+        for (final label in ['저장', '재생 도구']) {
+          await _revealInBar(tester, find.descendant(of: bar, matching: find.text(label)));
           expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget, reason: label);
         }
         await tester.drag(barScroll, const Offset(600, 0));
         await _settle(tester);
 
         // All pills share one row.
-        final rowDy = <double>{tester.getTopLeft(mode).dy, tester.getTopLeft(quality).dy};
-        for (final key in ['player-save-button', 'player-playlist-button', 'player-more-button']) {
+        await _revealInBar(tester, quality);
+        final rowDy = <double>{tester.getTopLeft(quality).dy};
+        for (final key in ['player-save-button', 'player-more-button']) {
           final f = find.byKey(ValueKey(key));
-          await tester.scrollUntilVisible(f, 60, scrollable: barScroll);
+          await _revealInBar(tester, f);
           rowDy.add(tester.getTopLeft(f).dy);
           expect(tester.getSize(f).height, greaterThanOrEqualTo(48), reason: key);
         }
@@ -292,8 +295,9 @@ void main() {
         expect(find.text('외부 열기'), findsNothing);
         expect(find.text('영상 받기'), findsNothing);
         expect(find.text('음성 받기'), findsNothing);
-        expect(find.text('재생목록에 추가'), findsNothing);
-        expect(find.text('재생 도구'), findsNothing);
+        expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('player-playlist-button'))), findsNothing);
+        expect(find.descendant(of: bar, matching: find.text('더보기')), findsNothing);
+        expect(find.descendant(of: bar, matching: find.text('목록 담기')), findsNothing);
         expect(find.text('오프라인 저장'), findsNothing);
         expect(find.byType(ExpansionTile), findsNothing);
 
@@ -303,6 +307,7 @@ void main() {
         expect(tester.getTopLeft(find.text('관련 영상')).dy, lessThan(844));
 
         // 화질 pill opens the quality sheet.
+        await _revealInBar(tester, quality);
         await tester.tap(quality);
         await _settle(tester);
         expect(find.text('화질 설정'), findsOneWidget);
@@ -322,11 +327,15 @@ void main() {
         Navigator.of(tester.element(find.byKey(const ValueKey('save-video')))).pop();
         await _settle(tester);
 
-        // 목록 담기 opens playlist sheet.
-        await _revealInBar(tester, find.byKey(const ValueKey('player-playlist-button')));
+        // 재생 도구 → 재생목록에 추가 opens playlist sheet.
+        await _revealInBar(tester, find.byKey(const ValueKey('player-more-button')));
+        await tester.tap(find.byKey(const ValueKey('player-more-button')));
+        await _settle(tester);
+        expect(find.text('재생 도구'), findsWidgets);
         await tester.tap(find.byKey(const ValueKey('player-playlist-button')));
         await _settle(tester);
         expect(find.byKey(const ValueKey('player-save-sheet')), findsNothing);
+        expect(find.byKey(const ValueKey('player-playlist-button')), findsNothing);
         Navigator.of(tester.element(bar)).pop();
         await _settle(tester);
 
@@ -435,7 +444,7 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsNothing);
       expect(find.text('방송 중'), findsOneWidget);
-      expect(find.text('생방송 바로 보기'), findsOneWidget);
+      expect(find.text('생방송 보기'), findsOneWidget);
       expect(find.text('미리보기'), findsOneWidget);
       await tester.tap(find.text('미리보기'));
       await _settle(tester);

@@ -740,7 +740,7 @@ class VideoPosterCard extends StatelessWidget {
                           onPressed: onListen!,
                         ),
                       ),
-                      if (!compact) ...[
+                      ...[
                         const SizedBox(width: 8),
                         Expanded(
                           child: _tonePill(

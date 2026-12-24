@@ -528,7 +528,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 10),
           Text(
-            open ? '지금 실시간 예배가 방송 중입니다' : statusMsg,
+            open ? '지금 실시간 예배가 방송 중이에요' : statusMsg,
             style: TextStyle(
               fontSize: 16.5,
               fontWeight: FontWeight.w800,
@@ -588,7 +588,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: c.liveDot,
+                              // 5.26.184 (L7): dark liveDot #FF5A75 + white is only 3.01:1.
+                              color: Theme.of(context).brightness == Brightness.dark
+                                  ? const Color(0xFFD92643)
+                                  : c.liveDot,
                               borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
                             ),
                             child: const Row(
@@ -598,6 +601,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 SizedBox(width: 4),
                                 Text(
                                   'LIVE · 연세중앙교회',
+                                  key: ValueKey('home-live-badge-text'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 12,
@@ -732,7 +736,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       liveAudioSource: LiveAudioSource.church,
                     ),
                     icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('생방송 바로 보기'),
+                    label: const Text('생방송 보기'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1337,6 +1341,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       compact: true,
                       resume: state.resumeFor(video),
                       onPlay: () => openPlaybackScreen(context, video, playlist: section.videos),
+                      // 5.26.184 (L8): wide grid cards get the same 듣기 모드 + 저장 as list cards.
+                      onListen: () => openPlaybackScreen(
+                        context,
+                        video,
+                        audioOnly: true,
+                        playlist: section.videos,
+                      ),
+                      onDownloadVideo: () => queueDirectDownload(context, video, audio: false),
+                      onDownloadAudio: () => queueDirectDownload(context, video, audio: true),
+                      onAddToPlaylist: () => showAddToPlaylistSheet(context, video),
                     );
                   },
                 )

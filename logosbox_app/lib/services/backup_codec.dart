@@ -156,4 +156,4 @@ BackupData parseBackup(String text) {
 
 String restoreConfirmMessage(BackupData data) =>
     '설정 · 재생목록 ${data.playlists.length}개 · 예약 ${data.schedules.length}개 · 북마크 ${data.bookmarks.length}개를 불러옵니다. '
-    '현재 목록을 덮어쓸까요? (저장한 영상·녹음 파일은 지워지지 않습니다)';
+    '현재 목록을 덮어쓸까요? (저장한 영상·녹음 파일은 지워지지 않아요)';

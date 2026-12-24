@@ -261,7 +261,7 @@ class PlaylistsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  '자주 듣는 설교와 찬양을 목적별로 묶어 연속 재생할 수 있어요. 목록을 지워도 원본 영상과 저장 파일은 유지됩니다.',
+                                  '자주 듣는 설교와 찬양을 목적별로 묶어 연속 재생할 수 있어요. 목록을 지워도 원본 영상과 저장 파일은 유지돼요.',
                                   style: TextStyle(
                                     fontSize: 13,
                                     height: 1.45,
@@ -387,7 +387,7 @@ class _PlaylistRow extends StatelessWidget {
                   builder: (dialog) => AlertDialog(
                     title: const Text('재생목록 삭제'),
                     content: Text(
-                      '‘${playlist.name}’ 목록을 삭제할까요?\n목록만 지워지고 원본 영상과 저장 파일은 그대로 남습니다.',
+                      '‘${playlist.name}’ 목록을 삭제할까요?\n목록만 지워지고 원본 영상과 저장 파일은 그대로 남아요.',
                     ),
                     actions: [
                       TextButton(
@@ -545,10 +545,27 @@ class PlaylistDetailScreen extends StatelessWidget {
                                     ),
                                     trailing: IconButton(
                                       tooltip: '목록에서 빼기',
-                                      onPressed: () => state.removeVideoFromPlaylist(
-                                        playlist.id,
-                                        playlist.videos[i],
-                                      ),
+                                      onPressed: () async {
+                                        final removed = playlist.videos[i];
+                                        final index = i;
+                                        final messenger = ScaffoldMessenger.of(context);
+                                        await state.removeVideoFromPlaylist(playlist.id, removed);
+                                        messenger
+                                          ..hideCurrentSnackBar()
+                                          ..showSnackBar(
+                                            SnackBar(
+                                              content: Text('‘${playlist.name}’에서 뺐어요'),
+                                              action: SnackBarAction(
+                                                label: '되돌리기',
+                                                onPressed: () => state.restoreVideoToPlaylist(
+                                                  playlist.id,
+                                                  removed,
+                                                  index,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                      },
                                       icon: Icon(
                                         Icons.remove_circle_outline_rounded,
                                         color: c.tertiary,

@@ -441,7 +441,7 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (_: Exception) { result.error("open_failed","화면을 열 수 없어요.",null) }
                     }
-                    if (call.argument<String>("page") in setOf("renameSaved","shareSaved","notebookSaved")) {
+                    if (call.argument<String>("page") in setOf("renameSaved","shareSaved","notebookSaved","openSaved")) {
                         val uri = call.argument<String>("uri")
                         queries.execute {
                             val owned = runCatching { SavedMedia.list(applicationContext).any { it["uri"] == uri } }.getOrDefault(false)

@@ -152,7 +152,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
               {'id': legacyId},
             ) ??
             false;
-        tell(deleted ? '기존 예약을 삭제했어요.' : '예약을 삭제하지 못했어요.');
+        tell(deleted ? '이전 버전 예약을 삭제했어요.' : '예약을 삭제하지 못했어요.');
       } else {
         await send('cancel');
         tell('목록에서 삭제했어요.');
@@ -261,7 +261,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
           '${date.month}월 ${date.day}일 ${TimeOfDay.fromDateTime(date).format(context)}';
       return ListTile(
         leading: Icon(audio ? Icons.mic_none : Icons.videocam_outlined),
-        title: Text("기존 ${audio ? '녹음' : '녹화'} 예약 · ${row['minutes']}분"),
+        title: Text("이전 버전 ${audio ? '녹음' : '녹화'} 예약 · ${row['minutes']}분"),
         subtitle: Text('$whenText · $repeat'),
         onTap: () => edit(row),
       );

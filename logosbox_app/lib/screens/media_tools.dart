@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../theme/logos_tokens.dart';
+
 const _media = MethodChannel('com.church.logosbox/native_engine');
 
 class OfflineButton extends StatefulWidget {
@@ -18,7 +20,7 @@ class _OfflineButtonState extends State<OfflineButton> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('오프라인 저장'),
+        title: const Text('바로 저장'),
         content: Text('$title\n\n모바일 데이터가 사용될 수 있어요. 저장이 끝날 때까지 앱을 열어 두세요.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
@@ -313,7 +315,15 @@ class _AudioEditorState extends State<AudioEditor> {
                   child: SizedBox(
                     width: box.maxWidth * _zoom,
                     height: 132,
-                    child: CustomPaint(painter: _Wave(bins!, range, widget.duration)),
+                    child: CustomPaint(
+                        painter: _Wave(
+                          bins!,
+                          range,
+                          widget.duration,
+                          selected: context.logos.accent,
+                          rest: context.logos.tertiary,
+                        ),
+                      ),
                   ),
                 ),
               ),
@@ -359,10 +369,18 @@ class _AudioEditorState extends State<AudioEditor> {
 }
 
 class _Wave extends CustomPainter {
-  _Wave(this.bins, this.range, this.duration);
+  _Wave(
+    this.bins,
+    this.range,
+    this.duration, {
+    required this.selected,
+    required this.rest,
+  });
   final List<int> bins;
   final RangeValues range;
   final int duration;
+  final Color selected;
+  final Color rest;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -371,8 +389,8 @@ class _Wave extends CustomPainter {
       final t = (i + 0.5) / bins.length;
       final h = bins[i] / 32768 * size.height / 2;
       paint.color = t * duration >= range.start && t * duration <= range.end
-          ? const Color(0xff16766a)
-          : const Color(0xffacb3b4);
+          ? selected
+          : rest;
       canvas.drawLine(
         Offset(t * size.width, size.height / 2 - h),
         Offset(t * size.width, size.height / 2 + h),
@@ -382,5 +400,6 @@ class _Wave extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Wave old) => old.range != range || old.bins != bins;
+  bool shouldRepaint(_Wave old) =>
+      old.range != range || old.bins != bins || old.selected != selected || old.rest != rest;
 }

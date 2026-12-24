@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/confirm_dialog.dart';
 import 'live_alarm.dart';
 import 'local_saved_media.dart';
 import 'phone_features.dart';
@@ -280,7 +281,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (state.capabilities.sdkInt >= 26)
-                        Row(
+                        // 5.26.184 (M6): wraps on narrow screens instead of overflowing.
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             TextButton.icon(
                               onPressed: () => Navigator.of(context).push<void>(
@@ -292,10 +295,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                               label: const Text('예약 관리'),
                             ),
                             TextButton(
+                              key: const ValueKey('library-legacy-recovery'),
                               onPressed: () => phonePage(context, 'library'),
-                              child: const Text('파일 관리'),
+                              child: const Text('예전 녹화 복구'),
                             ),
-                            const Spacer(),
                             IconButton(
                               tooltip: '저장 파일 새로고침',
                               icon: const Icon(Icons.refresh),
@@ -599,14 +602,24 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           title: '이어보기 (${resumeList.length})',
                           compact: true,
                           actionLabel: resumeList.isEmpty ? null : '전체 삭제',
-                          onAction: resumeList.isEmpty ? null : state.clearResumeHistory,
+                          onAction: resumeList.isEmpty
+                              ? null
+                              : () async {
+                                  final ok = await confirmDelete(
+                                    context,
+                                    title: '이어보기 기록을 모두 지울까요?',
+                                    confirmLabel: '지우기',
+                                    confirmKey: const ValueKey('resume-clear-confirm'),
+                                  );
+                                  if (ok) await state.clearResumeHistory();
+                                },
                         ),
                         if (resumeList.isEmpty)
                           SanctuaryCard(
                             child: Text(
                               query.isEmpty
-                                  ? '시청하던 말씀을 잠시 멈추면 이곳에 이어보기 기록이 저장됩니다.'
-                                  : '검색 조건에 맞는 이어보기 기록이 없습니다.',
+                                  ? '시청하던 말씀을 잠시 멈추면 이곳에 이어보기 기록이 저장돼요.'
+                                  : '검색 조건에 맞는 이어보기 기록이 없어요.',
                               style: TextStyle(fontSize: 13.5, color: c.secondary),
                             ),
                           )
@@ -728,7 +741,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             child: Text(
                               query.isEmpty
                                   ? '듣다가 기억하고 싶은 시점을 눌러 남겨 보세요.'
-                                  : '검색 조건에 맞는 북마크가 없습니다.',
+                                  : '검색 조건에 맞는 북마크가 없어요.',
                               style: TextStyle(fontSize: 13.5, color: c.secondary),
                             ),
                           )
@@ -795,7 +808,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       key: ValueKey('library-bookmark-delete-${mark.id}'),
                                       tooltip: '삭제',
                                       icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
-                                      onPressed: () => state.removeBookmark(mark.id),
+                                      onPressed: () async {
+                                        final ok = await confirmDelete(
+                                          context,
+                                          title: '이 북마크를 삭제할까요?',
+                                          message: mark.memo.isEmpty ? null : '메모도 함께 지워져요.',
+                                          confirmKey: const ValueKey('bookmark-delete-confirm'),
+                                        );
+                                        if (ok) await state.removeBookmark(mark.id);
+                                      },
                                     ),
                                   ],
                                 ),

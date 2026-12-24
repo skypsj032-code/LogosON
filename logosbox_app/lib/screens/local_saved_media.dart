@@ -11,6 +11,7 @@ import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'media_tools.dart';
 import 'phone_features.dart';
+import 'rename_recording_dialog.dart';
 
 class LocalSavedMedia extends StatefulWidget {
   const LocalSavedMedia({
@@ -32,6 +33,8 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
   static const _mediaChannel = MethodChannel('logoson/media-session');
   static const _speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+
+  late String _title = widget.title;
 
   late final VideoPlayerController _player = VideoPlayerController.contentUri(
     widget.uri,
@@ -276,7 +279,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                 return Column(
                   children: [
                     SanctuaryHeader(
-                      title: widget.title,
+                      title: _title,
                       onBack: () => Navigator.of(context).maybePop(),
                     ),
                     const Expanded(child: Center(child: Text('저장 파일을 재생하지 못했어요.'))),
@@ -287,7 +290,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                 return Column(
                   children: [
                     SanctuaryHeader(
-                      title: widget.title,
+                      title: _title,
                       onBack: () => Navigator.of(context).maybePop(),
                     ),
                     const Expanded(child: Center(child: CircularProgressIndicator())),
@@ -367,7 +370,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                   return Column(
                     children: [
                       SanctuaryHeader(
-                        title: widget.title,
+                        title: _title,
                         onBack: () => Navigator.of(context).maybePop(),
                       ),
                       Expanded(
@@ -536,17 +539,67 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                                             const SizedBox(height: 8),
                                           ],
                                           OutlinedButton.icon(
+                                            key: const ValueKey('saved-file-actions'),
                                             icon: const Icon(Icons.more_horiz),
                                             label: const Text('이름 변경·공유·다른 앱으로 열기'),
                                             onPressed: () async {
                                               await _player.pause();
-                                              if (context.mounted) {
-                                                await phonePage(
+                                              if (!context.mounted) return;
+                                              final action = await showModalBottomSheet<String>(
+                                                context: context,
+                                                builder: (sheet) => SafeArea(
+                                                  child: Column(
+                                                    key: const ValueKey('saved-file-actions-sheet'),
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      ListTile(
+                                                        key: const ValueKey('saved-action-rename'),
+                                                        minTileHeight: 48,
+                                                        leading: const Icon(Icons.edit_outlined),
+                                                        title: const Text('이름 변경'),
+                                                        onTap: () => Navigator.pop(sheet, 'rename'),
+                                                      ),
+                                                      ListTile(
+                                                        key: const ValueKey('saved-action-share'),
+                                                        minTileHeight: 48,
+                                                        leading: const Icon(Icons.share_outlined),
+                                                        title: const Text('공유'),
+                                                        onTap: () => Navigator.pop(sheet, 'share'),
+                                                      ),
+                                                      ListTile(
+                                                        key: const ValueKey('saved-action-open'),
+                                                        minTileHeight: 48,
+                                                        leading: const Icon(Icons.open_in_new_rounded),
+                                                        title: const Text('다른 앱으로 열기'),
+                                                        onTap: () => Navigator.pop(sheet, 'open'),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                              if (action == null || !context.mounted) return;
+                                              if (action == 'rename') {
+                                                final renamed = await showRenameRecordingDialog(
                                                   context,
-                                                  'saved',
-                                                  uri: widget.uri,
-                                                  title: widget.title,
+                                                  uri: widget.uri.toString(),
+                                                  currentName: _title,
                                                 );
+                                                if (renamed && mounted) {
+                                                  final rows = await state.nativeBridge.listRecordings();
+                                                  final match = rows?.where(
+                                                    (row) => row['uri']?.toString() == widget.uri.toString(),
+                                                  );
+                                                  final name = match == null || match.isEmpty
+                                                      ? null
+                                                      : match.first['name']?.toString();
+                                                  if (name != null && name.isNotEmpty && mounted) {
+                                                    setState(() => _title = name);
+                                                  }
+                                                }
+                                              } else if (action == 'share') {
+                                                await phonePage(context, 'shareSaved', uri: widget.uri, title: _title);
+                                              } else if (action == 'open') {
+                                                await openSavedExternally(context, widget.uri, title: _title);
                                               }
                                             },
                                           ),

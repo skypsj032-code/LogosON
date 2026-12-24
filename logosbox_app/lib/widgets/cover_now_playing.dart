@@ -111,8 +111,7 @@ class _CoverNowPlayingScreenState extends State<CoverNowPlayingScreen> {
                           key: const ValueKey('cover-open-full-app'),
                           onPressed: widget.onOpenFullApp,
                           style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            minimumSize: const Size(0, 36),
+                            minimumSize: const Size(48, 48),
                           ),
                           icon: const Icon(Icons.apps_rounded, size: 18),
                           label: const Text('전체 메뉴', maxLines: 1, overflow: TextOverflow.ellipsis),

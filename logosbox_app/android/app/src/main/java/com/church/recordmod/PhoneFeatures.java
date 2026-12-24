@@ -85,6 +85,7 @@ public final class PhoneFeatures {
             case "renameSaved":
             case "shareSaved":
             case "notebookSaved":
+            case "openSaved":
             case "saved": {
                 Uri uri=Uri.parse(text(args,"uri"));
                 if(!"content".equals(uri.getScheme())) throw new IllegalArgumentException();
@@ -109,6 +110,15 @@ public final class PhoneFeatures {
                 }
                 if("notebookSaved".equals(action)){
                     intent=NotebookShare.mediaIntent(c,uri,mime,title);
+                    break;
+                }
+                if("openSaved".equals(action)){
+                    // 5.26.184 (M6): same "다른 앱으로 재생" as the old saved-media screen.
+                    Intent open=new Intent(Intent.ACTION_VIEW);
+                    open.setDataAndType(uri,mime==null||mime.isEmpty()?"*/*":mime);
+                    open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    open.setClipData(android.content.ClipData.newUri(c.getContentResolver(),title,uri));
+                    intent=Intent.createChooser(open,"영상/음성 앱 선택");
                     break;
                 }
                 if("shareSaved".equals(action)){

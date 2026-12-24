@@ -400,6 +400,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 5.26.184 (L6): put a removed video back at its original position (undo).
+  Future<void> restoreVideoToPlaylist(String playlistId, VideoItem video, int index) async {
+    final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final target = _userPlaylists[idx];
+    if (target.containsVideo(video)) return;
+    final videos = List<VideoItem>.from(target.videos)
+      ..insert(index.clamp(0, target.videos.length), video);
+    final updated = List<UserPlaylist>.from(_userPlaylists);
+    updated[idx] = target.copyWith(videos: List<VideoItem>.unmodifiable(videos));
+    _userPlaylists = updated;
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+  }
+
   Future<void> removeVideoFromPlaylist(String playlistId, VideoItem video) async {
     final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
     if (idx < 0) return;

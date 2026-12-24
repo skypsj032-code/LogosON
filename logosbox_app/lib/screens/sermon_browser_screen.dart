@@ -333,7 +333,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                             child: Column(
                               children: [
                                 Text(
-                                  '선택한 조건에 맞는 예배 영상이 아직 없습니다.',
+                                  '선택한 조건에 맞는 예배 영상이 아직 없어요.',
                                   style: TextStyle(color: c.secondary),
                                 ),
                                 if (_hasMore) ...[

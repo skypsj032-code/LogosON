@@ -278,9 +278,10 @@ void main() {
       expect(tester.getSize(speed).height, greaterThanOrEqualTo(48));
       final quality = find.byKey(const ValueKey('quality-panel-button'));
       final bookmark = find.byKey(const ValueKey('player-bookmark-button'));
-      await _revealInBar(tester, bookmark);
-      expect(tester.getTopLeft(quality).dx, lessThan(tester.getTopLeft(speed).dx));
-      expect(tester.getTopLeft(speed).dx, lessThan(tester.getTopLeft(bookmark).dx));
+      // 5.26.184 (M5): order is 듣기 모드 · 저장 · 북마크 · 배속 · 화질 · 재생 도구.
+      await _revealInBar(tester, quality);
+      expect(tester.getTopLeft(bookmark).dx, lessThan(tester.getTopLeft(speed).dx));
+      expect(tester.getTopLeft(speed).dx, lessThan(tester.getTopLeft(quality).dx));
 
       await tester.tap(speed);
       await _settle(tester);
@@ -380,7 +381,10 @@ void main() {
       await tester.tap(find.byKey(ValueKey('bookmark-edit-${mark.id}')));
       await _settle(tester);
       await tester.enterText(find.byKey(const ValueKey('bookmark-edit-field')), '다시 들을 부분');
-      await tester.tap(find.widgetWithText(FilledButton, '저장'));
+      await tester.tap(find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, '저장'),
+      ));
       await _settle(tester);
       expect(find.text('다시 들을 부분'), findsOneWidget);
 
@@ -399,6 +403,10 @@ void main() {
       await _settle(tester);
       final other = h.state.bookmarks.firstWhere((b) => b.id != mark.id);
       await tester.tap(find.byKey(ValueKey('bookmark-delete-${other.id}')));
+      await _settle(tester);
+      // 5.26.184 (M1): deletion asks for confirmation first.
+      expect(h.state.bookmarks, hasLength(2));
+      await tester.tap(find.byKey(const ValueKey('bookmark-delete-confirm')));
       await _settle(tester);
       expect(h.state.bookmarks, hasLength(1));
       Navigator.of(tester.element(find.byKey(const ValueKey('player-bookmark-sheet')))).pop();
@@ -585,7 +593,7 @@ void main() {
       await _settle(tester);
       expect(find.text('백업 복원'), findsOneWidget);
       expect(
-        find.text('설정 · 재생목록 1개 · 예약 2개 · 북마크 0개를 불러옵니다. 현재 목록을 덮어쓸까요? (저장한 영상·녹음 파일은 지워지지 않습니다)'),
+        find.text('설정 · 재생목록 1개 · 예약 2개 · 북마크 0개를 불러옵니다. 현재 목록을 덮어쓸까요? (저장한 영상·녹음 파일은 지워지지 않아요)'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const ValueKey('backup-restore-confirm')));

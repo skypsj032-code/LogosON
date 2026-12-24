@@ -111,7 +111,7 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
                         else if (_items.isEmpty && !_loading)
                           SanctuaryCard(
                             child: Text(
-                              '표시할 영상이 아직 없습니다.',
+                              '표시할 영상이 아직 없어요.',
                               style: TextStyle(color: c.secondary),
                             ),
                           )

@@ -342,7 +342,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     if (_worshipGroups.isEmpty) {
       return [
         SanctuaryCard(
-          child: Text('예배 안내 정보가 없습니다.', style: TextStyle(color: c.secondary)),
+          child: Text('예배 안내 정보가 없어요.', style: TextStyle(color: c.secondary)),
         ),
       ];
     }
@@ -445,7 +445,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     if (_entries.isEmpty) {
       return [
         SanctuaryCard(
-          child: Text('등록된 게시물이 없습니다.', style: TextStyle(color: c.secondary)),
+          child: Text('등록된 게시물이 없어요.', style: TextStyle(color: c.secondary)),
         ),
       ];
     }
@@ -608,7 +608,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                       ],
                     )
                   else if (_pieces.isEmpty)
-                    Text('본문 내용이 없습니다.', style: TextStyle(color: c.secondary))
+                    Text('본문 내용이 없어요.', style: TextStyle(color: c.secondary))
                   else
                     ..._pieces.map(
                       (p) => Padding(

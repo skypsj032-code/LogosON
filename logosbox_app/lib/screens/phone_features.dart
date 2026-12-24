@@ -35,10 +35,27 @@ Future<void> phonePage(BuildContext context, String page, {Uri? uri, String? tit
   }
 }
 
+/// 5.26.184 (M6): open a saved file in another app via the system chooser.
+Future<void> openSavedExternally(BuildContext context, Uri uri, {String? title}) async {
+  try {
+    await _bridge.invokeMethod<bool>('phonePage', {
+      'page': 'openSaved',
+      'uri': uri.toString(),
+      'title': ?title,
+    });
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('이 파일을 열 수 있는 앱을 찾지 못했어요.')),
+      );
+    }
+  }
+}
+
 Future<void> queueMedia(BuildContext context, VideoItem video) async {
   final choice = await showDialog<String>(context: context, builder: (d) => AlertDialog(
-    title: const Text('백그라운드 다운로드'),
-    content: Text('${video.title}\n\n화면을 닫아도 계속 받아요. Wi-Fi 전용 설정은 더보기에서, 진행 상황과 다시 시도는 보관함의 파일 관리에서 확인하세요.'),
+    title: const Text('백그라운드 저장'),
+    content: Text('${video.title}\n\n화면을 닫아도 계속 받아요. Wi-Fi 전용 설정은 더보기에서, 진행 상황과 다시 시도는 보관함의 다운로드 대기열에서 확인하세요.'),
     actions: [
       TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
       TextButton(onPressed: () => Navigator.pop(d,'audio'), child: const Text('음성만')),

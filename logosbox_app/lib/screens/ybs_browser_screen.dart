@@ -306,7 +306,7 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
     if (_videos.isEmpty) {
       return [
         SanctuaryCard(
-          child: Text('표시할 YBSTV 영상이 없습니다.', style: TextStyle(color: c.secondary)),
+          child: Text('표시할 YBSTV 영상이 없어요.', style: TextStyle(color: c.secondary)),
         ),
       ];
     }

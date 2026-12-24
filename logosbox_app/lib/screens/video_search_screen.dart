@@ -8,6 +8,7 @@ import '../data/ybs_catalog.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/confirm_dialog.dart';
 import 'playback_launcher.dart';
 
 class VideoSearchScreen extends StatefulWidget {
@@ -279,7 +280,15 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               title: '최근 검색어',
                               compact: true,
                               actionLabel: '모두 지우기',
-                              onAction: state.clearSearches,
+                              onAction: () async {
+                                final ok = await confirmDelete(
+                                  context,
+                                  title: '최근 검색어를 모두 지울까요?',
+                                  confirmLabel: '지우기',
+                                  confirmKey: const ValueKey('clear-searches-confirm'),
+                                );
+                                if (ok) await state.clearSearches();
+                              },
                             ),
                             SanctuaryCard(
                               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -364,7 +373,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                         else if (_results.isEmpty)
                           SanctuaryCard(
                             child: Text(
-                              '‘${_ctrl.text.trim()}’ 검색 결과가 없습니다.',
+                              '‘${_ctrl.text.trim()}’ 검색 결과가 없어요.',
                               style: TextStyle(color: c.secondary),
                             ),
                           )

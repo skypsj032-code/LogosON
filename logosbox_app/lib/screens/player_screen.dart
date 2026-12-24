@@ -15,6 +15,7 @@ import '../services/app_state.dart';
 import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/live_capture_control.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -620,22 +621,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         label: playback.audioOnly ? '영상 보기' : '듣기 모드',
         onPressed: playback.toggleAudioOnly,
       ),
-      if (ready && !playback.audioOnly)
-        _actionPill(
-          key: const ValueKey('quality-panel-button'),
-          icon: Icons.high_quality_rounded,
-          label: _qualityLabel(playback.qualityHeight),
-          semanticsLabel: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
-          onPressed: _showQualitySheet,
-        ),
       if (!playback.isLive)
         _actionPill(
-          key: const ValueKey('player-speed-button'),
-          icon: Icons.speed_rounded,
-          label: '배속 · ${_speedLabel(playback.speed)}',
-          active: (playback.speed - 1.0).abs() >= 0.05,
-          semanticsLabel: '재생 속도, ${_speedLabel(playback.speed)}',
-          onPressed: _showSpeedSheet,
+          key: const ValueKey('player-save-button'),
+          icon: Icons.download_rounded,
+          label: '저장',
+          onPressed: () => _showSaveSheet(state, video),
         ),
       if (!playback.isLive)
         Builder(builder: (_) {
@@ -650,23 +641,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }),
       if (!playback.isLive)
         _actionPill(
-          key: const ValueKey('player-save-button'),
-          icon: Icons.download_rounded,
-          label: '저장',
-          onPressed: () => _showSaveSheet(state, video),
+          key: const ValueKey('player-speed-button'),
+          icon: Icons.speed_rounded,
+          label: '배속 · ${_speedLabel(playback.speed)}',
+          active: (playback.speed - 1.0).abs() >= 0.05,
+          semanticsLabel: '재생 속도, ${_speedLabel(playback.speed)}',
+          onPressed: _showSpeedSheet,
         ),
-      if (!playback.isLive && !playback.audioOnly)
+      if (ready && !playback.audioOnly)
         _actionPill(
-          key: const ValueKey('player-playlist-button'),
-          icon: Icons.playlist_add_rounded,
-          label: '목록 담기',
-          onPressed: () => showAddToPlaylistSheet(context, video),
+          key: const ValueKey('quality-panel-button'),
+          icon: Icons.high_quality_rounded,
+          label: _qualityLabel(playback.qualityHeight),
+          semanticsLabel: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
+          onPressed: _showQualitySheet,
         ),
       _actionPill(
         key: const ValueKey('player-more-button'),
         icon: Icons.more_horiz_rounded,
-        label: '더보기',
-        semanticsLabel: '재생 도구 더보기',
+        label: '재생 도구',
+        semanticsLabel: '재생 도구',
         onPressed: () => _tools(state),
       ),
     ];
@@ -729,7 +723,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   key: const ValueKey('save-background'),
                   minTileHeight: 48,
                   leading: const Icon(Icons.cloud_download_outlined),
-                  title: const Text('오프라인 백그라운드 저장'),
+                  title: const Text('백그라운드 저장'),
                   subtitle: const Text('화면을 닫아도 계속 받아요'),
                   onTap: () {
                     Navigator.pop(sheet);
@@ -967,6 +961,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                   icon: const Icon(Icons.delete_outline),
                                   onPressed: () async {
+                                    final ok = await confirmDelete(
+                                      sheetContext,
+                                      title: '이 북마크를 삭제할까요?',
+                                      message: item.memo.isEmpty ? null : '메모도 함께 지워져요.',
+                                      confirmKey: const ValueKey('bookmark-delete-confirm'),
+                                    );
+                                    if (!ok) return;
                                     await state.removeBookmark(item.id);
                                     if (sheetContext.mounted) refresh(() {});
                                   },
@@ -1133,7 +1134,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: Text('더보기', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.logos.ink)),
+            child: Text('재생 도구', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.logos.ink)),
           ),
           if (p.isLive && source != null && state.capabilities.sdkInt >= 29)
             LiveCaptureControl(source:source),
@@ -1146,6 +1147,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: Text('${sp}x', style: TextStyle(fontWeight: (p.speed - sp).abs() < 0.05 ? FontWeight.w800 : FontWeight.w600)),
               )]),
           ],
+          if (!p.isLive && !p.audioOnly && p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('player-playlist-button'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.playlist_add_rounded),
+              title: const Text('재생목록에 추가'),
+              onTap: () {
+                Navigator.pop(sheet);
+                unawaited(showAddToPlaylistSheet(context, p.currentVideo!));
+              },
+            ),
           if (!p.isLive && p.duration > Duration.zero)
             ListTile(leading:const Icon(Icons.repeat), title:Text(p.repeatStart==null?'반복 시작점 A 지정':p.repeatEnd==null?'반복 끝점 B 지정':'구간 반복 해제'),
               onTap: () {Navigator.pop(sheet);_notice(p.markRepeat());}),
@@ -1195,7 +1207,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
             const Expanded(
               child: Center(
-                child: Text('재생 중인 영상이 없습니다.'),
+                child: Text('재생 중인 영상이 없어요.'),
               ),
             ),
           ],
@@ -1649,7 +1661,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 );
             },
-            tooltip: '작은 화면(PIP)',
+            tooltip: '작은 화면',
             icon: const Icon(
               Icons.picture_in_picture_alt_rounded,
               size: 20,
@@ -1685,7 +1697,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ],
             if (playback.videoSwitchFailed && playback.errorMessage == null)
-              const Text('영상을 불러오지 못했어요. 듣기 모드를 유지합니다.'),
+              const Text('영상을 불러오지 못했어요. 듣기 모드는 그대로 유지돼요.'),
             if (playback.errorMessage != null) ...[
               const SizedBox(height: 12),
               Container(

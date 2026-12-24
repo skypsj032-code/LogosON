@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/confirm_dialog.dart';
 import 'category_browser_screen.dart';
 import 'church_guide_screen.dart';
 import 'home_screen.dart';
@@ -217,11 +218,18 @@ class MoreScreen extends StatelessWidget {
                             title: '최근 검색어 지우기',
                             subtitle: '${state.recentSearches.length}개 저장됨',
                             onTap: () async {
+                              final ok = await confirmDelete(
+                                context,
+                                title: '최근 검색어를 모두 지울까요?',
+                                confirmLabel: '지우기',
+                                confirmKey: const ValueKey('clear-searches-confirm'),
+                              );
+                              if (!ok || !context.mounted) return;
                               await state.clearSearches();
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('최근 검색어를 모두 지웠습니다.'),
+                                    content: Text('최근 검색어를 모두 지웠어요.'),
                                   ),
                                 );
                               }
@@ -232,11 +240,18 @@ class MoreScreen extends StatelessWidget {
                             title: '이어보기 기록 지우기',
                             subtitle: '${state.sortedResumeList.length}개 저장됨',
                             onTap: () async {
+                              final ok = await confirmDelete(
+                                context,
+                                title: '이어보기 기록을 모두 지울까요?',
+                                confirmLabel: '지우기',
+                                confirmKey: const ValueKey('clear-resume-confirm'),
+                              );
+                              if (!ok || !context.mounted) return;
                               await state.clearResumeHistory();
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('이어보기 기록을 모두 지웠습니다.'),
+                                    content: Text('이어보기 기록을 모두 지웠어요.'),
                                   ),
                                 );
                               }

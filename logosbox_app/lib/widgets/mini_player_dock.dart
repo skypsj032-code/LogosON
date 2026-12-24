@@ -115,7 +115,10 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(compactCover ? 8 : 12, 0, compactCover ? 8 : 12, 8),
-      child: GestureDetector(
+      // 5.26.184 (L13): hint that swiping down closes the mini player.
+      child: Semantics(
+        hint: '아래로 밀면 닫혀요',
+        child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onVerticalDragUpdate: _onVerticalDragUpdate,
         onVerticalDragEnd: (details) => _onVerticalDragEnd(details, playback.stop),
@@ -175,7 +178,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                   ),
                   IconButton(
                     onPressed: playback.stop,
-                    tooltip: '닫기',
+                    tooltip: '닫기 (아래로 밀어도 닫혀요)',
                     icon: Icon(Icons.close_rounded, size: 20, color: c.tertiary),
                   ),
                 ],
@@ -183,6 +186,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

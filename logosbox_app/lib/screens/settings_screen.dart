@@ -78,7 +78,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           controller: ctrl,
           minLines: 4,
           maxLines: 10,
-          decoration: const InputDecoration(hintText: '백업 JSON 내용을 붙여 넣어 주세요'),
+          decoration: const InputDecoration(hintText: '백업 내용을 붙여 넣어 주세요'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
@@ -225,7 +225,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
                                   title: const Text('관련 영상 자동 재생'),
-                                  subtitle: const Text('영상이 끝나면 다음 관련 영상을 이어서 재생합니다'),
+                                  subtitle: const Text('영상이 끝나면 다음 관련 영상을 이어서 재생해요'),
                                   value: state.playback.autoPlayNext,
                                   onChanged: (v) => state.playback.setAutoPlayNext(v),
                                 ),
@@ -238,7 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
-                                  title: const Text('홈으로 이동 시 작은 화면(PiP)'),
+                                  title: const Text('홈으로 이동 시 작은 화면'),
                                   value: s.pipHome,
                                   onChanged: (v) => state.updatePlaybackSetting('pip_home', v),
                                 ),
@@ -265,7 +265,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
                                   title: const Text('방송 대기 시 자동 확인'),
-                                  subtitle: const Text('방송이 시작되면 자동으로 입장합니다'),
+                                  subtitle: const Text('방송이 시작되면 자동으로 입장해요'),
                                   value: s.liveWait,
                                   onChanged: (v) => state.updatePlaybackSetting('live_wait', v),
                                 ),
@@ -364,7 +364,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       value: s.videoFormat == 'ts' ? 'ts' : 'mp4',
                                       items: const [
                                         DropdownMenuItem(value: 'mp4', child: Text('MP4')),
-                                        DropdownMenuItem(value: 'ts', child: Text('TS')),
+                                        DropdownMenuItem(value: 'ts', child: Text('TS (끊겨도 복구 쉬움)')),
                                       ],
                                       onChanged: (v) {
                                         if (v != null) {
@@ -403,14 +403,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 key: const ValueKey('backup-export-row'),
                                 icon: Icons.upload_file_rounded,
                                 title: '데이터 백업하기',
-                                subtitle: '설정·재생목록·예약·북마크를 JSON 파일로 저장',
+                                subtitle: '설정·재생목록·예약·북마크를 백업 파일로 저장',
                                 onTap: _backupData,
                               ),
                               SanctuaryMenuRow(
                                 key: const ValueKey('backup-import-row'),
                                 icon: Icons.download_for_offline_outlined,
                                 title: '백업 파일 복원하기',
-                                subtitle: '저장해 둔 JSON 파일에서 불러오기',
+                                subtitle: '저장해 둔 백업 파일에서 불러오기',
                                 onTap: _restoreData,
                               ),
                             ],
@@ -420,7 +420,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
                               title: const Text('익명 사용 통계 · 검색 순위 참여'),
-                              subtitle: const Text('개인정보 없이 검색 순위 집계와 일일 활성 수에 참여합니다'),
+                              subtitle: const Text('개인정보 없이 검색 순위 집계와 일일 활성 수에 참여해요'),
                               value: s.usageStatsSend,
                               onChanged: (v) => state.updatePlaybackSetting('usage_stats_send', v),
                             ),
@@ -457,7 +457,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     context: context,
                                     builder: (d) => AlertDialog(
                                       title: const Text('설정 초기화'),
-                                      content: const Text('앱 설정을 기본값으로 되돌릴까요? 저장한 영상·녹음은 지워지지 않습니다.'),
+                                      content: const Text('앱 설정을 기본값으로 되돌릴까요? 저장한 영상·녹음은 지워지지 않아요.'),
                                       actions: [
                                         TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
                                         FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('초기화')),

@@ -78,6 +78,26 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
     final uri = Uri.tryParse(rawUri);
     if (uri == null || uri.scheme != 'content') return;
     final name = row['name']?.toString() ?? '저장 파일';
+    // 5.26.184 (L5): same confirmation as the library file menu.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('NotebookLM으로 보내기'),
+        content: Text('$name 파일을 NotebookLM으로 보낼까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            key: const ValueKey('notebook-send-confirm'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('보내기'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     await phonePage(
       context,
       'notebookSaved',

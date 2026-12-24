@@ -198,10 +198,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                               const SizedBox(height: 6),
                               Text(
                                 open
-                                    ? '영상 시청 또는 듣기 모드로 실시간 예배에 참여할 수 있습니다.'
+                                    ? '영상 시청 또는 듣기 모드로 실시간 예배에 참여할 수 있어요.'
                                     : (settings.liveWait
-                                        ? '${settings.liveIntervalSec}초마다 자동으로 확인하며 방송이 시작되면 바로 입장합니다.'
-                                        : '방송이 시작되면 ‘지금 방송 확인’을 눌러 바로 입장할 수 있습니다.'),
+                                        ? '${settings.liveIntervalSec}초마다 자동으로 확인하며 방송이 시작되면 바로 입장해요.'
+                                        : '방송이 시작되면 ‘지금 방송 확인’을 눌러 바로 입장할 수 있어요.'),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   height: 1.45,
@@ -251,7 +251,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                           liveAudioSource: LiveAudioSource.church,
                                         ),
                                         icon: const Icon(Icons.play_arrow_rounded),
-                                        label: const Text('생방송 시청하기'),
+                                        label: const Text('생방송 보기'),
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -345,8 +345,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                               const SizedBox(height: 10),
                               Text(
                                 canCapture
-                                    ? '동시 녹음·녹화, 중단 구간 복구, 잠금화면·블루투스 재생 제어, Wear OS 워치 연동을 지원합니다.\n라이브 자동 확인: ${settings.liveWait ? "${settings.liveIntervalSec}초" : "꺼짐"} · 입장 시 자동 저장: $autoRecordLabel'
-                                    : 'Android 10 이상에서 실시간 동시 녹음·녹화, 중단 복구, Wear OS 워치 연동을 지원합니다.',
+                                    ? '동시 녹음·녹화, 중단 구간 복구, 잠금화면·블루투스 재생 제어, Wear OS 워치 연동을 지원해요.\n라이브 자동 확인: ${settings.liveWait ? "${settings.liveIntervalSec}초" : "꺼짐"} · 입장 시 자동 저장: $autoRecordLabel'
+                                    : 'Android 10 이상에서 실시간 동시 녹음·녹화, 중단 복구, Wear OS 워치 연동을 지원해요.',
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   height: 1.45,
