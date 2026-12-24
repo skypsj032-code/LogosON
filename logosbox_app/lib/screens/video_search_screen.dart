@@ -34,6 +34,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
 
   static const _categories = [
     ('', '전체'),
+    ('SERMON', '설교'),
     ('B139', '예배'),
     ('B140', '찬양'),
     ('B141', '뉴스'),
@@ -41,6 +42,18 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     ('B143', '기획·특집'),
     ('B144', '어린이'),
   ];
+
+  List<YbsVideo> _filterYbsByCategory(List<YbsVideo> items) {
+    if (_categoryKey.isEmpty) return items;
+    final groupKey = _categoryKey == 'SERMON' ? 'B139' : _categoryKey;
+    final group = YbsCatalog.group(groupKey);
+    if (group == null) return items;
+    final codes = group.sections.map((s) => s.code).toSet();
+    return items.where((v) {
+      final sec = YbsCatalog.sectionForUrl(v.pageUrl);
+      return sec != null && codes.contains(sec.code);
+    }).toList(growable: false);
+  }
 
   @override
   void initState() {
@@ -81,14 +94,21 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
       _error = null;
     });
     try {
-      final items = await state.api.searchVideos(
+      final logosFuture = state.api.searchVideos(
         query,
         categoryKey: _categoryKey,
         page: 1,
       );
+      final ybsFuture = state.api
+          .searchYbs(query, page: 1)
+          .then(_filterYbsByCategory)
+          .catchError((Object _) => const <YbsVideo>[]);
+      final items = await logosFuture;
+      final ybsItems = await ybsFuture;
       if (!mounted) return;
       setState(() {
         _results = items;
+        _ybsResults = ybsItems;
         _hasMore = items.length >= 25;
         _searching = false;
       });
@@ -143,7 +163,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     final state = AppStateScope.of(context);
     setState(() => _searchingYbs = true);
     try {
-      final found = await state.api.searchYbs(query);
+      final found = _filterYbsByCategory(await state.api.searchYbs(query));
       if (!mounted) return;
       setState(() {
         _ybsResults = found;
@@ -370,7 +390,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               ],
                             ),
                           )
-                        else if (_results.isEmpty)
+                        else if (_results.isEmpty && _ybsResults.isEmpty)
                           SanctuaryCard(
                             child: Text(
                               '‘${_ctrl.text.trim()}’ 검색 결과가 없어요.',

@@ -51,6 +51,10 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final playback = state.playback;
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: playback,
+        builder: (context, _) {
     final video = playback.currentVideo;
     if (video == null) return const SizedBox.shrink();
 
@@ -85,6 +89,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                     video.thumbnail,
                     width: artSize,
                     height: artSize,
+                    cacheWidth: 160,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => fallbackTile,
                   ),
@@ -187,6 +192,9 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
           ),
         ),
       ),
+      ),
+    );
+        },
       ),
     );
   }

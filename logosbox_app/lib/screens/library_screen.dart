@@ -731,6 +731,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                           record.thumbnail.isNotEmpty
                                               ? Image.network(
                                                   record.thumbnail,
+                                                  cacheWidth: 240,
                                                   fit: BoxFit.cover,
                                                   errorBuilder: (_, _, _) => Icon(
                                                     Icons.play_arrow_rounded,

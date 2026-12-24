@@ -28,19 +28,23 @@ class LogosBoxApp extends StatelessWidget {
 
   final AppState appState;
 
+  // 5.26.190: build light/dark ThemeData once instead of on every AppState tick.
+  static final ThemeData _lightTheme = LogosTheme.build(Brightness.light);
+  static final ThemeData _darkTheme = LogosTheme.build(Brightness.dark);
+
   @override
   Widget build(BuildContext context) {
     return AppStateScope(
       state: appState,
-      child: AnimatedBuilder(
-        animation: appState,
-        builder: (context, _) {
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: appState.themeModeListenable,
+        builder: (context, themeMode, _) {
           return MaterialApp(
             title: '로고스온',
             debugShowCheckedModeBanner: false,
-            theme: LogosTheme.build(Brightness.light),
-            darkTheme: LogosTheme.build(Brightness.dark),
-            themeMode: appState.materialThemeMode,
+            theme: _lightTheme,
+            darkTheme: _darkTheme,
+            themeMode: themeMode,
             // 5.26.185: keep very large/small system font sizes from breaking layouts.
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
@@ -322,24 +326,29 @@ class _PipSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ctrl = state.playback.controller;
-    final pip = state.inPip;
-    return Stack(fit: StackFit.expand, children: [
-      Offstage(
-        offstage: pip,
-        child: OverflowBox(
-          minWidth: pip ? 400 : null, maxWidth: pip ? 400 : null,
-          minHeight: pip ? 800 : null, maxHeight: pip ? 800 : null,
-          child: TickerMode(enabled: !pip, child: child),
-        ),
-      ),
-      if (pip)
-        ColoredBox(color: Colors.black, child: Center(
-          child: ctrl == null || !ctrl.value.isInitialized || state.playback.audioOnly
-              ? const SizedBox.shrink()
-              : AspectRatio(aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : 16 / 9,
-                  child: playbackSurface(ctrl)),
-        )),
-    ]);
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        final ctrl = state.playback.controller;
+        final pip = state.inPip;
+        return Stack(fit: StackFit.expand, children: [
+          Offstage(
+            offstage: pip,
+            child: OverflowBox(
+              minWidth: pip ? 400 : null, maxWidth: pip ? 400 : null,
+              minHeight: pip ? 800 : null, maxHeight: pip ? 800 : null,
+              child: TickerMode(enabled: !pip, child: child),
+            ),
+          ),
+          if (pip)
+            ColoredBox(color: Colors.black, child: Center(
+              child: ctrl == null || !ctrl.value.isInitialized || state.playback.audioOnly
+                  ? const SizedBox.shrink()
+                  : AspectRatio(aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : 16 / 9,
+                      child: playbackSurface(ctrl)),
+            )),
+        ]);
+      },
+    );
   }
 }

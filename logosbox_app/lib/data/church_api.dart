@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'sermon_topics.dart';
 import 'video_search_utils.dart';
 import 'ybs_catalog.dart';
 
@@ -18,6 +19,17 @@ class ChurchApi {
       'https://logosbox-search-trends.search-trends.workers.dev/v1/trends';
 
   static final RegExp _trendTerm = RegExp(r'^[\p{L} ]{2,36}$', unicode: true);
+  static final RegExp _newsUrl = RegExp(r'/yn\d+', caseSensitive: false);
+  static final RegExp _praiseUrl = RegExp(r'/so\d+', caseSensitive: false);
+
+  /// Returns true when [item] is a sermon/worship candidate (not praise/5부/news).
+  static bool isSermonCandidate(VideoItem item) {
+    if (SermonTopics.isPraise(item)) return false;
+    if (_newsUrl.hasMatch(item.url) || _praiseUrl.hasMatch(item.url)) return false;
+    final lowerTitle = item.title.toLowerCase();
+    if (lowerTitle.contains('ybs news')) return false;
+    return true;
+  }
 
   Future<LiveStatus> fetchLiveStatus() async {
     final text = await _getApi('liveurl.php?userid=');
@@ -73,6 +85,46 @@ class ChurchApi {
         ),
       );
     }
+    // 5.26.190: Move 5부 예배 / praise videos out of B139 (예배) into B140 (찬양).
+    final b139Idx = sections.indexWhere((s) => s.key == 'B139');
+    if (b139Idx >= 0) {
+      final b139 = sections[b139Idx];
+      final movedPraise = <VideoItem>[];
+      var worshipOnly = <VideoItem>[];
+      for (final v in b139.videos) {
+        if (SermonTopics.isPraise(v)) {
+          movedPraise.add(v);
+        } else {
+          worshipOnly.add(v);
+        }
+      }
+      if (movedPraise.isNotEmpty) {
+        if (worshipOnly.isEmpty) {
+          try {
+            final fallback = await fetchCategoryPage('B139', page: 1, size: 50);
+            worshipOnly = fallback.where((v) => !SermonTopics.isPraise(v)).toList(growable: false);
+          } catch (_) {}
+        }
+        if (worshipOnly.isNotEmpty) {
+          sections[b139Idx] = HomeSection(
+            key: b139.key,
+            title: b139.title,
+            videos: worshipOnly,
+          );
+        } else {
+          sections.removeAt(b139Idx);
+        }
+        final b140Idx = sections.indexWhere((s) => s.key == 'B140');
+        if (b140Idx >= 0) {
+          final b140 = sections[b140Idx];
+          sections[b140Idx] = HomeSection(
+            key: b140.key,
+            title: b140.title,
+            videos: _dedupeVideos([...b140.videos, ...movedPraise]),
+          );
+        }
+      }
+    }
     return HomeFeedData(
       sections: sections,
       bannerImageUrl: bannerImage,
@@ -114,30 +166,76 @@ class ChurchApi {
   }) async {
     final cleaned = VideoSearchUtils.clean(query);
     if (cleaned.isEmpty) return const [];
-    final effectiveKey = categoryKey.isEmpty ? 'S000' : categoryKey;
-    final endpoint =
-        'tv_list.php?mt=&pg=$page&key=${Uri.encodeQueryComponent(effectiveKey)}'
-        '&sw=${Uri.encodeQueryComponent(cleaned)}&list_qty=${categoryKey.isEmpty ? 50 : 100}';
-    final direct = _parseVideoList(jsonDecode(await _getApi(endpoint)) as List? ?? const []);
+
+    // 5.26.190: tv_list.php only honors sw= when key=S000; category keys return
+    // the full category ignoring sw=. Always query S000 for global/sermon/worship/praise
+    // search and apply client-side title/category filtering for category endpoints.
+    final isSermon = categoryKey == 'SERMON';
+    final isWorship = categoryKey == 'B139';
+    final isPraiseCat = categoryKey == 'B140';
+    final useGlobalSearch = categoryKey.isEmpty || isSermon || isWorship || isPraiseCat;
+
+    final results = <VideoItem>[];
+    if (useGlobalSearch) {
+      final globalEndpoint =
+          'tv_list.php?mt=&pg=$page&key=S000'
+          '&sw=${Uri.encodeQueryComponent(cleaned)}&list_qty=50';
+      final rawGlobal = _parseVideoList(
+        jsonDecode(await _getApi(globalEndpoint)) as List? ?? const [],
+      );
+      if (isSermon || isWorship) {
+        results.addAll(rawGlobal.where(isSermonCandidate));
+      } else if (isPraiseCat) {
+        results.addAll(
+          rawGlobal.where((v) => SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url)),
+        );
+      } else {
+        results.addAll(rawGlobal);
+      }
+    }
+
+    if (categoryKey.isNotEmpty && !isSermon) {
+      try {
+        final catEndpoint =
+            'tv_list.php?mt=&pg=$page&key=${Uri.encodeQueryComponent(categoryKey)}'
+            '&sw=${Uri.encodeQueryComponent(cleaned)}&list_qty=100';
+        final rawCat = _parseVideoList(
+          jsonDecode(await _getApi(catEndpoint)) as List? ?? const [],
+        );
+        results.addAll(
+          rawCat.where((v) {
+            if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
+            if (isWorship && SermonTopics.isPraise(v)) return false;
+            return true;
+          }),
+        );
+      } catch (_) {
+        if (!useGlobalSearch) rethrow;
+      }
+    }
 
     final anchor = VideoSearchUtils.anchor(cleaned);
     if (anchor.isEmpty || anchor == cleaned) {
-      return _dedupeVideos(direct);
+      return _dedupeVideos(results);
     }
 
     try {
+      final anchorKey = useGlobalSearch ? 'S000' : categoryKey;
       final anchorEndpoint =
-          'tv_list.php?mt=&pg=1&key=${Uri.encodeQueryComponent(effectiveKey)}'
+          'tv_list.php?mt=&pg=1&key=${Uri.encodeQueryComponent(anchorKey)}'
           '&sw=${Uri.encodeQueryComponent(anchor)}&list_qty=50';
       final rawAnchor = _parseVideoList(
         jsonDecode(await _getApi(anchorEndpoint)) as List? ?? const [],
       );
-      final extra = rawAnchor.where(
-        (v) => VideoSearchUtils.matches(v.title, cleaned),
-      );
-      return _dedupeVideos([...direct, ...extra]);
+      final extra = rawAnchor.where((v) {
+        if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
+        if (isSermon || isWorship) return isSermonCandidate(v);
+        if (isPraiseCat) return SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url);
+        return true;
+      });
+      return _dedupeVideos([...results, ...extra]);
     } catch (_) {
-      return _dedupeVideos(direct);
+      return _dedupeVideos(results);
     }
   }
 

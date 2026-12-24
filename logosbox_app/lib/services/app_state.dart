@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +26,9 @@ class AppState extends ChangeNotifier {
     _ambientPlayerBg = store.loadAmbientPlayerBg();
     _userPlaylists = store.loadUserPlaylists().toList();
     _bookmarks = store.loadBookmarks().toList();
-    _resumeRecords = store.loadResumeMap();
+    _themeModeNotifier = ValueNotifier<ThemeMode>(materialThemeMode);
+    _lastResumeRevision = playback.resumeRevision;
+    _playbackStructureSignature = _computePlaybackSignature();
     playback.addListener(_onPlaybackChanged);
   }
 
@@ -36,6 +39,11 @@ class AppState extends ChangeNotifier {
   final NativeBridge nativeBridge;
 
   late AppThemePreference _themeMode;
+  late final ValueNotifier<ThemeMode> _themeModeNotifier;
+  int _lastResumeRevision = 0;
+  Object? _playbackStructureSignature;
+
+  ValueListenable<ThemeMode> get themeModeListenable => _themeModeNotifier;
   late List<HomeCardSetting> _homeLayout;
   late List<String> _recentSearches;
   late Map<String, ResumeRecord> _resumeRecords;
@@ -110,12 +118,14 @@ class AppState extends ChangeNotifier {
   /// Reloads cached Flutter-side data after a backup restore.
   void reloadFromStore() {
     _themeMode = store.loadThemeMode();
+    _themeModeNotifier.value = materialThemeMode;
     _homeLayout = store.loadHomeLayout();
     _recentSearches = store.loadRecentSearches();
     _guideFontSize = store.loadGuideFontSize();
     _ambientPlayerBg = store.loadAmbientPlayerBg();
     _userPlaylists = store.loadUserPlaylists().toList();
     _bookmarks = store.loadBookmarks().toList();
+    _resumeRecords = store.loadResumeMap();
     playback.reloadAutoPlayNext();
     playback.applyStoredSpeed();
     notifyListeners();
@@ -277,6 +287,7 @@ class AppState extends ChangeNotifier {
   Future<void> setThemeMode(AppThemePreference mode) async {
     if (_themeMode == mode) return;
     _themeMode = mode;
+    _themeModeNotifier.value = materialThemeMode;
     await store.saveThemeMode(mode);
     notifyListeners();
   }
@@ -485,10 +496,49 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Object _computePlaybackSignature() {
+    final ctrl = playback.controller;
+    final val = ctrl?.value;
+    return (
+      playback.currentVideo?.url,
+      playback.currentVideo?.title,
+      playback.isLive,
+      playback.isPlaying,
+      playback.loading,
+      playback.audioOnly,
+      playback.isMuted,
+      playback.errorMessage,
+      playback.hasSession,
+      playback.playbackGeneration,
+      playback.autoPlayNext,
+      playback.speed,
+      playback.qualityHeight,
+      playback.receivingAudioOnly,
+      playback.videoSwitchFailed,
+      ctrl,
+      val?.isInitialized ?? false,
+      val?.isCompleted ?? false,
+      val?.hasError ?? false,
+    );
+  }
+
   void _onPlaybackChanged() {
     _syncPip();
-    _resumeRecords = store.loadResumeMap();
-    notifyListeners();
+    var changed = false;
+    final rev = playback.resumeRevision;
+    if (rev != _lastResumeRevision) {
+      _lastResumeRevision = rev;
+      _resumeRecords = store.loadResumeMap();
+      changed = true;
+    }
+    final sig = _computePlaybackSignature();
+    if (sig != _playbackStructureSignature) {
+      _playbackStructureSignature = sig;
+      changed = true;
+    }
+    if (changed) {
+      notifyListeners();
+    }
   }
 
   @override
@@ -500,6 +550,7 @@ class AppState extends ChangeNotifier {
     if (_capabilities.supportsWearSync) _watch.setMethodCallHandler(null);
     playback.removeListener(_onPlaybackChanged);
     playback.dispose();
+    _themeModeNotifier.dispose();
     super.dispose();
   }
 }

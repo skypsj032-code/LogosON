@@ -642,6 +642,7 @@ class VideoPosterCard extends StatelessWidget {
                   Image.network(
                 video.thumbnail,
                 width: double.infinity,
+                cacheWidth: 640,
                 fit: BoxFit.cover,
                 frameBuilder: (context, image, frame, _) => AspectRatio(
                   aspectRatio: 16 / 9,
@@ -800,8 +801,8 @@ String formatDurationMs(int ms) {
   return '${two(minutes)}:${two(seconds)}';
 }
 
-/// 5.26.186: pulsing placeholder block (no external package).
-class SanctuarySkeletonBox extends StatefulWidget {
+/// 5.26.190: static muted placeholder block (zero continuous animation tickers).
+class SanctuarySkeletonBox extends StatelessWidget {
   const SanctuarySkeletonBox({
     super.key,
     this.width,
@@ -814,36 +815,14 @@ class SanctuarySkeletonBox extends StatefulWidget {
   final double radius;
 
   @override
-  State<SanctuarySkeletonBox> createState() => _SanctuarySkeletonBoxState();
-}
-
-class _SanctuarySkeletonBoxState extends State<SanctuarySkeletonBox>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-  late final Animation<double> _opacity = Tween<double>(begin: 0.45, end: 0.85)
-      .animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut));
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final c = context.logos;
-    return FadeTransition(
-      opacity: _opacity,
-      child: Container(
-        width: widget.width ?? double.infinity,
-        height: widget.height,
-        decoration: BoxDecoration(
-          color: c.surfaceMuted,
-          borderRadius: BorderRadius.circular(widget.radius),
-        ),
+    return Container(
+      width: width ?? double.infinity,
+      height: height,
+      decoration: BoxDecoration(
+        color: c.surfaceMuted,
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }

@@ -120,7 +120,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
       _error = null;
     });
     try {
-      final found = await state.api.searchVideos(query, categoryKey: 'B139');
+      final found = await state.api.searchVideos(query, categoryKey: 'SERMON');
       if (!mounted) return;
       final seen = _loaded.map((e) => e.url).toSet();
       final fresh = found.where((v) => seen.add(v.url)).toList();
@@ -139,8 +139,8 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
 
   List<VideoItem> get _filtered {
     return _loaded.where((v) {
+      if (SermonTopics.isPraise(v)) return false;
       if (_selectedTopic.isNotEmpty) {
-        if (SermonTopics.isPraise(v)) return false;
         if (!SermonTopics.matches(_selectedTopic, v.title)) return false;
       }
       if (_selectedService.isNotEmpty) {

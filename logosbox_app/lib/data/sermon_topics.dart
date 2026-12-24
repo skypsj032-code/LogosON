@@ -40,6 +40,14 @@ abstract final class SermonTopics {
     r'(?:[?&])cd=(?:BS111|BS20[0-4]|BS601)(?:&|$)',
     caseSensitive: false,
   );
+  static final RegExp _sun5Url = RegExp(
+    r'(?:^|[-_/])sun5(?:[._/-]|$)',
+    caseSensitive: false,
+  );
+  static final RegExp _fifthServiceText = RegExp(
+    r'(?:주일\s*5\s*부|5\s*부\s*예배|감사\s*찬양\s*기도|BS111)',
+    caseSensitive: false,
+  );
   static final RegExp _praiseTitle = RegExp(
     r'^\s*[\[(]\s*(?:주(?:일)?\s*5(?:부)?\s*예배|주(?:일)?\s*[1-5](?:부)?\s*예배\s*찬양|금요\s*찬양|찬양|예배\s*찬양|찬양대|찬송|특송|성가대)\s*[\])]',
   );
@@ -75,6 +83,11 @@ abstract final class SermonTopics {
         compact == '예배특송·찬양' ||
         compact == '예배특송·연주' ||
         compact == '찬양·워십댄스') {
+      return true;
+    }
+    if (_sun5Url.hasMatch(entry.url) ||
+        _fifthServiceText.hasMatch(entry.category) ||
+        _fifthServiceText.hasMatch(entry.title)) {
       return true;
     }
     return _praiseSection.hasMatch(entry.detailUrl) ||

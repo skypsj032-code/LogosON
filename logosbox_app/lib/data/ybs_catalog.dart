@@ -14,7 +14,6 @@ abstract final class YbsCatalog {
         YbsSection('주일 2부 전체실황', 'BS102'),
         YbsSection('주일 3부 청년연합예배', 'BS103'),
         YbsSection('주일 4부 주일밤예배', 'BS104'),
-        YbsSection('주일 5부 감사찬양기도', 'BS111'),
         YbsSection('삼일예배', 'BS105'),
         YbsSection('금요철야예배', 'BS106'),
         YbsSection('수어예배', 'BS107'),
@@ -26,8 +25,9 @@ abstract final class YbsCatalog {
     YbsGroup(
       key: 'B140',
       title: '찬양',
-      description: '금요찬양·찬양대·예배찬양·특송',
+      description: '주일 5부·금요찬양·찬양대·예배찬양·특송',
       sections: [
+        YbsSection('주일 5부 감사찬양기도', 'BS111'),
         YbsSection('금요찬양모임', 'BS200'),
         YbsSection('찬양대', 'BS201'),
         YbsSection('예배찬양', 'BS202'),

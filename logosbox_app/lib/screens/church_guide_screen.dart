@@ -632,6 +632,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                                 ),
                                 child: Image.network(
                                   p.imageUrl,
+                                  cacheWidth: 1080,
                                   fit: BoxFit.cover,
                                   errorBuilder: (_, _, _) =>
                                       const SizedBox.shrink(),

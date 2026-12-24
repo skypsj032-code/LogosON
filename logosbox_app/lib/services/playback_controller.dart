@@ -174,6 +174,8 @@ class PlaybackController extends ChangeNotifier {
   }
 
   int _clearedResumeGen = -1;
+  int _resumeRevision = 0;
+  int get resumeRevision => _resumeRevision;
 
   // MediaSession bridge for VOD / replay / live fallback
   static const _mediaChannel = MethodChannel('logoson/media-session');
@@ -679,7 +681,10 @@ class PlaybackController extends ChangeNotifier {
         (repeatEnd == null || repeatStart == null) &&
         _clearedResumeGen != _generation) {
       _clearedResumeGen = _generation;
-      unawaited(store.removeResumeRecord(activeVideo.resumeKey).catchError((Object _) {}));
+      unawaited(store.removeResumeRecord(activeVideo.resumeKey).then((_) {
+        _resumeRevision++;
+        if (!_disposed) notifyListeners();
+      }).catchError((Object _) {}));
     }
     if (sleepAtEnd) {
       if (_isEnded(val)) {
@@ -902,6 +907,8 @@ class PlaybackController extends ChangeNotifier {
     if (isResumeNearEnd(posMs, durMs) || _controller?.value.isCompleted == true) {
       try {
         await store.removeResumeRecord(video.resumeKey);
+        _resumeRevision++;
+        if (!_disposed) notifyListeners();
       } catch (_) {}
       return;
     }
@@ -920,6 +927,8 @@ class PlaybackController extends ChangeNotifier {
           audioOnly: _audioOnly,
         ),
       );
+      _resumeRevision++;
+      if (!_disposed) notifyListeners();
     } catch (_) {
       // Storage failure must never interrupt playback or track transitions.
     }

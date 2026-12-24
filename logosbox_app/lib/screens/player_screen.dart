@@ -404,6 +404,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: item.thumbnail.isNotEmpty
                     ? Image.network(
                         item.thumbnail,
+                        cacheWidth: 240,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => ColoredBox(
                           color: c.surfaceMuted,
@@ -1249,6 +1250,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final playback = state.playback;
+    return AnimatedBuilder(
+      animation: playback,
+      builder: (context, _) {
     final video = playback.currentVideo;
     final c = context.logos;
 
@@ -2071,6 +2075,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       ),
     );
+      },
+    );
   }
 }
 
@@ -2095,6 +2101,7 @@ class _VideoFallbackStage extends StatelessWidget {
         if (thumbnail.isNotEmpty)
           Image.network(
             thumbnail,
+            cacheWidth: 960,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => _gradient(),
           )
@@ -2170,6 +2177,7 @@ class _ListenStage extends StatelessWidget {
             child: thumbnail.isNotEmpty
                 ? Image.network(
                     thumbnail,
+                    cacheWidth: 240,
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => const Icon(
                       Icons.headphones_rounded,

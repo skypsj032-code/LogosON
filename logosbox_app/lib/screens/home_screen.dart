@@ -1310,6 +1310,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         aspectRatio: 16 / 9,
                         child: Image.network(
                           _feed.bannerImageUrl,
+                          cacheWidth: 960,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => ColoredBox(color: c.surfaceMuted),
                         ),
