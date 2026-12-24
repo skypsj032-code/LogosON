@@ -555,6 +555,183 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _notice('외부 앱을 열 수 없어요.');
   }
 
+  Widget _actionPill({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+    bool primary = false,
+    String? semanticsLabel,
+  }) {
+    final c = context.logos;
+    final button = primary
+        ? FilledButton.icon(
+            key: key,
+            onPressed: onPressed,
+            icon: Icon(icon, size: 18),
+            label: Text(label),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: const StadiumBorder(),
+              textStyle: const TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          )
+        : FilledButton.tonalIcon(
+            key: key,
+            onPressed: onPressed,
+            icon: Icon(icon, size: 18),
+            label: Text(label),
+            style: FilledButton.styleFrom(
+              backgroundColor: c.surfaceMuted,
+              foregroundColor: c.ink,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: const StadiumBorder(),
+              elevation: 0,
+              textStyle: const TextStyle(
+                fontFamily: 'Pretendard',
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          );
+    if (semanticsLabel == null) return button;
+    return Semantics(button: true, label: semanticsLabel, child: button);
+  }
+
+  /// 5.26.182: one 1-row horizontal pill action bar under the title.
+  Widget _buildActionBar(
+    AppState state,
+    PlaybackController playback,
+    VideoItem video,
+    bool ready,
+  ) {
+    final pills = <Widget>[
+      _actionPill(
+        key: const ValueKey('player-mode-button'),
+        primary: true,
+        icon: playback.audioOnly ? Icons.videocam_rounded : Icons.headphones_rounded,
+        label: playback.audioOnly ? '영상 보기' : '듣기 모드',
+        onPressed: playback.toggleAudioOnly,
+      ),
+      if (ready && !playback.audioOnly)
+        _actionPill(
+          key: const ValueKey('quality-panel-button'),
+          icon: Icons.high_quality_rounded,
+          label: _qualityLabel(playback.qualityHeight),
+          semanticsLabel: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
+          onPressed: _showQualitySheet,
+        ),
+      if (!playback.isLive)
+        _actionPill(
+          key: const ValueKey('player-save-button'),
+          icon: Icons.download_rounded,
+          label: '저장',
+          onPressed: () => _showSaveSheet(state, video),
+        ),
+      if (!playback.isLive && !playback.audioOnly)
+        _actionPill(
+          key: const ValueKey('player-playlist-button'),
+          icon: Icons.playlist_add_rounded,
+          label: '목록 담기',
+          onPressed: () => showAddToPlaylistSheet(context, video),
+        ),
+      _actionPill(
+        key: const ValueKey('player-more-button'),
+        icon: Icons.more_horiz_rounded,
+        label: '더보기',
+        semanticsLabel: '재생 도구 더보기',
+        onPressed: () => _tools(state),
+      ),
+    ];
+    return SizedBox(
+      key: const ValueKey('player-action-bar'),
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: pills.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) => pills[i],
+      ),
+    );
+  }
+
+  /// Unified save sheet: 영상 받기 · 음성 받기 · 오프라인 백그라운드 저장.
+  Future<void> _showSaveSheet(AppState state, VideoItem video) async {
+    final c = context.logos;
+    _controls?.cancel();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('player-save-sheet'),
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: Text(
+                  '저장',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                ),
+              ),
+              ListTile(
+                key: const ValueKey('save-video'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.download_rounded),
+                title: const Text('영상 받기'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  queueDirectDownload(context, video, audio: false);
+                },
+              ),
+              ListTile(
+                key: const ValueKey('save-audio'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.audiotrack_rounded),
+                title: const Text('음성 받기'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  queueDirectDownload(context, video, audio: true);
+                },
+              ),
+              if (state.capabilities.sdkInt >= 24)
+                ListTile(
+                  key: const ValueKey('save-background'),
+                  minTileHeight: 48,
+                  leading: const Icon(Icons.cloud_download_outlined),
+                  title: const Text('오프라인 백그라운드 저장'),
+                  subtitle: const Text('화면을 닫아도 계속 받아요'),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    queueMedia(context, video);
+                  },
+                ),
+              if (state.capabilities.sdkInt >= 29)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: OfflineButton(
+                    key: ValueKey(video.url),
+                    url: video.url,
+                    title: video.title,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted) _resetTimer();
+  }
+
   String _qualityLabel(int height) => height == 0 ? '화질 · 자동' : '화질 · ${height}p';
 
   Future<void> _applyQuality(int height) async {
@@ -694,13 +871,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await showModalBottomSheet<void>(context: context, isScrollControlled:true, builder: (sheet) =>
       SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.all(18),child: Column(
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('더보기', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.logos.ink)),
+          ),
           if (p.isLive && source != null && state.capabilities.sdkInt >= 29)
             LiveCaptureControl(source:source),
+          if (!p.isLive) ...[
+            const Text('배속'),
+            Wrap(children: [for (final sp in _speeds)
+              TextButton(
+                key: ValueKey('tools-speed-$sp'),
+                onPressed: () { Navigator.pop(sheet); unawaited(p.setSpeed(sp)); },
+                child: Text('${sp}x', style: TextStyle(fontWeight: (p.speed - sp).abs() < 0.05 ? FontWeight.w800 : FontWeight.w600)),
+              )]),
+          ],
           if (!p.isLive && p.duration > Duration.zero)
             ListTile(leading:const Icon(Icons.repeat), title:Text(p.repeatStart==null?'반복 시작점 A 지정':p.repeatEnd==null?'반복 끝점 B 지정':'구간 반복 해제'),
               onTap: () {Navigator.pop(sheet);_notice(p.markRepeat());}),
           if (_zoom > 1)
             ListTile(title: const Text('원래 크기로'), onTap:(){Navigator.pop(sheet);setState(()=>_zoom=1);}),
+          ListTile(
+            key: const ValueKey('tools-open-external'),
+            minTileHeight: 48,
+            leading: const Icon(Icons.open_in_new_rounded),
+            title: const Text('외부 열기'),
+            onTap: () {
+              Navigator.pop(sheet);
+              final v = p.currentVideo;
+              if (v != null) unawaited(_openExternally(v.url));
+            },
+          ),
           const Text('취침 타이머 · 마지막 15초 동안 소리가 작아져요'),
           Wrap(children: [for(final n in [15,30,60,90,0])
             TextButton(onPressed:(){Navigator.pop(sheet);p.sleepAfter(n);_notice(n==0?'타이머 해제':'$n분 뒤 재생 종료');}, child:Text(n==0?'해제':'$n분'))]),
@@ -1248,86 +1449,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ],
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: playback.toggleAudioOnly,
-                    icon: Icon(
-                      playback.audioOnly
-                          ? Icons.videocam_rounded
-                          : Icons.headphones_rounded,
-                      size: 18,
-                    ),
-                    label: Text(
-                      playback.audioOnly
-                          ? '영상 보기'
-                          : '듣기 모드',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () =>
-                        _openExternally(video.url),
-                    icon: const Icon(
-                      Icons.open_in_new_rounded,
-                      size: 18,
-                    ),
-                    label: const Text('외부 열기'),
-                  ),
-                ),
-              ],
-            ),
-            if (!playback.isLive) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => queueDirectDownload(context, video, audio: false),
-                      icon: const Icon(Icons.download_rounded, size: 17),
-                      label: const Text('영상 받기'),
-                      style: OutlinedButton.styleFrom(
-                        shape: const StadiumBorder(),
-                        minimumSize: const Size(0, 48),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => queueDirectDownload(context, video, audio: true),
-                      icon: const Icon(Icons.audiotrack_rounded, size: 17),
-                      label: const Text('음성 받기'),
-                      style: OutlinedButton.styleFrom(
-                        shape: const StadiumBorder(),
-                        minimumSize: const Size(0, 48),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            if (!playback.isLive && !playback.audioOnly) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => showAddToPlaylistSheet(context, video),
-                  icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                  label: const Text('재생목록에 추가'),
-                  style: OutlinedButton.styleFrom(
-                    shape: const StadiumBorder(),
-                    minimumSize: const Size(0, 48),
-                    tapTargetSize: MaterialTapTargetSize.padded,
-                  ),
-                ),
-              ),
-            ],
+            _buildActionBar(state, playback, video, ready),
             const SizedBox(height: 12),
             if (!playback.isLive &&
                 (playback.previousVideo != null || playback.nextVideo != null)) ...[
@@ -1405,43 +1527,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if (ready)
-              Row(
-                children: [
-                  TextButton.icon(onPressed: () => _tools(state), icon: const Icon(Icons.tune), label: const Text('재생 도구')),
-                  const Spacer(),
-                  if (!playback.audioOnly)
-                    OutlinedButton.icon(
-                      key: const ValueKey('quality-panel-button'),
-                      onPressed: _showQualitySheet,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                      ),
-                      icon: const Icon(Icons.high_quality_rounded, size: 20),
-                      label: Text(_qualityLabel(playback.qualityHeight)),
-                    ),
-                ],
-              ),
+            // Live recording/audio capture stays directly on the player (PM checkpoint).
             if (state.capabilities.sdkInt >= 29 && captureSource != null)
               LiveCaptureControl(key: ValueKey(captureSource), source: captureSource),
-            if (!playback.isLive && state.capabilities.sdkInt >= 24)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(bottom: 8),
-                leading: const Icon(Icons.download),
-                title: const Text('오프라인 저장'),
-                children: [
-                  SizedBox(width: double.infinity, child: OutlinedButton(
-                    onPressed: () => queueMedia(context, video),
-                    child: const Text('영상·음성 받기 (백그라운드)'),
-                  )),
-                  if (state.capabilities.sdkInt >= 29) ...[
-                    const SizedBox(height: 8),
-                    SizedBox(width: double.infinity, child: OfflineButton(
-                      key: ValueKey(video.url), url: video.url, title: video.title)),
-                  ],
-                ],
-              ),
           ]),
         ),
       ),

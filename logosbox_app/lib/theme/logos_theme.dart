@@ -85,12 +85,13 @@ abstract final class LogosTheme {
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
+        // 5.26.182 modern refresh: tone-on-tone filled pills instead of heavy outlines.
         style: OutlinedButton.styleFrom(
           backgroundColor: colors.surfaceMuted,
           foregroundColor: colors.ink,
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          side: BorderSide(color: colors.cardBorder),
+          side: BorderSide.none,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
           ),

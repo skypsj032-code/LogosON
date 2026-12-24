@@ -578,21 +578,39 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         border: Border.all(color: c.cardBorder),
                                       ),
                                       clipBehavior: Clip.antiAlias,
-                                      child: record.thumbnail.isNotEmpty
-                                          ? Image.network(
-                                              record.thumbnail,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, _, _) => Icon(
-                                                Icons.play_arrow_rounded,
-                                                color: c.secondary,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          record.thumbnail.isNotEmpty
+                                              ? Image.network(
+                                                  record.thumbnail,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, _, _) => Icon(
+                                                    Icons.play_arrow_rounded,
+                                                    color: c.secondary,
+                                                  ),
+                                                )
+                                              : Icon(
+                                                  record.audioOnly
+                                                      ? Icons.headphones_rounded
+                                                      : Icons.play_arrow_rounded,
+                                                  color: c.secondary,
+                                                ),
+                                          if (record.positionMs > 1000 && record.durationMs > 0)
+                                            Positioned(
+                                              left: 0,
+                                              right: 0,
+                                              bottom: 0,
+                                              child: LinearProgressIndicator(
+                                                key: const ValueKey('library-resume-progress'),
+                                                value: record.progress,
+                                                minHeight: 3,
+                                                backgroundColor: c.softAccentBorder,
+                                                valueColor: AlwaysStoppedAnimation<Color>(c.liveDot),
                                               ),
-                                            )
-                                          : Icon(
-                                              record.audioOnly
-                                                  ? Icons.headphones_rounded
-                                                  : Icons.play_arrow_rounded,
-                                              color: c.secondary,
                                             ),
+                                        ],
+                                      ),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(

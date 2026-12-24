@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 abstract final class LogosGeometry {
-  static const double cardRadius = 18;
-  static const double buttonRadius = 14;
+  static const double cardRadius = 22;
+  static const double buttonRadius = 16;
   static const double inputRadius = 14;
-  static const double subCardRadius = 12;
+  static const double subCardRadius = 14;
   static const double iconTileRadius = 11;
   static const double pillRadius = 999;
   static const double cardStroke = 1;
@@ -69,11 +69,11 @@ class LogosColors extends ThemeExtension<LogosColors> {
     overlay: Color(0xFF1C1917),
     posterFallbackStart: Color(0xFF8C2338),
     posterFallbackEnd: Color(0xFFC8A98E),
-    canvas: Color(0xFFEBE4DA),
+    canvas: Color(0xFFF7F5F2),
     surface: Color(0xFFFFFFFF),
-    surfaceMuted: Color(0xFFF5F0E9),
-    cardBorder: Color(0xFFCFC6B8),
-    separator: Color(0xFFDDD5C9),
+    surfaceMuted: Color(0xFFF1EDE8),
+    cardBorder: Color(0xFFEAE5DF),
+    separator: Color(0xFFECE7E1),
     ink: Color(0xFF1C1917),
     secondary: Color(0xFF57504A),
     tertiary: Color(0xFF70675F),
@@ -84,7 +84,7 @@ class LogosColors extends ThemeExtension<LogosColors> {
     liveDot: Color(0xFFD92643),
     green: Color(0xFF1E7A46),
     control: Color(0xFFD9D0C3),
-    controlBorder: Color(0xFF7E7468),
+    controlBorder: Color(0xFFD4CDC4),
     iconTileBg: Color(0xFFF8E8EC),
     iconTileInk: Color(0xFF9E1B32),
     switchOffTrack: Color(0xFFB8AEA0),
@@ -95,16 +95,16 @@ class LogosColors extends ThemeExtension<LogosColors> {
     overlay: Color(0xFF1C1917),
     posterFallbackStart: Color(0xFF8C2338),
     posterFallbackEnd: Color(0xFFC8A98E),
-    canvas: Color(0xFF0B0A09),
-    surface: Color(0xFF221F1C),
-    surfaceMuted: Color(0xFF2D2925),
-    cardBorder: Color(0xFF46403A),
+    canvas: Color(0xFF0F0E0D),
+    surface: Color(0xFF1C1A18),
+    surfaceMuted: Color(0xFF2A2724),
+    cardBorder: Color(0xFF302C29),
     separator: Color(0xFF3B3630),
     ink: Color(0xFFF6F3EE),
     secondary: Color(0xFFBEB6AC),
     tertiary: Color(0xFF9B9389),
     guideOnCanvas: Color(0xFFC6BEB4),
-    accent: Color(0xFFF2748B),
+    accent: Color(0xFFF26B83),
     primaryFill: Color(0xFFC82846),
     softRed: Color(0xFF381B22),
     liveDot: Color(0xFFFF5A75),

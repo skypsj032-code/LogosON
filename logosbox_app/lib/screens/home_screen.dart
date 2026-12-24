@@ -12,6 +12,7 @@ import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'category_browser_screen.dart';
+import 'live_screen.dart';
 import 'church_guide_screen.dart';
 import 'phone_features.dart';
 import 'playback_launcher.dart';
@@ -380,6 +381,128 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildLiveCard(BuildContext context, AppState state, LogosColors c) {
     final open = _liveStatus?.open ?? false;
     final statusMsg = _liveStatus?.message ?? '실시간 방송 상태 확인 중';
+
+    if (!open) {
+      // 5.26.182: waiting live collapses to a compact 1-line status bar.
+      final hint = statusMsg.trim().isEmpty ? '다음 예배 안내' : statusMsg.trim();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SanctuaryCard(
+            key: const ValueKey('home-live-waiting-bar'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: c.tertiary, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '방송 대기 · $hint',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => _loadLive(state),
+                    tooltip: '방송 상태 새로고침',
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(Icons.refresh_rounded, size: 20, color: c.secondary),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('home-live-tab-button'),
+                    onPressed: () => _push(const LiveScreen()),
+                    icon: const Icon(Icons.sensors_rounded, size: 16),
+                    label: const Text('라이브'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.softRed,
+                      foregroundColor: c.accent,
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontFamily: 'Pretendard',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _quickChip(
+              c,
+              Icons.play_circle_outline_rounded,
+              '예배',
+              () => _push(const SermonBrowserScreen()),
+            ),
+            _quickChip(
+              c,
+              Icons.music_note_rounded,
+              '찬양',
+              () => _push(
+                const CategoryBrowserScreen(
+                  title: '찬양',
+                  categoryKey: 'B140',
+                ),
+              ),
+            ),
+            _quickChip(
+              c,
+              Icons.search_rounded,
+              '검색',
+              () => _push(const VideoSearchScreen()),
+            ),
+            _quickChip(
+              c,
+              Icons.menu_book_rounded,
+              '주보',
+              () => _push(
+                const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
+              ),
+            ),
+            _quickChip(
+              c,
+              Icons.schedule_rounded,
+              '예배안내',
+              () => _push(
+                const ChurchGuideScreen(section: ChurchGuideSection.worship),
+              ),
+            ),
+            _quickChip(
+              c,
+              Icons.live_tv_rounded,
+              'CTS',
+              () => openPlaybackScreen(
+                context,
+                const VideoItem(
+                  title: ChurchApi.ctsLiveTitle,
+                  date: '',
+                  url: ChurchApi.ctsLiveUrl,
+                  category: '생방송',
+                ),
+                isLive: true,
+                liveAudioSource: LiveAudioSource.cts,
+              ),
+            ),
+          ],
+        ),
+        ],
+      );
+    }
 
     return SanctuaryCard(
       child: Column(

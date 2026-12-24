@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../theme/logos_tokens.dart';
+import '../screens/phone_features.dart';
 
 class SanctuaryCard extends StatelessWidget {
   const SanctuaryCard({
@@ -520,6 +521,103 @@ class VideoPosterCard extends StatelessWidget {
   final ResumeRecord? resume;
   final bool compact;
 
+  Widget _tonePill(
+    LogosColors c, {
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return FilledButton.tonalIcon(
+      key: key,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 17),
+      label: Text(label),
+      style: FilledButton.styleFrom(
+        backgroundColor: c.surfaceMuted,
+        foregroundColor: c.ink,
+        minimumSize: const Size(0, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        shape: const StadiumBorder(),
+        elevation: 0,
+        textStyle: const TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCardSaveSheet(BuildContext context) async {
+    final c = context.logos;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('card-save-sheet'),
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: Text(
+                  '저장',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                ),
+              ),
+              ListTile(
+                key: const ValueKey('card-save-video'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.download_rounded),
+                title: const Text('영상 받기'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  if (onDownloadVideo != null) {
+                    onDownloadVideo!();
+                  } else {
+                    queueDirectDownload(context, video, audio: false);
+                  }
+                },
+              ),
+              if (onAddToPlaylist != null)
+                ListTile(
+                  key: const ValueKey('card-save-playlist'),
+                  minTileHeight: 48,
+                  leading: const Icon(Icons.playlist_add_rounded),
+                  title: const Text('재생목록에 추가'),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    onAddToPlaylist!();
+                  },
+                ),
+              ListTile(
+                key: const ValueKey('card-save-audio'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.audiotrack_rounded),
+                title: const Text('음성 받기'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  if (onDownloadAudio != null) {
+                    onDownloadAudio!();
+                  } else {
+                    queueDirectDownload(context, video, audio: true);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
@@ -537,7 +635,9 @@ class VideoPosterCard extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(LogosGeometry.cardRadius - 1),
               ),
-              child: Image.network(
+              child: Stack(
+                children: [
+                  Image.network(
                 video.thumbnail,
                 width: double.infinity,
                 fit: BoxFit.cover,
@@ -546,10 +646,26 @@ class VideoPosterCard extends StatelessWidget {
                   child: frame == null ? ColoredBox(color: c.softRed) : image,
                 ),
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                  if (resumePos != null && resumePos.durationMs > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        key: const ValueKey('card-resume-progress'),
+                        value: resumePos.progress,
+                        minHeight: 3,
+                        backgroundColor: Colors.black.withValues(alpha: 0.35),
+                        valueColor: AlwaysStoppedAnimation<Color>(c.liveDot),
+                      ),
+                    ),
+                ],
               ),
-            ),
-          if (resumePos != null && resumePos.durationMs > 0)
+            )
+          else if (resumePos != null && resumePos.durationMs > 0)
             LinearProgressIndicator(
+              key: const ValueKey('card-resume-progress'),
               value: resumePos.progress,
               minHeight: 3,
               backgroundColor: c.softAccentBorder,
@@ -611,85 +727,35 @@ class VideoPosterCard extends StatelessWidget {
                   ],
                 ),
                 if (onListen != null) ...[
+                  // 5.26.182: tap card = play; bottom row is 듣기 모드 + 저장.
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: onPlay,
-                          icon: const Icon(Icons.play_circle_outline_rounded, size: 17),
-                          label: const Text('영상 보기'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                          ),
+                        child: _tonePill(
+                          c,
+                          key: const ValueKey('card-listen-button'),
+                          icon: Icons.headphones_rounded,
+                          label: '듣기 모드',
+                          onPressed: onListen!,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: onListen,
-                          icon: const Icon(Icons.headphones_rounded, size: 17),
-                          label: const Text('듣기 모드'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                if (!compact && (onDownloadVideo != null || onDownloadAudio != null)) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      if (onDownloadVideo != null)
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: onDownloadVideo,
-                            icon: const Icon(Icons.download_rounded, size: 16),
-                            label: const Text('영상 받기'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              shape: const StadiumBorder(),
-                              side: BorderSide(color: c.separator),
-                              foregroundColor: c.secondary,
-                              textStyle: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (onDownloadVideo != null && onDownloadAudio != null)
+                      if (!compact) ...[
                         const SizedBox(width: 8),
-                      if (onDownloadAudio != null)
                         Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: onDownloadAudio,
-                            icon: const Icon(Icons.audiotrack_rounded, size: 16),
-                            label: const Text('음성 받기'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              shape: const StadiumBorder(),
-                              side: BorderSide(color: c.separator),
-                              foregroundColor: c.secondary,
-                              textStyle: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                          child: _tonePill(
+                            c,
+                            key: const ValueKey('card-save-button'),
+                            icon: Icons.download_rounded,
+                            label: '저장',
+                            onPressed: () => _showCardSaveSheet(context),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ],
-                if (!compact && onAddToPlaylist != null) ...[
+                if (!compact && onAddToPlaylist != null && onListen == null) ...[
                   const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
