@@ -401,6 +401,12 @@ class PlaybackController extends ChangeNotifier {
   DateTime? sleepAt;
   double? _originalVolume;
   int _sleepId = 0;
+  /// Clock used by the timed sleep timer (overridable in tests).
+  @visibleForTesting
+  DateTime Function() sleepClock = DateTime.now;
+  /// 5.26.186: 「이번 설교 끝나면 종료」 sleep option.
+  bool sleepAtEnd = false;
+  bool _sleepEndHandled = false;
 
   String markRepeat() {
     if (_isLive || _duration <= Duration.zero) return '다시보기에서 사용할 수 있어요.';
@@ -425,6 +431,7 @@ class PlaybackController extends ChangeNotifier {
     _sleep?.cancel();
     _sleep = null;
     sleepAt = null;
+    sleepAtEnd = false;
     final volume = _originalVolume;
     _originalVolume = null;
     if (volume != null) unawaited(_controller?.setVolume(volume));
@@ -435,26 +442,45 @@ class PlaybackController extends ChangeNotifier {
     final ctrl = _controller;
     if (minutes > 0 && ctrl != null) {
       final id = _sleepId;
-      final end = DateTime.now().add(Duration(minutes: minutes));
+      final end = sleepClock().add(Duration(minutes: minutes));
       sleepAt = end;
-      _sleep = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      // 5.26.186: 0.5s ticks so the final 5 seconds fade smoothly.
+      _sleep = Timer.periodic(const Duration(milliseconds: 500), (timer) async {
         if (id != _sleepId || ctrl != _controller) return;
-        final left = end.difference(DateTime.now()).inMilliseconds;
+        final left = end.difference(sleepClock()).inMilliseconds;
         if (left <= 0) {
           timer.cancel();
+          _sleep = null;
           try { await ctrl.pause(); } finally {
             if (id == _sleepId) {
               _cancelSleep();
               notifyListeners();
             }
           }
-        } else if (left <= 15000 && ctrl.value.isPlaying) {
+        } else if (left <= 5000 && ctrl.value.isPlaying) {
           _originalVolume ??= ctrl.value.volume;
-          await ctrl.setVolume(_originalVolume! * left / 15000);
+          await ctrl.setVolume(_originalVolume! * left / 5000);
         }
       });
     }
     notifyListeners();
+  }
+
+  /// 5.26.186: stop when the current sermon ends instead of repeating/autoplaying.
+  void sleepAfterCurrentEnds() {
+    _cancelSleep();
+    if (!_isLive && _controller != null) {
+      sleepAtEnd = true;
+      _sleepEndHandled = false;
+    }
+    notifyListeners();
+  }
+
+  bool _isEnded(VideoPlayerValue val) {
+    final dur = val.duration;
+    if (dur <= Duration.zero) return false;
+    return val.isCompleted ||
+        (!val.isPlaying && val.position >= dur - const Duration(milliseconds: 500));
   }
 
   int get playbackGeneration => _generation;
@@ -626,6 +652,20 @@ class PlaybackController extends ChangeNotifier {
     }
     if (!_loading || val.position > Duration.zero) _position = val.position;
     if (val.duration > Duration.zero) _duration = val.duration;
+    if (sleepAtEnd) {
+      if (_isEnded(val)) {
+        if (!_sleepEndHandled) {
+          _sleepEndHandled = true;
+          sleepAtEnd = false;
+          _cancelAutoplayTimer(notify: false);
+          if (val.isPlaying) unawaited(ctrl.pause());
+        }
+        _syncMediaSession();
+        notifyListeners();
+        return;
+      }
+      _sleepEndHandled = false;
+    }
     if (repeatEnd != null && repeatStart != null && _position >= repeatEnd!) {
       if (!_loopSeeking) {
         _loopSeeking = true;

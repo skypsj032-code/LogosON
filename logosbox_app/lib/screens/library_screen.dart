@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/tab_scroll_to_top.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/confirm_dialog.dart';
@@ -204,7 +205,35 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   }
 
   @override
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTabScrollBus();
+  }
+
+
+  final ScrollController _tabScrollController = ScrollController();
+  TabScrollToTop? _tabScrollBus;
+
+  void _syncTabScrollBus() {
+    final bus = TabScrollToTop.maybeOf(context);
+    if (identical(bus, _tabScrollBus)) return;
+    _tabScrollBus?.removeListener(_onTabRetap);
+    _tabScrollBus = bus;
+    _tabScrollBus?.addListener(_onTabRetap);
+  }
+
+  void _onTabRetap() {
+    if (_tabScrollBus?.tab != 2) return;
+    if (animateScrollToTop(_tabScrollController)) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+  }
+
+  @override
   void dispose() {
+    _tabScrollBus?.removeListener(_onTabRetap);
+    _tabScrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _updates.setMethodCallHandler(null);
     _search.dispose();
@@ -289,6 +318,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
             key: const ValueKey('library-pull-to-refresh'),
             onRefresh: _pullToRefresh,
             child: ListView(
+            controller: _tabScrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
@@ -822,6 +852,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         ],
                                       ),
                                     ),
+                                    BookmarkCopyButton(bookmark: mark),
                                     IconButton(
                                       key: ValueKey('library-bookmark-delete-${mark.id}'),
                                       tooltip: '삭제',

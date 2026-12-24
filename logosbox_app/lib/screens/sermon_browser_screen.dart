@@ -363,7 +363,10 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                               ),
                             ),
                           ),
-                        if (_loading)
+                        if (_loading && items.isEmpty && _error == null)
+                          // 5.26.186: skeleton cards during the initial load.
+                          const SanctuaryVideoListSkeleton(count: 4)
+                        else if (_loading)
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 18),
                             child: Center(child: CircularProgressIndicator()),

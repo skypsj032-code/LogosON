@@ -3,7 +3,12 @@ import 'live_alarm.dart';
 import 'notebook_lm_screen.dart';
 import 'playlists_screen.dart';
 import 'settings_screen.dart';
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../services/tab_scroll_to_top.dart';
 
 import '../data/models.dart';
 import '../services/app_state.dart';
@@ -17,8 +22,40 @@ import 'sermon_browser_screen.dart';
 import 'video_search_screen.dart';
 import 'ybs_browser_screen.dart';
 
-class MoreScreen extends StatelessWidget {
+class MoreScreen extends StatefulWidget {
   const MoreScreen({super.key});
+
+  @override
+  State<MoreScreen> createState() => _MoreScreenState();
+}
+
+class _MoreScreenState extends State<MoreScreen> {
+  final ScrollController _tabScrollController = ScrollController();
+  TabScrollToTop? _tabScrollBus;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bus = TabScrollToTop.maybeOf(context);
+    if (identical(bus, _tabScrollBus)) return;
+    _tabScrollBus?.removeListener(_onTabRetap);
+    _tabScrollBus = bus;
+    _tabScrollBus?.addListener(_onTabRetap);
+  }
+
+  void _onTabRetap() {
+    if (_tabScrollBus?.tab != 3) return;
+    if (animateScrollToTop(_tabScrollController)) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabScrollBus?.removeListener(_onTabRetap);
+    _tabScrollController.dispose();
+    super.dispose();
+  }
 
   void _push(BuildContext context, Widget page) {
     Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => page));
@@ -34,6 +71,7 @@ class MoreScreen extends StatelessWidget {
         const SanctuaryHeader(title: '더보기'),
         Expanded(
           child: ListView(
+            controller: _tabScrollController,
             padding: const EdgeInsets.all(16),
             children: [
               Center(

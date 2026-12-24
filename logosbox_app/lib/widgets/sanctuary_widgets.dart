@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -796,4 +798,157 @@ String formatDurationMs(int ms) {
   String two(int n) => n.toString().padLeft(2, '0');
   if (hours > 0) return '$hours:${two(minutes)}:${two(seconds)}';
   return '${two(minutes)}:${two(seconds)}';
+}
+
+/// 5.26.186: pulsing placeholder block (no external package).
+class SanctuarySkeletonBox extends StatefulWidget {
+  const SanctuarySkeletonBox({
+    super.key,
+    this.width,
+    required this.height,
+    this.radius = 8,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  State<SanctuarySkeletonBox> createState() => _SanctuarySkeletonBoxState();
+}
+
+class _SanctuarySkeletonBoxState extends State<SanctuarySkeletonBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+  late final Animation<double> _opacity = Tween<double>(begin: 0.45, end: 0.85)
+      .animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut));
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return FadeTransition(
+      opacity: _opacity,
+      child: Container(
+        width: widget.width ?? double.infinity,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: c.surfaceMuted,
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
+      ),
+    );
+  }
+}
+
+/// 5.26.186: skeleton shaped like [VideoPosterCard] (16:9 thumbnail + 2 title lines).
+class SanctuaryVideoCardSkeleton extends StatelessWidget {
+  const SanctuaryVideoCardSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const SanctuaryCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: SanctuarySkeletonBox(height: double.infinity, radius: 0),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SanctuarySkeletonBox(height: 14),
+                SizedBox(height: 8),
+                SanctuarySkeletonBox(width: 180, height: 14),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 5.26.186: initial-loading placeholder list of [count] skeleton video cards.
+class SanctuaryVideoListSkeleton extends StatelessWidget {
+  const SanctuaryVideoListSkeleton({super.key, this.count = 3});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '불러오는 중',
+      child: ExcludeSemantics(
+        child: Column(
+          key: const ValueKey('video-list-skeleton'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < count; i++)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: SanctuaryVideoCardSkeleton(),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 5.26.186: KakaoTalk-friendly bookmark text.
+/// `[제목] (MM:SS)` + memo line (if any) + link line (if any).
+String bookmarkShareText(SermonBookmark mark) {
+  final lines = <String>['[${mark.video.title}] (${formatDurationMs(mark.positionMs)})'];
+  final memo = mark.memo.trim();
+  if (memo.isNotEmpty) lines.add(memo);
+  final url = mark.video.url.trim();
+  if (url.isNotEmpty) lines.add(url);
+  return lines.join('\n');
+}
+
+/// 5.26.186: 48dp `복사` action for a bookmark row.
+class BookmarkCopyButton extends StatelessWidget {
+  const BookmarkCopyButton({
+    super.key,
+    required this.bookmark,
+    this.messengerContext,
+  });
+
+  final SermonBookmark bookmark;
+
+  /// Context whose [ScaffoldMessenger] shows the confirmation (e.g. the sheet).
+  final BuildContext? messengerContext;
+
+  Future<void> _copy(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(messengerContext ?? context);
+    unawaited(HapticFeedback.selectionClick());
+    await Clipboard.setData(ClipboardData(text: bookmarkShareText(bookmark)));
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('북마크 내용을 복사했어요.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      key: ValueKey('bookmark-copy-${bookmark.id}'),
+      tooltip: '북마크 복사',
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: const Icon(Icons.content_copy_rounded),
+      onPressed: () => _copy(context),
+    );
+  }
 }

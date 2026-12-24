@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'services/live_engine.dart';
 
 import 'services/app_state.dart';
+import 'services/tab_scroll_to_top.dart';
 import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
 import 'widgets/cover_now_playing.dart';
@@ -65,6 +66,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   static const _deepLink = MethodChannel('logoson/deep-link');
   int _tab = 0;
+  final TabScrollToTop _tabScroll = TabScrollToTop();
   bool _bypassCoverScreen = false;
 
   @override
@@ -143,12 +145,17 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _tabScroll.dispose();
     _deepLink.setMethodCallHandler(null);
     super.dispose();
   }
 
   void _selectTab(int idx) {
-    if (_tab == idx) return;
+    if (_tab == idx) {
+      // 5.26.186: re-tapping the active tab scrolls it back to the top.
+      _tabScroll.request(idx);
+      return;
+    }
     HapticFeedback.selectionClick();
     setState(() => _tab = idx);
   }
@@ -283,7 +290,9 @@ class _MainShellState extends State<MainShell> {
       ),
     );
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return TabScrollToTopScope(
+      notifier: _tabScroll,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemBars,
       child: PopScope<void>(
       canPop: _tab == 0,
@@ -293,6 +302,7 @@ class _MainShellState extends State<MainShell> {
         }
       },
       child: shell,
+      ),
       ),
     );
   }

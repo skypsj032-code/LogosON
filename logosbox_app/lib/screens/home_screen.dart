@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/church_api.dart';
@@ -7,6 +9,7 @@ import '../data/church_guide_api.dart';
 import '../data/models.dart';
 import '../data/sermon_topics.dart';
 import '../services/app_state.dart';
+import '../services/tab_scroll_to_top.dart';
 import '../services/live_engine.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
@@ -195,7 +198,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   @override
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTabScrollBus();
+  }
+
+
+  final ScrollController _tabScrollController = ScrollController();
+  TabScrollToTop? _tabScrollBus;
+
+  void _syncTabScrollBus() {
+    final bus = TabScrollToTop.maybeOf(context);
+    if (identical(bus, _tabScrollBus)) return;
+    _tabScrollBus?.removeListener(_onTabRetap);
+    _tabScrollBus = bus;
+    _tabScrollBus?.addListener(_onTabRetap);
+  }
+
+  void _onTabRetap() {
+    if (_tabScrollBus?.tab != 0) return;
+    if (animateScrollToTop(_tabScrollController)) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+  }
+
+  @override
   void dispose() {
+    _tabScrollBus?.removeListener(_onTabRetap);
+    _tabScrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _livePoll?.cancel();
     super.dispose();
@@ -298,6 +329,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onRefresh: _loadAll,
       color: c.accent,
       child: ListView(
+        controller: _tabScrollController,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           Center(
@@ -1220,6 +1252,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildFeedBlock(BuildContext context, AppState state, LogosColors c) {
+    if (_loadingFeed && _feed.sections.isEmpty) {
+      // 5.26.186: skeleton cards while the first feed load is in flight.
+      return const SanctuaryVideoListSkeleton(count: 3);
+    }
     if (_loadingFeed) {
       return const SanctuaryCard(
         child: Padding(

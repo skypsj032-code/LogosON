@@ -39,6 +39,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _touches = <int,Offset>{};
   double? _pinchDistance;
   bool _pinching = false;
+  // 5.26.186: double-tap ±10s side overlay and long-press 2.0x badge.
+  int _seekFlashSide = 0;
+  int _seekFlashSeq = 0;
+  Timer? _seekFlashTimer;
+  bool _boosting = false;
+  double _tapDownX = 0;
   VoidCallback? _releaseSpeed;
   List<VideoItem> _fallbackVideos = const [];
   bool _loadingFallback = false;
@@ -524,6 +530,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _controls?.cancel();
     _hide?.cancel();
     _autoRecordTimer?.cancel();
+    _seekFlashTimer?.cancel();
     _endBoost();
     unawaited(_orient('leave'));
     super.dispose();
@@ -951,6 +958,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                BookmarkCopyButton(
+                                  bookmark: item,
+                                  messengerContext: sheetContext,
+                                ),
                                 IconButton(
                                   key: ValueKey('bookmark-edit-${item.id}'),
                                   tooltip: '수정',
@@ -1177,9 +1188,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
               if (v != null) unawaited(_openExternally(v.url));
             },
           ),
-          const Text('취침 타이머 · 마지막 15초 동안 소리가 작아져요'),
+          const Text('취침 타이머 · 마지막 5초 동안 소리가 작아져요'),
           Wrap(children: [for(final n in [15,30,60,90,0])
             TextButton(onPressed:(){Navigator.pop(sheet);p.sleepAfter(n);_notice(n==0?'타이머 해제':'$n분 뒤 재생 종료');}, child:Text(n==0?'해제':'$n분'))]),
+          if (!p.isLive)
+            ListTile(
+              key: const ValueKey('sleep-end-of-sermon'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.nights_stay_outlined),
+              title: const Text('이번 설교 끝나면 종료'),
+              trailing: p.sleepAtEnd ? const Icon(Icons.check_rounded) : null,
+              selected: p.sleepAtEnd,
+              onTap: () {
+                Navigator.pop(sheet);
+                p.sleepAfterCurrentEnds();
+                _notice('이번 설교가 끝나면 재생을 종료해요.');
+              },
+            ),
           if (!p.audioOnly && ctrl != null) ...[
             const Text('화질 상한 · 방송에서 제공하는 화질에 따라 달라져요'),
             Wrap(children:[for(final height in [0,360,480,720,1080])
@@ -1232,6 +1257,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final durMs = playback.duration.inMilliseconds > 0
         ? playback.duration.inMilliseconds : knownDuration;
     final seekable = ready && playback.duration.inMilliseconds > 0;
+    final tapGestures = ready && seekable && !playback.isLive && !playback.audioOnly &&
+        !_locked && (!_fullscreen || _gestures);
     final rawPosMs = playback.position.inMilliseconds;
     final displayPosMs =
         (_scrubMs?.round() ?? rawPosMs).clamp(0, durMs > 0 ? durMs : 1 << 30).toInt();
@@ -1258,27 +1285,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       },
       child: GestureDetector(
-      onLongPressStart: canSeek ? (_) {
+      // 5.26.186: modern gestures work inline and in fullscreen (non-live only).
+      onLongPressStart: tapGestures ? (_) {
         if (_pinching) return;
         final original = playback.speed;
         _releaseSpeed = () {
           if (playback.controller == ctrl) unawaited(ctrl.setPlaybackSpeed(original));
+          if (mounted && _boosting) setState(() => _boosting = false);
         };
         unawaited(ctrl.setPlaybackSpeed(2));
-        _notice('2배속');
+        unawaited(HapticFeedback.lightImpact());
+        setState(() => _boosting = true);
       } : null,
-      onLongPressEnd: canSeek ? (_) => _endBoost() : null,
-      onLongPressCancel: canSeek ? _endBoost : null,
-      onDoubleTapDown: gestureMode && seekable && !playback.isLive
-        ? (d) => _jump = d.localPosition.dx < box.maxWidth/2 ? -10 : 10 : null,
-      onDoubleTap: gestureMode && seekable && !playback.isLive ? () {
-        if (_pinching) return;
+      onLongPressEnd: tapGestures ? (_) => _endBoost() : null,
+      onLongPressCancel: tapGestures ? _endBoost : null,
+      onDoubleTapDown: tapGestures
+        ? (d) {
+            // Left/right thirds seek; the centre third keeps the controls toggle.
+            final x = d.localPosition.dx / box.maxWidth;
+            _jump = x < 1 / 3 ? -10 : x > 2 / 3 ? 10 : 0;
+          } : null,
+      onDoubleTap: tapGestures ? () {
+        if (_pinching || _jump == 0) return;
         final now = DateTime.now();
         final again = _lastJump != null && now.difference(_lastJump!).inMilliseconds < 1100 && _jumpTotal.sign == _jump.sign;
         _jumpTotal = again ? _jumpTotal + _jump : _jump;
         _lastJump = now;
+        unawaited(HapticFeedback.selectionClick());
         playback.skipBy(Duration(seconds: _jump));
-        _notice('${_jumpTotal.abs()}초 ${_jump < 0 ? "뒤로" : "앞으로"}');
+        _seekFlashTimer?.cancel();
+        setState(() {
+          _seekFlashSide = _jump.sign;
+          _seekFlashSeq++;
+        });
+        _seekFlashTimer = Timer(const Duration(milliseconds: 650), () {
+          if (mounted) setState(() => _seekFlashSide = 0);
+        });
       } : null,
       key: const ValueKey('playback-stage'),
       behavior: HitTestBehavior.opaque,
@@ -1335,7 +1377,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _setFull(false);
         }
       } : null,
+      onTapDown: (d) => _tapDownX = d.localPosition.dx,
       onTap: _locked ? null : () {
+        // A double tap on a side third already handled the seek; don't toggle controls.
+        final last = _lastJump;
+        if (tapGestures && last != null &&
+            DateTime.now().difference(last).inMilliseconds < 400 &&
+            (_tapDownX < box.maxWidth / 3 || _tapDownX > box.maxWidth * 2 / 3)) {
+          return;
+        }
         setState(() => _showOverlay = !_showOverlay);
         _resetTimer();
       },
@@ -1541,6 +1591,77 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     tooltip: '전체화면 닫기',
                     icon: const Icon(Icons.arrow_back, color: Colors.white),
                   )),
+                if (_seekFlashSide != 0)
+              Positioned(
+                key: const ValueKey('player-seek-flash'),
+                left: _seekFlashSide < 0 ? 0 : null,
+                right: _seekFlashSide > 0 ? 0 : null,
+                top: 0,
+                bottom: 0,
+                width: box.maxWidth / 3,
+                child: IgnorePointer(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey('seek-flash-$_seekFlashSeq'),
+                    tween: Tween<double>(begin: 1, end: 0),
+                    duration: const Duration(milliseconds: 650),
+                    builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.38),
+                        borderRadius: _seekFlashSide < 0
+                            ? const BorderRadius.horizontal(right: Radius.circular(999))
+                            : const BorderRadius.horizontal(left: Radius.circular(999)),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _seekFlashSide < 0 ? Icons.replay_10_rounded : Icons.forward_10_rounded,
+                              color: Colors.white,
+                              size: 34,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${_seekFlashSide < 0 ? "-" : "+"}${_jumpTotal.abs()}초',
+                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_boosting)
+              Positioned(
+                top: 12,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      key: const ValueKey('player-boost-badge'),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.fast_forward_rounded, color: Colors.white, size: 18),
+                          SizedBox(width: 6),
+                          Text(
+                            '2.0x 빠르게 재생 중',
+                            style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
                 if (_hint != null)
               IgnorePointer(child: Center(child: Container(
                 color: Colors.black87, padding: const EdgeInsets.all(10),
