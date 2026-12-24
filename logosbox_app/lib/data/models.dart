@@ -553,3 +553,77 @@ class UserPlaylist {
     );
   }
 }
+
+/// 5.26.183: a saved sermon moment (설교 구간 북마크·메모).
+@immutable
+class SermonBookmark {
+  const SermonBookmark({
+    required this.id,
+    required this.video,
+    required this.videoKey,
+    required this.positionMs,
+    required this.createdAtMs,
+    this.memo = '',
+    this.audioOnly = false,
+  });
+
+  final String id;
+  final VideoItem video;
+  final String videoKey;
+  final int positionMs;
+  final int createdAtMs;
+  final String memo;
+  final bool audioOnly;
+
+  int get positionSeconds => positionMs ~/ 1000;
+
+  SermonBookmark copyWith({String? memo}) => SermonBookmark(
+        id: id,
+        video: video,
+        videoKey: videoKey,
+        positionMs: positionMs,
+        createdAtMs: createdAtMs,
+        memo: memo ?? this.memo,
+        audioOnly: audioOnly,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'videoKey': videoKey,
+        'video': video.toJson(),
+        'positionMs': positionMs,
+        'positionSeconds': positionSeconds,
+        'memo': memo,
+        'audioOnly': audioOnly,
+        'createdAtMs': createdAtMs,
+      };
+
+  static SermonBookmark? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final json = Map<String, dynamic>.from(raw);
+    final videoRaw = json['video'];
+    final video = videoRaw is Map
+        ? VideoItem.fromJson(Map<String, dynamic>.from(videoRaw))
+        : VideoItem(
+            title: (json['title'] as String?) ?? '',
+            date: (json['date'] as String?) ?? '',
+            url: (json['url'] as String?) ?? '',
+            thumbnail: (json['thumbnail'] as String?) ?? '',
+          );
+    if (video.url.isEmpty) return null;
+    final ms = (json['positionMs'] as num?)?.toInt() ??
+        (((json['positionSeconds'] as num?)?.toInt() ?? 0) * 1000);
+    final key = (json['videoKey'] as String?) ?? '';
+    final created = (json['createdAtMs'] as num?)?.toInt() ?? 0;
+    final id = (json['id'] as String?) ?? '';
+    return SermonBookmark(
+      id: id.isNotEmpty ? id : 'bm_${created}_${ms}_${video.url.hashCode}',
+      video: video,
+      videoKey: key.isNotEmpty ? key : video.resumeKey,
+      positionMs: ms < 0 ? 0 : ms,
+      createdAtMs: created,
+      memo: (json['memo'] as String?) ?? '',
+      audioOnly: json['audioOnly'] == true,
+    );
+  }
+}

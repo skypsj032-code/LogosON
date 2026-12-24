@@ -25,6 +25,10 @@ class LocalStore {
   static const _kTrendClient = 'logosbox.trend_client_id';
   static const _kTrendRotatedMs = 'logosbox.trend_client_rotated_ms';
   static const _kHeartbeatDay = 'logosbox.usage_heartbeat_day';
+  static const _kBookmarks = 'logosbox.sermon_bookmarks';
+  static const _kPlaybackSpeed = 'logosbox.playback_speed';
+
+  static const playbackSpeeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   Future<String> trendClientId() async {
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
@@ -238,5 +242,106 @@ class LocalStore {
   Future<void> saveUserPlaylists(List<UserPlaylist> playlists) async {
     final payload = playlists.map((p) => p.toJson()).toList(growable: false);
     await _prefs.setString(_kUserPlaylists, jsonEncode(payload));
+  }
+
+  /// 5.26.183: last chosen playback speed, restored on the next launch.
+  double loadPlaybackSpeed() {
+    final value = _prefs.getDouble(_kPlaybackSpeed) ?? 1.0;
+    return playbackSpeeds.any((s) => (s - value).abs() < 0.01) ? value : 1.0;
+  }
+
+  Future<void> savePlaybackSpeed(double speed) async {
+    await _prefs.setDouble(_kPlaybackSpeed, speed);
+  }
+
+  /// 5.26.183: sermon bookmarks, newest first.
+  List<SermonBookmark> loadBookmarks() {
+    final raw = _prefs.getString(_kBookmarks);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final result = <SermonBookmark>[];
+      for (final entry in decoded) {
+        final parsed = SermonBookmark.fromJson(entry);
+        if (parsed != null) result.add(parsed);
+      }
+      result.sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+      return List<SermonBookmark>.unmodifiable(result);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveBookmarks(List<SermonBookmark> bookmarks) async {
+    await _prefs.setString(
+      _kBookmarks,
+      jsonEncode(bookmarks.map((b) => b.toJson()).toList(growable: false)),
+    );
+  }
+
+  /// Flutter-side user settings included in a JSON backup.
+  Map<String, dynamic> exportLocalSettings() => {
+        if (_prefs.containsKey(_kThemeMode)) 'themeMode': _prefs.getString(_kThemeMode),
+        if (_prefs.containsKey(_kHomeOrder)) 'homeOrder': _prefs.getStringList(_kHomeOrder),
+        if (_prefs.containsKey(_kHomeHidden)) 'homeHidden': _prefs.getStringList(_kHomeHidden),
+        if (_prefs.containsKey(_kGuideFontSize)) 'guideFontSize': _prefs.getDouble(_kGuideFontSize),
+        if (_prefs.containsKey(_kAmbientPlayerBg)) 'ambientPlayerBg': _prefs.getBool(_kAmbientPlayerBg),
+        if (_prefs.containsKey(_kAutoPlayNext)) 'autoPlayNext': _prefs.getBool(_kAutoPlayNext),
+        if (_prefs.containsKey(_kPlaybackSpeed)) 'playbackSpeed': _prefs.getDouble(_kPlaybackSpeed),
+        'recentSearches': _prefs.getStringList(_kRecentSearches) ?? const <String>[],
+      };
+
+  /// Snapshot of every key a restore may overwrite, for rollback.
+  Map<String, Object?> snapshotBackupKeys() {
+    final keys = [
+      _kThemeMode, _kHomeOrder, _kHomeHidden, _kGuideFontSize, _kAmbientPlayerBg,
+      _kAutoPlayNext, _kPlaybackSpeed, _kRecentSearches, _kUserPlaylists, _kBookmarks,
+    ];
+    return {for (final k in keys) k: _prefs.get(k)};
+  }
+
+  Future<void> restoreBackupKeys(Map<String, Object?> snapshot) async {
+    for (final entry in snapshot.entries) {
+      final v = entry.value;
+      if (v == null) {
+        await _prefs.remove(entry.key);
+      } else if (v is String) {
+        await _prefs.setString(entry.key, v);
+      } else if (v is bool) {
+        await _prefs.setBool(entry.key, v);
+      } else if (v is double) {
+        await _prefs.setDouble(entry.key, v);
+      } else if (v is int) {
+        await _prefs.setInt(entry.key, v);
+      } else if (v is List) {
+        await _prefs.setStringList(entry.key, v.whereType<String>().toList());
+      }
+    }
+  }
+
+  /// Applies validated backup settings. Missing keys keep their current value.
+  Future<void> applyLocalSettings(Map<String, dynamic> settings) async {
+    final theme = settings['themeMode'];
+    if (theme is String && AppThemePreference.values.any((m) => m.storageValue == theme)) {
+      await _prefs.setString(_kThemeMode, theme);
+    }
+    List<String>? strings(Object? v) => v is List ? v.whereType<String>().toList() : null;
+    final order = strings(settings['homeOrder']);
+    if (order != null) await _prefs.setStringList(_kHomeOrder, order);
+    final hidden = strings(settings['homeHidden']);
+    if (hidden != null) await _prefs.setStringList(_kHomeHidden, hidden);
+    final font = settings['guideFontSize'];
+    if (font is num) await _prefs.setDouble(_kGuideFontSize, font.toDouble().clamp(13.0, 24.0));
+    final ambient = settings['ambientPlayerBg'];
+    if (ambient is bool) await _prefs.setBool(_kAmbientPlayerBg, ambient);
+    final autoNext = settings['autoPlayNext'];
+    if (autoNext is bool) await _prefs.setBool(_kAutoPlayNext, autoNext);
+    final speed = settings['playbackSpeed'];
+    if (speed is num && playbackSpeeds.any((s) => (s - speed).abs() < 0.01)) {
+      await _prefs.setDouble(_kPlaybackSpeed, speed.toDouble());
+    }
+    final recent = strings(settings['recentSearches']);
+    if (recent != null) await _prefs.setStringList(_kRecentSearches, recent);
   }
 }

@@ -24,6 +24,7 @@ class AppState extends ChangeNotifier {
     _guideFontSize = store.loadGuideFontSize();
     _ambientPlayerBg = store.loadAmbientPlayerBg();
     _userPlaylists = store.loadUserPlaylists().toList();
+    _bookmarks = store.loadBookmarks().toList();
     playback.addListener(_onPlaybackChanged);
   }
 
@@ -40,6 +41,7 @@ class AppState extends ChangeNotifier {
   late double _guideFontSize;
   late bool _ambientPlayerBg;
   late List<UserPlaylist> _userPlaylists;
+  late List<SermonBookmark> _bookmarks;
   NativeCapabilities _capabilities = NativeCapabilities.fallback;
   PlaybackSettings _playbackSettings = const PlaybackSettings();
   String _appVersion = '';
@@ -51,6 +53,72 @@ class AppState extends ChangeNotifier {
   double get guideFontSize => _guideFontSize;
   bool get ambientPlayerBg => _ambientPlayerBg;
   List<UserPlaylist> get userPlaylists => List.unmodifiable(_userPlaylists);
+
+  /// 5.26.183: sermon bookmarks, newest first.
+  List<SermonBookmark> get bookmarks => List.unmodifiable(_bookmarks);
+
+  List<SermonBookmark> bookmarksFor(VideoItem video) {
+    final key = video.resumeKey;
+    final list = _bookmarks
+        .where((b) => b.videoKey == key || (b.video.url.isNotEmpty && b.video.url == video.url))
+        .toList()
+      ..sort((a, b) => a.positionMs.compareTo(b.positionMs));
+    return list;
+  }
+
+  Future<SermonBookmark> addBookmark(
+    VideoItem video, {
+    required int positionMs,
+    String memo = '',
+    bool audioOnly = false,
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final bookmark = SermonBookmark(
+      id: 'bm_${now}_${_bookmarks.length}',
+      video: video,
+      videoKey: video.resumeKey,
+      positionMs: positionMs < 0 ? 0 : positionMs,
+      createdAtMs: now,
+      memo: memo.trim(),
+      audioOnly: audioOnly,
+    );
+    _bookmarks = [bookmark, ..._bookmarks];
+    await store.saveBookmarks(_bookmarks);
+    notifyListeners();
+    return bookmark;
+  }
+
+  Future<void> updateBookmarkMemo(String id, String memo) async {
+    final idx = _bookmarks.indexWhere((b) => b.id == id);
+    if (idx < 0) return;
+    final updated = List<SermonBookmark>.from(_bookmarks);
+    updated[idx] = updated[idx].copyWith(memo: memo.trim());
+    _bookmarks = updated;
+    await store.saveBookmarks(_bookmarks);
+    notifyListeners();
+  }
+
+  Future<void> removeBookmark(String id) async {
+    final before = _bookmarks.length;
+    _bookmarks = _bookmarks.where((b) => b.id != id).toList();
+    if (_bookmarks.length == before) return;
+    await store.saveBookmarks(_bookmarks);
+    notifyListeners();
+  }
+
+  /// Reloads cached Flutter-side data after a backup restore.
+  void reloadFromStore() {
+    _themeMode = store.loadThemeMode();
+    _homeLayout = store.loadHomeLayout();
+    _recentSearches = store.loadRecentSearches();
+    _guideFontSize = store.loadGuideFontSize();
+    _ambientPlayerBg = store.loadAmbientPlayerBg();
+    _userPlaylists = store.loadUserPlaylists().toList();
+    _bookmarks = store.loadBookmarks().toList();
+    playback.reloadAutoPlayNext();
+    playback.applyStoredSpeed();
+    notifyListeners();
+  }
 
   Future<void> setAmbientPlayerBg(bool enabled) async {
     if (_ambientPlayerBg == enabled) return;

@@ -1,0 +1,159 @@
+import 'dart:convert';
+
+import '../data/models.dart';
+
+/// 5.26.183: versioned JSON backup of settings, playlists, schedules, bookmarks.
+const backupFormat = 'logoson-backup';
+const backupSchemaVersion = 1;
+
+class BackupFormatException implements Exception {
+  const BackupFormatException(this.message);
+  final String message;
+  @override
+  String toString() => 'BackupFormatException: $message';
+}
+
+class BackupData {
+  const BackupData({
+    required this.settings,
+    required this.nativeSettings,
+    required this.playlists,
+    required this.schedules,
+    required this.bookmarks,
+    this.hasPlaylists = true,
+    this.hasSchedules = true,
+    this.hasBookmarks = true,
+  });
+
+  final Map<String, dynamic> settings;
+  final Map<String, dynamic> nativeSettings;
+  final List<UserPlaylist> playlists;
+  final List<Map<String, dynamic>> schedules;
+  final List<SermonBookmark> bookmarks;
+  final bool hasPlaylists;
+  final bool hasSchedules;
+  final bool hasBookmarks;
+}
+
+String backupFileName([DateTime? now]) {
+  final d = now ?? DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return 'logoson-backup-${d.year}${two(d.month)}${two(d.day)}.json';
+}
+
+String encodeBackup({
+  required Map<String, dynamic> settings,
+  required Map<String, dynamic> nativeSettings,
+  required List<UserPlaylist> playlists,
+  required List<Map<String, dynamic>> schedules,
+  required List<SermonBookmark> bookmarks,
+  DateTime? now,
+}) {
+  return const JsonEncoder.withIndent('  ').convert({
+    'format': backupFormat,
+    'version': backupSchemaVersion,
+    'app': 'logoson',
+    'createdAt': (now ?? DateTime.now()).toIso8601String(),
+    'settings': {...settings, if (nativeSettings.isNotEmpty) 'native': nativeSettings},
+    'playlists': playlists.map((p) => p.toJson()).toList(growable: false),
+    'schedules': schedules,
+    'bookmarks': bookmarks.map((b) => b.toJson()).toList(growable: false),
+  });
+}
+
+const _nativeBoolKeys = {
+  'backgroundAudio', 'pipButton', 'liveWait', 'pipHome', 'wifiOnly', 'downloadWifiOnly',
+  'videoRecord', 'audioRecord', 'scheduleEnabled', 'notificationDetail', 'usageStatsSend',
+  'showControls', 'backgroundRecord',
+};
+
+Map<String, dynamic> _cleanNative(Object? raw) {
+  if (raw is! Map) return {};
+  final out = <String, dynamic>{};
+  for (final entry in raw.entries) {
+    final key = entry.key.toString();
+    final v = entry.value;
+    if (_nativeBoolKeys.contains(key) && v is bool) out[key] = v;
+    if (key == 'videoFormat' && (v == 'mp4' || v == 'ts')) out[key] = v;
+    if (key == 'liveAutoRecord' && const {'off', 'audio', 'video'}.contains(v)) out[key] = v;
+    if (key == 'orientation' && const {'auto', 'portrait', 'landscape'}.contains(v)) out[key] = v;
+    if (key == 'liveIntervalSec') {
+      final n = v is num ? v.toInt() : int.tryParse('$v');
+      if (n != null && const {10, 20, 30, 60, 120}.contains(n)) out[key] = n;
+    }
+    if (key == 'launcherIcon' && (v == 'record' || v == 'original')) out[key] = v;
+  }
+  return out;
+}
+
+/// Parses and validates a backup file. Throws [BackupFormatException] when invalid.
+BackupData parseBackup(String text) {
+  Object? decoded;
+  try {
+    decoded = jsonDecode(text.trim().replaceFirst('\uFEFF', ''));
+  } catch (_) {
+    throw const BackupFormatException('not json');
+  }
+  if (decoded is! Map) throw const BackupFormatException('not an object');
+  final root = Map<String, dynamic>.from(decoded);
+  if (root['format'] != backupFormat) throw const BackupFormatException('wrong format');
+  final version = root['version'];
+  if (version is! num || version.toInt() < 1 || version.toInt() > backupSchemaVersion) {
+    throw const BackupFormatException('unsupported version');
+  }
+  final settingsRaw = root['settings'];
+  if (settingsRaw != null && settingsRaw is! Map) throw const BackupFormatException('settings');
+  final settings = settingsRaw is Map ? Map<String, dynamic>.from(settingsRaw) : <String, dynamic>{};
+  final native = _cleanNative(settings['native']);
+  settings.remove('native');
+
+  List<dynamic>? listOf(String key) {
+    final v = root[key];
+    if (v == null) return null;
+    if (v is! List) throw BackupFormatException(key);
+    return v;
+  }
+
+  final playlistsRaw = listOf('playlists');
+  final playlists = <UserPlaylist>[];
+  for (final item in playlistsRaw ?? const []) {
+    if (item is! Map) throw const BackupFormatException('playlist');
+    final p = UserPlaylist.fromJson(Map<String, dynamic>.from(item));
+    if (p.id.isEmpty || p.name.isEmpty) throw const BackupFormatException('playlist');
+    playlists.add(p);
+  }
+
+  final schedulesRaw = listOf('schedules');
+  final schedules = <Map<String, dynamic>>[];
+  for (final item in schedulesRaw ?? const []) {
+    if (item is! Map) throw const BackupFormatException('schedule');
+    schedules.add(Map<String, dynamic>.from(item));
+  }
+
+  final bookmarksRaw = listOf('bookmarks');
+  final bookmarks = <SermonBookmark>[];
+  for (final item in bookmarksRaw ?? const []) {
+    final b = SermonBookmark.fromJson(item);
+    if (b == null) throw const BackupFormatException('bookmark');
+    bookmarks.add(b);
+  }
+
+  if (settingsRaw == null && playlistsRaw == null && schedulesRaw == null && bookmarksRaw == null) {
+    throw const BackupFormatException('empty');
+  }
+
+  return BackupData(
+    settings: settings,
+    nativeSettings: native,
+    playlists: playlists,
+    schedules: schedules,
+    bookmarks: bookmarks,
+    hasPlaylists: playlistsRaw != null,
+    hasSchedules: schedulesRaw != null,
+    hasBookmarks: bookmarksRaw != null,
+  );
+}
+
+String restoreConfirmMessage(BackupData data) =>
+    '설정 · 재생목록 ${data.playlists.length}개 · 예약 ${data.schedules.length}개 · 북마크 ${data.bookmarks.length}개를 불러옵니다. '
+    '현재 목록을 덮어쓸까요? (저장한 영상·녹음 파일은 지워지지 않습니다)';

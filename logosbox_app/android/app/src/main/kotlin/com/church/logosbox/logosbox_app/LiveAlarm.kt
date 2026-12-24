@@ -109,6 +109,99 @@ class LiveAlarm : BroadcastReceiver() {
 
         }
 
+        /** 5.26.183: schedules for JSON backup (legacy recording jobs excluded). */
+        fun exportForBackup(c: Context): List<Map<String, Any>> =
+            list(c).filter { it.containsKey("at") && it["legacy"] != true }.map { row ->
+                row.filterKeys { it in setOf("id", "title", "url", "source", "kind", "at", "days", "minute", "minutes") }
+            }
+
+        /**
+         * 5.26.183: replace all current schedules with the backup rows.
+         * Past one-shot rows are skipped. Returns false only on an unexpected error
+         * (then previous schedules are restored).
+         */
+        fun restoreFromBackup(c: Context, rows: List<Map<String, Any?>>): Boolean {
+            if (Build.VERSION.SDK_INT < 26) return rows.isEmpty()
+            val before = snapshot(c)
+            return try {
+                clearAll(c)
+                val now = System.currentTimeMillis()
+                val zone = java.time.ZoneId.systemDefault()
+                val am = c.getSystemService(AlarmManager::class.java)
+                val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+                for (row in rows) {
+                    val kind = row["kind"] as? String ?: continue
+                    val days = (row["days"] as? Number)?.toInt() ?: 0
+                    val minute = (row["minute"] as? Number)?.toInt() ?: -1
+                    val minutes = (row["minutes"] as? Number)?.toInt() ?: 0
+                    val source = row["source"] as? String ?: ""
+                    val url = row["url"] as? String ?: ""
+                    val title = row["title"] as? String ?: ""
+                    val savedAt = (row["at"] as? Number)?.toLong() ?: 0L
+                    val at = if (days == 0) (if (savedAt > now) savedAt else 0L) else LiveWeek.next(now, days, minute, zone)
+                    if (at <= 0) continue
+                    val valid = if (kind == "play") Uri.parse(url).let {
+                        it.scheme in setOf("https", "http") && !it.host.isNullOrEmpty()
+                    } else Build.VERSION.SDK_INT >= 29 && CapturePlan.validScheduled(source, kind, minutes)
+                    if (!valid) continue
+                    val rawId = (row["id"] as? String).orEmpty()
+                    val id = if (rawId.isNotEmpty() && rawId != "legacy" && rawId.all { it.isLetterOrDigit() || it == '_' || it == '-' })
+                        rawId else UUID.randomUUID().toString()
+                    val p = prefs(c, id)
+                    p.edit().clear().putString("title", title).putString("url", url).putLong("at", at)
+                        .putInt("days", days).putInt("minute", minute).putString("source", source)
+                        .putString("kind", kind).putInt("minutes", minutes).apply()
+                    index(c).edit().putBoolean(id, true).apply()
+                    if (exact) {
+                        try {
+                            val token = UUID.randomUUID().toString()
+                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, request(c, token, at))
+                            p.edit().putString("token", token)
+                                .putInt("boot", Settings.Global.getInt(c.contentResolver, "boot_count", -1)).apply()
+                        } catch (_: RuntimeException) {
+                            p.edit().putBoolean("restoreFailed", true).apply()
+                        }
+                    } else {
+                        p.edit().putBoolean("restoreFailed", true).apply()
+                    }
+                }
+                true
+            } catch (_: Exception) {
+                runCatching { clearAll(c); writeSnapshot(c, before) }
+                false
+            }
+        }
+
+        private fun snapshot(c: Context): Map<String, Map<String, Any?>> =
+            ids(c).associateWith { id -> prefs(c, id).all.toMap() }.filterValues { it.isNotEmpty() }
+
+        private fun writeSnapshot(c: Context, snap: Map<String, Map<String, Any?>>) {
+            for ((id, values) in snap) {
+                val e = prefs(c, id).edit().clear()
+                for ((k, v) in values) when (v) {
+                    is String -> e.putString(k, v)
+                    is Boolean -> e.putBoolean(k, v)
+                    is Int -> e.putInt(k, v)
+                    is Long -> e.putLong(k, v)
+                    is Float -> e.putFloat(k, v)
+                }
+                e.apply()
+                if (id != "legacy") index(c).edit().putBoolean(id, true).apply()
+            }
+        }
+
+        private fun clearAll(c: Context) {
+            val am = c.getSystemService(AlarmManager::class.java)
+            for (id in ids(c)) {
+                if (id == "legacy") continue
+                val p = prefs(c, id)
+                val token = p.getString("token", null)
+                if (token != null) am.cancel(request(c, token, p.getLong("at", 0L)))
+                p.edit().clear().apply()
+                if (id != "legacy") index(c).edit().remove(id).apply()
+            }
+        }
+
         private fun request(c: Context, token: String, at: Long): PendingIntent =
             PendingIntent.getBroadcast(c, 9815, Intent(c, LiveAlarm::class.java)
                 .setAction(token).putExtra("at", at), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

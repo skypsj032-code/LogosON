@@ -528,7 +528,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.dispose();
   }
 
-  static const _speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+  static const _speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   Future<void> _cycleSpeed(AppState state) async {
     final current = state.playback.speed;
@@ -561,6 +561,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     required String label,
     required VoidCallback onPressed,
     bool primary = false,
+    bool active = false,
     String? semanticsLabel,
   }) {
     final c = context.logos;
@@ -587,8 +588,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             icon: Icon(icon, size: 18),
             label: Text(label),
             style: FilledButton.styleFrom(
-              backgroundColor: c.surfaceMuted,
-              foregroundColor: c.ink,
+              backgroundColor: active ? c.accent.withValues(alpha: 0.14) : c.surfaceMuted,
+              foregroundColor: active ? c.accent : c.ink,
               minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               shape: const StadiumBorder(),
@@ -627,6 +628,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
           semanticsLabel: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
           onPressed: _showQualitySheet,
         ),
+      if (!playback.isLive)
+        _actionPill(
+          key: const ValueKey('player-speed-button'),
+          icon: Icons.speed_rounded,
+          label: '배속 · ${_speedLabel(playback.speed)}',
+          active: (playback.speed - 1.0).abs() >= 0.05,
+          semanticsLabel: '재생 속도, ${_speedLabel(playback.speed)}',
+          onPressed: _showSpeedSheet,
+        ),
+      if (!playback.isLive)
+        Builder(builder: (_) {
+          final count = state.bookmarksFor(video).length;
+          return _actionPill(
+            key: const ValueKey('player-bookmark-button'),
+            icon: count > 0 ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+            label: count > 0 ? '북마크 · $count' : '북마크',
+            active: count > 0,
+            onPressed: () => _showBookmarkSheet(state, video),
+          );
+        }),
       if (!playback.isLive)
         _actionPill(
           key: const ValueKey('player-save-button'),
@@ -729,6 +750,245 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       ),
     );
+    if (mounted) _resetTimer();
+  }
+
+
+  String _speedLabel(double speed) {
+    final whole = (speed - speed.roundToDouble()).abs() < 0.001;
+    final oneDecimal = ((speed * 10).roundToDouble() - speed * 10).abs() < 0.001;
+    return '${speed.toStringAsFixed(whole || oneDecimal ? 1 : 2)}x';
+  }
+
+  /// 5.26.183: quick playback speed sheet (synced with 더보기 배속).
+  Future<void> _showSpeedSheet() async {
+    final playback = AppStateScope.of(context).playback;
+    final c = context.logos;
+    _controls?.cancel();
+    final current = playback.speed;
+    final choice = await showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('player-speed-sheet'),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+                child: Text(
+                  '재생 속도',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final sp in _speeds)
+                    Builder(builder: (_) {
+                      final selected = (sp - current).abs() < 0.05;
+                      return ChoiceChip(
+                        key: ValueKey('speed-option-$sp'),
+                        selected: selected,
+                        showCheckmark: true,
+                        checkmarkColor: c.accent,
+                        selectedColor: c.accent.withValues(alpha: 0.14),
+                        backgroundColor: c.surfaceMuted,
+                        side: BorderSide.none,
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        label: Text(
+                          sp == 1.0 ? '1.0x(기본)' : _speedLabel(sp),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                            color: selected ? c.accent : c.ink,
+                          ),
+                        ),
+                        onSelected: (_) => Navigator.pop(sheet, sp),
+                      );
+                    }),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice != null && mounted) {
+      await playback.setSpeed(choice);
+      if (mounted) _notice('재생 속도 ${_speedLabel(choice)}');
+    }
+    if (mounted) _resetTimer();
+  }
+
+  /// 5.26.183: sermon bookmark & memo sheet for the current video.
+  Future<void> _showBookmarkSheet(AppState state, VideoItem video) async {
+    final playback = state.playback;
+    final c = context.logos;
+    _controls?.cancel();
+    final memoCtrl = TextEditingController();
+    int? jumpToMs = await showModalBottomSheet<int>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => StatefulBuilder(
+          builder: (sheetContext, refresh) {
+            final items = state.bookmarksFor(video);
+            Future<void> saveNow() async {
+              final memo = memoCtrl.text;
+              await state.addBookmark(
+                video,
+                positionMs: playback.position.inMilliseconds,
+                memo: memo,
+                audioOnly: playback.audioOnly,
+              );
+              memoCtrl.clear();
+              if (sheetContext.mounted) refresh(() {});
+            }
+
+            Future<void> editMemo(SermonBookmark item) async {
+              final ctrl = TextEditingController(text: item.memo);
+              final next = await showDialog<String>(
+                context: sheetContext,
+                builder: (d) => AlertDialog(
+                  title: Text('메모 수정 · ${formatDurationMs(item.positionMs)}'),
+                  content: TextField(
+                    key: const ValueKey('bookmark-edit-field'),
+                    controller: ctrl,
+                    maxLength: 60,
+                    autofocus: true,
+                    decoration: const InputDecoration(hintText: '은혜받은 구절이나 메모 (선택)'),
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+                    FilledButton(onPressed: () => Navigator.pop(d, ctrl.text), child: const Text('저장')),
+                  ],
+                ),
+              );
+              if (next == null) return;
+              await state.updateBookmarkMemo(item.id, next);
+              if (sheetContext.mounted) refresh(() {});
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+                child: SingleChildScrollView(
+                  key: const ValueKey('player-bookmark-sheet'),
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+                        child: Text(
+                          '설교 북마크·메모',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                        ),
+                      ),
+                      TextField(
+                        key: const ValueKey('bookmark-memo-field'),
+                        controller: memoCtrl,
+                        maxLength: 60,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          hintText: '은혜받은 구절이나 메모 (선택)',
+                          counterText: '',
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      AnimatedBuilder(
+                        animation: playback,
+                        builder: (_, _) => FilledButton.icon(
+                        key: const ValueKey('bookmark-save-now'),
+                        onPressed: saveNow,
+                        icon: const Icon(Icons.add_rounded),
+                        label: Text(
+                          '현재 시점 저장 (${formatDurationMs(playback.position.inMilliseconds)})',
+                        ),
+                        style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (items.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                          child: Text(
+                            '듣다가 기억하고 싶은 시점을 눌러 남겨 보세요.',
+                            style: TextStyle(fontSize: 13.5, color: c.secondary),
+                          ),
+                        )
+                      else
+                        for (final item in items)
+                          ListTile(
+                            key: ValueKey('bookmark-row-${item.id}'),
+                            minTileHeight: 48,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                            leading: Container(
+                              constraints: const BoxConstraints(minWidth: 56, minHeight: 32),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: c.surfaceMuted,
+                                borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                              ),
+                              child: Center(
+                                widthFactor: 1,
+                                heightFactor: 1,
+                                child: Text(
+                                formatDurationMs(item.positionMs),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink),
+                              ),
+                              ),
+                            ),
+                            title: Text(
+                              item.memo.isEmpty ? '구간 북마크' : item.memo,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  key: ValueKey('bookmark-edit-${item.id}'),
+                                  tooltip: '수정',
+                                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () => editMemo(item),
+                                ),
+                                IconButton(
+                                  key: ValueKey('bookmark-delete-${item.id}'),
+                                  tooltip: '삭제',
+                                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () async {
+                                    await state.removeBookmark(item.id);
+                                    if (sheetContext.mounted) refresh(() {});
+                                  },
+                                ),
+                              ],
+                            ),
+                            onTap: () => Navigator.pop(sheet, item.positionMs),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    // Controllers are intentionally not disposed: the sheet/dialog exit animation
+    // may still rebuild the TextField for a few frames after the future completes.
+    if (jumpToMs != null && mounted && playback.currentVideo?.url == video.url) {
+      await playback.seekTo(Duration(milliseconds: jumpToMs));
+      if (mounted) _notice('${formatDurationMs(jumpToMs)} 지점으로 이동했어요.');
+    }
     if (mounted) _resetTimer();
   }
 

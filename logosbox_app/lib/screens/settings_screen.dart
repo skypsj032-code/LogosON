@@ -1,4 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../services/backup_codec.dart';
+import '../services/backup_service.dart';
 
 import '../data/models.dart';
 import '../services/app_state.dart';
@@ -34,6 +38,103 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+
+  Future<void> _backupData() async {
+    final state = AppStateScope.of(context);
+    try {
+      final json = await buildBackupJson(state);
+      final result = await state.nativeBridge.saveBackupFile(backupFileName(), json);
+      if (result == 'cancelled') return;
+      if (result == 'saved') {
+        _toast('백업 파일을 만들었어요.');
+        return;
+      }
+      // No system file sheet on this device: keep a copy on the clipboard.
+      await Clipboard.setData(ClipboardData(text: json));
+      _toast('백업 내용을 클립보드에 복사했어요.');
+    } catch (_) {
+      _toast('백업 파일을 만들지 못했어요.');
+    }
+  }
+
+  Future<String?> _pasteBackupText() async {
+    final ctrl = TextEditingController();
+    try {
+      final clip = await Clipboard.getData(Clipboard.kTextPlain);
+      if (clip?.text != null && clip!.text!.trim().startsWith('{')) ctrl.text = clip.text!;
+    } catch (_) {}
+    if (!mounted) {
+      ctrl.dispose();
+      return null;
+    }
+    final text = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('백업 내용 붙여넣기'),
+        content: TextField(
+          key: const ValueKey('backup-paste-field'),
+          controller: ctrl,
+          minLines: 4,
+          maxLines: 10,
+          decoration: const InputDecoration(hintText: '백업 JSON 내용을 붙여 넣어 주세요'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(d, ctrl.text), child: const Text('불러오기')),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    return text;
+  }
+
+  Future<void> _restoreData() async {
+    final state = AppStateScope.of(context);
+    final picked = await state.nativeBridge.pickBackupFile();
+    if (picked.status == 'cancelled') return;
+    String? text = picked.content;
+    if (picked.status != 'picked') {
+      text = await _pasteBackupText();
+      if (text == null) return;
+    }
+    BackupData data;
+    try {
+      data = parseBackup(text ?? '');
+    } on BackupFormatException {
+      _toast('올바른 로고스온 백업 파일이 아니에요.');
+      return;
+    }
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('백업 복원'),
+        content: Text(restoreConfirmMessage(data)),
+        actions: [
+          TextButton(
+            key: const ValueKey('backup-restore-cancel'),
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            key: const ValueKey('backup-restore-confirm'),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('복원하기'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final restored = await restoreBackup(state, data);
+    if (restored) {
+      final icon = await state.nativeBridge.getLauncherIcon();
+      if (mounted) setState(() => _iconStyle = icon);
+      _toast('백업 데이터를 복원했어요.');
+    } else {
+      _toast('백업 데이터를 복원하지 못했어요.');
+    }
   }
 
   @override
@@ -294,6 +395,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 }
                               },
                             ),
+                          ),
+                          const SanctuarySectionHeader(title: '백업 · 복원', compact: true),
+                          SanctuaryMenuGroup(
+                            children: [
+                              SanctuaryMenuRow(
+                                key: const ValueKey('backup-export-row'),
+                                icon: Icons.upload_file_rounded,
+                                title: '데이터 백업하기',
+                                subtitle: '설정·재생목록·예약·북마크를 JSON 파일로 저장',
+                                onTap: _backupData,
+                              ),
+                              SanctuaryMenuRow(
+                                key: const ValueKey('backup-import-row'),
+                                icon: Icons.download_for_offline_outlined,
+                                title: '백업 파일 복원하기',
+                                subtitle: '저장해 둔 JSON 파일에서 불러오기',
+                                onTap: _restoreData,
+                              ),
+                            ],
                           ),
                           const SanctuarySectionHeader(title: '진단 · 기본 설정', compact: true),
                           SanctuaryCard(

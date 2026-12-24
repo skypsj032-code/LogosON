@@ -18,7 +18,8 @@ enum _LibraryFilter {
   all('전체'),
   resume('이어보기'),
   video('저장 영상'),
-  audio('저장 음성');
+  audio('저장 음성'),
+  bookmarks('북마크');
 
   const _LibraryFilter(this.label);
   final String label;
@@ -255,7 +256,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     }).toList(growable: false);
 
     final showResume = _filter == _LibraryFilter.all || _filter == _LibraryFilter.resume;
-    final showOffline = _filter != _LibraryFilter.resume;
+    final showBookmarks =
+        _filter == _LibraryFilter.all || _filter == _LibraryFilter.bookmarks;
+    final bookmarkList = state.bookmarks.where((b) {
+      if (query.isEmpty) return true;
+      return b.video.title.toLowerCase().contains(query) ||
+          b.memo.toLowerCase().contains(query);
+    }).toList(growable: false);
+    final showOffline =
+        _filter != _LibraryFilter.resume && _filter != _LibraryFilter.bookmarks;
 
     return Column(
       children: [
@@ -448,12 +457,57 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ],
                       ),
                       const SizedBox(height: 12),
-                      SanctuarySegmentBar<_LibraryFilter>(
-                        options: _LibraryFilter.values
-                            .map((f) => SanctuarySegmentOption(value: f, label: f.label))
-                            .toList(growable: false),
-                        selected: _filter,
-                        onChanged: (next) => setState(() => _filter = next),
+                      // 5.26.183: 5 filters (incl. 북마크) scroll horizontally on narrow screens.
+                      Container(
+                        key: const ValueKey('library-filter-bar'),
+                        height: 54,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: c.surfaceMuted,
+                          borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+                          border: Border.all(color: c.cardBorder, width: 1),
+                        ),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final f in _LibraryFilter.values)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                                  child: Semantics(
+                                    button: true,
+                                    selected: _filter == f,
+                                    child: GestureDetector(
+                                      key: ValueKey('library-filter-${f.name}'),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => setState(() => _filter = f),
+                                      child: AnimatedContainer(
+                                        duration: const Duration(milliseconds: 160),
+                                        curve: Curves.easeOutCubic,
+                                        constraints: const BoxConstraints(minWidth: 72, minHeight: 48),
+                                        alignment: Alignment.center,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                                        decoration: BoxDecoration(
+                                          color: _filter == f ? c.surface : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius - 3),
+                                          border: _filter == f ? Border.all(color: c.cardBorder, width: 0.8) : null,
+                                        ),
+                                        child: Text(
+                                          f.label,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: _filter == f ? FontWeight.w700 : FontWeight.w500,
+                                            color: _filter == f ? c.ink : c.secondary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 10),
                       if (showOffline && state.capabilities.sdkInt >= 29) ...[
@@ -662,6 +716,92 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                               ),
                             ),
                           ),
+                      ],
+                      if (showBookmarks &&
+                          (_filter == _LibraryFilter.bookmarks || bookmarkList.isNotEmpty)) ...[
+                        SanctuarySectionHeader(
+                          title: '북마크 (${bookmarkList.length})',
+                          compact: true,
+                        ),
+                        if (bookmarkList.isEmpty)
+                          SanctuaryCard(
+                            child: Text(
+                              query.isEmpty
+                                  ? '듣다가 기억하고 싶은 시점을 눌러 남겨 보세요.'
+                                  : '검색 조건에 맞는 북마크가 없습니다.',
+                              style: TextStyle(fontSize: 13.5, color: c.secondary),
+                            ),
+                          )
+                        else
+                          for (final mark in bookmarkList)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: SanctuaryCard(
+                                key: ValueKey('library-bookmark-${mark.id}'),
+                                onTap: () => openPlaybackScreen(
+                                  context,
+                                  mark.video,
+                                  audioOnly: mark.audioOnly,
+                                  startAtMs: mark.positionMs,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      constraints: const BoxConstraints(minWidth: 60, minHeight: 36),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: c.surfaceMuted,
+                                        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                                      ),
+                                      child: Center(
+                                        widthFactor: 1,
+                                        heightFactor: 1,
+                                        child: Text(
+                                        formatDurationMs(mark.positionMs),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.accent,
+                                        ),
+                                      ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            mark.video.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                              color: c.ink,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            mark.memo.isEmpty ? '구간 북마크' : mark.memo,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(fontSize: 12.5, color: c.secondary),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      key: ValueKey('library-bookmark-delete-${mark.id}'),
+                                      tooltip: '삭제',
+                                      icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
+                                      onPressed: () => state.removeBookmark(mark.id),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        const SizedBox(height: 6),
                       ],
                       if (showOffline)
                         FutureBuilder<List<Map<Object?, Object?>>?>(

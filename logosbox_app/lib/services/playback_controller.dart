@@ -16,6 +16,16 @@ class PlaybackController extends ChangeNotifier {
     @visibleForTesting this.controllerBuilder,
   }) {
     _autoPlayNext = store.loadAutoPlayNext();
+    _speed = store.loadPlaybackSpeed();
+  }
+
+  void reloadAutoPlayNext() {
+    _autoPlayNext = store.loadAutoPlayNext();
+  }
+
+  /// 5.26.183: apply the persisted speed (after a backup restore).
+  void applyStoredSpeed() {
+    unawaited(setSpeed(store.loadPlaybackSpeed()));
   }
 
   Future<void> setAutoPlayNext(bool enabled) async {
@@ -775,6 +785,7 @@ class PlaybackController extends ChangeNotifier {
 
   Future<void> setSpeed(double value) async {
     _speed = value;
+    unawaited(store.savePlaybackSpeed(value));
     final ctrl = _controller;
     if (ctrl != null && ctrl.value.isInitialized && !_isLive) {
       await ctrl.setPlaybackSpeed(value);

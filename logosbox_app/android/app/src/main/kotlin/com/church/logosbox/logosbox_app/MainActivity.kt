@@ -22,6 +22,11 @@ class MainActivity : FlutterActivity() {
     private var pipVisible = false
     private var pendingPipExit: Runnable? = null
 
+    // 5.26.183: pending JSON backup save / open requests (system document picker).
+    private var pendingBackupSave: MethodChannel.Result? = null
+    private var pendingBackupSaveContent: String? = null
+    private var pendingBackupPick: MethodChannel.Result? = null
+
     private fun extractRoute(intent: Intent?): Map<String, String>? {
         if (intent == null) return null
         var tab = intent.getStringExtra("open_tab")?.trim().orEmpty()
@@ -43,6 +48,54 @@ class MainActivity : FlutterActivity() {
         intent.removeExtra("open_tab")
         intent.removeExtra("open_screen")
         return map
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == BACKUP_SAVE_REQUEST) {
+            val reply = pendingBackupSave ?: return
+            val content = pendingBackupSaveContent
+            pendingBackupSave = null
+            pendingBackupSaveContent = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null || content == null) {
+                reply.success("cancelled")
+                return
+            }
+            reply.success(try {
+                contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                } ?: throw java.io.IOException("no stream")
+                "saved"
+            } catch (_: Exception) { "unavailable" })
+            return
+        }
+        if (requestCode == BACKUP_PICK_REQUEST) {
+            val reply = pendingBackupPick ?: return
+            pendingBackupPick = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                reply.success(mapOf("status" to "cancelled"))
+                return
+            }
+            reply.success(try {
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > BACKUP_MAX_BYTES) break
+                    }
+                    out.toByteArray()
+                } ?: throw java.io.IOException("no stream")
+                if (bytes.size > BACKUP_MAX_BYTES) mapOf("status" to "error")
+                else mapOf("status" to "picked", "content" to String(bytes, Charsets.UTF_8))
+            } catch (_: Exception) { mapOf("status" to "error") })
+            return
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -410,6 +463,54 @@ class MainActivity : FlutterActivity() {
                     else try { LiveAlarm.command(this, call) }
                     catch (_: Exception) { mapOf("status" to "error") }
                 )
+                "backupSchedules" -> result.success(
+                    try { LiveAlarm.exportForBackup(this) } catch (_: Exception) { emptyList<Map<String, Any>>() }
+                )
+                "restoreSchedules" -> {
+                    val rows = (call.argument<List<*>>("schedules") ?: emptyList<Any>())
+                        .filterIsInstance<Map<*, *>>()
+                        .map { m -> m.entries.associate { it.key.toString() to it.value } }
+                    result.success(try { LiveAlarm.restoreFromBackup(this, rows) } catch (_: Exception) { false })
+                }
+                "saveBackupFile" -> {
+                    val name = call.argument<String>("name") ?: "logoson-backup.json"
+                    val content = call.argument<String>("content")
+                    if (content == null || pendingBackupSave != null || pendingBackupPick != null) {
+                        result.success("unavailable")
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("application/json")
+                                .putExtra(Intent.EXTRA_TITLE, name)
+                            pendingBackupSave = result
+                            pendingBackupSaveContent = content
+                            startActivityForResult(intent, BACKUP_SAVE_REQUEST)
+                        } catch (_: Exception) {
+                            pendingBackupSave = null
+                            pendingBackupSaveContent = null
+                            result.success("unavailable")
+                        }
+                    }
+                }
+                "pickBackupFile" -> {
+                    if (pendingBackupSave != null || pendingBackupPick != null) {
+                        result.success(mapOf("status" to "cancelled"))
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("*/*")
+                                .putExtra(Intent.EXTRA_MIME_TYPES,
+                                    arrayOf("application/json", "text/plain", "application/octet-stream"))
+                            pendingBackupPick = result
+                            startActivityForResult(intent, BACKUP_PICK_REQUEST)
+                        } catch (_: Exception) {
+                            pendingBackupPick = null
+                            result.success(mapOf("status" to "unavailable"))
+                        }
+                    }
+                }
                 "scheduleList" -> {
                     val current = LiveAlarm.list(this)
                     val previous = runCatching { PhoneFeatures.legacySchedules(this) }.getOrNull().orEmpty()
@@ -616,5 +717,8 @@ class MainActivity : FlutterActivity() {
         val mediaJobs = Executors.newSingleThreadExecutor()
         val queries = Executors.newSingleThreadExecutor()
         const val CHANNEL_NAME = "com.church.logosbox/native_engine"
+        const val BACKUP_SAVE_REQUEST = 5183
+        const val BACKUP_PICK_REQUEST = 5184
+        const val BACKUP_MAX_BYTES = 4 * 1024 * 1024
     }
 }

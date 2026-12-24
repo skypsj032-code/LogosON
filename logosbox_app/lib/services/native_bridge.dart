@@ -250,4 +250,78 @@ class NativeBridge {
       return false;
     }
   }
+
+  // ---- 5.26.183 backup / restore ----
+
+  bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Raw Android playback settings for backup (empty when unavailable).
+  Future<Map<String, dynamic>> exportNativeSettings() async {
+    if (!_android) return {};
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('playbackSettings');
+      final out = <String, dynamic>{...?raw}..remove('hasAnyPref');
+      final icon = await getLauncherIcon();
+      if (icon.isNotEmpty) out['launcherIcon'] = icon;
+      return out;
+    } on MissingPluginException {
+      return {};
+    } on PlatformException {
+      return {};
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> exportSchedules() async {
+    if (!_android) return const [];
+    try {
+      final rows = await _channel.invokeListMethod<dynamic>('backupSchedules');
+      return [
+        for (final row in rows ?? const [])
+          if (row is Map) Map<String, dynamic>.from(row),
+      ];
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  /// Replaces current schedules with [schedules]. Returns false on failure.
+  Future<bool> restoreSchedules(List<Map<String, dynamic>> schedules) async {
+    if (!_android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('restoreSchedules', {'schedules': schedules}) ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Opens the system save sheet. 'saved', 'cancelled', or 'unavailable'.
+  Future<String> saveBackupFile(String name, String content) async {
+    if (!_android) return 'unavailable';
+    try {
+      return await _channel.invokeMethod<String>('saveBackupFile', {'name': name, 'content': content}) ??
+          'unavailable';
+    } on MissingPluginException {
+      return 'unavailable';
+    } on PlatformException {
+      return 'unavailable';
+    }
+  }
+
+  /// Opens the system file picker. status: 'picked' | 'cancelled' | 'error' | 'unavailable'.
+  Future<({String status, String? content})> pickBackupFile() async {
+    if (!_android) return (status: 'unavailable', content: null);
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('pickBackupFile');
+      if (raw == null) return (status: 'unavailable', content: null);
+      return (status: (raw['status'] as String?) ?? 'error', content: raw['content'] as String?);
+    } on MissingPluginException {
+      return (status: 'unavailable', content: null);
+    } on PlatformException {
+      return (status: 'error', content: null);
+    }
+  }
 }
