@@ -254,12 +254,6 @@ class MoreScreen extends StatelessWidget {
                                 ? '버전 ${state.appVersion}'
                                 : '로고스온',
                           ),
-                          SanctuaryMenuRow(
-                            icon: Icons.devices_rounded,
-                            title: '실행 플랫폼 · 엔진',
-                            subtitle:
-                                '${state.nativeBridge.platformLabel} · PIP ${state.capabilities.supportsPip ? "지원" : "대기"} · ${state.capabilities.engineStage}',
-                          ),
                         ],
                       ),
                     ],

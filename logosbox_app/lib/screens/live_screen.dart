@@ -339,7 +339,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             children: [
                               SanctuaryStatusBadge(
                                 label:
-                                    '${state.nativeBridge.platformLabel} · ${canCapture ? "녹음·녹화·워치 연동" : state.capabilities.engineStage.toUpperCase()}',
+                                    '${state.nativeBridge.platformLabel} · ${canCapture ? "녹음·녹화·워치 연동" : "기본 재생"}',
                                 highlighted: canCapture,
                               ),
                               const SizedBox(height: 10),

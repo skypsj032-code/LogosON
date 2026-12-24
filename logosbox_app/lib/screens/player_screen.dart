@@ -12,6 +12,7 @@ import '../services/live_engine.dart';
 
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/live_capture_control.dart';
@@ -120,6 +121,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final playback = AppStateScope.of(context).playback;
+    // Opening the full player from a muted home preview restores sound.
+    if (playback.isMuted) unawaited(playback.setMuted(false));
     if (_session != playback.playbackGeneration) {
       _session = playback.playbackGeneration;
       _zoom = 1;
@@ -162,6 +165,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() => _loadingFallback = false);
       }),
     );
+  }
+
+  /// Keeps the controller's fallback playlist aligned with the related list so
+  /// `nextVideo` is populated even without an explicit playlist, including
+  /// after autoplay advances to the next video.
+  void _syncFallbackPlaylist(
+    PlaybackController playback,
+    VideoItem current,
+    List<VideoItem> related,
+  ) {
+    if (playback.isLive || related.isEmpty) return;
+    final items = <VideoItem>[current, ...related];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final p = AppStateScope.of(context).playback;
+      if (p.isLive || p.currentVideo?.url != current.url) return;
+      p.setFallbackPlaylist(items);
+    });
   }
 
   List<VideoItem> _buildRelatedVideos(VideoItem current, List<VideoItem> playlist) {
@@ -230,6 +251,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   ) {
     final playback = state.playback;
     final related = _buildRelatedVideos(current, playback.playlist);
+    _syncFallbackPlaylist(playback, current, related);
     if (related.isEmpty && !_loadingFallback) return const SizedBox.shrink();
 
     final visibleCount = _relatedExpanded ? related.length : related.length.clamp(0, 6);
@@ -264,6 +286,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           color: c.tertiary,
                         ),
                       ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '자동 재생',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.secondary,
+                      ),
+                    ),
+                    Semantics(
+                      label: '관련 영상 자동 재생',
+                      child: Switch.adaptive(
+                        key: const ValueKey('related-autoplay-switch'),
+                        value: playback.autoPlayNext,
+                        onChanged: (v) => unawaited(playback.setAutoPlayNext(v)),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -516,6 +555,137 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _notice('외부 앱을 열 수 없어요.');
   }
 
+  String _qualityLabel(int height) => height == 0 ? '화질 · 자동' : '화질 · ${height}p';
+
+  Future<void> _applyQuality(int height) async {
+    final playback = AppStateScope.of(context).playback;
+    final ctrl = playback.controller;
+    if (ctrl == null) return;
+    try {
+      if (ctrl is AndroidLiveController) {
+        await ctrl.limitHeight(height);
+      } else {
+        if (!ctrl.isVideoTrackSupportAvailable()) {
+          _notice('이 영상은 화질을 변경할 수 없어요.');
+          return;
+        }
+        if (height == 0) {
+          await ctrl.selectVideoTrack(null);
+        } else {
+          final tracks = (await ctrl.getVideoTracks())
+              .where((t) => t.height != null && t.height! > 0)
+              .toList()
+            ..sort((a, b) => a.height!.compareTo(b.height!));
+          if (tracks.length < 2) {
+            _notice('이 영상은 화질이 하나뿐이라 변경할 수 없어요.');
+            return;
+          }
+          final under = tracks.where((t) => t.height! <= height).toList();
+          // Nothing at or below the chosen cap: use the lowest available track.
+          final chosen = under.isEmpty ? tracks.first : under.last;
+          await ctrl.selectVideoTrack(chosen);
+        }
+      }
+      if (!mounted || playback.controller != ctrl) return;
+      playback.setQualityHeight(height);
+      _notice(height == 0 ? '자동 화질' : '최대 ${height}p');
+    } catch (_) {
+      _notice('이 영상은 화질을 변경할 수 없어요.');
+    }
+  }
+
+  Future<void> _showQualitySheet() async {
+    final playback = AppStateScope.of(context).playback;
+    final c = context.logos;
+    _controls?.cancel();
+    final selected = playback.qualityHeight;
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Text(
+                  '화질 설정',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                ),
+              ),
+              for (final height in const [0, 1080, 720, 480, 360])
+                ListTile(
+                  key: ValueKey('quality-option-$height'),
+                  minTileHeight: 48,
+                  selected: height == selected,
+                  selectedColor: c.accent,
+                  title: Text(
+                    height == 0 ? '자동(권장)' : '${height}p',
+                    style: TextStyle(
+                      fontWeight: height == selected ? FontWeight.w800 : FontWeight.w600,
+                      color: height == selected ? c.accent : null,
+                    ),
+                  ),
+                  trailing: height == selected
+                      ? Icon(Icons.check_rounded, color: c.accent)
+                      : null,
+                  onTap: () => Navigator.pop(sheet, height),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice != null && mounted) await _applyQuality(choice);
+    if (mounted) _resetTimer();
+  }
+
+  Widget _qualityOverlayButton(PlaybackController playback) {
+    final label = _qualityLabel(playback.qualityHeight);
+    final radius = BorderRadius.circular(LogosGeometry.pillRadius);
+    return Semantics(
+      button: true,
+      label: '화질 설정, $label',
+      child: Tooltip(
+        message: '화질 설정',
+        child: Material(
+          key: const ValueKey('quality-overlay-button'),
+          color: Colors.black.withValues(alpha: 0.65),
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: _showQualitySheet,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.high_quality_rounded, size: 20, color: Colors.white),
+                    const SizedBox(width: 4),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _tools(AppState state) async {
     final p = state.playback;
     final ctrl = p.controller;
@@ -539,19 +709,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             Wrap(children:[for(final height in [0,360,480,720,1080])
               TextButton(child:Text(height==0?'자동':'${height}p'),onPressed:() async {
                 Navigator.pop(sheet);
-                try {
-                  if (ctrl is AndroidLiveController) {
-                    await ctrl.limitHeight(height);
-                  } else if (height == 0) {
-                    await ctrl.selectVideoTrack(null);
-                  } else {
-                    final tracks = (await ctrl.getVideoTracks()).where((t)=>t.height!=null && t.height!<=height).toList()
-                      ..sort((a,b)=>b.height!.compareTo(a.height!));
-                    if (tracks.isEmpty) { _notice('선택 가능한 화질이 없어요.'); return; }
-                    await ctrl.selectVideoTrack(tracks.first);
-                  }
-                  _notice(height==0?'자동 화질':'최대 ${height}p');
-                } catch (_) { _notice('이 영상은 화질을 변경할 수 없어요.'); }
+                await _applyQuality(height);
               })]),
           ],
         ]))));
@@ -891,6 +1049,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               ),
+            if (_showOverlay && !_locked && !playback.audioOnly && ready)
+              Positioned(
+                top: 6,
+                right: _fullscreen ? 120 : 8,
+                child: _qualityOverlayButton(playback),
+              ),
             if (_fullscreen && _showOverlay && !_locked)
               Positioned(top: 6, left: 58, child: IconButton(
                 tooltip: '재생 도구', icon: const Icon(Icons.tune,color: Colors.white),
@@ -905,9 +1069,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
               IgnorePointer(child: Center(child: Container(
                 color: Colors.black87, padding: const EdgeInsets.all(10),
                 child: Text(_hint!,style: const TextStyle(color: Colors.white))))),
-            if (_fullscreen && playback.autoplaySeconds != null && playback.nextVideo != null)
+            if (playback.autoplaySeconds != null && playback.nextVideo != null)
               Center(
-                child: Container(
+                // Scale down so the card also fits the compact portrait stage.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Container(
                   width: 280,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -953,6 +1120,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ],
                       ),
                     ],
+                    ),
                   ),
                 ),
               ),
@@ -1238,7 +1406,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
               const SizedBox(height: 12),
             ],
             if (ready)
-              TextButton.icon(onPressed: () => _tools(state), icon: const Icon(Icons.tune), label: const Text('재생 도구')),
+              Row(
+                children: [
+                  TextButton.icon(onPressed: () => _tools(state), icon: const Icon(Icons.tune), label: const Text('재생 도구')),
+                  const Spacer(),
+                  if (!playback.audioOnly)
+                    OutlinedButton.icon(
+                      key: const ValueKey('quality-panel-button'),
+                      onPressed: _showQualitySheet,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: const Icon(Icons.high_quality_rounded, size: 20),
+                      label: Text(_qualityLabel(playback.qualityHeight)),
+                    ),
+                ],
+              ),
             if (state.capabilities.sdkInt >= 29 && captureSource != null)
               LiveCaptureControl(key: ValueKey(captureSource), source: captureSource),
             if (!playback.isLive && state.capabilities.sdkInt >= 24)

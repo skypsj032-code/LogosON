@@ -530,12 +530,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       ),
                                       isLive: true,
                                       liveAudioSource: LiveAudioSource.church,
+                                      // Preview always starts muted; sound only
+                                      // plays after tapping '소리 켜기'.
+                                      startMuted: true,
                                     ),
                                   );
                                 }
                               },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                                child: Center(
+                                  widthFactor: 1,
+                                  heightFactor: 1,
+                                  child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                 child: Text(
                                   state.playback.isLive && state.playback.hasSession
                                       ? '미리보기 끄기'
@@ -546,13 +554,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
+                        if (state.playback.isLive && state.playback.hasSession)
+                          Positioned(
+                            right: 10,
+                            bottom: 8,
+                            child: _PreviewSoundButton(
+                              muted: state.playback.isMuted,
+                              onTap: () => unawaited(state.playback.toggleMuted()),
+                            ),
+                          ),
                         Positioned(
                           left: 12,
-                          right: 12,
+                          right: state.playback.isLive && state.playback.hasSession ? 120 : 12,
                           bottom: 10,
                           child: Text(
                             _liveStatus!.message.isNotEmpty
@@ -1222,6 +1241,62 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         );
       },
+    );
+  }
+}
+
+
+/// Bottom-right sound toggle shown on the home live preview card.
+class _PreviewSoundButton extends StatelessWidget {
+  const _PreviewSoundButton({required this.muted, required this.onTap});
+
+  final bool muted;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = muted ? '소리 켜기' : '음소거';
+    final radius = BorderRadius.circular(LogosGeometry.pillRadius);
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.65),
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

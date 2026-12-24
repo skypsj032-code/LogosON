@@ -123,6 +123,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               children: [
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
+                                  title: const Text('관련 영상 자동 재생'),
+                                  subtitle: const Text('영상이 끝나면 다음 관련 영상을 이어서 재생합니다'),
+                                  value: state.playback.autoPlayNext,
+                                  onChanged: (v) => state.playback.setAutoPlayNext(v),
+                                ),
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
                                   title: const Text('백그라운드 오디오 재생'),
                                   subtitle: const Text('화면이 꺼져도 소리 계속 듣기'),
                                   value: s.backgroundAudio,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +30,8 @@ Future<void> openPlaybackScreen(
   }
   // Open route immediately so feedback feels instant while stream loads.
   final navigator = Navigator.of(context);
+  // Full playback always has sound, even if a muted live preview is running.
+  if (state.playback.isMuted) unawaited(state.playback.setMuted(false));
   final openFuture = state.playback.open(
     video,
     isLive: isLive,
@@ -46,6 +49,8 @@ Future<void> openPlaybackScreen(
 }
 
 Future<void> openCurrentPlayerScreen(BuildContext context) async {
+  final playback = AppStateScope.of(context).playback;
+  if (playback.isMuted) unawaited(playback.setMuted(false));
   await Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (_) => const PlayerScreen(),

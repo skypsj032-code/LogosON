@@ -14,7 +14,41 @@ class PlaybackController extends ChangeNotifier {
     required this.store,
     this.enableVideoPlugin = true,
     @visibleForTesting this.controllerBuilder,
-  });
+  }) {
+    _autoPlayNext = store.loadAutoPlayNext();
+  }
+
+  Future<void> setAutoPlayNext(bool enabled) async {
+    if (_autoPlayNext != enabled) {
+      _autoPlayNext = enabled;
+      if (!enabled) _cancelAutoplayTimer(notify: false);
+      if (!_disposed) notifyListeners();
+    }
+    try {
+      await store.saveAutoPlayNext(enabled);
+    } catch (_) {
+      // Preference persistence failure must not interrupt playback.
+    }
+  }
+
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    final ctrl = _controller;
+    if (ctrl != null) {
+      try {
+        await ctrl.setVolume(muted ? 0.0 : 1.0);
+      } catch (_) {}
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> toggleMuted() => setMuted(!_muted);
+
+  void setQualityHeight(int height) {
+    if (_qualityHeight == height) return;
+    _qualityHeight = height;
+    if (!_disposed) notifyListeners();
+  }
 
   final LocalStore store;
   final bool enableVideoPlugin;
@@ -43,6 +77,17 @@ class PlaybackController extends ChangeNotifier {
   int _switchId = 0;
   bool _disposed = false;
   bool _openingNext = false;
+
+  // Home live preview starts muted; full playback always has sound.
+  bool _muted = false;
+  bool get isMuted => _muted;
+
+  bool _autoPlayNext = true;
+  bool get autoPlayNext => _autoPlayNext;
+
+  int _qualityHeight = 0;
+  /// Selected quality cap in pixels (0 = auto).
+  int get qualityHeight => _qualityHeight;
 
   bool _backgroundAudio = true;
   bool get backgroundAudio => _backgroundAudio;
@@ -250,7 +295,7 @@ class PlaybackController extends ChangeNotifier {
         await original.setVolume(0);
       }
       if (!current()) return;
-      await next.setVolume(volume);
+      await next.setVolume(_muted ? 0.0 : volume);
       if (!current() || next.value.hasError) return;
       original.removeListener(_onControllerTick);
       _controller = next;
@@ -269,7 +314,7 @@ class PlaybackController extends ChangeNotifier {
       // On an unsupported audio rendition keep the working master stream.
     } finally {
       if (muted && original == _controller) {
-        try { await original.setVolume(volume); } catch (_) {}
+        try { await original.setVolume(_muted ? 0.0 : volume); } catch (_) {}
       }
       if (pending != null) {
         try { await pending.dispose(); } catch (_) {}
@@ -413,8 +458,11 @@ class PlaybackController extends ChangeNotifier {
     List<VideoItem>? playlist,
     bool fromAutoplay = false,
     bool keepPrevious = false,
+    bool startMuted = false,
   }) async {
     final op = ++_generation;
+    _muted = startMuted;
+    _qualityHeight = 0;
     _cancelAutoplayTimer(notify: false);
     final priorVideo = _currentVideo;
     if (priorVideo != null) {
@@ -508,6 +556,10 @@ class PlaybackController extends ChangeNotifier {
       if (op != _generation) return;
       if (!isLive) await ctrl.setPlaybackSpeed(_speed);
       if (op != _generation) return;
+      try {
+        await ctrl.setVolume(_muted ? 0.0 : 1.0);
+      } catch (_) {}
+      if (op != _generation) return;
       await ctrl.play();
       if (op != _generation) return;
       _loading = false;
@@ -584,6 +636,10 @@ class PlaybackController extends ChangeNotifier {
       return;
     }
     if (_autoplayDismissedGen == _generation) return;
+    if (!_autoPlayNext) {
+      if (_autoplayTimer != null) _cancelAutoplayTimer(notify: false);
+      return;
+    }
     final dur = val.duration;
     if (dur <= Duration.zero) return;
     final ended = val.isCompleted ||
@@ -791,6 +847,8 @@ class PlaybackController extends ChangeNotifier {
     _fallbackPlaylist = const [];
     _playlistIndex = -1;
     _previousVideo = null;
+    _muted = false;
+    _qualityHeight = 0;
     _loading = false;
     _isPlaying = false;
     _errorMessage = null;

@@ -20,6 +20,7 @@ class LocalStore {
   static const _kResumeMap = 'logosbox.resume_map';
   static const _kGuideFontSize = 'logosbox.guide_font_size';
   static const _kAmbientPlayerBg = 'logosbox.ambient_player_bg';
+  static const _kAutoPlayNext = 'autoplay_next_related';
   static const _kUserPlaylists = 'logosbox.user_playlists';
   static const _kTrendClient = 'logosbox.trend_client_id';
   static const _kTrendRotatedMs = 'logosbox.trend_client_rotated_ms';
@@ -98,6 +99,13 @@ class LocalStore {
 
   Future<void> saveAmbientPlayerBg(bool enabled) async {
     await _prefs.setBool(_kAmbientPlayerBg, enabled);
+  }
+
+  /// Related-video autoplay after a video ends. Default ON.
+  bool loadAutoPlayNext() => _prefs.getBool(_kAutoPlayNext) ?? true;
+
+  Future<void> saveAutoPlayNext(bool enabled) async {
+    await _prefs.setBool(_kAutoPlayNext, enabled);
   }
 
   List<HomeCardSetting> loadHomeLayout() {
