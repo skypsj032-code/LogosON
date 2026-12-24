@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LogosON 개인정보처리방침</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif; line-height: 1.65; color: #1d1b1a; background: #fffdf9; }
+    main { max-width: 760px; margin: 0 auto; padding: 28px 20px 64px; }
+    h1 { font-size: 1.6rem; margin: 0 0 8px; }
+    h2 { font-size: 1.15rem; margin: 28px 0 8px; }
+    p, li { font-size: 1rem; }
+    .meta { color: #5c5652; font-size: 0.95rem; }
+    .note { background: #f6efe6; border-radius: 12px; padding: 12px 14px; }
+    a { color: #8e1730; }
+    @media (prefers-color-scheme: dark) {
+      body { color: #f4efe9; background: #1a1716; }
+      .meta { color: #c8bfb6; }
+      .note { background: #2a2422; }
+      a { color: #f0a3b0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>LogosON 개인정보처리방침</h1>
+    <p class="meta">시행일: 2026년 12월 25일 · 패키지: app.logoson.player</p>
+    <p class="note">본 앱은 개인이 제작한 비공식 편의 앱이며, 연세중앙교회 공식 앱이 아닙니다.</p>
+
+    <h2>1. 계정과 수집</h2>
+    <p>LogosON은 회원가입이나 로그인을 요구하지 않습니다. 이름, 이메일, 전화번호, 광고 식별자를 개발자가 수집하지 않으며, 광고 SDK나 제3자 분석 SDK를 넣지 않습니다. 개인정보를 판매하지 않습니다.</p>
+
+    <h2>2. 네트워크 통신</h2>
+    <ul>
+      <li>교회·방송 서버에서 공개된 설교, 라이브 스트림, 예배 일정, 소식 등을 불러옵니다. 이 요청에는 일반적인 접속 정보(IP 주소 등)가 해당 서버에 전달될 수 있습니다.</li>
+      <li>검색 순위와 일일 사용 집계를 위해, 설정의 「익명 사용 통계 · 검색 순위 참여」가 켜져 있을 때(기본값: 켜짐) 앱이 만든 익명 설치 식별자(7일마다 바뀜), 앱 버전, 날짜, 그리고 공개 영상 제목과 맞는 검색어를 <code>logosbox-search-trends.search-trends.workers.dev</code>로 보냅니다. 이름이나 계정 정보는 보내지 않습니다. 서버는 요청의 IP 주소를 전송 제한에만 쓰고 저장하지 않으며, 일일 사용 기록은 90일 뒤 정리됩니다. 설정에서 언제든 끌 수 있습니다.</li>
+      <li>사용자가 직접 입력한 음성 인식(STT) API 키가 있고 받아쓰기를 실행하면, 선택한 제공자(예: Google Gemini, OpenAI, Groq, Deepgram, AssemblyAI, ElevenLabs 또는 사용자가 지정한 서버)로 해당 녹음 파일과 API 키가 전송됩니다. 키는 기기 안의 Android Keystore(AES-256-GCM)와 앱 전용 저장소에만 암호화되어 보관되며, 개발자 서버로 보내지 않습니다.</li>
+      <li>NotebookLM으로 보내기를 선택하면 사용자가 고른 파일이 공유 기능으로 전달되고, NotebookLM 페이지가 열릴 수 있습니다.</li>
+    </ul>
+
+    <h2>3. 기기에 저장되는 정보</h2>
+    <p>설정, 재생 위치, 재생목록, 예약, 검색 기록, 사용자가 저장한 녹화·녹음·다운로드·편집 파일, 받아쓰기 결과는 기기에 저장됩니다. 녹음·녹화·다운로드는 사용자가 시작할 때만 저장됩니다. 앱을 삭제하면 앱 전용 데이터는 함께 삭제됩니다. 공유 저장소에 저장한 미디어는 파일 앱 등에서 따로 지울 수 있습니다.</p>
+
+    <h2>4. 권한</h2>
+    <ul>
+      <li>인터넷·네트워크 상태: 공개 콘텐츠와 스트림을 불러오기 위해 사용합니다.</li>
+      <li>알림: 재생, 녹화·녹음, 예약 상태를 보여 주기 위해 사용합니다.</li>
+      <li>포그라운드 서비스(미디어 재생, 미디어 처리, 데이터 동기화): 화면을 벗어나도 재생을 이어 가고, 사용자가 시작한 녹화·녹음·다운로드를 계속하기 위해 사용합니다.</li>
+      <li>정확한 알람, 부팅 완료, 배터리 최적화 예외 요청: 사용자가 예약한 재생·녹화 알림을 맞추기 위해 사용합니다.</li>
+      <li>미디어 저장: 사용자가 저장한 녹화·녹음·다운로드를 기기 미디어 저장소에 기록하고 보관함에서 보여 주기 위해 사용합니다. 별도의 마이크 권한은 요청하지 않습니다. 녹화·녹음은 재생 중인 방송·영상 소리를 저장합니다.</li>
+    </ul>
+
+    <h2>5. 문의</h2>
+    <p>개인정보 관련 문의: <a href="mailto:skypsj032@gmail.com">skypsj032@gmail.com</a></p>
+
+    <h2>English summary</h2>
+    <p>LogosON is an unofficial convenience app made by an individual. It is not the official app of Yonsei Central Church. There is no account or login, and the app includes no ads or third-party analytics SDK. The developer does not collect names, email addresses, or phone numbers, and does not sell personal data.</p>
+    <p>The app downloads public sermons, live streams, and schedules from church and broadcast servers. If anonymous usage sharing is on (the default), it sends a rotating anonymous install id, the app version, the date, and search terms that match public video titles to the developer’s search-trends service. That service uses the IP address only for rate limiting and does not store it. You can turn this off in Settings.</p>
+    <p>If you enter a speech-to-text API key and start transcription, the chosen recording and that key are sent to the provider you selected. Keys stay encrypted on the device with Android Keystore. Recordings, downloads, settings, and transcripts stay on the device unless you share them. The app does not request microphone access.</p>
+  </main>
+</body>
+</html>

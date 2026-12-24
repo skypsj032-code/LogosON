@@ -15,9 +15,29 @@ import java.io.IOException;
  * so playback does not depend on access to app-private filesystem paths.
  */
 public final class SavedPlaybackProvider extends ContentProvider {
-    public static final String AUTHORITY="yonsei_church.yonsei.tv.mod.savedplayback";
+    /**
+     * {@code <applicationId>.savedplayback}. Bound from the running package so the
+     * direct install and the Play Store install never share a provider authority on one device.
+     */
+    private static volatile String boundAuthority;
+
+    static void bindAuthority(android.content.Context context){
+        if(context!=null)boundAuthority=context.getPackageName()+".savedplayback";
+    }
+
+    public static String authority(){
+        String value=boundAuthority;
+        if(value==null)throw new IllegalStateException("saved playback authority is not bound");
+        return value;
+    }
+
+    public static String authority(android.content.Context context){
+        bindAuthority(context);
+        return authority();
+    }
 
     public static File recoveryDirectory(android.content.Context context) throws IOException {
+        bindAuthority(context);
         File cache=context.getExternalCacheDir();
         if(cache==null)cache=context.getCacheDir();
         if(cache==null)throw new IOException("영상 복구 임시 저장소가 없습니다");
@@ -26,12 +46,12 @@ public final class SavedPlaybackProvider extends ContentProvider {
         return dir;
     }
     public static Uri uriFor(File file){
-        return new Uri.Builder().scheme("content").authority(AUTHORITY)
+        return new Uri.Builder().scheme("content").authority(authority())
             .appendPath("temp").appendPath(file.getName()).build();
     }
-    @Override public boolean onCreate(){return true;}
+    @Override public boolean onCreate(){bindAuthority(getContext());return true;}
     private File resolve(Uri uri)throws FileNotFoundException {
-        if(uri==null||!AUTHORITY.equals(uri.getAuthority()) ||uri.getPathSegments().size()!=2)
+        if(uri==null||!authority().equals(uri.getAuthority()) ||uri.getPathSegments().size()!=2)
             throw new FileNotFoundException("허용되지 않은 경로");
         try {
             if("share".equals(uri.getPathSegments().get(0)))

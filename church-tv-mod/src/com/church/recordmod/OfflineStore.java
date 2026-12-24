@@ -22,7 +22,7 @@ final class OfflineStore {
             this.filename=filename;this.title=title;this.mime=mime;this.date=date;this.bytes=bytes;this.created=created;
             this.durationMs=durationMs;this.identity=identity==null?"":identity;
         }
-        Uri uri(){return new Uri.Builder().scheme("content").authority(SavedPlaybackProvider.AUTHORITY)
+        Uri uri(){return new Uri.Builder().scheme("content").authority(SavedPlaybackProvider.authority())
             .appendPath("download").appendPath(filename).build();}
         String displayName(){
             int dot=filename.lastIndexOf('.');
@@ -85,7 +85,7 @@ final class OfflineStore {
         return result;
     }
     static synchronized Item find(Context context,Uri uri){
-        if(uri==null||!SavedPlaybackProvider.AUTHORITY.equals(uri.getAuthority())||
+        if(uri==null||!SavedPlaybackProvider.authority(context).equals(uri.getAuthority())||
            uri.getPathSegments().size()!=2||!"download".equals(uri.getPathSegments().get(0)))return null;
         try{
             String name=uri.getLastPathSegment();

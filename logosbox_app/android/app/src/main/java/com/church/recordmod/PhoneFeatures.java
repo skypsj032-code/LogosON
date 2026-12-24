@@ -93,14 +93,14 @@ public final class PhoneFeatures {
                 Uri uri=Uri.parse(text(args,"uri"));
                 if(!"content".equals(uri.getScheme())) throw new IllegalArgumentException();
                 if((c.getPackageName()+".savedmedia").equals(uri.getAuthority())) {
-                    uri=uri.buildUpon().authority(SavedPlaybackProvider.AUTHORITY).build();
+                    uri=uri.buildUpon().authority(SavedPlaybackProvider.authority()).build();
                     if(OfflineStore.find(c,uri)==null) throw new IllegalArgumentException();
                 } else if(!"media".equals(uri.getAuthority())) throw new IllegalArgumentException();
                 String action=text(args,"page");
                 String mime=c.getContentResolver().getType(uri);
                 String title=text(args,"title");
                 if("renameSaved".equals(action)){
-                    if(SavedPlaybackProvider.AUTHORITY.equals(uri.getAuthority())){
+                    if(SavedPlaybackProvider.authority().equals(uri.getAuthority())){
                         OfflineStore.Item item=OfflineStore.find(c,uri);
                         if(item==null)throw new IllegalArgumentException();
                         title=item.displayName();

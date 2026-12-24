@@ -34,9 +34,9 @@ public final class RecordingShare {
 
     static Uri uriFor(Context context,Uri source,String displayName,String mime){
         if(source==null)throw new IllegalArgumentException("공유할 파일이 없습니다");
-        if(SavedPlaybackProvider.AUTHORITY.equals(source.getAuthority()))return source;
+        if(SavedPlaybackProvider.authority().equals(source.getAuthority()))return source;
         String token=UUID.randomUUID().toString();
-        Uri wrapped=new Uri.Builder().scheme("content").authority(SavedPlaybackProvider.AUTHORITY)
+        Uri wrapped=new Uri.Builder().scheme("content").authority(SavedPlaybackProvider.authority())
             .appendPath("share").appendPath(token).build();
         synchronized(LOCK){
             if(ACTIVE.size()>8)ACTIVE.clear();
@@ -46,7 +46,7 @@ public final class RecordingShare {
     }
 
     static Ticket ticket(Uri providerUri){
-        if(providerUri==null||!SavedPlaybackProvider.AUTHORITY.equals(providerUri.getAuthority()))return null;
+        if(providerUri==null||!SavedPlaybackProvider.authority().equals(providerUri.getAuthority()))return null;
         if(providerUri.getPathSegments().size()!=2||!"share".equals(providerUri.getPathSegments().get(0)))
             return null;
         synchronized(LOCK){return ACTIVE.get(providerUri.getLastPathSegment());}

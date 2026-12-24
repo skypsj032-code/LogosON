@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/tab_scroll_to_top.dart';
 
@@ -313,6 +314,40 @@ class _MoreScreenState extends State<MoreScreen> {
                             subtitle: state.appVersion.isNotEmpty
                                 ? '버전 ${state.appVersion}'
                                 : '로고스온',
+                          ),
+                          const SanctuaryMenuRow(
+                            key: ValueKey('unofficial-app-notice'),
+                            icon: Icons.info_outline_rounded,
+                            title: '비공식 편의 앱 안내',
+                            subtitle:
+                                '본 앱은 개인이 제작한 비공식 편의 앱이며, 연세중앙교회 공식 앱이 아닙니다.',
+                          ),
+                          SanctuaryMenuRow(
+                            key: const ValueKey('privacy-policy-row'),
+                            icon: Icons.privacy_tip_outlined,
+                            title: '개인정보처리방침',
+                            subtitle: '앱이 다루는 정보와 권한 안내 보기',
+                            onTap: () async {
+                              final uri = Uri.parse(
+                                'https://skypsj032-code.github.io/LogosON/privacy-policy.html',
+                              );
+                              var opened = false;
+                              try {
+                                opened = await launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              } on Exception {
+                                opened = false;
+                              }
+                              if (!opened && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('개인정보처리방침 페이지를 열 수 없어요.'),
+                                  ),
+                                );
+                              }
+                            },
                           ),
                         ],
                       ),

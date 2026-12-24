@@ -13,14 +13,24 @@ import java.io.FileNotFoundException;
 
 /** Read-only provider for the single exported error-log file ("오류 로그 보내기"). */
 public final class AppLogProvider extends ContentProvider {
-    public static final String AUTHORITY="yonsei_church.yonsei.tv.mod.logprovider";
+    /** {@code <applicationId>.logprovider}, bound from the running package (see SavedPlaybackProvider). */
+    private static volatile String boundAuthority;
+
+    static void bindAuthority(Context context){
+        if(context!=null)boundAuthority=context.getPackageName()+".logprovider";
+    }
+
+    public static String authority(Context context){
+        bindAuthority(context);
+        return boundAuthority;
+    }
     static final String FILE_NAME="logosbox-error-log.txt";
 
     static File exportDir(Context context){return new File(context.getCacheDir(),"shared_logs");}
     static File exportFile(Context context){return new File(exportDir(context),FILE_NAME);}
-    public static Uri uri(){return Uri.parse("content://"+AUTHORITY+"/"+FILE_NAME);}
+    public static Uri uri(Context context){return Uri.parse("content://"+authority(context)+"/"+FILE_NAME);}
 
-    @Override public boolean onCreate(){return true;}
+    @Override public boolean onCreate(){bindAuthority(getContext());return true;}
     private File fileFor(Uri uri)throws FileNotFoundException{
         if(uri==null||!FILE_NAME.equals(uri.getLastPathSegment()))throw new FileNotFoundException("unknown");
         File file=exportFile(getContext());

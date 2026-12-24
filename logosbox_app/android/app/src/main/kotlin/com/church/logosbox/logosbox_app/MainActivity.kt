@@ -439,7 +439,7 @@ class MainActivity : FlutterActivity() {
                             return@export
                         }
                         try {
-                            val uri = com.church.recordmod.AppLogProvider.uri()
+                            val uri = com.church.recordmod.AppLogProvider.uri(this)
                             val send = android.content.Intent(android.content.Intent.ACTION_SEND)
                                 .setType("text/plain")
                                 .putExtra(android.content.Intent.EXTRA_STREAM, uri)

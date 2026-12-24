@@ -361,7 +361,7 @@ public class SettingsActivity extends Activity {
                 return;
             }
             try{
-                android.net.Uri uri=AppLogProvider.uri();
+                android.net.Uri uri=AppLogProvider.uri(this);
                 android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(android.content.Intent.EXTRA_STREAM,uri)

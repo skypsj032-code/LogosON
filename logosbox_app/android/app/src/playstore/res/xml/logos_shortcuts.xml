@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="live" android:enabled="true"
+        android:shortcutShortLabel="@string/logos_shortcut_live" android:icon="@drawable/logos_ic_play">
+        <intent android:action="com.church.recordmod.shortcut.LIVE"
+            android:targetPackage="app.logoson.player"
+            android:targetClass="com.church.recordmod.ShortcutActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="record" android:enabled="true"
+        android:shortcutShortLabel="@string/logos_shortcut_record" android:icon="@drawable/logos_ic_mic">
+        <intent android:action="com.church.recordmod.shortcut.RECORD"
+            android:targetPackage="app.logoson.player"
+            android:targetClass="com.church.recordmod.ShortcutActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="bulletin" android:enabled="true"
+        android:shortcutShortLabel="@string/logos_shortcut_bulletin" android:icon="@drawable/logos_ic_document">
+        <intent android:action="com.church.recordmod.shortcut.BULLETIN"
+            android:targetPackage="app.logoson.player"
+            android:targetClass="com.church.recordmod.ShortcutActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="news" android:enabled="true"
+        android:shortcutShortLabel="@string/logos_shortcut_news" android:icon="@drawable/logos_ic_news">
+        <intent android:action="com.church.recordmod.shortcut.NEWS"
+            android:targetPackage="app.logoson.player"
+            android:targetClass="com.church.recordmod.ShortcutActivity" />
+    </shortcut>
+</shortcuts>

@@ -375,7 +375,7 @@ final class RecordingNames {
         Long preserve=RecordingNamePolicy.recordedInstantFromAutoName(old);
         if(preserve==null)preserve=mediaStoreAddedMillis(c,uri);
         if(!old.equals(target)){
-            if("content".equals(uri.getScheme())&&SavedPlaybackProvider.AUTHORITY.equals(uri.getAuthority())&&
+            if("content".equals(uri.getScheme())&&SavedPlaybackProvider.authority().equals(uri.getAuthority())&&
                 uri.getPathSegments().size()>=2&&"download".equals(uri.getPathSegments().get(0))){
                 target=OfflineStore.renameDisplayTitle(c,uri,target);
             }else if("content".equals(uri.getScheme())){

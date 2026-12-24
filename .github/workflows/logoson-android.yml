@@ -79,6 +79,20 @@ jobs:
             fi
             echo "Single-signer verification passed (no Signer #2, no v3 rotation)."
           fi
+      - name: Build signed Play Store AAB (playstore flavor)
+        if: steps.signing.outputs.signed == 'true'
+        shell: bash
+        working-directory: logosbox_app
+        env:
+          LOGOSBOX_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          LOGOSBOX_KEYSTORE_PASSWORD: ${{ secrets.LOGOSBOX_KEYSTORE_PASSWORD }}
+          LOGOSBOX_KEY_ALIAS: ${{ secrets.LOGOSBOX_KEY_ALIAS }}
+          LOGOSBOX_KEY_PASSWORD: ${{ secrets.LOGOSBOX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 tool/restore_playstore_icons.py
+          flutter build appbundle --release --flavor playstore
+          test -s build/app/outputs/bundle/playstoreRelease/app-playstore-release.aab
       - name: Clean up temporary keystore
         if: always()
         shell: bash
@@ -89,6 +103,14 @@ jobs:
         with:
           name: logoson-signed-arm64
           path: logosbox_app/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload signed Play Store AAB
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: logoson-playstore-signed-aab
+          path: logosbox_app/build/app/outputs/bundle/playstoreRelease/app-playstore-release.aab
           if-no-files-found: error
           retention-days: 7
       - name: Upload unsigned ARM64 APK
