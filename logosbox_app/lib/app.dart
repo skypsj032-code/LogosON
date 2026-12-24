@@ -6,6 +6,7 @@ import 'services/live_engine.dart';
 import 'services/app_state.dart';
 import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
+import 'widgets/cover_now_playing.dart';
 import 'widgets/mini_player_dock.dart';
 import 'dart:async';
 
@@ -57,6 +58,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   static const _deepLink = MethodChannel('logoson/deep-link');
   int _tab = 0;
+  bool _bypassCoverScreen = false;
 
   @override
   void initState() {
@@ -113,7 +115,23 @@ class _MainShellState extends State<MainShell> {
     } else if (screen == 'schedules') {
       setState(() => _tab = 2);
       unawaited(manageLiveAlarm(context));
+    } else if (screen == 'player') {
+      _openPlayerRoute();
     }
+  }
+
+  /// Notification tap for the playback session: show the current player, or the
+  /// live tab when nothing is loaded (e.g. the process was restarted).
+  void _openPlayerRoute() {
+    final navigator = Navigator.of(context);
+    navigator.popUntil((route) => route.isFirst);
+    if (!AppStateScope.of(context).playback.hasSession) {
+      setState(() => _tab = 1);
+      return;
+    }
+    // cover shows now playing
+    if (!_bypassCoverScreen && isCoverScreenSize(MediaQuery.sizeOf(context))) return;
+    unawaited(openCurrentPlayerScreen(context));
   }
 
   @override
@@ -161,6 +179,13 @@ class _MainShellState extends State<MainShell> {
     final size = MediaQuery.sizeOf(context);
     final isWide = size.width >= 600;
     final isCompactCover = size.width <= 360 || size.height <= 440;
+    final coverSize = isCoverScreenSize(size);
+    if (!coverSize) _bypassCoverScreen = false; // leaving the cover resets the choice
+    if (coverSize && !_bypassCoverScreen) {
+      return CoverNowPlayingScreen(
+        onOpenFullApp: () => setState(() => _bypassCoverScreen = true),
+      );
+    }
 
     final body = IndexedStack(
       index: _tab,

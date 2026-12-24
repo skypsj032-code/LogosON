@@ -165,8 +165,9 @@ void main() {
     expect(clampScheduledMinutes(0), 1);
     expect(clampScheduledMinutes(30), 30);
     expect(clampScheduledMinutes(60), 60);
-    expect(clampScheduledMinutes(500), 180);
-    expect(clampScheduledMinutes(200), 180);
+    expect(clampScheduledMinutes(500), 500);
+    expect(clampScheduledMinutes(200), 200);
+    expect(clampScheduledMinutes(1440), 1440);
 
     expect(legacyRepeatToDaysMask('daily', DateTime.monday), 127);
     expect(legacyRepeatToDaysMask('weekly', DateTime.wednesday), 1 << 2);
@@ -192,8 +193,15 @@ void main() {
     await tester.pumpWidget(LogosBoxApp(appState: state));
     await tester.pump();
 
+    // 5.26.181: square cover shows the compact now-playing screen; 전체 메뉴 opens tabs.
+    expect(find.text('지금 재생 중'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.tap(find.text('전체 메뉴'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('더보기'), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('더보기')), findsOneWidget);
     final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(navBar.destinations, hasLength(4));
     final fourthDest = navBar.destinations[3] as NavigationDestination;

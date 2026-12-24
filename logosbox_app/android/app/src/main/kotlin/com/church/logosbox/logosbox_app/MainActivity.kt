@@ -24,8 +24,18 @@ class MainActivity : FlutterActivity() {
 
     private fun extractRoute(intent: Intent?): Map<String, String>? {
         if (intent == null) return null
-        val tab = intent.getStringExtra("open_tab")?.trim().orEmpty()
-        val screen = intent.getStringExtra("open_screen")?.trim().orEmpty()
+        var tab = intent.getStringExtra("open_tab")?.trim().orEmpty()
+        var screen = intent.getStringExtra("open_screen")?.trim().orEmpty()
+        // Clean notification route (live / library / player / schedule) wins over legacy extras.
+        when (intent.getStringExtra("logoson_route")?.trim()?.lowercase()) {
+            "home" -> { tab = "home"; screen = "" }
+            "live" -> { tab = "live"; screen = "" }
+            "library" -> { tab = "library"; screen = "" }
+            "more" -> { tab = "more"; screen = "" }
+            "player" -> { tab = ""; screen = "player" }
+            "schedule", "schedules" -> { tab = "library"; screen = "schedules" }
+        }
+        intent.removeExtra("logoson_route")
         if (tab.isEmpty() && screen.isEmpty()) return null
         val map = mutableMapOf<String, String>()
         if (tab.isNotEmpty()) map["tab"] = tab
@@ -573,7 +583,7 @@ class MainActivity : FlutterActivity() {
                     val command = call.argument<String>("command")
                     val reply = if (source == null || command == null || Build.VERSION.SDK_INT < 29 || isFinishing || isDestroyed) "failed"
                     else try { LiveCaptureService.command(this, source, command, call.argument<String>("kind"),
-                        (call.argument<Int>("minutes") ?: 0).coerceIn(0, 180)) }
+                        (call.argument<Int>("minutes") ?: 0).coerceAtLeast(0)) }
                     catch (_: Exception) { "failed" }
                     result.success(reply)
                 }

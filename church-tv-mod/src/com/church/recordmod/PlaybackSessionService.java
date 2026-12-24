@@ -871,6 +871,7 @@ public final class PlaybackSessionService extends Service {
             Intent.FLAG_ACTIVITY_CLEAR_TOP);
         intent.putExtra(PlaybackSource.isSaved(currentUrl)?"savedVideoUrl":live?"liveUrl":"bannerUrl",currentUrl);
         intent.putExtra("session_title",currentTitle);
+        intent=FlutterNotificationRoute.open(this,"player",intent);
         int flags=PendingIntent.FLAG_UPDATE_CURRENT;
         if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getActivity(this,951,intent,flags);

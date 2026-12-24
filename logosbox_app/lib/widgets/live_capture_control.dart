@@ -116,7 +116,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       await _read();
       if (!mounted) return;
       final ok = {'audio','video','reconnecting'}.contains(state);
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(ok ? '$extra분 연장했어요.' : '연장할 수 없어요. 시간 제한 모드에서는 최대 180분까지 가능해요.')));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(ok ? '$extra분 연장했어요.' : '연장할 수 없어요.')));
       return;
     }
     if (const {'disabled', 'wifiOnly', 'failed'}.contains(state)) {
@@ -346,10 +346,10 @@ class _DirectMinutesDialogState extends State<_DirectMinutesDialog> {
   void _apply() {
     final raw = _ctrl.text.trim();
     final parsed = raw.isEmpty ? 0 : int.tryParse(raw);
-    if (parsed != null && parsed >= 0 && parsed <= 180) {
+    if (parsed != null && parsed >= 0) {
       Navigator.pop(context, parsed);
     } else {
-      setState(() => _inputError = '1~180 사이의 숫자를 입력해 주세요.');
+      setState(() => _inputError = '1 이상의 숫자를 입력해 주세요.');
     }
   }
 
@@ -363,7 +363,7 @@ class _DirectMinutesDialogState extends State<_DirectMinutesDialog> {
         decoration: InputDecoration(
           labelText: '저장 시간 (기본 제한 없음)',
           suffixText: '분',
-          helperText: '1~180분 입력 (비우면 제한 없음)',
+          helperText: '원하는 분 입력 (비우면 제한 없음)',
           errorText: _inputError,
         ),
       ),

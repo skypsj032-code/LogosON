@@ -1038,6 +1038,7 @@ public class RecordingService extends Service {
             i=new Intent(this,MobileHomeActivity.class);
             i.putExtra("open_tab","live");
         }
+        i=FlutterNotificationRoute.open(this,originalStreamUrl!=null?"player":"live",i);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|
                     Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(this,92,i,mutableFlags());
@@ -1097,6 +1098,7 @@ public class RecordingService extends Service {
             b.setContentIntent(now);
             Intent schedules=new Intent(this,RecordingScheduleActivity.class);
             schedules.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            schedules=FlutterNotificationRoute.open(this,"schedule",schedules);
             PendingIntent calendar=PendingIntent.getActivity(this,96,schedules,mutableFlags());
             b.addAction(android.R.drawable.ic_menu_my_calendar,"예약",calendar);
         }else if(savedMediaUri!=null){
@@ -1104,11 +1106,14 @@ public class RecordingService extends Service {
             naming.setAction("com.church.recordmod.NAME_SAVED_RECORDING");
             naming.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
             naming.setData(savedMediaUri);
+            // Flutter app: tapping the saved notification opens the Flutter library.
+            naming=FlutterNotificationRoute.open(this,"library",naming);
             PendingIntent openNaming=PendingIntent.getActivity(this,94,naming,mutableFlags());
             b.setContentIntent(openNaming);
             b.addAction(android.R.drawable.ic_menu_edit,"파일 이름 정하기",openNaming);
             Intent library=new Intent(this,RecordingLibraryActivity.class);
             library.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            library=FlutterNotificationRoute.open(this,"library",library);
             PendingIntent openLibrary=PendingIntent.getActivity(this,95,library,mutableFlags());
             b.addAction(android.R.drawable.ic_media_play,"보관함",openLibrary);
             Intent direct=new Intent(this,RecordedMediaActivity.class);
@@ -1124,11 +1129,13 @@ public class RecordingService extends Service {
         }else if(recoveryPending){
             Intent library=new Intent(this,RecordingLibraryActivity.class);
             library.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            library=FlutterNotificationRoute.open(this,"library",library);
             PendingIntent open=PendingIntent.getActivity(this,98,library,mutableFlags());
             b.setContentIntent(open);
             b.addAction(android.R.drawable.ic_menu_save,"보관함 열기",open);
         }else{
             Intent schedules=new Intent(this,RecordingScheduleActivity.class);
+            schedules=FlutterNotificationRoute.open(this,"schedule",schedules);
             PendingIntent open=PendingIntent.getActivity(this,96,schedules,mutableFlags());
             b.setContentIntent(open);
         }

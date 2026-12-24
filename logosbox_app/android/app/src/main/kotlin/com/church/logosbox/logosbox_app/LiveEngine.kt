@@ -427,7 +427,8 @@ class LivePlaybackNotice : Service() {
     @Suppress("DEPRECATION")
     private fun buildNotification(intent: Intent, token: MediaSession.Token): Notification {
             val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("logoson_route", "player"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val playing = intent.getBooleanExtra("playing", true)
             val allowSeek = intent.getBooleanExtra("allowSeek", false)
             val subtitle = intent.getStringExtra("subtitle") ?: "라이브 재생 중"

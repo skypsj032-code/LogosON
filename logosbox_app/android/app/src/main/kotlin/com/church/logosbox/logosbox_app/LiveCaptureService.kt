@@ -175,6 +175,7 @@ open class LiveCaptureService : Service() {
         val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return
         launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         launch.putExtra("open_tab", if (result == "recoverable") "live" else "library")
+        launch.putExtra("logoson_route", if (result == "recoverable") "live" else "library")
         val open = PendingIntent.getActivity(this, track.id, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val title = if (track === audio) "녹음" else "녹화"
         manager.notify("capture-result", track.id, Notification.Builder(this, CHANNEL)
@@ -204,8 +205,18 @@ open class LiveCaptureService : Service() {
             .setOnlyAlertOnce(true).setWhen(track.wallStart).setUsesChronometer(true)
             .setSmallIcon(android.R.drawable.ic_media_pause)
             .setOngoing(true)
+            .setContentIntent(openCaptureRoute())
             .addAction(Notification.Action.Builder(null, "중지하고 저장", stop).build())
             .build()
+    }
+
+    /** Tapping the ongoing capture notification opens the Flutter live tab. */
+    private fun openCaptureRoute(): PendingIntent? {
+        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return null
+        launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        launch.putExtra("logoson_route", "live")
+        return PendingIntent.getActivity(this, track.id + 1000, launch,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun sourceUri(source: CaptureSource): URI {
@@ -516,7 +527,7 @@ open class LiveCaptureService : Service() {
             "bytes" to (if (activeSource == source && state in busy) bytes else 0L),
             "unlimited" to (activeSource == source && state in busy && unlimited),
             "remaining" to (if (unlimited) -1L else (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L) / 1000L),
-            "extendable" to (if (!scheduled && !unlimited && activeSource == source) 180 - ((deadline - startedAt) / 60000L).toInt() else 0),
+            "extendable" to (if (!scheduled && !unlimited && activeSource == source) 60 else 0),
             "free" to (context.filesDir.usableSpace - audio.bytes - video.bytes - 128L*1024*1024).coerceAtLeast(0L),
             "combined" to (audio.bytes + video.bytes),
             "gaps" to (if (activeSource == source) gaps.joinToString(", ") else ""),
@@ -533,7 +544,7 @@ open class LiveCaptureService : Service() {
                         val now = SystemClock.elapsedRealtime()
                         if (kind !in setOf("audio","video") || activeSource != source || scheduled || unlimited ||
                             state !in setOf("audio","video","reconnecting") || deadline <= now ||
-                            minutes !in setOf(30,60) || deadline + minutes*60000L > startedAt + 180*60000L) return "limit"
+                            minutes !in setOf(30,60)) return "limit"
                         deadline += minutes*60000L
                         return state
                     }
@@ -556,7 +567,7 @@ open class LiveCaptureService : Service() {
                     startedAt = SystemClock.elapsedRealtime()
                     wallStart = System.currentTimeMillis()
                     unlimited = alarmToken == null && minutes <= 0
-                    deadline = if (unlimited) 0L else startedAt + minutes.coerceIn(1,180) * 60000L
+                    deadline = if (unlimited) 0L else startedAt + minutes.coerceAtLeast(1).toLong() * 60000L
                     scheduled = alarmToken != null
                     gaps = emptyList()
                     disconnectedAt = 0L

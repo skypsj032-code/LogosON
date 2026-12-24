@@ -364,6 +364,7 @@ public final class OfflineDownloadService extends Service {
     private Notification notification(String status,boolean ongoing){
         Intent open=new Intent(this,RecordingLibraryActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        open=FlutterNotificationRoute.open(this,"library",open);
         int flags=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=23?PendingIntent.FLAG_IMMUTABLE:0);
         PendingIntent target=PendingIntent.getActivity(this,ID,open,flags);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);

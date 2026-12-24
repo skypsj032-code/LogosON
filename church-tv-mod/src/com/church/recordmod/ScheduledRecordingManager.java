@@ -242,6 +242,7 @@ public final class ScheduledRecordingManager {
                 new NotificationChannel(channel,"예약 녹화 실패",NotificationManager.IMPORTANCE_DEFAULT));
             Intent open=new Intent(context,RecordingScheduleActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            open=FlutterNotificationRoute.open(context,"schedule",open);
             int flags=PendingIntent.FLAG_UPDATE_CURRENT;
             if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
             PendingIntent tap=PendingIntent.getActivity(context,9443,open,flags);
@@ -281,6 +282,7 @@ public final class ScheduledRecordingManager {
                  "설정에서 예약 일시 중지");
             Intent open=new Intent(context,RecordingScheduleActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            open=FlutterNotificationRoute.open(context,"schedule",open);
             int flags=PendingIntent.FLAG_UPDATE_CURRENT;
             if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
             PendingIntent manage=PendingIntent.getActivity(context,9441,open,flags);

@@ -25,7 +25,12 @@ class LiveStorageProbe {
         assert CapturePlan.valid("cts","video",0);
         assert !CapturePlan.validScheduled("cts","video",0);
         assert CapturePlan.validScheduled("church","audio",60);
-        assert !CapturePlan.valid("cts","video",181);
+        assert CapturePlan.valid("cts","video",181);
+        for (int n : new int[]{200,500,1440,Integer.MAX_VALUE}) {
+            assert CapturePlan.valid("church","audio",n);
+            assert CapturePlan.validScheduled("church","video",n);
+        }
+        assert !CapturePlan.validScheduled("church","audio",0);
         for (int n : new int[]{1,20,50,70,100,179}) assert CapturePlan.validScheduled("church","video",n);
         assert !CapturePlan.valid("cts","video",-1);
         assert !CapturePlan.conflicts("video",start,0,120,"audio",start,0,120,zone);

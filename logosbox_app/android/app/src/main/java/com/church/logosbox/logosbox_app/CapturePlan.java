@@ -4,7 +4,7 @@ public final class CapturePlan {
     public static boolean valid(String source, String kind, int minutes) {
         return ("church".equals(source) || "cts".equals(source))
             && ("audio".equals(kind) || "video".equals(kind))
-            && minutes >= 0 && minutes <= 180;
+            && minutes >= 0;
     }
 
     public static boolean validScheduled(String source, String kind, int minutes) {

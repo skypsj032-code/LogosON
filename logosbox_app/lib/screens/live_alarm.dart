@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
 int clampScheduledMinutes(int minutes) {
-  return minutes.clamp(1, 180);
+  return minutes < 1 ? 1 : minutes;
 }
 
 int legacyRepeatToDaysMask(String? repeat, int weekday) {
@@ -126,7 +126,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
               TextButton(onPressed: () => update(() => days = 0), child: const Text('한 번만')),
               TextButton(onPressed: () => update(() => days = 127), child: const Text('매일')),
             ]),
-            if (play) const Text('인터넷에 연결되어 있으면 처음부터 소리로 재생해요.') else const Text('방송 소리만 녹음해요. 녹화는 영상도 함께 저장해요. 방송이 없거나 이미 저장 중이면 건너뛰어요. 10분 또는 256MiB 단위로 나눠 저장하며 최대 180분까지 예약할 수 있고 모바일 데이터가 사용될 수 있어요.'),
+            if (play) const Text('인터넷에 연결되어 있으면 처음부터 소리로 재생해요.') else const Text('방송 소리만 녹음해요. 녹화는 영상도 함께 저장해요. 방송이 없거나 이미 저장 중이면 건너뛰어요. 10분 또는 256MiB 단위로 나눠 저장하며 모바일 데이터가 사용될 수 있어요.'),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('닫기')),
