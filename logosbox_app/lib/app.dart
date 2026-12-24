@@ -39,7 +39,14 @@ class LogosBoxApp extends StatelessWidget {
             theme: LogosTheme.build(Brightness.light),
             darkTheme: LogosTheme.build(Brightness.dark),
             themeMode: appState.materialThemeMode,
-            builder: (context, child) => _PipSurface(state: appState, child: child!),
+            // 5.26.185: keep very large/small system font sizes from breaking layouts.
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(minScaleFactor: 0.9, maxScaleFactor: 1.35),
+              ),
+              child: _PipSurface(state: appState, child: child!),
+            ),
             home: const MainShell(),
           );
         },
@@ -176,14 +183,28 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
+    // 5.26.185: status/navigation bars follow the light/dark canvas.
+    // The player keeps its own SystemUiOverlayStyle.light (player_screen.dart).
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final systemBars = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: c.canvas,
+      systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    );
     final size = MediaQuery.sizeOf(context);
     final isWide = size.width >= 600;
     final isCompactCover = size.width <= 360 || size.height <= 440;
     final coverSize = isCoverScreenSize(size);
     if (!coverSize) _bypassCoverScreen = false; // leaving the cover resets the choice
     if (coverSize && !_bypassCoverScreen) {
-      return CoverNowPlayingScreen(
-        onOpenFullApp: () => setState(() => _bypassCoverScreen = true),
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: systemBars,
+        child: CoverNowPlayingScreen(
+          onOpenFullApp: () => setState(() => _bypassCoverScreen = true),
+        ),
       );
     }
 
@@ -262,7 +283,9 @@ class _MainShellState extends State<MainShell> {
       ),
     );
 
-    return PopScope<void>(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemBars,
+      child: PopScope<void>(
       canPop: _tab == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _tab != 0) {
@@ -270,6 +293,7 @@ class _MainShellState extends State<MainShell> {
         }
       },
       child: shell,
+      ),
     );
   }
 }

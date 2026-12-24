@@ -535,6 +535,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final current = state.playback.speed;
     final idx = _speeds.indexWhere((s) => (s - current).abs() < 0.05);
     final next = _speeds[(idx + 1) % _speeds.length];
+    unawaited(HapticFeedback.selectionClick());
     await state.playback.setSpeed(next);
   }
 
@@ -814,6 +815,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     );
     if (choice != null && mounted) {
+      unawaited(HapticFeedback.selectionClick());
       await playback.setSpeed(choice);
       if (mounted) _notice('재생 속도 ${_speedLabel(choice)}');
     }
@@ -834,6 +836,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             final items = state.bookmarksFor(video);
             Future<void> saveNow() async {
               final memo = memoCtrl.text;
+              unawaited(HapticFeedback.selectionClick());
               await state.addBookmark(
                 video,
                 positionMs: playback.position.inMilliseconds,
@@ -1143,7 +1146,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             Wrap(children: [for (final sp in _speeds)
               TextButton(
                 key: ValueKey('tools-speed-$sp'),
-                onPressed: () { Navigator.pop(sheet); unawaited(p.setSpeed(sp)); },
+                onPressed: () { Navigator.pop(sheet); unawaited(HapticFeedback.selectionClick()); unawaited(p.setSpeed(sp)); },
                 child: Text('${sp}x', style: TextStyle(fontWeight: (p.speed - sp).abs() < 0.05 ? FontWeight.w800 : FontWeight.w600)),
               )]),
           ],

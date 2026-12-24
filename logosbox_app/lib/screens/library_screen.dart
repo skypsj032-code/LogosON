@@ -77,10 +77,24 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     });
   }
 
+  /// 5.26.185: pull-to-refresh reuses the header refresh button's reload.
+  Future<void> _pullToRefresh() async {
+    _reload();
+    final pending = _local;
+    if (pending == null) return;
+    try {
+      await pending;
+    } catch (_) {
+      // The list itself shows the load failure; just end the refresh spinner.
+    }
+  }
+
   void _reload() {
     final state = AppStateScope.of(context);
     final next = state.nativeBridge.listRecordings();
-    setState(() => _local = next);
+    setState(() {
+      _local = next;
+    });
     if (state.capabilities.sdkInt >= 29) {
       unawaited(_checkRecoverable());
       unawaited(_loadDownloadQueue());
@@ -271,7 +285,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
       children: [
         const SanctuaryHeader(title: '보관함'),
         Expanded(
-          child: ListView(
+          child: RefreshIndicator(
+            key: const ValueKey('library-pull-to-refresh'),
+            onRefresh: _pullToRefresh,
+            child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
               Center(
@@ -971,6 +989,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                 ),
               ),
             ],
+          ),
           ),
         ),
       ],

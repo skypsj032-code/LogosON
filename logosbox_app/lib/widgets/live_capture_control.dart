@@ -296,7 +296,12 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         OutlinedButton.icon(
-          onPressed: available ? () => _command(kind, active ? 'stop' : 'start') : null,
+          onPressed: available
+              ? () {
+                  unawaited(HapticFeedback.selectionClick()); // 5.26.185
+                  _command(kind, active ? 'stop' : 'start');
+                }
+              : null,
           icon: Icon(active ? Icons.stop : audio ? Icons.mic_none : Icons.videocam_outlined, size: 18),
           label: Text(active ? '$title 중지·저장' : '라이브 $title'),
           style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
