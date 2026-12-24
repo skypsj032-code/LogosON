@@ -55,6 +55,8 @@ jobs:
           fi
       - name: Restore official 5.26.117 launcher icons
         run: python3 logosbox_app/tool/restore_official_icons.py
+      - name: Generate LogosON Play Store launcher icons
+        run: python3 logosbox_app/tool/restore_playstore_icons.py
       - name: Run native and Flutter tests and compile ARM64 APK
         shell: bash
         env:
