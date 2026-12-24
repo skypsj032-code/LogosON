@@ -26,6 +26,9 @@ class MainActivity : FlutterActivity() {
     private var pendingBackupSave: MethodChannel.Result? = null
     private var pendingBackupSaveContent: String? = null
     private var pendingBackupPick: MethodChannel.Result? = null
+    // 5.26.189: pending text/markdown export request (SAF ACTION_CREATE_DOCUMENT).
+    private var pendingTextSave: MethodChannel.Result? = null
+    private var pendingTextSaveContent: String? = null
     private var pendingNotificationPermission: MethodChannel.Result? = null
 
     private fun extractRoute(intent: Intent?): Map<String, String>? {
@@ -74,6 +77,24 @@ class MainActivity : FlutterActivity() {
             val content = pendingBackupSaveContent
             pendingBackupSave = null
             pendingBackupSaveContent = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null || content == null) {
+                reply.success("cancelled")
+                return
+            }
+            reply.success(try {
+                contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                } ?: throw java.io.IOException("no stream")
+                "saved"
+            } catch (_: Exception) { "unavailable" })
+            return
+        }
+        if (requestCode == TEXT_SAVE_REQUEST) {
+            val reply = pendingTextSave ?: return
+            val content = pendingTextSaveContent
+            pendingTextSave = null
+            pendingTextSaveContent = null
             val uri = data?.data
             if (resultCode != RESULT_OK || uri == null || content == null) {
                 reply.success("cancelled")
@@ -740,6 +761,128 @@ class MainActivity : FlutterActivity() {
                     result.success(reply)
                 }
 
+
+                // ---- 5.26.189: AI STT secure storage, chunking & note-app sharing ----
+                "sttSaveKey" -> {
+                    val providerId = call.argument<String>("providerId").orEmpty()
+                    val apiKey = call.argument<String>("apiKey").orEmpty()
+                    result.success(SttSecretStore.saveKey(this, providerId, apiKey))
+                }
+                "sttDeleteKey" -> {
+                    val providerId = call.argument<String>("providerId").orEmpty()
+                    result.success(SttSecretStore.deleteKey(this, providerId))
+                }
+                "sttStatus" -> {
+                    val ids = (call.argument<List<*>>("providerIds") ?: emptyList<Any>())
+                        .filterIsInstance<String>()
+                    result.success(SttSecretStore.statusMap(this, ids))
+                }
+                "sttGetKey" -> {
+                    val providerId = call.argument<String>("providerId").orEmpty()
+                    result.success(SttSecretStore.getKey(this, providerId))
+                }
+                "sttPrepareChunks" -> {
+                    val uri = call.argument<String>("uri").orEmpty()
+                    val maxBytes = (call.argument<Number>("maxChunkBytes")?.toLong()) ?: (18L * 1024L * 1024L)
+                    if (uri.isEmpty()) {
+                        result.error("stt", "녹음 파일 경로가 비어 있습니다.", null)
+                    } else {
+                        val app = applicationContext
+                        mediaJobs.execute {
+                            val outcome = runCatching { MediaTools.prepareSttChunks(app, uri, maxBytes) }
+                            runOnUiThread {
+                                outcome.fold(
+                                    onSuccess = { result.success(it) },
+                                    onFailure = { result.error("stt", it.message ?: "오디오 파일을 준비하지 못했습니다.", null) },
+                                )
+                            }
+                        }
+                    }
+                }
+                "sttCleanupChunks" -> {
+                    val sessionDir = call.argument<String>("sessionDir").orEmpty()
+                    val app = applicationContext
+                    mediaJobs.execute {
+                        val ok = MediaTools.cleanupSttSession(app, sessionDir)
+                        runOnUiThread { result.success(ok) }
+                    }
+                }
+                "saveTextFile" -> {
+                    val name = call.argument<String>("name") ?: "transcript.txt"
+                    val mimeType = call.argument<String>("mimeType") ?: "text/plain"
+                    val content = call.argument<String>("content")
+                    if (content == null || pendingTextSave != null || pendingBackupSave != null || pendingBackupPick != null) {
+                        result.success("unavailable")
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType(mimeType)
+                                .putExtra(Intent.EXTRA_TITLE, name)
+                            pendingTextSave = result
+                            pendingTextSaveContent = content
+                            startActivityForResult(intent, TEXT_SAVE_REQUEST)
+                        } catch (_: Exception) {
+                            pendingTextSave = null
+                            pendingTextSaveContent = null
+                            result.success("unavailable")
+                        }
+                    }
+                }
+                "shareText" -> {
+                    val subject = call.argument<String>("subject").orEmpty()
+                    val text = call.argument<String>("text").orEmpty()
+                    if (text.isBlank()) {
+                        result.success(false)
+                    } else {
+                        result.success(try {
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, text)
+                            if (subject.isNotBlank()) send.putExtra(Intent.EXTRA_SUBJECT, subject)
+                            startActivity(Intent.createChooser(send, "노트 앱으로 공유"))
+                            true
+                        } catch (_: Exception) { false })
+                    }
+                }
+                "shareTextFile" -> {
+                    val rawName = call.argument<String>("fileName") ?: "transcript.md"
+                    val mimeType = call.argument<String>("mimeType") ?: "text/markdown"
+                    val content = call.argument<String>("content").orEmpty()
+                    val subject = call.argument<String>("subject").orEmpty()
+                    if (content.isBlank()) {
+                        result.success(false)
+                    } else {
+                        result.success(try {
+                            val safeName = rawName
+                                .map { ch ->
+                                    if (ch == '/' || ch == '\\' || ch == ':' || ch == '*' || ch == '?' ||
+                                        ch == '"' || ch == '<' || ch == '>' || ch == '|' ||
+                                        ch == '\r' || ch == '\n' || ch == '\u0000') '_' else ch
+                                }
+                                .joinToString("")
+                                .trim()
+                                .ifBlank { "transcript.md" }
+                            val shareDir = java.io.File(cacheDir, "stt_share")
+                            if (!shareDir.isDirectory) shareDir.mkdirs()
+                            val outFile = java.io.File(shareDir, safeName)
+                            outFile.writeText(content, Charsets.UTF_8)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this,
+                                "$packageName.fileprovider",
+                                outFile,
+                            )
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType(mimeType)
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            if (subject.isNotBlank()) send.putExtra(Intent.EXTRA_SUBJECT, subject)
+                            startActivity(Intent.createChooser(send, "파일로 공유"))
+                            true
+                        } catch (_: Exception) { false })
+                    }
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -774,6 +917,7 @@ class MainActivity : FlutterActivity() {
         const val BACKUP_SAVE_REQUEST = 5183
         const val BACKUP_PICK_REQUEST = 5184
         const val NOTIF_PERM_REQUEST = 5187
+        const val TEXT_SAVE_REQUEST = 5189
         const val BACKUP_MAX_BYTES = 4 * 1024 * 1024
     }
 }

@@ -3,6 +3,7 @@ import 'live_alarm.dart';
 import 'notebook_lm_screen.dart';
 import 'playlists_screen.dart';
 import 'settings_screen.dart';
+import 'stt_settings_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -107,6 +108,12 @@ class _MoreScreenState extends State<MoreScreen> {
                           title: '재생목록',
                           subtitle: '${state.userPlaylists.length}개',
                           onTap: () => _push(context, const PlaylistsScreen()),
+                        ),
+                        SanctuaryMenuRow(
+                          icon: Icons.record_voice_over_rounded,
+                          title: 'AI 음성 받아쓰기 (STT)',
+                          subtitle: '한국어 AI 제공자 · API 키 보안 설정',
+                          onTap: () => _push(context, const SttSettingsScreen()),
                         ),
                         SanctuaryMenuRow(
                           icon: Icons.auto_stories_rounded,

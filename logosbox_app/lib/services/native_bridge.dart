@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../data/models.dart';
+import 'stt_models.dart';
 
 class NativeBridge {
   const NativeBridge();
@@ -362,6 +363,198 @@ class NativeBridge {
       return const WatchStatus();
     }
   }
+
+  // ---- 5.26.189: AI STT secure keys, chunk preparation & note-app sharing ----
+
+  Future<bool> sttSaveKey(String providerId, String apiKey) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('sttSaveKey', {
+            'providerId': providerId,
+            'apiKey': apiKey,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> sttDeleteKey(String providerId) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('sttDeleteKey', {
+            'providerId': providerId,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<Map<String, SttKeyStatus>> sttStatus(List<String> providerIds) async {
+    if (!_android) return const {};
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('sttStatus', {
+        'providerIds': providerIds,
+      });
+      if (raw == null) return const {};
+      final out = <String, SttKeyStatus>{};
+      for (final entry in raw.entries) {
+        final v = entry.value;
+        if (v is Map) {
+          out[entry.key] = SttKeyStatus(
+            hasKey: v['hasKey'] == true,
+            masked: (v['masked'] as String?) ?? '',
+          );
+        }
+      }
+      return out;
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
+    }
+  }
+
+  Future<String?> sttGetKey(String providerId) async {
+    if (!_android) return null;
+    try {
+      return await _channel.invokeMethod<String>('sttGetKey', {
+        'providerId': providerId,
+      });
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<SttPreparedAudio> sttPrepareChunks(
+    String uri, {
+    required int maxChunkBytes,
+  }) async {
+    if (!_android) {
+      throw const SttException('이 기기에서는 오디오 변환을 지원하지 않아요.');
+    }
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('sttPrepareChunks', {
+        'uri': uri,
+        'maxChunkBytes': maxChunkBytes,
+      });
+      if (raw == null) {
+        throw const SttException('오디오 파일을 준비하지 못했어요.');
+      }
+      final rawChunks = raw['chunks'];
+      final chunks = <SttAudioChunk>[];
+      if (rawChunks is List) {
+        for (final item in rawChunks) {
+          if (item is Map) {
+            final path = (item['path'] as String?) ?? '';
+            if (path.isNotEmpty) {
+              chunks.add(SttAudioChunk(
+                path: path,
+                mime: (item['mime'] as String?) ?? 'audio/mp4',
+                bytes: (item['bytes'] as num?)?.toInt() ?? 0,
+                startMs: (item['startMs'] as num?)?.toInt() ?? 0,
+                endMs: (item['endMs'] as num?)?.toInt() ?? 0,
+              ));
+            }
+          }
+        }
+      }
+      return SttPreparedAudio(
+        sessionDir: (raw['sessionDir'] as String?) ?? '',
+        chunks: chunks,
+        totalDurationMs: (raw['totalDurationMs'] as num?)?.toInt() ?? 0,
+      );
+    } on MissingPluginException {
+      throw const SttException('이 기기에서는 오디오 변환을 지원하지 않아요.');
+    } on PlatformException catch (e) {
+      throw SttException(e.message ?? '오디오 파일을 준비하지 못했어요.');
+    }
+  }
+
+  Future<bool> sttCleanupChunks(String sessionDir) async {
+    if (!_android || sessionDir.isEmpty) return false;
+    try {
+      return await _channel.invokeMethod<bool>('sttCleanupChunks', {
+            'sessionDir': sessionDir,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Opens Android SAF document creation sheet for .txt / .md export.
+  /// Returns 'saved', 'cancelled', or 'unavailable'.
+  Future<String> saveTextFile({
+    required String name,
+    required String mimeType,
+    required String content,
+  }) async {
+    if (!_android) return 'unavailable';
+    try {
+      return await _channel.invokeMethod<String>('saveTextFile', {
+            'name': name,
+            'mimeType': mimeType,
+            'content': content,
+          }) ??
+          'unavailable';
+    } on MissingPluginException {
+      return 'unavailable';
+    } on PlatformException {
+      return 'unavailable';
+    }
+  }
+
+  /// Opens Android Share Sheet (text/plain) for Samsung Notes, Notion, NotebookLM, etc.
+  Future<bool> shareText({
+    required String subject,
+    required String text,
+  }) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('shareText', {
+            'subject': subject,
+            'text': text,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Shares a .md / .txt file via Android FileProvider + ACTION_SEND.
+  Future<bool> shareTextFile({
+    required String fileName,
+    required String mimeType,
+    required String content,
+    String subject = '',
+  }) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('shareTextFile', {
+            'fileName': fileName,
+            'mimeType': mimeType,
+            'content': content,
+            'subject': subject,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }
 
 class WatchStatus {
@@ -384,4 +577,5 @@ class WatchStatus {
   final String lastAction;
   final String lastResult;
   final int lastAtMs;
+
 }

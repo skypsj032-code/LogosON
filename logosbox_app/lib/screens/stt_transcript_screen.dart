@@ -1,0 +1,485 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../services/app_state.dart';
+import '../services/stt_models.dart';
+import '../services/stt_service.dart';
+import '../services/stt_transcript_store.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
+import 'stt_settings_screen.dart';
+
+/// 5.26.189: Runs AI STT for a saved recording and displays/shares the transcript.
+class SttTranscriptScreen extends StatefulWidget {
+  const SttTranscriptScreen({
+    super.key,
+    required this.recordingUri,
+    required this.recordingTitle,
+    required this.recordedAtSeconds,
+    this.store,
+    this.sttService,
+  });
+
+  final String recordingUri;
+  final String recordingTitle;
+  final int recordedAtSeconds;
+  final SttTranscriptStore? store;
+  final SttService? sttService;
+
+  @override
+  State<SttTranscriptScreen> createState() => _SttTranscriptScreenState();
+}
+
+class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
+  SttTranscriptStore? _store;
+  SttService? _ownedService;
+  SttSettings _settings = const SttSettings();
+  SttTranscript? _transcript;
+  SttProgress? _progress;
+  SttCancelToken? _cancelToken;
+  String? _error;
+  bool _initialized = false;
+  bool _loading = true;
+  bool _transcribing = false;
+  bool _hasApiKey = false;
+  bool _edited = false;
+
+  final TextEditingController _textController = TextEditingController();
+
+  SttService _service() {
+    if (widget.sttService != null) return widget.sttService!;
+    return _ownedService ??= SttService(
+      native: NativeBridgeSttAdapter(AppStateScope.of(context).nativeBridge),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      _init();
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    _ownedService?.dispose();
+    _textController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _init() async {
+    final bridge = AppStateScope.of(context).nativeBridge;
+    final store = widget.store ?? await SttTranscriptStore.open();
+    final settings = store.loadSettings();
+    final cached = store.getTranscript(widget.recordingUri);
+    final statuses = await bridge.sttStatus([settings.providerId.wireId]);
+    if (!mounted) return;
+    setState(() {
+      _store = store;
+      _settings = settings;
+      _transcript = cached;
+      _hasApiKey = statuses[settings.providerId.wireId]?.hasKey ?? false;
+      _loading = false;
+      if (cached != null) {
+        _textController.text = cached.text;
+        _edited = false;
+      }
+    });
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => SttSettingsScreen(store: _store)),
+    );
+    if (!mounted) return;
+    final bridge = AppStateScope.of(context).nativeBridge;
+    final store = _store ?? await SttTranscriptStore.open();
+    final settings = store.loadSettings();
+    final statuses = await bridge.sttStatus([settings.providerId.wireId]);
+    if (!mounted) return;
+    setState(() {
+      _settings = settings;
+      _hasApiKey = statuses[settings.providerId.wireId]?.hasKey ?? false;
+      _error = null;
+    });
+  }
+
+  Future<void> _startTranscription() async {
+    if (_transcribing) return;
+    final token = SttCancelToken();
+    setState(() {
+      _transcribing = true;
+      _error = null;
+      _cancelToken = token;
+      _progress = const SttProgress(
+        stage: SttStage.preparing,
+        currentChunk: 0,
+        totalChunks: 1,
+        message: '오디오 파일을 준비하는 중…',
+      );
+    });
+    try {
+      final result = await _service().transcribeRecording(
+        recordingUri: widget.recordingUri,
+        recordingTitle: widget.recordingTitle,
+        recordedAtSeconds: widget.recordedAtSeconds,
+        settings: _settings,
+        cacheStore: _store,
+        cancelToken: token,
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _transcript = result;
+        _textController.text = result.text;
+        _edited = false;
+        _transcribing = false;
+        _cancelToken = null;
+      });
+    } on SttCancelledException {
+      if (!mounted) return;
+      setState(() {
+        _transcribing = false;
+        _cancelToken = null;
+        _progress = null;
+      });
+      _snack('음성 변환을 취소했어요.');
+    } on SttException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _transcribing = false;
+        _cancelToken = null;
+        _error = e.message;
+      });
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _transcribing = false;
+        _cancelToken = null;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _transcribing = false;
+        _cancelToken = null;
+        _error = '음성 변환 중 오류가 발생했어요. 네트워크와 API 설정을 확인해 주세요.';
+      });
+    }
+  }
+
+  void _cancelTranscription() {
+    _cancelToken?.cancel();
+  }
+
+  SttTranscript? _currentTranscript() {
+    final base = _transcript;
+    if (base == null) return null;
+    final editedText = _textController.text;
+    return editedText == base.text ? base : base.copyWith(text: editedText);
+  }
+
+  Future<void> _saveEdits() async {
+    final current = _currentTranscript();
+    if (current == null) return;
+    await _store?.saveTranscript(current);
+    if (!mounted) return;
+    setState(() {
+      _transcript = current;
+      _edited = false;
+    });
+    _snack('수정한 받아쓰기를 저장했어요.');
+  }
+
+  Future<void> _copyText() async {
+    final current = _currentTranscript();
+    if (current == null) return;
+    await Clipboard.setData(ClipboardData(text: current.text));
+    if (mounted) _snack('텍스트를 복사했어요.');
+  }
+
+  Future<void> _exportFile({required bool markdown}) async {
+    final current = _currentTranscript();
+    if (current == null) return;
+    final bridge = AppStateScope.of(context).nativeBridge;
+    final status = await bridge.saveTextFile(
+      name: current.safeExportFileName(markdown ? 'md' : 'txt'),
+      mimeType: markdown ? 'text/markdown' : 'text/plain',
+      content: markdown ? current.toMarkdown() : current.toPlainText(),
+    );
+    if (!mounted) return;
+    if (status == 'saved') {
+      _snack(markdown ? '.md 파일로 저장했어요.' : '.txt 파일로 저장했어요.');
+    } else if (status != 'cancelled') {
+      _snack('파일 저장 시트를 열지 못했어요.');
+    }
+  }
+
+  Future<void> _shareToNoteApp() async {
+    final current = _currentTranscript();
+    if (current == null) return;
+    final bridge = AppStateScope.of(context).nativeBridge;
+    final ok = await bridge.shareText(
+      subject: current.recordingTitle,
+      text: current.toPlainText(),
+    );
+    if (!ok && mounted) _snack('공유 시트를 열지 못했어요.');
+  }
+
+  Future<void> _shareAsFile({required bool markdown}) async {
+    final current = _currentTranscript();
+    if (current == null) return;
+    final bridge = AppStateScope.of(context).nativeBridge;
+    final ok = await bridge.shareTextFile(
+      fileName: current.safeExportFileName(markdown ? 'md' : 'txt'),
+      mimeType: markdown ? 'text/markdown' : 'text/plain',
+      content: markdown ? current.toMarkdown() : current.toPlainText(),
+      subject: current.recordingTitle,
+    );
+    if (!ok && mounted) _snack('파일 공유 시트를 열지 못했어요.');
+  }
+
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final current = _currentTranscript();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('AI 음성 받아쓰기'),
+        actions: [
+          IconButton(
+            tooltip: 'STT 설정',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: _transcribing ? null : _openSettings,
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Recording metadata card
+                        SanctuaryCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.recordingTitle,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                [
+                                  if (current != null) '녹음일: ${current.formattedDate()}',
+                                  '현재 AI: ${_settings.preset.shortName} (${_settings.effectiveModel})',
+                                  if (current != null) '${current.charCount}자',
+                                ].join(' · '),
+                                style: TextStyle(fontSize: 12.5, color: c.secondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        if (_transcribing) ...[
+                          SanctuaryCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  _progress?.message ?? '음성을 변환하는 중…',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: c.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                LinearProgressIndicator(value: _progress?.fraction),
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: OutlinedButton(
+                                    key: const ValueKey('stt-cancel-btn'),
+                                    onPressed: _cancelTranscription,
+                                    child: const Text('변환 취소'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else if (current == null) ...[
+                          SanctuaryCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  _hasApiKey
+                                      ? '${_settings.preset.shortName}로 이 녹음 파일을 텍스트로 변환할 준비가 되었어요.'
+                                      : '${_settings.preset.shortName} API 키가 아직 등록되지 않았어요.',
+                                  style: TextStyle(fontSize: 14, color: c.ink),
+                                ),
+                                if (_error != null) ...[
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    _error!,
+                                    style: TextStyle(fontSize: 13, color: c.liveDot),
+                                  ),
+                                ],
+                                const SizedBox(height: 14),
+                                if (_hasApiKey)
+                                  FilledButton.icon(
+                                    key: const ValueKey('stt-start-btn'),
+                                    onPressed: _startTranscription,
+                                    icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                                    label: const Text('AI 텍스트 변환 시작'),
+                                  )
+                                else
+                                  FilledButton.icon(
+                                    key: const ValueKey('stt-open-settings-btn'),
+                                    onPressed: _openSettings,
+                                    icon: const Icon(Icons.key_rounded, size: 18),
+                                    label: const Text('STT 설정에서 API 키 등록하기'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          // Action bar for copy / export / note-app share
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.icon(
+                                key: const ValueKey('stt-share-note-btn'),
+                                onPressed: _shareToNoteApp,
+                                icon: const Icon(Icons.share_rounded, size: 18),
+                                label: const Text('노트 앱으로 공유'),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('stt-copy-btn'),
+                                onPressed: _copyText,
+                                icon: const Icon(Icons.copy_rounded, size: 18),
+                                label: const Text('복사'),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('stt-export-md-btn'),
+                                onPressed: () => _exportFile(markdown: true),
+                                icon: const Icon(Icons.description_rounded, size: 18),
+                                label: const Text('.md 저장'),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('stt-export-txt-btn'),
+                                onPressed: () => _exportFile(markdown: false),
+                                icon: const Icon(Icons.text_snippet_rounded, size: 18),
+                                label: const Text('.txt 저장'),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('stt-share-file-btn'),
+                                onPressed: () => _shareAsFile(markdown: true),
+                                icon: const Icon(Icons.attach_file_rounded, size: 18),
+                                label: const Text('.md 파일 공유'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+
+                          if (_error != null) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Text(
+                                _error!,
+                                style: TextStyle(fontSize: 13, color: c.liveDot),
+                              ),
+                            ),
+                          ],
+
+                          // Editable & selectable transcript viewer
+                          SanctuaryCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '변환된 텍스트 (${current.providerLabel} · ${current.model})',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.secondary,
+                                        ),
+                                      ),
+                                    ),
+                                    if (_edited)
+                                      TextButton(
+                                        key: const ValueKey('stt-save-edit-btn'),
+                                        onPressed: _saveEdits,
+                                        child: const Text('수정 저장'),
+                                      ),
+                                    TextButton(
+                                      key: const ValueKey('stt-retranscribe-btn'),
+                                      onPressed: _hasApiKey ? _startTranscription : _openSettings,
+                                      child: const Text('다시 변환'),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  key: const ValueKey('stt-transcript-editor'),
+                                  controller: _textController,
+                                  maxLines: null,
+                                  minLines: 10,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    height: 1.6,
+                                    color: c.ink,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    border: OutlineInputBorder(),
+                                    hintText: '변환된 텍스트가 여기에 표시됩니다.',
+                                  ),
+                                  onChanged: (v) {
+                                    final dirty = v != _transcript?.text;
+                                    if (dirty != _edited) {
+                                      setState(() => _edited = dirty);
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}

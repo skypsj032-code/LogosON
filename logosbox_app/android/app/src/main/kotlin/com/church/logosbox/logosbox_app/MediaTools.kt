@@ -324,4 +324,270 @@ internal object MediaTools {
             return bins.toList()
         } finally { codec.release() }
     }
+
+    // 5.26.189: Prepare audio chunks for AI STT (extracts audio from video & splits large files).
+    fun prepareSttChunks(c: Context, address: String, maxChunkBytes: Long): Map<String, Any> {
+        val row = SavedMedia.list(c).firstOrNull { it["uri"] == address }
+            ?: error("저장된 파일을 찾을 수 없습니다.")
+        val kind = row["kind"]?.toString() ?: "audio"
+        val name = row["name"]?.toString().orEmpty()
+        val declaredBytes = (row["bytes"] as? Number)?.toLong() ?: 0L
+        val safeMax = maxChunkBytes.coerceIn(512L * 1024L, 50L * 1024L * 1024L)
+
+        val root = File(c.cacheDir, "stt_chunks")
+        check(root.isDirectory || root.mkdirs())
+        val sessionDir = File(root, UUID.randomUUID().toString())
+        check(sessionDir.mkdirs())
+
+        try {
+            val uri = Uri.parse(address)
+            val extLower = name.substringAfterLast('.', "").lowercase()
+            val directMime = when (extLower) {
+                "m4a" -> "audio/mp4"
+                "mp3" -> "audio/mpeg"
+                "wav" -> "audio/wav"
+                "ogg" -> "audio/ogg"
+                "webm" -> "audio/webm"
+                "aac" -> "audio/aac"
+                "flac" -> "audio/flac"
+                else -> null
+            }
+
+            // Fast path: audio file already within chunk limit and in a standard STT format.
+            if (kind == "audio" && directMime != null && declaredBytes in 1L..safeMax) {
+                val outFile = File(sessionDir, "chunk_000.$extLower")
+                c.contentResolver.openInputStream(uri)?.use { input ->
+                    outFile.outputStream().use { out -> input.copyTo(out) }
+                } ?: error("오디오 파일을 열 수 없습니다.")
+                if (outFile.length() in 1L..safeMax) {
+                    val durMs = runCatching {
+                        (probeFormat(c, address)["durationMs"] as? Number)?.toLong() ?: 0L
+                    }.getOrDefault(0L)
+                    return mapOf(
+                        "sessionDir" to sessionDir.absolutePath,
+                        "totalDurationMs" to durMs,
+                        "chunks" to listOf(
+                            mapOf(
+                                "path" to outFile.absolutePath,
+                                "mime" to directMime,
+                                "bytes" to outFile.length(),
+                                "startMs" to 0L,
+                                "endMs" to durMs,
+                            ),
+                        ),
+                    )
+                }
+                outFile.delete()
+            }
+
+            // Extract audio track and split by byte budget.
+            val ex = MediaExtractor()
+            try {
+                ex.setDataSource(c, uri, null)
+                val track = (0 until ex.trackCount).firstOrNull { idx ->
+                    ex.getTrackFormat(idx).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                } ?: error("오디오 트랙을 찾을 수 없습니다.")
+                ex.selectTrack(track)
+                val fmt = ex.getTrackFormat(track)
+                val trackMime = fmt.getString(MediaFormat.KEY_MIME) ?: error("오디오 형식을 확인할 수 없습니다.")
+                val totalDurationMs = if (fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                    fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
+                } else {
+                    0L
+                }
+                val targetBytes = (safeMax * 9L / 10L).coerceAtLeast(256L * 1024L)
+                val chunks = if (trackMime == "audio/mpeg") {
+                    splitMp3ForStt(ex, sessionDir, targetBytes)
+                } else {
+                    splitMp4AudioForStt(ex, fmt, sessionDir, targetBytes)
+                }
+                check(chunks.isNotEmpty()) { "음성 데이터를 추출하지 못했습니다." }
+                return mapOf(
+                    "sessionDir" to sessionDir.absolutePath,
+                    "totalDurationMs" to totalDurationMs,
+                    "chunks" to chunks,
+                )
+            } finally {
+                ex.release()
+            }
+        } catch (e: Exception) {
+            sessionDir.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun splitMp3ForStt(
+        ex: MediaExtractor,
+        sessionDir: File,
+        targetBytes: Long,
+    ): List<Map<String, Any>> {
+        val result = mutableListOf<Map<String, Any>>()
+        val buf = ByteBuffer.allocateDirect(65536)
+        val raw = ByteArray(65536)
+        var chunkIndex = 0
+        var outFile = File(sessionDir, "chunk_%03d.mp3".format(chunkIndex))
+        var out = outFile.outputStream()
+        var written = 0L
+        var chunkStartUs = -1L
+        var chunkEndUs = 0L
+        try {
+            while (true) {
+                buf.clear()
+                val n = ex.readSampleData(buf, 0)
+                if (n < 0) break
+                val sampleUs = ex.sampleTime.coerceAtLeast(0L)
+                if (written > 0L && written + n > targetBytes) {
+                    out.close()
+                    if (outFile.length() > 0L) {
+                        result.add(
+                            mapOf(
+                                "path" to outFile.absolutePath,
+                                "mime" to "audio/mpeg",
+                                "bytes" to outFile.length(),
+                                "startMs" to (chunkStartUs.coerceAtLeast(0L) / 1000L),
+                                "endMs" to (chunkEndUs / 1000L),
+                            ),
+                        )
+                    }
+                    chunkIndex++
+                    outFile = File(sessionDir, "chunk_%03d.mp3".format(chunkIndex))
+                    out = outFile.outputStream()
+                    written = 0L
+                    chunkStartUs = -1L
+                }
+                if (chunkStartUs < 0L) chunkStartUs = sampleUs
+                chunkEndUs = sampleUs
+                buf.position(0)
+                buf.limit(n)
+                var remaining = n
+                while (remaining > 0) {
+                    val take = minOf(remaining, raw.size)
+                    buf.get(raw, 0, take)
+                    out.write(raw, 0, take)
+                    remaining -= take
+                }
+                written += n
+                if (!ex.advance()) break
+            }
+            out.close()
+            if (outFile.length() > 0L) {
+                result.add(
+                    mapOf(
+                        "path" to outFile.absolutePath,
+                        "mime" to "audio/mpeg",
+                        "bytes" to outFile.length(),
+                        "startMs" to (chunkStartUs.coerceAtLeast(0L) / 1000L),
+                        "endMs" to (chunkEndUs / 1000L),
+                    ),
+                )
+            }
+        } catch (e: Exception) {
+            runCatching { out.close() }
+            throw e
+        }
+        return result
+    }
+
+    private fun splitMp4AudioForStt(
+        ex: MediaExtractor,
+        fmt: MediaFormat,
+        sessionDir: File,
+        targetBytes: Long,
+    ): List<Map<String, Any>> {
+        val result = mutableListOf<Map<String, Any>>()
+        val buf = ByteBuffer.allocateDirect(256 * 1024)
+        val info = MediaCodec.BufferInfo()
+        var chunkIndex = 0
+        var outFile: File? = null
+        var mux: MediaMuxer? = null
+        var dstTrack = -1
+        var written = 0L
+        var chunkBaseUs = -1L
+        var lastPtsUs = 0L
+        var chunkEndUs = 0L
+
+        fun closeCurrentMuxer() {
+            val currentMux = mux ?: return
+            val currentFile = outFile
+            mux = null
+            outFile = null
+            dstTrack = -1
+            try {
+                if (written > 0L) {
+                    currentMux.stop()
+                }
+            } finally {
+                currentMux.release()
+            }
+            if (currentFile != null && currentFile.length() > 0L) {
+                result.add(
+                    mapOf(
+                        "path" to currentFile.absolutePath,
+                        "mime" to "audio/mp4",
+                        "bytes" to currentFile.length(),
+                        "startMs" to (chunkBaseUs.coerceAtLeast(0L) / 1000L),
+                        "endMs" to (chunkEndUs / 1000L),
+                    ),
+                )
+            }
+            written = 0L
+            chunkBaseUs = -1L
+            lastPtsUs = 0L
+        }
+
+        try {
+            while (true) {
+                buf.clear()
+                val n = ex.readSampleData(buf, 0)
+                if (n < 0) break
+                val sampleUs = ex.sampleTime.coerceAtLeast(0L)
+                if (mux != null && written > 0L && written + n > targetBytes) {
+                    closeCurrentMuxer()
+                    chunkIndex++
+                }
+                if (mux == null) {
+                    val nextFile = File(sessionDir, "chunk_%03d.m4a".format(chunkIndex))
+                    val nextMux = MediaMuxer(nextFile.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                    val trackIdx = nextMux.addTrack(fmt)
+                    nextMux.start()
+                    outFile = nextFile
+                    mux = nextMux
+                    dstTrack = trackIdx
+                    chunkBaseUs = sampleUs
+                    lastPtsUs = 0L
+                }
+                val relUs = maxOf(lastPtsUs, sampleUs - chunkBaseUs)
+                lastPtsUs = relUs
+                chunkEndUs = sampleUs
+                val flags = if ((ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                    MediaCodec.BUFFER_FLAG_KEY_FRAME
+                } else {
+                    0
+                }
+                info.set(0, n, relUs, flags)
+                mux!!.writeSampleData(dstTrack, buf, info)
+                written += n
+                if (!ex.advance()) break
+            }
+            closeCurrentMuxer()
+        } catch (e: Exception) {
+            runCatching { mux?.release() }
+            throw e
+        }
+        return result
+    }
+
+    fun cleanupSttSession(c: Context, sessionDirPath: String): Boolean {
+        if (sessionDirPath.isBlank()) return false
+        return runCatching {
+            val root = File(c.cacheDir, "stt_chunks").canonicalFile
+            val target = File(sessionDirPath).canonicalFile
+            val rootPrefix = root.path + File.separator
+            if (target.path.startsWith(rootPrefix) && target.exists()) {
+                target.deleteRecursively()
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
 }
