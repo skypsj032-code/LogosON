@@ -162,6 +162,19 @@ class PlaybackController extends ChangeNotifier {
         uri.host.isNotEmpty;
   }
 
+  /// 5.26.188: Matches Java SermonResumePolicy.NEAR_EDGE_MS (15 seconds).
+  static const int resumeEndMarginMs = 15000;
+
+  static bool isResumeNearEnd(int positionMs, int durationMs) {
+    return durationMs > 0 && positionMs >= durationMs - resumeEndMarginMs;
+  }
+
+  static bool shouldApplyResume(int positionMs, int durationMs) {
+    return positionMs > 1500 && !isResumeNearEnd(positionMs, durationMs);
+  }
+
+  int _clearedResumeGen = -1;
+
   // MediaSession bridge for VOD / replay / live fallback
   static const _mediaChannel = MethodChannel('logoson/media-session');
   bool _mediaHandlerBound = false;
@@ -187,6 +200,8 @@ class PlaybackController extends ChangeNotifier {
           if (!_isPlaying) await togglePlayPause();
         case 'pause':
           if (_isPlaying) await togglePlayPause();
+        case 'becomingNoisy':
+          await handleAudioBecomingNoisy();
         case 'stop':
           await stop();
         case 'rewind':
@@ -586,8 +601,13 @@ class PlaybackController extends ChangeNotifier {
       if (op != _generation) return;
       ctrl.addListener(_onControllerTick);
       if (op != _generation) return;
-      if (!isLive && startAtMs != null && startAtMs > 1500) {
-        await ctrl.seekTo(Duration(milliseconds: startAtMs));
+      if (!isLive && startAtMs != null) {
+        final durMs = ctrl.value.duration.inMilliseconds;
+        if (shouldApplyResume(startAtMs, durMs)) {
+          await ctrl.seekTo(Duration(milliseconds: startAtMs));
+        } else if (isResumeNearEnd(startAtMs, durMs)) {
+          unawaited(store.removeResumeRecord(video.resumeKey).catchError((Object _) {}));
+        }
       }
       if (op != _generation) return;
       if (!isLive) await ctrl.setPlaybackSpeed(_speed);
@@ -652,6 +672,15 @@ class PlaybackController extends ChangeNotifier {
     }
     if (!_loading || val.position > Duration.zero) _position = val.position;
     if (val.duration > Duration.zero) _duration = val.duration;
+    final activeVideo = _currentVideo;
+    if (!_isLive &&
+        activeVideo != null &&
+        _isEnded(val) &&
+        (repeatEnd == null || repeatStart == null) &&
+        _clearedResumeGen != _generation) {
+      _clearedResumeGen = _generation;
+      unawaited(store.removeResumeRecord(activeVideo.resumeKey).catchError((Object _) {}));
+    }
     if (sleepAtEnd) {
       if (_isEnded(val)) {
         if (!_sleepEndHandled) {
@@ -785,6 +814,15 @@ class PlaybackController extends ChangeNotifier {
     );
   }
 
+  Future<void> handleAudioBecomingNoisy() async {
+    final ctrl = _controller;
+    if (ctrl == null || !_isPlaying) return;
+    await ctrl.pause();
+    _isPlaying = false;
+    _syncMediaSession(force: true);
+    notifyListeners();
+  }
+
   Future<void> togglePlayPause() async {
     final ctrl = _controller;
     if (ctrl == null || !ctrl.value.isInitialized) return;
@@ -861,6 +899,12 @@ class PlaybackController extends ChangeNotifier {
     final posMs = _position.inMilliseconds;
     final durMs = _duration.inMilliseconds;
     if (durMs <= 0) return;
+    if (isResumeNearEnd(posMs, durMs) || _controller?.value.isCompleted == true) {
+      try {
+        await store.removeResumeRecord(video.resumeKey);
+      } catch (_) {}
+      return;
+    }
     if (posMs < 2000) return;
     try {
       await store.saveResumeRecord(

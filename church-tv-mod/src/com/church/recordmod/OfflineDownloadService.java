@@ -358,6 +358,7 @@ public final class OfflineDownloadService extends Service {
     }
     private void update(String text){
         publicStatus=text;
+        OfflineJobs.notifyChanged();
         try{((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(ID,notification(text,true));}
         catch(Exception ignored){}
     }

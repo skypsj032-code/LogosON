@@ -11,7 +11,10 @@ import java.util.List;
 final class OfflineJobs {
     private static final String PREFS="logosbox_offline_jobs", DATA="queue";
     private static OfflineQueue queue;
+    private static volatile Runnable onChanged;
     private OfflineJobs(){}
+    static void setOnChanged(Runnable listener){onChanged=listener;}
+    static void notifyChanged(){Runnable cb=onChanged;if(cb!=null){try{cb.run();}catch(Exception ignored){}}}
     static String key(String title,String date,String url){
         String name=title==null?"":title.trim();String day=date==null?"":date.trim();
         String input=name+"\n"+day+(name.isEmpty()?"\n"+(url==null?"":url):"");
@@ -51,6 +54,7 @@ final class OfflineJobs {
             entries.put(o);
         }catch(Exception ignored){}
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(DATA,entries.toString()).commit();
+        notifyChanged();
     }
     static synchronized boolean add(Context c,OfflineQueue.Job job){load(c);boolean ok=queue.add(job);if(ok)save(c);return ok;}
     static synchronized OfflineQueue.Job claim(Context c){load(c);OfflineQueue.Job j=queue.claim();if(j!=null)save(c);return j;}

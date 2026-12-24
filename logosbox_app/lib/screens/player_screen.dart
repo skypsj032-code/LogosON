@@ -375,7 +375,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   ) {
     final playback = state.playback;
     final resume = state.resumeFor(item);
-    final hasResume = resume != null && resume.positionMs > 1000;
+    final hasResume = resume != null &&
+        PlaybackController.shouldApplyResume(resume.positionMs, resume.durationMs);
 
     return InkWell(
       onTap: () {

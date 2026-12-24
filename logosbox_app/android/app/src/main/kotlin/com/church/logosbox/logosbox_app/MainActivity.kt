@@ -241,7 +241,9 @@ class MainActivity : FlutterActivity() {
         }
         if (Build.VERSION.SDK_INT >= 29) {
             val updates = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/saved-media")
-            LiveCaptureService.mediaSaved = { updates.invokeMethod("changed", null) }
+            val emitChanged = { runOnUiThread { updates.invokeMethod("changed", null) } }
+            LiveCaptureService.mediaSaved = emitChanged
+            PhoneFeatures.setDownloadQueueListener(Runnable { emitChanged() })
         }
         WatchLink.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/watch")
         pendingRoute = extractRoute(intent) ?: pendingRoute
@@ -756,7 +758,10 @@ class MainActivity : FlutterActivity() {
         deepLinkChannel?.setMethodCallHandler(null)
         deepLinkChannel = null
         videoPlaying = false
-        if (Build.VERSION.SDK_INT >= 29) LiveCaptureService.mediaSaved = null
+        if (Build.VERSION.SDK_INT >= 29) {
+            LiveCaptureService.mediaSaved = null
+            PhoneFeatures.setDownloadQueueListener(null)
+        }
         WatchLink.channel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }

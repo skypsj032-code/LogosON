@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/playback_controller.dart';
 import 'player_screen.dart';
 
 Future<void> openPlaybackScreen(
@@ -13,12 +14,17 @@ Future<void> openPlaybackScreen(
   LiveAudioSource? liveAudioSource,
   bool audioOnly = false,
   int? startAtMs,
+  bool ignoreResume = false,
   List<VideoItem>? playlist,
 }) async {
   final state = AppStateScope.of(context);
-  final saved = isLive ? null : state.resumeFor(video);
-  var effectiveStart = startAtMs ?? saved?.positionMs;
-  if (!isLive && effectiveStart == null && state.capabilities.sdkInt >= 24) {
+  final saved = (isLive || ignoreResume) ? null : state.resumeFor(video);
+  final usableSaved = saved != null &&
+          PlaybackController.shouldApplyResume(saved.positionMs, saved.durationMs)
+      ? saved.positionMs
+      : null;
+  var effectiveStart = ignoreResume ? (startAtMs ?? 0) : (startAtMs ?? usableSaved);
+  if (!isLive && !ignoreResume && effectiveStart == null && state.capabilities.sdkInt >= 24) {
     try {
       effectiveStart = await const MethodChannel('com.church.logosbox/native_engine')
           .invokeMethod<int>('phoneResume', {

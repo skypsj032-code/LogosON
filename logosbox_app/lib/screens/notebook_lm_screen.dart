@@ -41,6 +41,21 @@ String formatNotebookLmExport(List<NotebookExportItem> items) {
 class NotebookLmScreen extends StatefulWidget {
   const NotebookLmScreen({super.key});
 
+  static String? validateManualLinkUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return '영상 주소를 입력해 주세요.';
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.trim().isEmpty) {
+      return 'http:// 또는 https://로 시작하는 올바른 주소를 입력해 주세요.';
+    }
+    return null;
+  }
+
+
   @override
   State<NotebookLmScreen> createState() => _NotebookLmScreenState();
 }
@@ -193,70 +208,10 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
   }
 
   Future<void> _addManualLink() async {
-    final titleCtrl = TextEditingController();
-    final urlCtrl = TextEditingController();
     final added = await showDialog<NotebookExportItem>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('직접 링크 추가'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: titleCtrl,
-              decoration: const InputDecoration(
-                labelText: '제목',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: urlCtrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: '영상 주소 (https://...)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              tapTargetSize: MaterialTapTargetSize.padded,
-            ),
-            child: const Text('취소'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final url = urlCtrl.text.trim();
-              if (url.isEmpty) return;
-              final title = titleCtrl.text.trim().isEmpty
-                  ? '직접 추가한 영상'
-                  : titleCtrl.text.trim();
-              Navigator.pop(
-                dialog,
-                NotebookExportItem(
-                  id: 'custom:${DateTime.now().millisecondsSinceEpoch}',
-                  title: title,
-                  url: url,
-                  subtitle: '직접 추가',
-                ),
-              );
-            },
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              tapTargetSize: MaterialTapTargetSize.padded,
-            ),
-            child: const Text('추가'),
-          ),
-        ],
-      ),
+      builder: (_) => const _ManualLinkDialog(),
     );
-    titleCtrl.dispose();
-    urlCtrl.dispose();
     if (added == null || !mounted) return;
     setState(() {
       _customItems.insert(0, added);
@@ -548,6 +503,105 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ManualLinkDialog extends StatefulWidget {
+  const _ManualLinkDialog();
+
+  @override
+  State<_ManualLinkDialog> createState() => _ManualLinkDialogState();
+}
+
+class _ManualLinkDialogState extends State<_ManualLinkDialog> {
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _urlCtrl = TextEditingController();
+  String? _urlError;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final err = NotebookLmScreen.validateManualLinkUrl(_urlCtrl.text);
+    if (err != null) {
+      setState(() => _urlError = err);
+      return;
+    }
+    final url = _urlCtrl.text.trim();
+    final title = _titleCtrl.text.trim().isEmpty
+        ? '직접 추가한 영상'
+        : _titleCtrl.text.trim();
+    Navigator.pop(
+      context,
+      NotebookExportItem(
+        id: 'custom:${DateTime.now().millisecondsSinceEpoch}',
+        title: title,
+        url: url,
+        subtitle: '직접 추가',
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('직접 링크 추가'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const ValueKey('notebook-manual-title'),
+              controller: _titleCtrl,
+              decoration: const InputDecoration(
+                labelText: '제목',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('notebook-manual-url'),
+              controller: _urlCtrl,
+              keyboardType: TextInputType.url,
+              onChanged: (_) {
+                if (_urlError != null) {
+                  setState(() => _urlError = null);
+                }
+              },
+              decoration: InputDecoration(
+                labelText: '영상 주소 (https://...)',
+                border: const OutlineInputBorder(),
+                errorText: _urlError,
+                errorMaxLines: 2,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          key: const ValueKey('notebook-manual-submit'),
+          onPressed: _submit,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          child: const Text('추가'),
+        ),
+      ],
     );
   }
 }

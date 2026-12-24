@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -425,10 +427,21 @@ class _PlaylistRow extends StatelessWidget {
   }
 }
 
+List<VideoItem> shuffledPlaylistVideos(List<VideoItem> videos, [Random? random]) {
+  final copy = List<VideoItem>.from(videos);
+  copy.shuffle(random ?? Random());
+  return copy;
+}
+
 class PlaylistDetailScreen extends StatelessWidget {
-  const PlaylistDetailScreen({super.key, required this.playlistId});
+  const PlaylistDetailScreen({
+    super.key,
+    required this.playlistId,
+    this.random,
+  });
 
   final String playlistId;
+  final Random? random;
 
   @override
   Widget build(BuildContext context) {
@@ -500,88 +513,176 @@ class PlaylistDetailScreen extends StatelessWidget {
                               ),
                             ),
                           )
-                        : SanctuaryCard(
-                            padding: EdgeInsets.zero,
-                            child: Column(
-                              children: [
-                                for (var i = 0; i < playlist.videos.length; i++) ...[
-                                  ListTile(
-                                    minTileHeight: 56,
-                                    leading: CircleAvatar(
-                                      radius: 15,
-                                      backgroundColor: c.surfaceMuted,
-                                      child: Text(
-                                        '${i + 1}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.ink,
-                                        ),
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      key: const ValueKey('playlist-play-from-start'),
+                                      onPressed: () => openPlaybackScreen(
+                                        context,
+                                        playlist.videos.first,
+                                        startAtMs: 0,
+                                        ignoreResume: true,
+                                        playlist: playlist.videos,
+                                      ),
+                                      icon: const Icon(Icons.replay_rounded, size: 17),
+                                      label: const Text('처음부터 재생'),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 44),
+                                        tapTargetSize: MaterialTapTargetSize.padded,
                                       ),
                                     ),
-                                    title: Text(
-                                      playlist.videos[i].title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.ink,
+                                    OutlinedButton.icon(
+                                      key: const ValueKey('playlist-play-shuffle'),
+                                      onPressed: () {
+                                        final shuffled = shuffledPlaylistVideos(
+                                          playlist.videos,
+                                          random,
+                                        );
+                                        openPlaybackScreen(
+                                          context,
+                                          shuffled.first,
+                                          playlist: shuffled,
+                                        );
+                                      },
+                                      icon: const Icon(Icons.shuffle_rounded, size: 17),
+                                      label: const Text('무작위 재생'),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 44),
+                                        tapTargetSize: MaterialTapTargetSize.padded,
                                       ),
                                     ),
-                                    subtitle: playlist.videos[i].date.isNotEmpty
-                                        ? Text(
-                                            playlist.videos[i].date,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: c.secondary,
-                                            ),
-                                          )
-                                        : null,
-                                    onTap: () => openPlaybackScreen(
-                                      context,
-                                      playlist.videos[i],
-                                      playlist: playlist.videos,
-                                    ),
-                                    trailing: IconButton(
-                                      tooltip: '목록에서 빼기',
-                                      onPressed: () async {
-                                        final removed = playlist.videos[i];
-                                        final index = i;
-                                        final messenger = ScaffoldMessenger.of(context);
-                                        await state.removeVideoFromPlaylist(playlist.id, removed);
-                                        messenger
-                                          ..hideCurrentSnackBar()
-                                          ..showSnackBar(
-                                            SnackBar(
-                                              content: Text('‘${playlist.name}’에서 뺐어요'),
-                                              action: SnackBarAction(
-                                                label: '되돌리기',
-                                                onPressed: () => state.restoreVideoToPlaylist(
-                                                  playlist.id,
-                                                  removed,
-                                                  index,
-                                                ),
+                                  ],
+                                ),
+                              ),
+                              SanctuaryCard(
+                                padding: EdgeInsets.zero,
+                                child: ReorderableListView.builder(
+                                  key: const ValueKey('playlist-reorderable-list'),
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  buildDefaultDragHandles: false,
+                                  itemCount: playlist.videos.length,
+                                  onReorderItem: (oldIndex, newIndex) =>
+                                      state.reorderPlaylistVideos(
+                                    playlist.id,
+                                    oldIndex,
+                                    newIndex,
+                                  ),
+                                  itemBuilder: (context, i) {
+                                    final video = playlist.videos[i];
+                                    return Column(
+                                      key: ValueKey('playlist-item-${video.resumeKey}'),
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ListTile(
+                                          minTileHeight: 56,
+                                          leading: CircleAvatar(
+                                            radius: 15,
+                                            backgroundColor: c.surfaceMuted,
+                                            child: Text(
+                                              '${i + 1}',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: c.ink,
                                               ),
                                             ),
-                                          );
-                                      },
-                                      icon: Icon(
-                                        Icons.remove_circle_outline_rounded,
-                                        color: c.tertiary,
-                                      ),
-                                    ),
-                                  ),
-                                  if (i < playlist.videos.length - 1)
-                                    Divider(
-                                      height: 1,
-                                      indent: 16,
-                                      endIndent: 16,
-                                      color: c.separator,
-                                    ),
-                                ],
-                              ],
-                            ),
+                                          ),
+                                          title: Text(
+                                            video.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                              color: c.ink,
+                                            ),
+                                          ),
+                                          subtitle: video.date.isNotEmpty
+                                              ? Text(
+                                                  video.date,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: c.secondary,
+                                                  ),
+                                                )
+                                              : null,
+                                          onTap: () => openPlaybackScreen(
+                                            context,
+                                            video,
+                                            playlist: playlist.videos,
+                                          ),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              ReorderableDragStartListener(
+                                                index: i,
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(8),
+                                                  child: Icon(
+                                                    Icons.drag_handle_rounded,
+                                                    color: c.tertiary,
+                                                  ),
+                                                ),
+                                              ),
+                                              IconButton(
+                                                tooltip: '목록에서 빼기',
+                                                onPressed: () async {
+                                                  final removed = video;
+                                                  final index = i;
+                                                  final messenger =
+                                                      ScaffoldMessenger.of(context);
+                                                  await state.removeVideoFromPlaylist(
+                                                    playlist.id,
+                                                    removed,
+                                                  );
+                                                  messenger
+                                                    ..hideCurrentSnackBar()
+                                                    ..showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          '‘${playlist.name}’에서 뺐어요',
+                                                        ),
+                                                        action: SnackBarAction(
+                                                          label: '되돌리기',
+                                                          onPressed: () =>
+                                                              state.restoreVideoToPlaylist(
+                                                            playlist.id,
+                                                            removed,
+                                                            index,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    );
+                                                },
+                                                icon: Icon(
+                                                  Icons.remove_circle_outline_rounded,
+                                                  color: c.tertiary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (i < playlist.videos.length - 1)
+                                          Divider(
+                                            height: 1,
+                                            indent: 16,
+                                            endIndent: 16,
+                                            color: c.separator,
+                                          ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
                   ),
                 ),

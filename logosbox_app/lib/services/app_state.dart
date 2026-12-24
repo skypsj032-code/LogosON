@@ -416,6 +416,31 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> reorderPlaylistVideos(
+    String playlistId,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return;
+    final target = _userPlaylists[idx];
+    if (oldIndex < 0 ||
+        oldIndex >= target.videos.length ||
+        newIndex < 0 ||
+        newIndex >= target.videos.length ||
+        newIndex == oldIndex) {
+      return;
+    }
+    final videos = List<VideoItem>.from(target.videos);
+    final moved = videos.removeAt(oldIndex);
+    videos.insert(newIndex, moved);
+    final updated = List<UserPlaylist>.from(_userPlaylists);
+    updated[idx] = target.copyWith(videos: List<VideoItem>.unmodifiable(videos));
+    _userPlaylists = updated;
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+  }
+
   Future<void> removeVideoFromPlaylist(String playlistId, VideoItem video) async {
     final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
     if (idx < 0) return;

@@ -1,5 +1,10 @@
 package com.church.logosbox.logosbox_app
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -31,8 +36,26 @@ internal class MediaControlSession(
     private var speed = 1f
     private var foreground = false
     private var noticeSignature: String? = null
+    private var noisyRegistered = false
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isPlaying) {
+                dispatch("becomingNoisy", null)
+            }
+        }
+    }
 
     init {
+        runCatching {
+            val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(noisyReceiver, filter)
+            }
+            noisyRegistered = true
+        }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "update" -> {
@@ -186,6 +209,10 @@ internal class MediaControlSession(
     }
 
     fun dispose() {
+        if (noisyRegistered) {
+            noisyRegistered = false
+            runCatching { context.unregisterReceiver(noisyReceiver) }
+        }
         channel.setMethodCallHandler(null)
         clear()
     }

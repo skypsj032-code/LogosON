@@ -14,49 +14,11 @@ Future<bool> showRenameRecordingDialog(
   final dot = currentName.lastIndexOf('.');
   final initialBase =
       dot > 0 && dot < currentName.length - 1 ? currentName.substring(0, dot) : currentName;
-  final controller = TextEditingController(text: initialBase);
 
   final nextName = await showDialog<String>(
     context: context,
-    builder: (dialog) => AlertDialog(
-      title: const Text('파일 이름 변경'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLength: 80,
-        decoration: const InputDecoration(
-          hintText: '새 파일 이름 입력',
-          border: OutlineInputBorder(),
-        ),
-        onSubmitted: (value) {
-          final cleaned = sanitizeRecordingName(value);
-          if (cleaned.isNotEmpty) Navigator.pop(dialog, cleaned);
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
-          ),
-          child: const Text('취소'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final cleaned = sanitizeRecordingName(controller.text);
-            if (cleaned.isNotEmpty) Navigator.pop(dialog, cleaned);
-          },
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
-          ),
-          child: const Text('저장'),
-        ),
-      ],
-    ),
+    builder: (_) => _RenameRecordingDialog(initialBase: initialBase),
   );
-  controller.dispose();
 
   if (nextName == null || nextName.isEmpty || !context.mounted) return false;
   final state = AppStateScope.of(context);
@@ -70,4 +32,64 @@ Future<bool> showRenameRecordingDialog(
       ),
     );
   return ok;
+}
+
+class _RenameRecordingDialog extends StatefulWidget {
+  const _RenameRecordingDialog({required this.initialBase});
+
+  final String initialBase;
+
+  @override
+  State<_RenameRecordingDialog> createState() => _RenameRecordingDialogState();
+}
+
+class _RenameRecordingDialogState extends State<_RenameRecordingDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialBase);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final cleaned = sanitizeRecordingName(_controller.text);
+    if (cleaned.isNotEmpty) Navigator.pop(context, cleaned);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('파일 이름 변경'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 80,
+        decoration: const InputDecoration(
+          hintText: '새 파일 이름 입력',
+          border: OutlineInputBorder(),
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          child: const Text('저장'),
+        ),
+      ],
+    );
+  }
 }

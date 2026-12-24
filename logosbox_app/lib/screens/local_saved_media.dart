@@ -19,11 +19,13 @@ class LocalSavedMedia extends StatefulWidget {
     required this.uri,
     required this.title,
     required this.video,
+    this.controller,
   });
 
   final Uri uri;
   final String title;
   final bool video;
+  final VideoPlayerController? controller;
 
   @override
   State<LocalSavedMedia> createState() => _LocalSavedMediaState();
@@ -36,12 +38,13 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
 
   late String _title = widget.title;
 
-  late final VideoPlayerController _player = VideoPlayerController.contentUri(
-    widget.uri,
-    videoPlayerOptions: VideoPlayerOptions(
-      allowBackgroundPlayback: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-    ),
-  );
+  late final VideoPlayerController _player = widget.controller ??
+      VideoPlayerController.contentUri(
+        widget.uri,
+        videoPlayerOptions: VideoPlayerOptions(
+          allowBackgroundPlayback: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+        ),
+      );
   late final Future<void> _initialize = _load();
 
   bool _showOverlay = true;
@@ -64,6 +67,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
   bool _lastMediaPlaying = false;
   int _lastMediaPosMs = -100000;
   int _lastMediaDurMs = -1;
+  String? _lastMediaTitle;
 
   Future<void> _load() async {
     await _player.initialize();
@@ -86,6 +90,8 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
           await _player.play();
         case 'pause':
           await _player.pause();
+        case 'becomingNoisy':
+          if (_player.value.isPlaying) await _player.pause();
         case 'stop':
           await _player.pause();
         case 'rewind':
@@ -116,17 +122,19 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
     final posMs = val.position.inMilliseconds;
     final durMs = val.duration.inMilliseconds;
     final changed = force ||
+        _title != _lastMediaTitle ||
         val.isPlaying != _lastMediaPlaying ||
         durMs != _lastMediaDurMs ||
         (posMs - _lastMediaPosMs).abs() > 2500;
     if (!changed) return;
+    _lastMediaTitle = _title;
     _lastMediaPlaying = val.isPlaying;
     _lastMediaDurMs = durMs;
     _lastMediaPosMs = posMs;
     unawaited(
       _mediaChannel.invokeMethod<void>('update', {
         'owner': 'saved',
-        'title': widget.title,
+        'title': _title,
         'playing': val.isPlaying,
         'isLive': false,
         'positionMs': posMs,
@@ -594,6 +602,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                                                       : match.first['name']?.toString();
                                                   if (name != null && name.isNotEmpty && mounted) {
                                                     setState(() => _title = name);
+                                                    _syncMediaSession(force: true);
                                                   }
                                                 }
                                               } else if (action == 'share') {

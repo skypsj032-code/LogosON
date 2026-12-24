@@ -595,15 +595,27 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                       children: [
                         Text(_articleError!, style: TextStyle(color: c.secondary)),
                         const SizedBox(height: 10),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            final uri = Uri.tryParse(entry.url);
-                            if (uri != null) {
-                              launchUrl(uri, mode: LaunchMode.externalApplication);
-                            }
-                          },
-                          icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                          label: const Text('웹에서 원문 보기'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              key: const ValueKey('guide-article-retry'),
+                              onPressed: () => _openEntry(entry),
+                              icon: const Icon(Icons.refresh_rounded, size: 17),
+                              label: const Text('다시 시도'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () {
+                                final uri = Uri.tryParse(entry.url);
+                                if (uri != null) {
+                                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                                }
+                              },
+                              icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                              label: const Text('웹에서 원문 보기'),
+                            ),
+                          ],
                         ),
                       ],
                     )

@@ -55,6 +55,9 @@ public final class PhoneFeatures {
     public static String resumeDownloads(Context c) {
         return OfflineDownloadService.resume(c);
     }
+    public static void setDownloadQueueListener(Runnable listener) {
+        OfflineJobs.setOnChanged(listener);
+    }
     public static java.util.List<Map<String,Object>> legacySchedules(Context c) {
         java.util.List<Map<String,Object>> rows=new java.util.ArrayList<>();
         for(ScheduledRecordingManager.Job job:ScheduledRecordingManager.list(c)) {

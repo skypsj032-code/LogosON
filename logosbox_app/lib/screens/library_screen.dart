@@ -289,7 +289,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     final visible = widget.active && (ModalRoute.isCurrentOf(context) ?? true);
     if (visible && !_visible) {
       _local = state.nativeBridge.listRecordings();
-      if (state.capabilities.sdkInt >= 29) unawaited(_checkRecoverable());
+      if (state.capabilities.sdkInt >= 29) {
+        unawaited(_checkRecoverable());
+        unawaited(_loadDownloadQueue());
+      }
     }
     _visible = visible;
     final c = context.logos;
