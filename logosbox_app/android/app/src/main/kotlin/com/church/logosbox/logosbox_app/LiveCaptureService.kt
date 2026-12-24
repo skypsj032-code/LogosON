@@ -83,7 +83,6 @@ open class LiveCaptureService : Service() {
                 stopping = true
                 track.state = "saving"
                 notifyWidget(this)
-                notifyWidget(this)
             }
             if (job == null) stopSelf()
             return START_NOT_STICKY
@@ -319,11 +318,12 @@ open class LiveCaptureService : Service() {
                         wrote = true
                         seen.add(segment.key())
                         synchronized(gate) {
-                            if (!stopping && currentToken != track.discardToken)
+                            if (!stopping && currentToken != track.discardToken) {
                                 val nextState = if (kind == LiveCaptureFiles.Kind.VIDEO) "video" else "audio"
                                 val changed = track.state != nextState
                                 track.state = nextState
                                 if (changed) notifyWidget(this)
+                            }
                         }
                     }
                     if (wrote) {
