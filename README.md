@@ -1,20 +1,38 @@
-# 로고스박스
+# LogosON (로고스온)
 
-연세중앙교회 TV(스마트 TV v1.0.7)를 개인 테스트용으로 패치한 폰 앱이다. 저장소 이름 `codex-automation-workspace`는 예전 작업 공간 이름이고, 제품 이름은 로고스박스다.
+**LogosON(로고스온)** 은 예전 이름 **LogosBox / 로고스박스** 로 개발하던 연세중앙교회 TV 기반 설교·예배 앱입니다.
+저장소 주소는 [`https://github.com/skypsj032-code/LogosON`](https://github.com/skypsj032-code/LogosON) 입니다(예전 저장소 이름: `codex-automation-workspace`).
 
-폰 APK의 현재 줄은 [`logosbox/android`](https://github.com/skypsj032-code/codex-automation-workspace/tree/logosbox/android)다. 버전은 `church-tv-mod/logosbox_version.properties` 하나다. 지금 **5.26.97 / 10955**.
-
-GitHub 기본 브랜치 `main`은 2026-11-11 스냅샷이다. `ios/`, `search-trends/`, 지금 플레이어가 없다. 클론할 때 브랜치를 지정한다.
+- **활성 개발 브랜치**: [`logosbox/android`](https://github.com/skypsj032-code/LogosON/tree/logosbox/android) (GitHub 기본 브랜치)
+- **최신 버전**: **5.26.186 (11044)** — Flutter 통합 Android 앱 기준
+- **버전 파일**: `logosbox_app/pubspec.yaml` 과 `church-tv-mod/logosbox_version.properties` (두 파일을 같은 버전으로 맞춤)
 
 ```sh
-git clone -b logosbox/android https://github.com/skypsj032-code/codex-automation-workspace.git
+git clone -b logosbox/android https://github.com/skypsj032-code/LogosON.git
 ```
 
-이어서 작업하기 전에 루트의 [AGENTS.md](AGENTS.md)를 읽는다.
+이어서 작업하기 전에 루트의 [AGENTS.md](AGENTS.md)를 읽습니다.
+
+## 프로젝트 구조
 
 | 경로 | 역할 |
 |---|---|
-| `church-tv-mod/` | 안드로이드 APK. 소스, 패치, 빌드 |
-| `ios/` | SwiftUI 초안. APK와 따로 간다 |
+| `logosbox_app/` | Flutter 통합 Android 앱 (현재 메인 앱, 5.26.175부터) |
+| `church-tv-mod/` | 공유 Android 네이티브 코드·리소스 및 Wear OS(`wear/`) 모듈. 예전 Java 앱 소스 포함 |
+| `ios/` | iOS 초안(SwiftUI). macOS/Xcode 빌드가 필요하며 현재 보류 중 |
 | `search-trends/` | 검색 순위 Cloudflare Worker |
-| `.github/workflows/` | 예전 QA. 요청 없이 추가하지 않는다 |
+| `.github/workflows/` | CI·QA 워크플로 |
+
+## 주요 기능
+
+- **홈 · 설교 검색 · 다시보기**: 실시간 방송 확인, 예배 다시보기(주제/연도 필터), 띄어쓰기 무관 통합 검색, 최근·인기 검색어
+- **라이브**: 라이브 미리보기(기본 음소거, 소리 켜기/끄기 토글), 시간 제한 없는 수동 녹화·녹음, 예약 녹화·녹음
+- **보관함**: 저장 파일 검색·정렬, 이름 변경, 북마크·메모, 이어보기, 재생목록, JSON 백업·복원, 다운로드
+- **플레이어 UX**: 배속 선택, 더블탭 ±10초 이동, 길게 누르기 임시 2배속, 취침 타이머(「이번 설교 끝나면 종료」 포함), 화질 선택, 관련 영상 자동재생
+- **폴더블 커버 화면** 지원
+- **Wear OS 연동**: 워치에서 녹음 시작·종료 및 재생 조작
+
+## 검증 · CI
+
+GitHub Actions [`LogosOn Android checks`](https://github.com/skypsj032-code/LogosON/actions/workflows/logoson-android.yml) 워크플로가 `logosbox/android` 푸시 시 정적 분석, 테스트, 릴리스 APK 빌드·검증을 수행합니다.
+CI·로컬 테스트 통과와 별개로 실기기(Galaxy S23+) 검증은 따로 진행합니다.
