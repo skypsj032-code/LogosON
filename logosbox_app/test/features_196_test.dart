@@ -8,6 +8,7 @@ import 'package:logosbox_app/data/bible_college_api.dart';
 import 'package:logosbox_app/data/church_api.dart';
 import 'package:logosbox_app/data/church_guide_api.dart';
 import 'package:logosbox_app/screens/bible_college_screen.dart';
+import 'package:logosbox_app/screens/bible_college_player_screen.dart';
 import 'package:logosbox_app/services/app_state.dart';
 import 'package:logosbox_app/services/local_store.dart';
 import 'package:logosbox_app/services/playback_controller.dart';
@@ -335,7 +336,11 @@ void main() {
 
       await tester.tap(find.text('복음의 이해 (마가복음 1장)'));
       await _settle(tester);
-      expect(opened.single.toString(), 'https://www.youtube.com/watch?v=6w5bG1hYjRg&list=PLNXuorg4gUD8');
+      // 5.26.198: lecture tap plays inside LogosON instead of launching YouTube.
+      expect(find.byType(BibleCollegePlayerScreen), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
 
       await tester.tap(find.byKey(const ValueKey('bible-college-open-playlist')));
       await _settle(tester);

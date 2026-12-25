@@ -264,8 +264,19 @@ class MainActivity : FlutterActivity() {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
+    // 5.26.198: back leaves YouTube embed fullscreen before leaving the player screen.
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (YouTubeEmbedView.hideActiveFullscreen()) return
+        super.onBackPressed()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            YouTubeEmbedViewFactory.VIEW_TYPE,
+            YouTubeEmbedViewFactory(this),
+        )
         if (Build.VERSION.SDK_INT >= 29) liveEngine = LiveEngine(applicationContext, flutterEngine) {
             mediaControl?.clear()
         }

@@ -12,6 +12,12 @@ class ChurchApi {
 
   final http.Client _client;
 
+  /// 5.26.198: in-memory B139 archive cache (items, fetched pages, complete flag)
+  /// so re-entering 전체 예배 or switching years does not refetch the archive.
+  final List<VideoItem> sermonArchiveCache = [];
+  final Set<int> sermonArchiveCachedPages = {};
+  bool sermonArchiveCacheComplete = false;
+
   static const String httpsApi = 'https://app.yonsei.or.kr/pro/';
   static const String ctsLiveUrl = 'https://video.cdn.cts.tv/index.m3u8';
   static const String ctsLiveTitle = 'CTS 기독교TV';
@@ -137,10 +143,16 @@ class ChurchApi {
     String key, {
     int page = 1,
     int size = 50,
+    Duration? timeout,
   }) async {
     final endpoint =
         'tv_list.php?mt=&pg=$page&key=${Uri.encodeQueryComponent(key)}&list_qty=$size';
-    final text = await _getApi(endpoint);
+    // 5.26.198: large archive batches (size >= 200) can take > 12s on the server.
+    final text = await _getApi(
+      endpoint,
+      timeout: timeout ??
+          (size >= 200 ? const Duration(seconds: 25) : const Duration(seconds: 12)),
+    );
     final decoded = jsonDecode(text);
     if (decoded is! List) return const [];
     return _parseVideoList(decoded);
@@ -440,7 +452,10 @@ class ChurchApi {
     return scheme == 'https' || scheme == 'http';
   }
 
-  Future<String> _getApi(String pathAndQuery) async {
+  Future<String> _getApi(
+    String pathAndQuery, {
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
     final uri = Uri.parse('$httpsApi$pathAndQuery');
     final res = await _client.get(
       uri,
@@ -448,7 +463,7 @@ class ChurchApi {
         'User-Agent': 'YonseiChurchMobile/1.0 Flutter',
         'Accept': 'application/json',
       },
-    ).timeout(const Duration(seconds: 12));
+    ).timeout(timeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException('서버 HTTP ${res.statusCode}');
     }

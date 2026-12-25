@@ -111,7 +111,7 @@ Future<AppState> _state(
     if (req.url.path.endsWith('tv_list.php') && req.url.queryParameters['key'] == 'B139') {
       final size = int.tryParse(req.url.queryParameters['list_qty'] ?? '50') ?? 50;
       final page = int.tryParse(req.url.queryParameters['pg'] ?? '1') ?? 1;
-      final source = size >= 1000 ? archive : (page == 1 ? firstPage : const <VideoItem>[]);
+      final source = size >= 500 ? archive : (page == 1 ? firstPage : const <VideoItem>[]);
       return http.Response(jsonEncode(source.map(_json).toList()), 200,
           headers: {'content-type': 'application/json; charset=utf-8'});
     }

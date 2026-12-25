@@ -7,6 +7,7 @@ import '../data/bible_college_api.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/modern_search_bar.dart';
 import '../widgets/sanctuary_widgets.dart';
+import 'bible_college_player_screen.dart';
 
 /// Opens a normal YouTube page in the external app/browser (never extracts streams).
 Future<bool> openBibleCollegeUrl(Uri uri) async {
@@ -25,10 +26,13 @@ Future<bool> openBibleCollegeUrl(Uri uri) async {
 /// 5.26.196: 성경대학 — NOKEAD (@jeesfather) lectures grouped by playlist.
 /// Independent from 예배 / 예배 다시보기.
 class BibleCollegeScreen extends StatefulWidget {
-  const BibleCollegeScreen({super.key, this.api, this.openUrl});
+  const BibleCollegeScreen({super.key, this.api, this.openUrl, this.embedBuilder});
 
   final BibleCollegeApi? api;
   final Future<bool> Function(Uri uri)? openUrl;
+
+  /// Test hook forwarded to [BibleCollegePlayerScreen].
+  final Widget Function(String videoId)? embedBuilder;
 
   @override
   State<BibleCollegeScreen> createState() => _BibleCollegeScreenState();
@@ -114,6 +118,25 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
         const SnackBar(content: Text('YouTube를 열 수 없어요.')),
       );
     }
+  }
+
+  /// 5.26.198: lectures play inside LogosON with the official YouTube embed.
+  void _playLecture(
+    BibleCollegePlaylist playlist,
+    List<BibleCollegeVideo> playlistVideos,
+    BibleCollegeVideo video,
+  ) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => BibleCollegePlayerScreen(
+          initialVideo: video,
+          playlistTitle: playlist.title,
+          playlistVideos: playlistVideos,
+          openUrl: widget.openUrl,
+          embedBuilder: widget.embedBuilder,
+        ),
+      ),
+    );
   }
 
   bool _matches(String text) {
@@ -316,7 +339,7 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
             return _LectureCard(
               number: number,
               video: v,
-              onTap: () => _open(Uri.parse(v.watchUrl)),
+              onTap: () => _playLecture(playlist, source, v),
             );
           },
         );
