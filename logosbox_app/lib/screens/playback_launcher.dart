@@ -38,7 +38,7 @@ Future<void> openPlaybackScreen(
     if (!context.mounted) return;
   }
   // Open route immediately so feedback feels instant while stream loads.
-  final navigator = Navigator.of(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
   // Full playback always has sound, even if a muted live preview is running.
   if (state.playback.isMuted) unawaited(state.playback.setMuted(false));
   final openFuture = state.playback.open(
@@ -61,7 +61,7 @@ Future<void> openPlaybackScreen(
 Future<void> openCurrentPlayerScreen(BuildContext context) async {
   final playback = AppStateScope.of(context).playback;
   if (playback.isMuted) unawaited(playback.setMuted(false));
-  await Navigator.of(context).push<void>(
+  await Navigator.of(context, rootNavigator: true).push<void>(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: playerRouteName),
       builder: (_) => const PlayerScreen(),

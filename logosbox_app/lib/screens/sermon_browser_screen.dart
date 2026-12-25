@@ -8,6 +8,7 @@ import '../data/sermon_topics.dart';
 import '../data/video_search_utils.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
+import '../widgets/modern_search_bar.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
 
@@ -256,43 +257,14 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _queryCtrl,
-                                textInputAction: TextInputAction.search,
-                                onSubmitted: (_) => _searchServer(),
-                                onChanged: (val) =>
-                                    setState(() => _filterQuery = val.trim()),
-                                decoration: InputDecoration(
-                                  hintText: '설교 제목으로 검색·거르기',
-                                  prefixIcon: Icon(
-                                    Icons.search_rounded,
-                                    color: c.tertiary,
-                                  ),
-                                  suffixIcon: _filterQuery.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: '검색어 지우기',
-                                          onPressed: () {
-                                            _queryCtrl.clear();
-                                            setState(() => _filterQuery = '');
-                                          },
-                                          icon: Icon(
-                                            Icons.close_rounded,
-                                            color: c.tertiary,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            OutlinedButton(
-                              onPressed: _loading ? null : _searchServer,
-                              child: const Text('검색'),
-                            ),
-                          ],
+                        ModernSearchBar(
+                          controller: _queryCtrl,
+                          hintText: '설교 제목으로 검색·거르기',
+                          enabled: !_loading,
+                          onSubmit: _searchServer,
+                          onChanged: (val) =>
+                              setState(() => _filterQuery = val.trim()),
+                          onClear: () => setState(() => _filterQuery = ''),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(

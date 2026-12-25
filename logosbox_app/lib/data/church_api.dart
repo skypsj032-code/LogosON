@@ -159,6 +159,31 @@ class ChurchApi {
     return _dedupeVideos(videos);
   }
 
+  /// 5.26.195: tv_list.php serves S000 search results newest first and caps
+  /// each page at list_qty, so list_qty=50 page 1 only held the newest ~50
+  /// matches (mostly recent years) and pre-2018 sermons were hidden behind
+  /// many "load more" taps. The server honors list_qty=5000 and returns the
+  /// whole match set in one response (e.g. 1,819 matches for one keyword back
+  /// to 2000-10-01), so page 1 uses 5000 and only follows another page (max 3)
+  /// when a page comes back nearly full (>= 4500). Later pages return nothing.
+  static const int searchPageSize = 5000;
+  static const int _searchFullPage = 4500;
+  static const int _searchMaxPages = 3;
+
+  Future<List<VideoItem>> _searchAllPages(String key, String sw) async {
+    final all = <VideoItem>[];
+    for (var page = 1; page <= _searchMaxPages; page++) {
+      final endpoint =
+          'tv_list.php?mt=&pg=$page&key=${Uri.encodeQueryComponent(key)}'
+          '&sw=${Uri.encodeQueryComponent(sw)}&list_qty=$searchPageSize';
+      final decoded = jsonDecode(await _getApi(endpoint));
+      final rawCount = decoded is List ? decoded.length : 0;
+      if (decoded is List) all.addAll(_parseVideoList(decoded));
+      if (rawCount < _searchFullPage) break;
+    }
+    return all;
+  }
+
   Future<List<VideoItem>> searchVideos(
     String query, {
     String categoryKey = '',
@@ -166,6 +191,8 @@ class ChurchApi {
   }) async {
     final cleaned = VideoSearchUtils.clean(query);
     if (cleaned.isEmpty) return const [];
+    // The full match set is returned on page 1 (see above).
+    if (page > 1) return const [];
 
     // 5.26.190: tv_list.php only honors sw= when key=S000; category keys return
     // the full category ignoring sw=. Always query S000 for global/sermon/worship/praise
@@ -175,14 +202,15 @@ class ChurchApi {
     final isPraiseCat = categoryKey == 'B140';
     final useGlobalSearch = categoryKey.isEmpty || isSermon || isWorship || isPraiseCat;
 
+    bool keep(VideoItem v) {
+      if (isSermon || isWorship) return isSermonCandidate(v);
+      if (isPraiseCat) return SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url);
+      return true;
+    }
+
     final results = <VideoItem>[];
     if (useGlobalSearch) {
-      final globalEndpoint =
-          'tv_list.php?mt=&pg=$page&key=S000'
-          '&sw=${Uri.encodeQueryComponent(cleaned)}&list_qty=50';
-      final rawGlobal = _parseVideoList(
-        jsonDecode(await _getApi(globalEndpoint)) as List? ?? const [],
-      );
+      final rawGlobal = await _searchAllPages('S000', cleaned);
       if (isSermon || isWorship) {
         results.addAll(rawGlobal.where(isSermonCandidate));
       } else if (isPraiseCat) {
@@ -196,12 +224,7 @@ class ChurchApi {
 
     if (categoryKey.isNotEmpty && !isSermon) {
       try {
-        final catEndpoint =
-            'tv_list.php?mt=&pg=$page&key=${Uri.encodeQueryComponent(categoryKey)}'
-            '&sw=${Uri.encodeQueryComponent(cleaned)}&list_qty=100';
-        final rawCat = _parseVideoList(
-          jsonDecode(await _getApi(catEndpoint)) as List? ?? const [],
-        );
+        final rawCat = await _searchAllPages(categoryKey, cleaned);
         results.addAll(
           rawCat.where((v) {
             if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
@@ -215,28 +238,34 @@ class ChurchApi {
     }
 
     final anchor = VideoSearchUtils.anchor(cleaned);
-    if (anchor.isEmpty || anchor == cleaned) {
-      return _dedupeVideos(results);
+    if (anchor.isNotEmpty && anchor != cleaned) {
+      try {
+        final anchorKey = useGlobalSearch ? 'S000' : categoryKey;
+        final rawAnchor = await _searchAllPages(anchorKey, anchor);
+        results.addAll(rawAnchor.where((v) {
+          if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
+          return keep(v);
+        }));
+      } catch (_) {
+        // Anchor lookup is best-effort.
+      }
     }
 
-    try {
-      final anchorKey = useGlobalSearch ? 'S000' : categoryKey;
-      final anchorEndpoint =
-          'tv_list.php?mt=&pg=1&key=${Uri.encodeQueryComponent(anchorKey)}'
-          '&sw=${Uri.encodeQueryComponent(anchor)}&list_qty=50';
-      final rawAnchor = _parseVideoList(
-        jsonDecode(await _getApi(anchorEndpoint)) as List? ?? const [],
-      );
-      final extra = rawAnchor.where((v) {
-        if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
-        if (isSermon || isWorship) return isSermonCandidate(v);
-        if (isPraiseCat) return SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url);
-        return true;
-      });
-      return _dedupeVideos([...results, ...extra]);
-    } catch (_) {
-      return _dedupeVideos(results);
+    return _dedupeSearchResults(results);
+  }
+
+  /// 5.26.195: dedupe by stream URL or seq, newest first.
+  List<VideoItem> _dedupeSearchResults(List<VideoItem> items) {
+    final seenUrls = <String>{};
+    final seenSeqs = <String>{};
+    final out = <VideoItem>[];
+    for (final item in items) {
+      if (item.url.isNotEmpty && !seenUrls.add(item.url)) continue;
+      if (item.seq.isNotEmpty && !seenSeqs.add(item.seq)) continue;
+      out.add(item);
     }
+    out.sort((a, b) => b.date.compareTo(a.date));
+    return List<VideoItem>.unmodifiable(out);
   }
 
   Future<List<String>> fetchSearchTrends() async {

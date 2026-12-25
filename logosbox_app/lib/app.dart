@@ -75,6 +75,10 @@ class _MainShellState extends State<MainShell> {
   static const _deepLink = MethodChannel('logoson/deep-link');
   int _tab = 0;
   final TabScrollToTop _tabScroll = TabScrollToTop();
+  // 5.26.195: one nested Navigator per tab so list/search sub-screens keep the
+  // bottom tab bar and the mini player visible. Full playback stays on the root.
+  final List<GlobalKey<NavigatorState>> _tabNavKeys =
+      List<GlobalKey<NavigatorState>>.generate(4, (_) => GlobalKey<NavigatorState>());
   bool _bypassCoverScreen = false;
 
   @override
@@ -123,13 +127,13 @@ class _MainShellState extends State<MainShell> {
     }
     final screen = route['screen']?.toString();
     if (screen == 'bulletins') {
-      Navigator.of(context).push<void>(
+      _pushInActiveTab(
         MaterialPageRoute<void>(
           builder: (_) => const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
         ),
       );
     } else if (screen == 'news') {
-      Navigator.of(context).push<void>(
+      _pushInActiveTab(
         MaterialPageRoute<void>(
           builder: (_) => const ChurchGuideScreen(section: ChurchGuideSection.news),
         ),
@@ -141,16 +145,27 @@ class _MainShellState extends State<MainShell> {
       _openPlayerRoute();
     } else if (screen == 'notebook') {
       setState(() => _tab = 3);
-      Navigator.of(context).push<void>(
+      _pushInActiveTab(
         MaterialPageRoute<void>(builder: (_) => const NotebookLmScreen()),
       );
     }
   }
 
+  /// 5.26.195: open deep-linked sub-screens inside the active tab's navigator.
+  void _pushInActiveTab(Route<void> route) {
+    final tab = _tab;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final nav = _tabNavKeys[tab].currentState ?? Navigator.of(context);
+      nav.push<void>(route);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   /// Notification tap for the playback session: show the current player, or the
   /// live tab when nothing is loaded (e.g. the process was restarted).
   void _openPlayerRoute() {
-    final navigator = Navigator.of(context);
+    final navigator = Navigator.of(context, rootNavigator: true);
     navigator.popUntil((route) => route.isFirst);
     if (!AppStateScope.of(context).playback.hasSession) {
       setState(() => _tab = 1);
@@ -170,6 +185,13 @@ class _MainShellState extends State<MainShell> {
 
   void _selectTab(int idx) {
     if (_tab == idx) {
+      // 5.26.195: re-tapping a tab that shows a sub-screen returns to its root.
+      final nav = _tabNavKeys[idx].currentState;
+      if (nav != null && nav.canPop()) {
+        HapticFeedback.selectionClick();
+        nav.popUntil((route) => route.isFirst);
+        return;
+      }
       // 5.26.186: re-tapping the active tab scrolls it back to the top.
       _tabScroll.request(idx);
       return;
@@ -233,14 +255,31 @@ class _MainShellState extends State<MainShell> {
       );
     }
 
-    final body = IndexedStack(
+    final roots = <Widget>[
+      const HomeScreen(),
+      const LiveScreen(),
+      const _LibraryTabRoot(),
+      const MoreScreen(),
+    ];
+    final body = _ActiveTabScope(
+      tab: _tab,
+      child: IndexedStack(
       index: _tab,
       children: [
-        const HomeScreen(),
-        const LiveScreen(),
-        LibraryScreen(active: _tab == 2),
-        const MoreScreen(),
+        for (var i = 0; i < roots.length; i++)
+          NavigatorPopHandler<void>(
+            enabled: _tab == i,
+            onPopWithResult: (_) => _tabNavKeys[i].currentState?.maybePop(),
+            child: Navigator(
+              key: _tabNavKeys[i],
+              onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => roots[i],
+              ),
+            ),
+          ),
       ],
+    ),
     );
 
     final Widget shell = isWide
@@ -288,22 +327,14 @@ class _MainShellState extends State<MainShell> {
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
+          color: c.surface,
           border: Border(top: BorderSide(color: c.separator, width: 1)),
         ),
-        child: NavigationBar(
-          height: isCompactCover ? 58 : null,
+        child: _SlidingTabBar(
           selectedIndex: _tab,
-          onDestinationSelected: _selectTab,
-          destinations: _tabs
-              .map(
-                (t) => NavigationDestination(
-                  icon: Icon(t.icon),
-                  selectedIcon: Icon(t.activeIcon),
-                  label: t.label,
-                  tooltip: t.tooltip,
-                ),
-              )
-              .toList(growable: false),
+          height: isCompactCover ? 58 : 68,
+          onSelected: _selectTab,
+          tabs: _tabs,
         ),
       ),
     );
@@ -323,6 +354,103 @@ class _MainShellState extends State<MainShell> {
       ),
       ),
     );
+  }
+}
+
+/// 5.26.195: bottom tab bar with a burgundy pill that slides to the selected
+/// tab (220ms, easeOutCubic) and a subtle selected-icon scale. Keeps the
+/// protected labels and the [NavigationBar] structure used by checks.
+class _SlidingTabBar extends StatelessWidget {
+  const _SlidingTabBar({
+    required this.selectedIndex,
+    required this.height,
+    required this.onSelected,
+    required this.tabs,
+  });
+
+  final int selectedIndex;
+  final double height;
+  final ValueChanged<int> onSelected;
+  final List<({String label, IconData icon, IconData activeIcon, String tooltip})> tabs;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final count = tabs.length;
+    return SizedBox(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            child: AnimatedAlign(
+              key: const ValueKey('tab-sliding-pill'),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment(
+                count <= 1 ? 0 : -1 + 2 * selectedIndex / (count - 1),
+                -0.42,
+              ),
+              child: FractionallySizedBox(
+                widthFactor: 1 / count,
+                child: Center(
+                  child: Container(
+                    width: 60,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: c.softRed,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          NavigationBar(
+            height: height,
+            backgroundColor: Colors.transparent,
+            indicatorColor: Colors.transparent,
+            selectedIndex: selectedIndex,
+            onDestinationSelected: onSelected,
+            destinations: [
+              for (var i = 0; i < count; i++)
+                NavigationDestination(
+                  icon: Icon(tabs[i].icon),
+                  selectedIcon: AnimatedScale(
+                    scale: selectedIndex == i ? 1.08 : 1.0,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(tabs[i].activeIcon),
+                  ),
+                  label: tabs[i].label,
+                  tooltip: tabs[i].tooltip,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 5.26.195: nested tab Navigators build their root route once, so the
+/// library tab reads the active tab from this scope instead of a frozen
+/// constructor argument (recordings reload each time the tab is shown).
+class _ActiveTabScope extends InheritedWidget {
+  const _ActiveTabScope({required this.tab, required super.child});
+  final int tab;
+
+  @override
+  bool updateShouldNotify(_ActiveTabScope oldWidget) => oldWidget.tab != tab;
+}
+
+class _LibraryTabRoot extends StatelessWidget {
+  const _LibraryTabRoot();
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_ActiveTabScope>();
+    return LibraryScreen(active: scope == null || scope.tab == 2);
   }
 }
 

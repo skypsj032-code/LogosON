@@ -1,8 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
+import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
 import 'sanctuary_widgets.dart';
+
+/// 5.26.195: repeating equalizer/pulse motion only while playing, and never in
+/// widget tests (an endless ticker would make pumpAndSettle hang).
+bool _allowRepeatingMotion() {
+  return !WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('TestWidgetsFlutterBinding');
+}
 
 class MiniPlayerDock extends StatefulWidget {
   const MiniPlayerDock({
@@ -19,6 +30,7 @@ class MiniPlayerDock extends StatefulWidget {
 class _MiniPlayerDockState extends State<MiniPlayerDock> {
   double _dragOffset = 0;
   bool _dragging = false;
+  bool _compact = false;
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     setState(() {
@@ -47,6 +59,19 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
     });
   }
 
+  String _statusLine(PlaybackController playback) {
+    final time = formatDurationMs(playback.position.inMilliseconds);
+    if (playback.isLive) {
+      return playback.isPlaying ? '실시간 방송 · 재생 중' : '실시간 방송 · 일시정지';
+    }
+    final label = !playback.isPlaying
+        ? '일시정지'
+        : playback.audioOnly
+            ? '듣기 모드'
+            : '재생 중';
+    return '$label · $time';
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
@@ -55,93 +80,327 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
       child: AnimatedBuilder(
         animation: playback,
         builder: (context, _) {
-    final video = playback.currentVideo;
-    if (video == null) return const SizedBox.shrink();
+          final video = playback.currentVideo;
+          if (video == null) {
+            if (_compact) {
+              // Reset compact mode once the session ends.
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && playback.currentVideo == null && _compact) {
+                  setState(() => _compact = false);
+                }
+              });
+            }
+            return const SizedBox.shrink();
+          }
 
-    final c = context.logos;
-    final compactCover = MediaQuery.sizeOf(context).width <= 360;
-    final artSize = compactCover ? 34.0 : 40.0;
-    final subtitle = playback.isLive
-        ? '실시간 방송'
-        : playback.audioOnly
-            ? '듣기 모드'
-            : '${formatDurationMs(playback.position.inMilliseconds)} 재생 중';
+          final compactCover = MediaQuery.sizeOf(context).width <= 360;
+          final status = _statusLine(playback);
+          final durationMs = playback.duration.inMilliseconds;
+          final progress = playback.isLive || durationMs <= 0
+              ? null
+              : (playback.position.inMilliseconds / durationMs).clamp(0.0, 1.0);
 
-    final fallbackTile = SanctuaryIconTile(
-      icon: playback.isLive
-          ? Icons.sensors_rounded
-          : playback.audioOnly
-              ? Icons.headphones_rounded
-              : Icons.play_circle_fill_rounded,
-      size: artSize,
-    );
-
-    final Widget artwork = video.thumbnail.isNotEmpty
-        ? SizedBox(
-            width: artSize,
-            height: artSize,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(LogosGeometry.iconTileRadius),
-                  child: Image.network(
-                    video.thumbnail,
-                    width: artSize,
-                    height: artSize,
-                    cacheWidth: 160,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => fallbackTile,
+          final Widget content = _compact
+              ? Align(
+                  alignment: Alignment.centerRight,
+                  child: _CompactPill(
+                    key: const ValueKey('mini-player-compact'),
+                    playback: playback,
+                    status: status,
+                    onExpand: () => setState(() => _compact = false),
                   ),
-                ),
-                if (playback.audioOnly)
-                  Positioned(
-                    right: -3,
-                    bottom: -3,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.surface, width: 1.5),
-                      ),
-                      child: const Icon(
-                        Icons.headphones_rounded,
-                        size: 10,
-                        color: Colors.white,
+                )
+              : _ExpandedDock(
+                  key: const ValueKey('mini-player-expanded'),
+                  playback: playback,
+                  status: status,
+                  progress: progress,
+                  compactCover: compactCover,
+                  onOpenPlayer: widget.onOpenPlayer,
+                  onShrink: () => setState(() => _compact = true),
+                );
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+                compactCover ? 8 : 12, 0, compactCover ? 8 : 12, 8),
+            // 5.26.184 (L13): hint that swiping down closes the mini player.
+            child: Semantics(
+              hint: '아래로 밀면 닫혀요',
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onVerticalDragUpdate: _onVerticalDragUpdate,
+                onVerticalDragEnd: (details) =>
+                    _onVerticalDragEnd(details, playback.stop),
+                onVerticalDragCancel: _onVerticalDragCancel,
+                child: AnimatedContainer(
+                  duration:
+                      _dragging ? Duration.zero : const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  transform: Matrix4.translationValues(0, _dragOffset, 0),
+                  child: AnimatedOpacity(
+                    duration: _dragging
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    opacity: (1 - (_dragOffset / 120)).clamp(0.45, 1.0),
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.bottomRight,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        child: content,
                       ),
                     ),
                   ),
-              ],
+                ),
+              ),
             ),
-          )
-        : fallbackTile;
+          );
+        },
+      ),
+    );
+  }
+}
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(compactCover ? 8 : 12, 0, compactCover ? 8 : 12, 8),
-      // 5.26.184 (L13): hint that swiping down closes the mini player.
-      child: Semantics(
-        hint: '아래로 밀면 닫혀요',
-        child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onVerticalDragUpdate: _onVerticalDragUpdate,
-        onVerticalDragEnd: (details) => _onVerticalDragEnd(details, playback.stop),
-        onVerticalDragCancel: _onVerticalDragCancel,
-        child: AnimatedContainer(
-          duration: _dragging ? Duration.zero : const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          transform: Matrix4.translationValues(0, _dragOffset, 0),
-          child: AnimatedOpacity(
-            duration: _dragging ? Duration.zero : const Duration(milliseconds: 180),
-            opacity: (1 - (_dragOffset / 120)).clamp(0.45, 1.0),
-            child: SanctuaryCard(
-              padding: EdgeInsets.symmetric(horizontal: compactCover ? 8 : 12, vertical: 8),
-              radius: 16,
-              onTap: widget.onOpenPlayer,
+/// 16:9 mini preview: live video surface when available, otherwise thumbnail.
+class _MiniPreview extends StatelessWidget {
+  const _MiniPreview({required this.playback, required this.width});
+
+  final PlaybackController playback;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final video = playback.currentVideo;
+    final thumb = video?.thumbnail ?? '';
+    Widget fallback() => ColoredBox(
+          color: c.surfaceMuted,
+          child: Center(
+            child: Icon(
+              playback.isLive
+                  ? Icons.sensors_rounded
+                  : playback.audioOnly
+                      ? Icons.headphones_rounded
+                      : Icons.play_circle_fill_rounded,
+              size: width * 0.32,
+              color: c.accent,
+            ),
+          ),
+        );
+    final Widget base = thumb.isNotEmpty
+        ? Image.network(
+            thumb,
+            cacheWidth: 240,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback(),
+          )
+        : fallback();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: width,
+        height: width * 9 / 16,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            base,
+            if (playback.isPlaying)
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0x99000000)],
+                  ),
+                ),
+              ),
+            if (playback.isPlaying)
+              Positioned(
+                left: 4,
+                bottom: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const _EqualizerBars(color: Colors.white),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Three animated equalizer bars. Animates only while mounted and only when
+/// repeating motion is allowed; otherwise draws static bars.
+class _EqualizerBars extends StatefulWidget {
+  const _EqualizerBars({required this.color});
+  final Color color;
+
+  @override
+  State<_EqualizerBars> createState() => _EqualizerBarsState();
+}
+
+class _EqualizerBarsState extends State<_EqualizerBars>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (_allowRepeatingMotion()) _ctrl.repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  double _h(double t, double phase) {
+    final v = 0.5 + 0.5 * math.sin((t + phase) * 2 * math.pi);
+    return 4 + 8 * v.clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.isAnimating ? _ctrl.value : 0.35;
+        return SizedBox(
+          key: const ValueKey('mini-player-equalizer'),
+          width: 14,
+          height: 12,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final phase in const [0.0, 0.33, 0.66])
+                Container(
+                  width: 3,
+                  height: _h(t, phase),
+                  decoration: BoxDecoration(
+                    color: widget.color,
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PulseDot extends StatefulWidget {
+  const _PulseDot({required this.active, required this.color});
+  final bool active;
+  final Color color;
+
+  @override
+  State<_PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<_PulseDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  void _sync() {
+    final run = widget.active && _allowRepeatingMotion();
+    if (run && !_ctrl.isAnimating) {
+      _ctrl.repeat(reverse: true);
+    } else if (!run && _ctrl.isAnimating) {
+      _ctrl.stop();
+      _ctrl.value = 0;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PulseDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.isAnimating ? _ctrl.value : 0.0;
+        return Container(
+          key: const ValueKey('mini-player-pulse'),
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: widget.color.withValues(alpha: widget.active ? 1 - 0.45 * t : 0.45),
+            shape: BoxShape.circle,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ExpandedDock extends StatelessWidget {
+  const _ExpandedDock({
+    super.key,
+    required this.playback,
+    required this.status,
+    required this.progress,
+    required this.compactCover,
+    required this.onOpenPlayer,
+    required this.onShrink,
+  });
+
+  final PlaybackController playback;
+  final String status;
+  final double? progress;
+  final bool compactCover;
+  final VoidCallback onOpenPlayer;
+  final VoidCallback onShrink;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final video = playback.currentVideo!;
+    return SanctuaryCard(
+      padding: EdgeInsets.zero,
+      radius: 18,
+      onTap: onOpenPlayer,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(compactCover ? 8 : 10, 8, 4, 8),
               child: Row(
                 children: [
-                  artwork,
+                  _MiniPreview(playback: playback, width: compactCover ? 64 : 80),
                   SizedBox(width: compactCover ? 8 : 11),
                   Expanded(
                     child: Column(
@@ -153,27 +412,47 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             fontWeight: FontWeight.w700,
                             color: c.ink,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.0,
-                            color: c.secondary,
-                          ),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            _PulseDot(
+                              active: playback.isPlaying,
+                              color: c.primaryFill,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                status,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: playback.isPlaying ? c.accent : c.secondary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                   IconButton(
+                    key: const ValueKey('mini-player-shrink'),
+                    onPressed: onShrink,
+                    tooltip: '작게 보기',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close_fullscreen_rounded, size: 20, color: c.secondary),
+                  ),
+                  IconButton(
                     onPressed: playback.togglePlayPause,
                     tooltip: playback.isPlaying ? '일시정지' : '재생',
+                    visualDensity: VisualDensity.compact,
                     icon: Icon(
                       playback.isPlaying
                           ? Icons.pause_rounded
@@ -184,17 +463,103 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                   IconButton(
                     onPressed: playback.stop,
                     tooltip: '닫기 (아래로 밀어도 닫혀요)',
+                    visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.close_rounded, size: 20, color: c.tertiary),
                   ),
                 ],
               ),
             ),
-          ),
+            // 5.26.195: 2.5dp real-time progress bar along the bottom edge.
+            SizedBox(
+              key: const ValueKey('mini-player-progress'),
+              height: 2.5,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(color: c.surfaceMuted),
+                  if (progress != null)
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: progress,
+                      child: ColoredBox(color: c.primaryFill),
+                    )
+                  else if (playback.isLive && playback.isPlaying)
+                    ColoredBox(color: c.primaryFill),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      ),
     );
-        },
+  }
+}
+
+class _CompactPill extends StatelessWidget {
+  const _CompactPill({
+    super.key,
+    required this.playback,
+    required this.status,
+    required this.onExpand,
+  });
+
+  final PlaybackController playback;
+  final String status;
+  final VoidCallback onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Semantics(
+      button: true,
+      label: '작게 보기 해제',
+      child: Material(
+        color: c.surface,
+        elevation: 3,
+        shadowColor: Colors.black.withValues(alpha: 0.25),
+        shape: StadiumBorder(side: BorderSide(color: c.cardBorder)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onExpand,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 5, 4, 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _MiniPreview(playback: playback, width: 52),
+                const SizedBox(width: 8),
+                _PulseDot(active: playback.isPlaying, color: c.primaryFill),
+                const SizedBox(width: 5),
+                Text(
+                  playback.isPlaying ? '재생 중' : '일시정지',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+                IconButton(
+                  onPressed: playback.togglePlayPause,
+                  tooltip: playback.isPlaying ? '일시정지' : '재생',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    playback.isPlaying
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    color: c.ink,
+                  ),
+                ),
+                IconButton(
+                  onPressed: playback.stop,
+                  tooltip: '닫기 (아래로 밀어도 닫혀요)',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close_rounded, size: 18, color: c.tertiary),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

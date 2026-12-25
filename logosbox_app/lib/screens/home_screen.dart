@@ -913,12 +913,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildSearchCard(LogosColors c) {
+    // 5.26.195: pill-shaped search entry matching the redesigned search bar.
     return SanctuaryCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      radius: 24,
+      backgroundColor: c.surfaceMuted,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       onTap: () => _push(const VideoSearchScreen()),
       child: Row(
         children: [
-          Icon(Icons.search_rounded, color: c.tertiary, size: 21),
+          Icon(Icons.search_rounded, color: c.primaryFill, size: 21),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

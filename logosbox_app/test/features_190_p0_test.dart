@@ -192,12 +192,12 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('00:00 재생 중'), findsOneWidget);
+      expect(find.text('재생 중 · 00:00'), findsOneWidget);
 
       fakeCtrl.emitPosition(const Duration(seconds: 42));
       await tester.pump();
 
-      expect(find.text('00:42 재생 중'), findsOneWidget);
+      expect(find.text('재생 중 · 00:42'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();

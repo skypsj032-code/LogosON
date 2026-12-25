@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../data/ybs_catalog.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
+import '../widgets/modern_search_bar.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/confirm_dialog.dart';
 import 'playback_launcher.dart';
@@ -109,7 +110,8 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
       setState(() {
         _results = items;
         _ybsResults = ybsItems;
-        _hasMore = items.length >= 25;
+        // 5.26.195: searchVideos returns the full match set on page 1.
+        _hasMore = false;
         _searching = false;
       });
       if (!fromTrend && state.playbackSettings.usageStatsSend && items.isNotEmpty) {
@@ -222,51 +224,16 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _ctrl,
-                                textInputAction: TextInputAction.search,
-                                onSubmitted: (_) => _submit(),
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  hintText: '설교 제목 · 찬양 · 키워드 입력',
-                                  prefixIcon: Icon(
-                                    Icons.search_rounded,
-                                    color: c.tertiary,
-                                  ),
-                                  suffixIcon: _ctrl.text.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: '검색어 지우기',
-                                          onPressed: () {
-                                            _ctrl.clear();
-                                            setState(() {
-                                              _hasSearched = false;
-                                              _results = const [];
-                                              _error = null;
-                                            });
-                                          },
-                                          icon: Icon(
-                                            Icons.close_rounded,
-                                            color: c.tertiary,
-                                          ),
-                                        ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            FilledButton(
-                              onPressed: () => _submit(),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: c.softRed,
-                                foregroundColor: c.accent,
-                                side: BorderSide(color: c.softAccentBorder),
-                              ),
-                              child: const Text('검색'),
-                            ),
-                          ],
+                        ModernSearchBar(
+                          controller: _ctrl,
+                          hintText: '설교 제목 · 찬양 · 키워드 입력',
+                          onSubmit: () => _submit(),
+                          onClear: () => setState(() {
+                            _hasSearched = false;
+                            _results = const [];
+                            _ybsResults = const [];
+                            _error = null;
+                          }),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
@@ -310,41 +277,37 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                 if (ok) await state.clearSearches();
                               },
                             ),
-                            SanctuaryCard(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Column(
-                                children: state.recentSearches
-                                    .map(
-                                      (term) => ListTile(
-                                        dense: true,
-                                        leading: Icon(
-                                          Icons.history_rounded,
-                                          size: 19,
-                                          color: c.tertiary,
-                                        ),
-                                        title: Text(
-                                          term,
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                            color: c.ink,
-                                          ),
-                                        ),
-                                        trailing: IconButton(
-                                          tooltip: '이 검색어 지우기',
-                                          onPressed: () =>
-                                              state.removeSearch(term),
-                                          icon: Icon(
-                                            Icons.close_rounded,
-                                            size: 18,
-                                            color: c.tertiary,
-                                          ),
-                                        ),
-                                        onTap: () => _submit(term, true),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: state.recentSearches
+                                  .map(
+                                    (term) => InputChip(
+                                      avatar: Icon(
+                                        Icons.history_rounded,
+                                        size: 17,
+                                        color: c.tertiary,
                                       ),
-                                    )
-                                    .toList(growable: false),
-                              ),
+                                      label: Text(term),
+                                      labelStyle: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: c.ink,
+                                      ),
+                                      backgroundColor: c.surfaceMuted,
+                                      side: BorderSide(color: c.cardBorder),
+                                      shape: const StadiumBorder(),
+                                      deleteIcon: Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                        color: c.tertiary,
+                                      ),
+                                      deleteButtonTooltipMessage: '이 검색어 지우기',
+                                      onDeleted: () => state.removeSearch(term),
+                                      onPressed: () => _submit(term, true),
+                                    ),
+                                  )
+                                  .toList(growable: false),
                             ),
                             const SizedBox(height: 8),
                           ],
@@ -398,6 +361,18 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                             ),
                           )
                         else ...[
+                          Padding(
+                            key: const ValueKey('search-result-count'),
+                            padding: const EdgeInsets.only(bottom: 10, left: 2),
+                            child: Text(
+                              '검색 결과 ${_results.length + _ybsResults.length}건',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.secondary,
+                              ),
+                            ),
+                          ),
                           ..._results.map(
                             (v) => Padding(
                               padding: const EdgeInsets.only(bottom: 12),
