@@ -9,6 +9,7 @@ import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
 import 'widgets/cover_now_playing.dart';
 import 'widgets/mini_player_dock.dart';
+import 'widgets/whats_new_dialog.dart';
 import 'dart:async';
 
 import 'screens/church_guide_screen.dart';
@@ -84,6 +85,11 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final dialogContext = logosonNavigatorKey.currentContext;
+      if (dialogContext != null) unawaited(maybeShowWhatsNew(dialogContext));
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       AppStateScope.of(context).onPipReturnedToApp =
@@ -357,9 +363,10 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// 5.26.195: bottom tab bar with a burgundy pill that slides to the selected
-/// tab (220ms, easeOutCubic) and a subtle selected-icon scale. Keeps the
-/// protected labels and the [NavigationBar] structure used by checks.
+/// 5.26.199: bottom tab bar. The selected tab uses Material 3's own indicator,
+/// which is always centered behind the icon (the earlier separate pill overlay
+/// that sat off-center and clashed with the tap ripple). Tap splash and
+/// highlight are disabled so no stray circle or shadow appears on press.
 class _SlidingTabBar extends StatelessWidget {
   const _SlidingTabBar({
     required this.selectedIndex,
@@ -379,56 +386,36 @@ class _SlidingTabBar extends StatelessWidget {
     final count = tabs.length;
     return SizedBox(
       height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(
-            child: AnimatedAlign(
-              key: const ValueKey('tab-sliding-pill'),
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment(
-                count <= 1 ? 0 : -1 + 2 * selectedIndex / (count - 1),
-                -0.42,
+      child: Theme(
+        data: Theme.of(context).copyWith(splashFactory: NoSplash.splashFactory),
+        child: NavigationBar(
+        key: const ValueKey('tab-sliding-pill'),
+        height: height,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        elevation: 0,
+        indicatorColor: c.softRed,
+        indicatorShape: const StadiumBorder(),
+        overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+        selectedIndex: selectedIndex,
+        onDestinationSelected: onSelected,
+        destinations: [
+          for (var i = 0; i < count; i++)
+            NavigationDestination(
+              icon: Icon(tabs[i].icon),
+              selectedIcon: AnimatedScale(
+                scale: selectedIndex == i ? 1.08 : 1.0,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: Icon(tabs[i].activeIcon),
               ),
-              child: FractionallySizedBox(
-                widthFactor: 1 / count,
-                child: Center(
-                  child: Container(
-                    width: 60,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: c.softRed,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                ),
-              ),
+              label: tabs[i].label,
+              tooltip: tabs[i].tooltip,
             ),
-          ),
-          NavigationBar(
-            height: height,
-            backgroundColor: Colors.transparent,
-            indicatorColor: Colors.transparent,
-            selectedIndex: selectedIndex,
-            onDestinationSelected: onSelected,
-            destinations: [
-              for (var i = 0; i < count; i++)
-                NavigationDestination(
-                  icon: Icon(tabs[i].icon),
-                  selectedIcon: AnimatedScale(
-                    scale: selectedIndex == i ? 1.08 : 1.0,
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    child: Icon(tabs[i].activeIcon),
-                  ),
-                  label: tabs[i].label,
-                  tooltip: tabs[i].tooltip,
-                ),
-            ],
-          ),
         ],
       ),
+        ),
     );
   }
 }

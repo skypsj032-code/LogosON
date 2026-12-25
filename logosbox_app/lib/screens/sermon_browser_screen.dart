@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../data/church_api.dart';
+import '../services/catalog_cache_service.dart';
 import '../data/models.dart';
 import '../data/sermon_filters.dart';
 import '../data/sermon_topics.dart';
@@ -12,6 +13,7 @@ import '../theme/logos_tokens.dart';
 import '../widgets/modern_search_bar.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
+import 'playlists_screen.dart';
 
 class SermonBrowserScreen extends StatefulWidget {
   const SermonBrowserScreen({
@@ -36,12 +38,15 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
   String _selectedService = '';
   String _selectedYear = '전체';
   String _filterQuery = '';
-  bool _hideChinese = false;
   bool _archiveLoading = false;
   bool _archiveComplete = false;
   int _archiveToken = 0;
 
-  static const _hideChineseKey = 'logoson.sermon_hide_chinese_v1';
+  // 5.26.199: the full archive can hold 5,000+ sermons; build cards in pages so
+  // the list stays responsive.
+  static const int _renderStep = 40;
+  int _visibleLimit = _renderStep;
+  CatalogCacheStats? _cacheStats;
 
   static const _serviceFilters = [
     ('', '전체 예배'),
@@ -53,51 +58,45 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     ('금요철야', '금요철야'),
     ('성회', '성회·세미나'),
     ('새벽', '새벽·특별'),
+    // 5.26.199: dedicated categories for Chinese-speaking and Deaf members.
+    ('중국어', '중국어 예배'),
+    ('수어', '수어 예배'),
   ];
+
+  static const _chineseService = '중국어';
+  static const _signService = '수어';
 
   @override
   void initState() {
     super.initState();
     _selectedTopic = widget.initialTopic;
-    _restoreChinesePref();
+    SermonArchiveDiskCache.revision.addListener(_refreshCacheStats);
+    unawaited(_refreshCacheStats());
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitial());
   }
 
   @override
   void dispose() {
+    SermonArchiveDiskCache.revision.removeListener(_refreshCacheStats);
     _queryCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _restoreChinesePref() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final hide = prefs.getBool(_hideChineseKey) ?? false;
-      if (!mounted || hide == _hideChinese) return;
-      setState(() => _hideChinese = hide);
-    } catch (_) {}
-  }
-
-  Future<void> _toggleChinese() async {
-    setState(() => _hideChinese = !_hideChinese);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_hideChineseKey, _hideChinese);
-    } catch (_) {}
-  }
-
-  /// 5.26.198: loads the rest of the B139 archive in 500-item pages (each
-  /// responds in a few seconds; 1000-item pages could exceed the timeout).
-  /// Pages are fetched 3 at a time, each failed page is retried once, and a
-  /// page that still fails never aborts the remaining pages.
+  /// 5.26.199: the B139 archive (2001~) is loaded progressively in 500-item
+  /// pages with up to [archiveParallel] requests in flight; each page is shown
+  /// the moment it arrives (no waiting for the slowest page of a batch).
+  /// Each failed page is retried once and never aborts the remaining pages.
   ///
   /// The server drops deleted/hidden rows, so a middle page can return fewer
-  /// than [archivePageSize] items while later pages still have videos
-  /// (e.g. pg=3 returned 984 of 1000). Paging therefore stops only on an
-  /// empty page, never on `length < pageSize`.
+  /// than [archivePageSize] items while later pages still have videos. Paging
+  /// therefore stops only after two consecutive empty pages.
+  ///
+  /// A completed archive is persisted on disk. On the next visit/app start the
+  /// saved list is shown immediately and only page 1 is refreshed in the
+  /// background (a full refresh only when the saved copy is older than 7 days).
   static const int archivePageSize = 500;
   static const int archiveMaxPage = 14;
-  static const int archiveParallel = 3;
+  static const int archiveParallel = 5;
 
   Future<List<VideoItem>?> _fetchArchivePage(ChurchApi api, int page) async {
     for (var attempt = 0; attempt < 2; attempt++) {
@@ -115,65 +114,140 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     _loaded.addAll(items.where((v) => seen.add(v.url)));
   }
 
+  static void _mergeIntoApiCache(ChurchApi api, Iterable<VideoItem> items, {bool front = false}) {
+    final cachedUrls = api.sermonArchiveCache.map((e) => e.url).toSet();
+    final fresh = items.where((v) => cachedUrls.add(v.url)).toList();
+    if (front) {
+      api.sermonArchiveCache.insertAll(0, fresh);
+    } else {
+      api.sermonArchiveCache.addAll(fresh);
+    }
+  }
+
   Future<void> _loadArchive() async {
     if (_archiveLoading || _archiveComplete) return;
     final state = AppStateScope.of(context);
     final api = state.api;
     final token = ++_archiveToken;
+
+    // 1) In-memory cache from an earlier visit in this session.
     if (api.sermonArchiveCache.isNotEmpty) {
       _mergeArchive(api.sermonArchiveCache);
-    }
-    if (api.sermonArchiveCacheComplete) {
-      setState(() {
-        _archiveComplete = true;
-        _hasMore = false;
-      });
-      return;
-    }
-    setState(() => _archiveLoading = true);
-    var failed = false;
-    var reachedEnd = false;
-    var emptyRun = 0;
-    for (var start = 1; start <= archiveMaxPage && !reachedEnd; start += archiveParallel) {
-      final pages = <int>[
-        for (var p = start; p < start + archiveParallel && p <= archiveMaxPage; p++)
-          if (!api.sermonArchiveCachedPages.contains(p)) p,
-      ];
-      if (pages.isEmpty) continue;
-      final results = await Future.wait(pages.map((p) => _fetchArchivePage(api, p)));
-      if (!mounted || token != _archiveToken) return;
-      for (var i = 0; i < pages.length; i++) {
-        final batch = results[i];
-        if (batch == null) {
-          failed = true;
-          continue;
-        }
-        if (batch.isEmpty) {
-          // Two consecutive empty pages end the archive (a single empty page
-          // can be a server hiccup, and short pages are NOT the end).
-          emptyRun++;
-          if (emptyRun >= 2 && !failed) {
-            reachedEnd = true;
-            break;
-          }
-          continue;
-        }
-        emptyRun = 0;
-        api.sermonArchiveCachedPages.add(pages[i]);
-        final cachedUrls = api.sermonArchiveCache.map((e) => e.url).toSet();
-        api.sermonArchiveCache.addAll(batch.where((v) => cachedUrls.add(v.url)));
-        _mergeArchive(batch);
+      if (api.sermonArchiveCacheComplete) {
+        setState(() {
+          _archiveComplete = true;
+          _hasMore = false;
+        });
+        return;
       }
-      setState(() {});
+    } else {
+      // 2) Disk cache: show the saved archive right away.
+      final snapshot = await SermonArchiveDiskCache.load();
+      if (!mounted || token != _archiveToken) return;
+      if (snapshot != null && snapshot.items.isNotEmpty) {
+        _mergeIntoApiCache(api, snapshot.items);
+        _mergeArchive(snapshot.items);
+        if (snapshot.complete && !snapshot.isStale) {
+          api.sermonArchiveCacheComplete = true;
+          setState(() {
+            _archiveComplete = true;
+            _hasMore = false;
+          });
+          unawaited(_refreshNewestPage(api, token));
+          return;
+        }
+        setState(() {});
+      }
     }
+
+    // 3) Full progressive load (first run, incomplete or stale cache).
+    await _runFullArchiveLoad(api, token);
+  }
+
+  Future<void> _runFullArchiveLoad(ChurchApi api, int token) async {
+    setState(() => _archiveLoading = true);
+    final results = <int, List<VideoItem>?>{};
+    var nextPage = 1;
+
+    // The archive ends at the first pair of consecutive empty pages, once
+    // every earlier page has answered (responses can arrive out of order).
+    int? endPage() {
+      for (var p = 1; p < archiveMaxPage; p++) {
+        if (!results.containsKey(p)) return null;
+        final a = results[p];
+        if (a == null || a.isNotEmpty) continue;
+        if (!results.containsKey(p + 1)) return null;
+        final b = results[p + 1];
+        if (b != null && b.isEmpty) return p;
+      }
+      return null;
+    }
+
+    var inFlight = 0;
+    var waiters = <Completer<void>>[];
+    void wakeWaiters() {
+      final pending = waiters;
+      waiters = <Completer<void>>[];
+      for (final w in pending) {
+        if (!w.isCompleted) w.complete();
+      }
+    }
+
+    int contiguousDone() {
+      var h = 0;
+      while (results.containsKey(h + 1)) {
+        h++;
+      }
+      return h;
+    }
+
+    Future<void> worker() async {
+      while (true) {
+        if (!mounted || token != _archiveToken) return;
+        final end = endPage();
+        if (end != null || nextPage > archiveMaxPage) return;
+        // Stay at most 2 pages ahead of the last contiguously finished page so
+        // requests are not sent past the end of the archive.
+        if (nextPage > contiguousDone() + 2) {
+          if (inFlight == 0) return;
+          final waiter = Completer<void>();
+          waiters.add(waiter);
+          await waiter.future;
+          continue;
+        }
+        final page = nextPage++;
+        inFlight++;
+        final batch = api.sermonArchiveCachedPages.contains(page)
+            ? const <VideoItem>[] // already merged earlier; treat as seen
+            : await _fetchArchivePage(api, page);
+        if (!mounted || token != _archiveToken) return;
+        if (api.sermonArchiveCachedPages.contains(page) && batch != null && batch.isEmpty) {
+          results[page] = const <VideoItem>[VideoItem(title: '', date: '', url: 'cached')];
+          inFlight--;
+          wakeWaiters();
+          continue;
+        }
+        results[page] = batch;
+        inFlight--;
+        wakeWaiters();
+        if (batch != null && batch.isNotEmpty) {
+          api.sermonArchiveCachedPages.add(page);
+          _mergeIntoApiCache(api, batch);
+          _mergeArchive(batch);
+          setState(() {});
+        }
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < archiveParallel; i++) worker()]);
     if (!mounted || token != _archiveToken) return;
-    if (!failed && !reachedEnd && archiveMaxPage >= 1) {
-      // Loaded every page up to the cap without failures.
-      reachedEnd = api.sermonArchiveCachedPages.length >= archiveMaxPage;
-    }
-    if (reachedEnd && !failed) {
+
+    final failed = results.values.any((b) => b == null);
+    final complete = !failed && (endPage() != null || nextPage > archiveMaxPage);
+    if (complete) {
       _archiveComplete = true;
       api.sermonArchiveCacheComplete = true;
+      unawaited(SermonArchiveDiskCache.save(api.sermonArchiveCache, complete: true));
     }
     setState(() {
       _archiveLoading = false;
@@ -181,9 +255,22 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     });
   }
 
+  /// Background check for brand-new sermons: fetch page 1 only and merge.
+  Future<void> _refreshNewestPage(ChurchApi api, int token) async {
+    final batch = await _fetchArchivePage(api, 1);
+    if (batch == null || batch.isEmpty || !mounted || token != _archiveToken) return;
+    final known = api.sermonArchiveCache.map((e) => e.url).toSet();
+    final fresh = batch.where((v) => !known.contains(v.url)).toList();
+    if (fresh.isEmpty) return;
+    _mergeIntoApiCache(api, fresh, front: true);
+    _mergeArchive(fresh);
+    setState(() {});
+    unawaited(SermonArchiveDiskCache.save(api.sermonArchiveCache, complete: true));
+  }
+
   void _onServiceSelected(String service) {
     setState(() => _selectedService = service);
-    if (service.isNotEmpty) _loadArchive();
+    _loadArchive();
   }
 
   void _onYearSelected(String year) {
@@ -199,6 +286,10 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
       _error = null;
     });
     await _loadNextPage();
+    if (!mounted) return;
+    // 5.26.199: load the whole archive right away (disk cache first) so topic,
+    // year and language categories are complete without extra taps.
+    unawaited(_loadArchive());
   }
 
   Future<void> _loadNextPage() async {
@@ -277,16 +368,127 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     }
   }
 
+
+  Future<void> _refreshCacheStats() async {
+    final stats = await SermonArchiveDiskCache.stats();
+    if (!mounted) return;
+    setState(() => _cacheStats = stats);
+  }
+
+  Future<void> _recacheArchive() async {
+    final api = AppStateScope.of(context).api;
+    _archiveToken++;
+    api.sermonArchiveCache.clear();
+    api.sermonArchiveCachedPages.clear();
+    api.sermonArchiveCacheComplete = false;
+    _archiveComplete = false;
+    _archiveLoading = false;
+    await _loadArchive();
+  }
+
+  Future<void> _clearArchiveCache() async {
+    await SermonArchiveDiskCache.clear();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('저장한 예배 목록 캐시를 지웠어요.')));
+  }
+
+  Widget _buildCacheStatus(LogosColors c) {
+    final stats = _cacheStats;
+    final cached = stats != null && stats.complete && stats.count > 0;
+    final count = CatalogCacheStats.formatCount(_loaded.length);
+    final Widget content;
+    if (_archiveLoading) {
+      content = Row(
+        key: const ValueKey('sermon-cache-progress'),
+        children: [
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '예배 목록 자동 캐싱 중… $count편 / 약 1~2 MB',
+              style: TextStyle(fontSize: 12.5, color: c.secondary),
+            ),
+          ),
+        ],
+      );
+    } else if (cached) {
+      content = Row(
+        key: const ValueKey('sermon-cache-done'),
+        children: [
+          Icon(Icons.offline_pin_rounded, size: 16, color: c.accent),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '전체 목록 캐시됨 · ${CatalogCacheStats.formatCount(stats.count)}편 (${stats.megabytes} MB)',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.secondary),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('sermon-cache-refresh'),
+            tooltip: '전체 목록 새로 받기',
+            visualDensity: VisualDensity.compact,
+            onPressed: _recacheArchive,
+            icon: Icon(Icons.refresh_rounded, size: 18, color: c.tertiary),
+          ),
+          IconButton(
+            key: const ValueKey('sermon-cache-clear'),
+            tooltip: '캐시 지우기',
+            visualDensity: VisualDensity.compact,
+            onPressed: _clearArchiveCache,
+            icon: Icon(Icons.delete_outline_rounded, size: 18, color: c.tertiary),
+          ),
+        ],
+      );
+    } else {
+      content = Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('sermon-cache-start'),
+          onPressed: _recacheArchive,
+          icon: const Icon(Icons.download_for_offline_outlined, size: 18),
+          label: const Text('전체 예배 목록 한 번에 저장하기 (약 1~2 MB)'),
+        ),
+      );
+    }
+    return Padding(padding: const EdgeInsets.only(top: 8), child: content);
+  }
+
+  /// Suggested new-playlist name from the active filters, e.g. `성령`, `2016 예배`.
+  String get _playlistSuggestion {
+    final parts = <String>[];
+    if (_selectedTopic.isNotEmpty) parts.add(_selectedTopic);
+    for (final f in _serviceFilters) {
+      if (f.$1.isNotEmpty && f.$1 == _selectedService) parts.add(f.$2);
+    }
+    if (_selectedYear != '전체') parts.add('$_selectedYear 예배');
+    if (_filterQuery.isNotEmpty) parts.add(_filterQuery);
+    return parts.isEmpty ? '예배 다시보기' : parts.join(' ');
+  }
+
   List<VideoItem> get _filtered {
     return _loaded.where((v) {
       if (SermonTopics.isPraise(v)) return false;
       if (_selectedTopic.isNotEmpty) {
         if (!SermonTopics.matches(_selectedTopic, v.title)) return false;
       }
-      if (_hideChinese && SermonFilters.isChineseSermon(v)) return false;
-      if (_selectedService.isNotEmpty &&
-          !SermonFilters.matchesService(_selectedService, v)) {
-        return false;
+      // 5.26.199: Chinese / sign-language sermons live only in their own
+      // categories; every other view shows the general sermons only.
+      if (_selectedService == _chineseService) {
+        if (!SermonFilters.isChineseSermon(v)) return false;
+      } else if (_selectedService == _signService) {
+        if (!SermonFilters.isSignLanguageSermon(v)) return false;
+      } else {
+        if (SermonFilters.isSpecialAudienceSermon(v)) return false;
+        if (_selectedService.isNotEmpty &&
+            !SermonFilters.matchesService(_selectedService, v)) {
+          return false;
+        }
       }
       if (_selectedYear != '전체' && !v.date.startsWith(_selectedYear)) {
         return false;
@@ -361,15 +563,6 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                               Padding(
                                 padding: const EdgeInsets.only(right: 6),
                                 child: SanctuaryFilterChip(
-                                  key: const ValueKey('sermon-hide-chinese'),
-                                  label: '중국어 설교 숨기기',
-                                  selected: _hideChinese,
-                                  onTap: _toggleChinese,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: SanctuaryFilterChip(
                                   label: '전체 주제',
                                   selected: _selectedTopic.isEmpty,
                                   onTap: () =>
@@ -392,20 +585,6 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                             ],
                           ),
                         ),
-                        if (_selectedTopic.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: () => launchUrl(
-                                Uri.parse(SermonTopics.publisherUrl(_selectedTopic)),
-                                mode: LaunchMode.externalApplication,
-                              ),
-                              icon: const Icon(Icons.menu_book_rounded, size: 18),
-                              label: Text('연세말씀사에서 ‘$_selectedTopic’ 보기'),
-                            ),
-                          ),
-                        ],
                         if (_years.length > 1) ...[
                           const SizedBox(height: 8),
                           SizedBox(
@@ -424,6 +603,28 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                     ),
                                   )
                                   .toList(growable: false),
+                            ),
+                          ),
+                        ],
+                        _buildCacheStatus(c),
+                        if (items.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('sermon-add-all-to-playlist'),
+                              onPressed: () => showAddVideosToPlaylistSheet(
+                                context,
+                                items,
+                                suggestedName: _playlistSuggestion,
+                              ),
+                              icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                              label: Text('이 목록 전체 재생목록에 추가 (${items.length}개)'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                visualDensity: VisualDensity.compact,
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                              ),
                             ),
                           ),
                         ],
@@ -478,11 +679,14 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                             ),
                           )
                         else
-                          ...items.map(
+                          ...items.take(_visibleLimit).map(
                             (v) => Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: VideoPosterCard(
                                 video: v,
+                                slimActions: true,
+                                onAddToPlaylist: () =>
+                                    showAddToPlaylistSheet(context, v),
                                 resume: state.resumeFor(v),
                                 onPlay: () => openPlaybackScreen(context, v, playlist: items),
                                 onListen: () => openPlaybackScreen(
@@ -494,7 +698,13 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                               ),
                             ),
                           ),
-                        if (_loading && items.isEmpty && _error == null)
+                                                if (items.length > _visibleLimit)
+                          OutlinedButton(
+                            key: const ValueKey('sermon-show-more-loaded'),
+                            onPressed: () => setState(() => _visibleLimit += _renderStep),
+                            child: Text('예배 영상 더 보기 (${items.length - _visibleLimit}편 남음)'),
+                          )
+                        else if (_loading && items.isEmpty && _error == null)
                           // 5.26.186: skeleton cards during the initial load.
                           const SanctuaryVideoListSkeleton(count: 4)
                         else if (_loading || _archiveLoading)

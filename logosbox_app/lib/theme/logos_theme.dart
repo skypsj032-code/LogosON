@@ -155,6 +155,9 @@ abstract final class LogosTheme {
         elevation: 0,
         height: 68,
         indicatorColor: colors.softRed,
+        // 5.26.199: no tap ripple/highlight circle on the bottom tabs.
+        overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
+        indicatorShape: const StadiumBorder(),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(

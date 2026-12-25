@@ -219,7 +219,7 @@ void main() {
     await tester.pumpWidget(_app(s, const SermonBrowserScreen()));
     await tester.pumpAndSettle();
 
-    for (final label in ['전체 예배', '주일 4부', '전체 주제', '중국어 설교 숨기기', '2026', '2020', '2019', '2001']) {
+    for (final label in ['전체 예배', '주일 4부', '전체 주제', '중국어 예배', '수어 예배', '2026', '2020', '2019', '2001']) {
       final chip = find.widgetWithText(SanctuaryFilterChip, label, skipOffstage: false);
       await _revealChip(tester, chip);
       expect(chip, findsOneWidget, reason: label);
@@ -244,10 +244,9 @@ void main() {
     await tester.pumpWidget(_app(s, const SermonBrowserScreen()));
     await tester.pumpAndSettle();
 
-    // Chinese visible by default, hidden after toggle.
-    expect(find.text(_chn.title), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('sermon-hide-chinese')));
-    await tester.pumpAndSettle();
+    // 5.26.199: Chinese / sign-language sermons are kept out of the general list
+    // and collected under their own categories.
+    expect(find.byKey(const ValueKey('sermon-hide-chinese')), findsNothing);
     expect(find.text(_chn.title), findsNothing);
     expect(find.text(_sun4.title), findsWidgets);
 
@@ -284,7 +283,8 @@ void main() {
     addTearDown(s.dispose);
     await tester.pumpWidget(_app(s, const SermonBrowserScreen()));
     await tester.pumpAndSettle();
-    expect(find.text(_old2019.title), findsNothing);
+    // 5.26.199: the archive loads automatically on open, so 2019 is already listed.
+    expect(find.text(_old2019.title), findsOneWidget);
     final chip = find.widgetWithText(SanctuaryFilterChip, '2019', skipOffstage: false);
     await _revealChip(tester, chip);
     await tester.tap(chip);

@@ -47,6 +47,21 @@ abstract final class SermonFilters {
     return false;
   }
 
+  static final RegExp _signFile = RegExp(r'sign', caseSensitive: false);
+  static final RegExp _signTag = RegExp(r'수어|수화통역|수화 ?예배|수화 ?설교|농아|농인');
+
+  /// 5.26.199: sign-language (수어) sermon — file names carry `sign`
+  /// (e.g. se20260719-sign.mp4, w-sign), titles may say 수어/수화/농인.
+  static bool isSignLanguageSermon(VideoItem v) {
+    if (_signFile.hasMatch(streamFileName(v.url))) return true;
+    return _signTag.hasMatch('${v.title} ${v.category}');
+  }
+
+  /// Chinese or sign-language sermon: kept out of the general lists and shown
+  /// only under the dedicated `중국어 예배` / `수어 예배` categories.
+  static bool isSpecialAudienceSermon(VideoItem v) =>
+      isChineseSermon(v) || isSignLanguageSermon(v);
+
   static String _compact(String s) => s.replaceAll(RegExp(r'\s+'), '');
 
   /// Service code from the stream file name, or '' when unknown.

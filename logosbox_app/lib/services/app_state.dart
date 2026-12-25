@@ -434,6 +434,30 @@ class AppState extends ChangeNotifier {
   }
 
   /// 5.26.184 (L6): put a removed video back at its original position (undo).
+  /// 5.26.199: appends every video not already in the playlist. Returns the
+  /// number of newly added videos.
+  Future<int> addVideosToPlaylist(String playlistId, List<VideoItem> videos) async {
+    final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
+    if (idx < 0) return 0;
+    final target = _userPlaylists[idx];
+    final merged = List<VideoItem>.from(target.videos);
+    var added = 0;
+    for (final v in videos) {
+      final exists = merged.any((e) =>
+          e.resumeKey == v.resumeKey || (e.url.isNotEmpty && e.url == v.url));
+      if (exists) continue;
+      merged.add(v);
+      added++;
+    }
+    if (added == 0) return 0;
+    final updated = List<UserPlaylist>.from(_userPlaylists);
+    updated[idx] = target.copyWith(videos: List<VideoItem>.unmodifiable(merged));
+    _userPlaylists = updated;
+    await store.saveUserPlaylists(_userPlaylists);
+    notifyListeners();
+    return added;
+  }
+
   Future<void> restoreVideoToPlaylist(String playlistId, VideoItem video, int index) async {
     final idx = _userPlaylists.indexWhere((p) => p.id == playlistId);
     if (idx < 0) return;

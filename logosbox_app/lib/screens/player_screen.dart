@@ -323,6 +323,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                   ],
                 ),
+                if (playback.playlist.length > 1)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                      Tooltip(
+                        message: playback.playlistShuffled ? '셔플 끄기' : '셔플 재생',
+                        child: InkWell(
+                          key: const ValueKey('player-shuffle-toggle'),
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () =>
+                              playback.setPlaylistShuffled(!playback.playlistShuffled),
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Icon(
+                              Icons.shuffle_rounded,
+                              size: 20,
+                              color: playback.playlistShuffled ? c.accent : c.tertiary,
+                            ),
+                          ),
+                        ),
+                      ),
+                        const SizedBox(width: 4),
+                        Text(
+                          playback.playlistShuffled ? '셔플 켜짐' : '셔플 재생',
+                          style: TextStyle(fontSize: 12.5, color: c.secondary),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 if (related.isEmpty && _loadingFallback)
                   Padding(

@@ -513,6 +513,7 @@ class VideoPosterCard extends StatelessWidget {
     this.onAddToPlaylist,
     this.resume,
     this.compact = false,
+    this.slimActions = false,
   });
 
   final VideoItem video;
@@ -523,6 +524,34 @@ class VideoPosterCard extends StatelessWidget {
   final VoidCallback? onAddToPlaylist;
   final ResumeRecord? resume;
   final bool compact;
+
+  /// 5.26.199: 예배 다시보기 uses a slim row of icon-only buttons
+  /// (듣기 모드 · 재생목록에 추가 · 저장) instead of large text pills.
+  final bool slimActions;
+
+  Widget _slimIcon(
+    LogosColors c, {
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 21),
+      style: IconButton.styleFrom(
+        foregroundColor: c.ink,
+        backgroundColor: c.surfaceMuted,
+        minimumSize: const Size(42, 42),
+        fixedSize: const Size(42, 42),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: const CircleBorder(),
+      ),
+    );
+  }
 
   Widget _tonePill(
     LogosColors c, {
@@ -749,7 +778,39 @@ class VideoPosterCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                if (onListen != null) ...[
+                if (onListen != null && slimActions) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    key: const ValueKey('card-slim-actions'),
+                    children: [
+                      _slimIcon(
+                        c,
+                        key: const ValueKey('card-listen-button'),
+                        icon: Icons.headphones_rounded,
+                        tooltip: '듣기 모드',
+                        onPressed: onListen!,
+                      ),
+                      if (onAddToPlaylist != null) ...[
+                        const SizedBox(width: 8),
+                        _slimIcon(
+                          c,
+                          key: const ValueKey('card-playlist-button'),
+                          icon: Icons.playlist_add_rounded,
+                          tooltip: '재생목록에 추가',
+                          onPressed: onAddToPlaylist!,
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      _slimIcon(
+                        c,
+                        key: const ValueKey('card-save-button'),
+                        icon: Icons.download_rounded,
+                        tooltip: '저장',
+                        onPressed: () => _showCardSaveSheet(context),
+                      ),
+                    ],
+                  ),
+                ] else if (onListen != null) ...[
                   // 5.26.182: tap card = play; bottom row is 듣기 모드 + 저장.
                   const SizedBox(height: 10),
                   Row(

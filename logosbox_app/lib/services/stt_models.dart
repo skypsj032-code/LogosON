@@ -9,6 +9,7 @@ enum SttProviderId {
   assemblyai('assemblyai'),
   elevenlabs('elevenlabs'),
   clova('clova'),
+  rtzrVito('rtzr_vito'),
   customOpenai('custom_openai');
 
   const SttProviderId(this.wireId);
@@ -145,6 +146,17 @@ class SttProviderPresets {
       requiresCustomUrl: true,
       customUrlLabel: 'Clova Invoke URL',
       customUrlHint: 'https://clovaspeech-gw.ncloud.com/external/v1/...',
+    ),
+    SttProviderPreset(
+      id: SttProviderId.rtzrVito,
+      displayName: 'RTZR VITO (sommers)',
+      shortName: 'RTZR VITO',
+      description: '리턴제로 VITO 한국어 음성 인식. Client ID와 Client Secret을 입력하면 sommers 모델로 받아써요.',
+      defaultModel: 'sommers',
+      models: ['sommers', 'whisper'],
+      defaultEndpoint: 'https://openapi.vito.ai',
+      keyHint: 'Client ID:Client Secret',
+      maxChunkBytes: 18 * _mb,
     ),
     SttProviderPreset(
       id: SttProviderId.customOpenai,
@@ -512,4 +524,36 @@ class SttTranscript {
 
   static String encodeMap(Map<String, SttTranscript> items) =>
       jsonEncode({for (final e in items.entries) e.key: e.value.toJson()});
+}
+
+/// 5.26.199: RTZR VITO credentials. Users may paste `client_id:client_secret`
+/// (or one per line); otherwise the stored value is treated as the secret only.
+class RtzrVitoCredentials {
+  const RtzrVitoCredentials(this.clientId, this.clientSecret);
+
+  final String clientId;
+  final String clientSecret;
+
+  bool get isComplete => clientId.isNotEmpty && clientSecret.isNotEmpty;
+
+  static RtzrVitoCredentials parse(String raw, {String fallbackId = ''}) {
+    final text = raw.trim();
+    if (text.isEmpty) return RtzrVitoCredentials(fallbackId.trim(), '');
+    for (final sep in [':', '\n', '|']) {
+      final i = text.indexOf(sep);
+      if (i > 0 && i < text.length - sep.length) {
+        return RtzrVitoCredentials(
+          text.substring(0, i).trim(),
+          text.substring(i + sep.length).trim(),
+        );
+      }
+    }
+    return RtzrVitoCredentials(fallbackId.trim(), text);
+  }
+
+  static bool isVitoUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    final host = uri?.host.toLowerCase() ?? '';
+    return host == 'openapi.vito.ai' || host.endsWith('.vito.ai');
+  }
 }

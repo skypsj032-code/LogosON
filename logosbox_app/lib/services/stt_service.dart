@@ -95,7 +95,13 @@ class SttService {
     _checkCancelled(cancelToken);
 
     final preset = settings.preset;
-    final apiKey = (await native.getApiKey(preset.id.wireId))?.trim() ?? '';
+    var apiKey = (await native.getApiKey(preset.id.wireId))?.trim() ?? '';
+    final usesVito = preset.id == SttProviderId.rtzrVito ||
+        (preset.id == SttProviderId.customOpenai &&
+            RtzrVitoCredentials.isVitoUrl(settings.customBaseUrl));
+    if (usesVito) {
+      apiKey = await _resolveVitoCredentials(native, apiKey, preset.id);
+    }
     if (apiKey.isEmpty) {
       throw SttException('${preset.shortName} API 키가 등록되어 있지 않아요. 설정에서 먼저 입력해 주세요.');
     }
@@ -230,7 +236,27 @@ class SttService {
           apiKey: apiKey,
           cancelToken: cancelToken,
         );
+      case SttProviderId.rtzrVito:
+        return _transcribeRtzrVito(
+          bytes: bytes,
+          fileName: fileName,
+          settings: settings,
+          apiKey: apiKey,
+          cancelToken: cancelToken,
+          onPoll: onPoll,
+        );
       case SttProviderId.customOpenai:
+        // 5.26.199: VITO is not OpenAI-compatible; route it to the VITO API.
+        if (RtzrVitoCredentials.isVitoUrl(settings.customBaseUrl)) {
+          return _transcribeRtzrVito(
+            bytes: bytes,
+            fileName: fileName,
+            settings: settings,
+            apiKey: apiKey,
+            cancelToken: cancelToken,
+            onPoll: onPoll,
+          );
+        }
         final endpoint = SttProviderPresets.normalizeOpenAiEndpoint(settings.customBaseUrl);
         return _transcribeOpenAiCompatible(
           endpoint: endpoint,
@@ -281,6 +307,131 @@ class SttService {
           cancelToken: cancelToken,
         );
     }
+  }
+
+  /// Builds `client_id:client_secret` for VITO from the provider key and the
+  /// dedicated `rtzr_vito_id` / `rtzr_vito_secret` entries when present.
+  Future<String> _resolveVitoCredentials(
+    SttNativeAdapter native,
+    String primary,
+    SttProviderId provider,
+  ) async {
+    final parsed = RtzrVitoCredentials.parse(primary);
+    if (parsed.isComplete) return '${parsed.clientId}:${parsed.clientSecret}';
+    final id = (await native.getApiKey('rtzr_vito_id'))?.trim() ?? '';
+    final secret = (await native.getApiKey('rtzr_vito_secret'))?.trim() ?? '';
+    if (id.isNotEmpty && secret.isNotEmpty) return '$id:$secret';
+    if (provider != SttProviderId.rtzrVito) {
+      final vito = (await native.getApiKey('rtzr_vito'))?.trim() ?? '';
+      final v = RtzrVitoCredentials.parse(vito);
+      if (v.isComplete) return '${v.clientId}:${v.clientSecret}';
+    }
+    if (parsed.clientSecret.isNotEmpty && id.isNotEmpty) return '$id:${parsed.clientSecret}';
+    return primary;
+  }
+
+  String? _vitoToken;
+  int _vitoTokenExpireAt = 0;
+
+  Future<String> _transcribeRtzrVito({
+    required Uint8List bytes,
+    required String fileName,
+    required SttSettings settings,
+    required String apiKey,
+    SttCancelToken? cancelToken,
+    void Function(int pollAttempt)? onPoll,
+  }) async {
+    final creds = RtzrVitoCredentials.parse(apiKey);
+    if (!creds.isComplete) {
+      throw const SttException(
+        'RTZR VITO는 Client ID와 Client Secret이 모두 필요해요. 설정에서 ‘Client ID:Client Secret’ 형식으로 입력해 주세요.',
+      );
+    }
+    const base = 'https://openapi.vito.ai';
+    final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    var token = _vitoToken ?? '';
+    if (token.isEmpty || _vitoTokenExpireAt - 60 <= nowSec) {
+      final auth = await _client.post(
+        Uri.parse('$base/v1/authenticate'),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: {
+          'client_id': creds.clientId,
+          'client_secret': creds.clientSecret,
+        },
+      );
+      _checkCancelled(cancelToken);
+      if (auth.statusCode < 200 || auth.statusCode >= 300) {
+        throw SttException(
+          'RTZR VITO 인증에 실패했어요 (HTTP ${auth.statusCode}). Client ID와 Client Secret을 확인해 주세요.',
+          statusCode: auth.statusCode,
+        );
+      }
+      final authJson = _decodeJsonMap(auth.body);
+      token = (authJson['access_token'] as String?) ?? '';
+      if (token.isEmpty) {
+        throw const SttException('RTZR VITO 인증 토큰을 받지 못했어요.');
+      }
+      _vitoToken = token;
+      _vitoTokenExpireAt = (authJson['expire_at'] as num?)?.toInt() ?? (nowSec + 3600);
+    }
+
+    final model = settings.effectiveModel.toLowerCase().contains('whisper') ? 'whisper' : 'sommers';
+    final lang = settings.effectiveLanguage.toLowerCase();
+    final config = <String, dynamic>{
+      'model_name': model,
+      'use_diarization': false,
+      'domain': 'GENERAL',
+    };
+    if (lang == 'ko' || lang == 'ja') {
+      config['language'] = lang;
+    } else if (model == 'whisper') {
+      config['language'] = 'detect';
+    }
+
+    final req = http.MultipartRequest('POST', Uri.parse('$base/v1/transcribe'))
+      ..headers['Authorization'] = 'Bearer $token'
+      ..fields['config'] = jsonEncode(config)
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+    final submit = await _sendMultipart(req, creds.clientSecret, cancelToken);
+    final jobId = (_decodeJsonMap(submit.body)['id'] as String?) ?? '';
+    if (jobId.isEmpty) {
+      throw const SttException('RTZR VITO 변환 작업 ID를 받지 못했어요.');
+    }
+
+    final pollUri = Uri.parse('$base/v1/transcribe/${Uri.encodeComponent(jobId)}');
+    for (var attempt = 1; attempt <= assemblyMaxPolls; attempt++) {
+      _checkCancelled(cancelToken);
+      onPoll?.call(attempt);
+      final poll = await _client.get(pollUri, headers: {'Authorization': 'Bearer $token'});
+      _checkCancelled(cancelToken);
+      _ensureOk(poll, creds.clientSecret);
+      final json = _decodeJsonMap(poll.body);
+      final status = (json['status'] as String?) ?? '';
+      if (status == 'completed') {
+        return parseRtzrVitoResponse(poll.body);
+      }
+      if (status == 'failed') {
+        throw const SttException('RTZR VITO 변환에 실패했어요. 잠시 후 다시 시도해 주세요.');
+      }
+      await Future<void>.delayed(assemblyPollInterval);
+    }
+    throw const SttException('RTZR VITO 변환 시간이 초과되었습니다.');
+  }
+
+  static String parseRtzrVitoResponse(String body) {
+    final map = _decodeJsonMap(body);
+    final results = map['results'];
+    if (results is! Map) return '';
+    final utterances = results['utterances'];
+    if (utterances is! List) return '';
+    final texts = <String>[];
+    for (final u in utterances) {
+      if (u is Map && u['msg'] is String) {
+        final t = (u['msg'] as String).trim();
+        if (t.isNotEmpty) texts.add(t);
+      }
+    }
+    return texts.join(' ').trim();
   }
 
   Future<String> _transcribeOpenAiCompatible({

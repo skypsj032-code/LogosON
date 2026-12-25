@@ -182,18 +182,21 @@ void main() {
       addTearDown(state.dispose);
       await tester.pumpWidget(LogosBoxApp(appState: state));
       await _settle(tester);
-      AnimatedAlign pill() => tester.widget<AnimatedAlign>(find.byKey(const ValueKey('tab-sliding-pill')));
-      expect(pill().alignment, const Alignment(-1, -0.42));
-      expect(pill().duration, const Duration(milliseconds: 220));
+      NavigationBar bar() => tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(find.byType(AnimatedAlign).evaluate().where((e) {
+        final w = e.widget as AnimatedAlign;
+        return w.alignment is Alignment && (w.alignment as Alignment).y == -0.42;
+      }), isEmpty);
+      expect(bar().indicatorColor, isNot(Colors.transparent));
+      expect(bar().overlayColor?.resolve(<WidgetState>{WidgetState.pressed}), Colors.transparent);
 
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('보관함')));
       await _settle(tester);
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 2);
-      expect(pill().alignment, Alignment(-1 + 2 * 2 / 3, -0.42));
+      expect(bar().selectedIndex, 2);
 
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('더보기')));
       await _settle(tester);
-      expect(pill().alignment, const Alignment(1, -0.42));
+      expect(bar().selectedIndex, 3);
     });
   });
 

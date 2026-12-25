@@ -70,7 +70,7 @@ void main() {
 
   group('5.26.189 STT presets & endpoint normalization', () {
     test('catalog contains all 7 Korean presets plus custom OpenAI endpoint', () {
-      expect(SttProviderPresets.all.length, 8);
+      expect(SttProviderPresets.all.length, 9);
       final ids = SttProviderPresets.all.map((p) => p.id).toSet();
       expect(
         ids,

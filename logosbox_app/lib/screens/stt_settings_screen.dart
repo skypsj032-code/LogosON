@@ -97,7 +97,13 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
   }
 
   Future<void> _saveApiKey() async {
-    final raw = _keyController.text.trim();
+    var raw = _keyController.text.trim();
+    if (_settings.providerId == SttProviderId.rtzrVito &&
+        raw.isNotEmpty &&
+        !RtzrVitoCredentials.parse(raw).isComplete) {
+      _snack('RTZR VITO는 ‘Client ID:Client Secret’ 형식으로 입력해 주세요.');
+      return;
+    }
     if (raw.isEmpty) {
       _snack('API 키를 입력해 주세요.');
       return;
@@ -338,6 +344,23 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                     }
                                   },
                                 ),
+                                if (preset.id == SttProviderId.customOpenai &&
+                                    RtzrVitoCredentials.isVitoUrl(_customUrlController.text)) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'RTZR VITO(openapi.vito.ai)는 OpenAI 호환 API가 아니에요. 이 주소는 VITO 전용 방식(인증 → 변환 → 결과 확인)으로 처리돼요. 제공자 목록의 ‘RTZR VITO (sommers)’를 선택하면 더 편해요.',
+                                    key: const ValueKey('stt-vito-custom-hint'),
+                                    style: TextStyle(fontSize: 12.5, color: c.accent, height: 1.4),
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: TextButton(
+                                      key: const ValueKey('stt-vito-switch'),
+                                      onPressed: () => _selectProvider(SttProviderId.rtzrVito),
+                                      child: const Text('RTZR VITO (sommers)로 바꾸기'),
+                                    ),
+                                  ),
+                                ],
                                 if (_previewNormalizedUrl().isNotEmpty) ...[
                                   const SizedBox(height: 6),
                                   Text(
@@ -421,9 +444,13 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                 autocorrect: false,
                                 enableSuggestions: false,
                                 decoration: InputDecoration(
-                                  labelText: keyStatus.hasKey
-                                      ? '새 API 키로 교체'
-                                      : '${preset.shortName} API 키 입력',
+                                  labelText: preset.id == SttProviderId.rtzrVito
+                                      ? (keyStatus.hasKey
+                                          ? '새 Client ID · Client Secret으로 교체'
+                                          : 'Client ID:Client Secret 입력')
+                                      : keyStatus.hasKey
+                                          ? '새 API 키로 교체'
+                                          : '${preset.shortName} API 키 입력',
                                   hintText: preset.keyHint,
                                   border: const OutlineInputBorder(),
                                   isDense: true,

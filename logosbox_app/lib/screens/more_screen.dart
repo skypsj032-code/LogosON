@@ -2,6 +2,8 @@ import 'capture_history.dart';
 import 'live_alarm.dart';
 import 'notebook_lm_screen.dart';
 import 'playlists_screen.dart';
+import '../services/catalog_cache_service.dart';
+import '../widgets/whats_new_dialog.dart';
 import 'settings_screen.dart';
 import 'stt_settings_screen.dart';
 import 'dart:async';
@@ -316,6 +318,14 @@ class _MoreScreenState extends State<MoreScreen> {
                       SanctuaryMenuGroup(
                         children: [
                           SanctuaryMenuRow(
+                          key: const ValueKey('more-whats-new'),
+                          icon: Icons.new_releases_outlined,
+                          title: '업데이트 사항 보기',
+                          subtitle: '로고스온 $kCurrentReleaseVersion 변경 내용',
+                          onTap: () => showWhatsNewDialog(context),
+                        ),
+                          const _ArchiveCacheRow(),
+                          SanctuaryMenuRow(
                             icon: Icons.verified_outlined,
                             title: '로고스온 통합 앱',
                             subtitle: state.appVersion.isNotEmpty
@@ -366,6 +376,59 @@ class _MoreScreenState extends State<MoreScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 5.26.199: 더보기 status for the automatically cached 예배 다시보기 archive.
+class _ArchiveCacheRow extends StatefulWidget {
+  const _ArchiveCacheRow();
+
+  @override
+  State<_ArchiveCacheRow> createState() => _ArchiveCacheRowState();
+}
+
+class _ArchiveCacheRowState extends State<_ArchiveCacheRow> {
+  CatalogCacheStats? _stats;
+
+  @override
+  void initState() {
+    super.initState();
+    SermonArchiveDiskCache.revision.addListener(_load);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    SermonArchiveDiskCache.revision.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final stats = await SermonArchiveDiskCache.stats();
+    if (mounted) setState(() => _stats = stats);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = _stats;
+    final cached = stats != null && stats.count > 0;
+    return SanctuaryMenuRow(
+      key: const ValueKey('more-archive-cache'),
+      icon: Icons.offline_pin_outlined,
+      title: '예배 목록 캐시',
+      subtitle: cached
+          ? '전체 목록 캐시됨 · ${CatalogCacheStats.formatCount(stats.count)}편 (${stats.megabytes} MB)'
+          : '예배 다시보기를 열면 전체 목록을 자동으로 저장해요',
+      onTap: cached
+          ? () async {
+              await SermonArchiveDiskCache.clear();
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(const SnackBar(content: Text('저장한 예배 목록 캐시를 지웠어요.')));
+            }
+          : null,
     );
   }
 }

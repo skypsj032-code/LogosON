@@ -85,9 +85,10 @@ class YouTubeEmbedView(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 ),
             )
-            // Base URL https://www.youtube.com gives the embed a valid Referer/origin.
+            // 5.26.199: YouTube rejects embeds whose Referer is youtube.com itself
+            // (Error 152-4 / 153). Use the app's own HTTPS origin instead.
             web.loadDataWithBaseURL(
-                "https://www.youtube.com",
+                "$APP_ORIGIN/",
                 embedHtml(videoId),
                 "text/html",
                 "UTF-8",
@@ -230,6 +231,9 @@ class YouTubeEmbedView(
     }
 
     companion object {
+        /** 5.26.199: non-YouTube HTTPS origin used as the embed Referer. */
+        const val APP_ORIGIN = "https://app.logoson.player"
+
         private val VIDEO_ID = Regex("^[A-Za-z0-9_-]{6,20}$")
 
         @Volatile
@@ -270,7 +274,7 @@ class YouTubeEmbedView(
             </style>
             </head>
             <body>
-            <iframe src="https://www.youtube.com/embed/$videoId?autoplay=1&amp;playsinline=1&amp;rel=0&amp;modestbranding=1&amp;enablejsapi=1"
+            <iframe src="https://www.youtube.com/embed/$videoId?autoplay=1&amp;playsinline=1&amp;rel=0&amp;modestbranding=1&amp;fs=1&amp;enablejsapi=1&amp;origin=https%3A%2F%2Fapp.logoson.player"
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
               allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
             </body>

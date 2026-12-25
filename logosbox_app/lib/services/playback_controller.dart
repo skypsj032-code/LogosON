@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -117,6 +118,34 @@ class PlaybackController extends ChangeNotifier {
   List<VideoItem> get playlist => List.unmodifiable(_playlist);
   VideoItem? get previousVideo => _isLive ? null : _previousVideo;
   int? get autoplaySeconds => _autoplaySeconds;
+
+  /// 5.26.199: shuffle playback of the current explicit playlist.
+  bool _playlistShuffled = false;
+  List<VideoItem>? _playlistBeforeShuffle;
+  bool get playlistShuffled => _playlistShuffled;
+
+  /// Puts the current video first, then the remaining playlist items in random
+  /// order, so every item plays once before the queue finishes.
+  void setPlaylistShuffled(bool enabled, [Random? random]) {
+    final current = _currentVideo;
+    if (_playlist.isEmpty || current == null) return;
+    if (enabled) {
+      _playlistBeforeShuffle ??= _playlist;
+    }
+    final source = enabled ? _playlist : (_playlistBeforeShuffle ?? _playlist);
+    if (!enabled) _playlistBeforeShuffle = null;
+    final rest = source.where((v) => v.url != current.url).toList();
+    if (enabled) {
+      rest.shuffle(random ?? Random());
+      _playlist = List<VideoItem>.unmodifiable([current, ...rest]);
+    } else {
+      // Restore the original order; continue after the current item.
+      _playlist = List<VideoItem>.unmodifiable(source);
+    }
+    _playlistIndex = 0;
+    _playlistShuffled = enabled;
+    notifyListeners();
+  }
 
   void setFallbackPlaylist(List<VideoItem> items) {
     _fallbackPlaylist = List<VideoItem>.unmodifiable(items);
@@ -546,6 +575,10 @@ class PlaybackController extends ChangeNotifier {
       _previousVideo = null;
     } else if (playlist != null) {
       _playlist = List<VideoItem>.unmodifiable(playlist);
+      if (!fromAutoplay) {
+        _playlistShuffled = false;
+        _playlistBeforeShuffle = null;
+      }
       _playlistIndex = _playlist.indexWhere((item) => item.url == video.url);
       _previousVideo = (fromAutoplay || keepPrevious) ? priorVideo : null;
     } else if (fromAutoplay || keepPrevious) {
