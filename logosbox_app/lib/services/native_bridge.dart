@@ -61,6 +61,46 @@ class NativeBridge {
     return _channel.invokeListMethod<Map<Object?, Object?>>('listRecordings');
   }
 
+  /// 5.26.200: whether 보관함 may read older recordings/videos saved before a reinstall.
+  /// Unknown (non-Android, missing plugin) counts as granted so no banner appears.
+  Future<bool> hasLegacyMediaPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('hasLegacyMediaPermission') ?? true;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return true;
+    }
+  }
+
+  /// 5.26.200: asks for media read permission; resolves after the user answers.
+  Future<bool> requestLegacyMediaPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('requestLegacyMediaPermission') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// 5.26.200: SAF picker for older recordings/videos. Returns how many were added,
+  /// or null when cancelled/unavailable.
+  Future<int?> importSavedMedia({bool folder = false}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      final res = await _channel.invokeMapMethod<String, Object?>('importSavedMedia', {'folder': folder});
+      if (res == null || res['status'] != 'imported') return null;
+      return (res['added'] as num?)?.toInt() ?? 0;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   Future<bool> deleteRecording(String uri) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {

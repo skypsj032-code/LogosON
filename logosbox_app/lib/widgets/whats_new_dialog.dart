@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.199';
+const String kCurrentReleaseVersion = '5.26.200';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.200': [
+    '보관함을 열면 예전 설치 때 저장한 녹음·녹화도 자동으로 불러와요.',
+    '보관함의 새로고침 버튼으로 저장된 녹음·녹화를 다시 확인할 수 있어요.',
+    '불러오기 버튼으로 다른 폴더에 있는 예전 녹음·녹화도 보관함에 담을 수 있어요.',
+  ],
   '5.26.199': [
     '성경대학 강의가 앱 안에서 다시 재생되도록 고쳤어요.',
     'RTZR VITO(sommers) 음성 받아쓰기를 연결했어요.',

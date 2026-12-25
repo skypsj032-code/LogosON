@@ -387,12 +387,12 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: s));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsOneWidget);
-      expect(find.textContaining('업데이트 안내 · 5.26.199'), findsOneWidget);
+      expect(find.textContaining('업데이트 안내 · 5.26.200'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('whats-new-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.199');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.200');
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -403,7 +403,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.199');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.200');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

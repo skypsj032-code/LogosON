@@ -31,6 +31,10 @@ class MainActivity : FlutterActivity() {
     private var pendingTextSave: MethodChannel.Result? = null
     private var pendingTextSaveContent: String? = null
     private var pendingNotificationPermission: MethodChannel.Result? = null
+    // 5.26.200: pending 보관함 legacy media permission / SAF import requests.
+    private var pendingLegacyMediaPermission: MethodChannel.Result? = null
+    private var pendingSavedMediaImport: MethodChannel.Result? = null
+    private var pendingSavedMediaImportFolder = false
 
     private fun extractRoute(intent: Intent?): Map<String, String>? {
         if (intent == null) return null
@@ -67,6 +71,11 @@ class MainActivity : FlutterActivity() {
             pendingNotificationPermission = null
             val granted = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
             reply.success(granted)
+        }
+        if (requestCode == LEGACY_MEDIA_PERM_REQUEST) {
+            val reply = pendingLegacyMediaPermission ?: return
+            pendingLegacyMediaPermission = null
+            reply.success(SavedMedia.hasLegacyMediaPermission(this))
         }
     }
 
@@ -107,6 +116,30 @@ class MainActivity : FlutterActivity() {
                 } ?: throw java.io.IOException("no stream")
                 "saved"
             } catch (_: Exception) { "unavailable" })
+            return
+        }
+        if (requestCode == SAVED_MEDIA_IMPORT_REQUEST) {
+            val reply = pendingSavedMediaImport ?: return
+            pendingSavedMediaImport = null
+            if (resultCode != RESULT_OK || data == null) {
+                reply.success(mapOf("status" to "cancelled", "added" to 0))
+                return
+            }
+            val uris = mutableListOf<android.net.Uri>()
+            val folder = pendingSavedMediaImportFolder
+            pendingSavedMediaImportFolder = false
+            data.data?.let { uris.add(it) }
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { if (it !in uris) uris.add(it) }
+            }
+            val app = applicationContext
+            queries.execute {
+                val added = runCatching {
+                    if (folder && uris.isNotEmpty()) SavedMedia.addImported(app, SavedMedia.treeMedia(app, uris[0]))
+                    else SavedMedia.addImported(app, uris)
+                }.getOrDefault(0)
+                runOnUiThread { reply.success(mapOf("status" to "imported", "added" to added)) }
+            }
             return
         }
         if (requestCode == BACKUP_PICK_REQUEST) {
@@ -681,6 +714,59 @@ class MainActivity : FlutterActivity() {
 
                 "enterPip" -> result.success(enterVideoPip())
 
+                "hasLegacyMediaPermission" -> {
+                    result.success(Build.VERSION.SDK_INT < 29 || SavedMedia.hasLegacyMediaPermission(this))
+                }
+                "requestLegacyMediaPermission" -> {
+                    val needed = SavedMedia.legacyPermissions().filter {
+                        checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (needed.isEmpty() || isFinishing || isDestroyed) {
+                        result.success(SavedMedia.hasLegacyMediaPermission(this))
+                    } else if (pendingLegacyMediaPermission != null) {
+                        result.success(false)
+                    } else {
+                        pendingLegacyMediaPermission = result
+                        try {
+                            requestPermissions(needed.toTypedArray(), LEGACY_MEDIA_PERM_REQUEST)
+                        } catch (_: Exception) {
+                            pendingLegacyMediaPermission = null
+                            result.success(false)
+                        }
+                    }
+                }
+                "importSavedMedia" -> {
+                    val folder = call.argument<Boolean>("folder") == true
+                    if (pendingSavedMediaImport != null || isFinishing || isDestroyed) {
+                        result.success(mapOf("status" to "unavailable", "added" to 0))
+                    } else if (folder) {
+                        try {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                            pendingSavedMediaImport = result
+                            pendingSavedMediaImportFolder = true
+                            startActivityForResult(intent, SAVED_MEDIA_IMPORT_REQUEST)
+                        } catch (_: Exception) {
+                            pendingSavedMediaImport = null
+                            result.success(mapOf("status" to "unavailable", "added" to 0))
+                        }
+                    } else {
+                        try {
+                            pendingSavedMediaImportFolder = false
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("*/*")
+                                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*"))
+                                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                            pendingSavedMediaImport = result
+                            startActivityForResult(intent, SAVED_MEDIA_IMPORT_REQUEST)
+                        } catch (_: Exception) {
+                            pendingSavedMediaImport = null
+                            result.success(mapOf("status" to "unavailable", "added" to 0))
+                        }
+                    }
+                }
                 "listRecordings" -> {
                     val app = applicationContext
                     queries.execute {
@@ -960,5 +1046,7 @@ class MainActivity : FlutterActivity() {
         const val NOTIF_PERM_REQUEST = 5187
         const val TEXT_SAVE_REQUEST = 5189
         const val BACKUP_MAX_BYTES = 4 * 1024 * 1024
+        const val LEGACY_MEDIA_PERM_REQUEST = 5200
+        const val SAVED_MEDIA_IMPORT_REQUEST = 5201
     }
 }

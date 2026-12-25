@@ -71,6 +71,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   List<Map<Object?, Object?>> _downloadQueue = const [];
   Set<String> _cachedSttUris = const {};
   bool _recovering = false;
+  // 5.26.200: null until checked; banner only when media read permission is missing.
+  bool? _legacyPermission;
+  bool _legacyRequesting = false;
 
   @override
   void initState() {
@@ -92,6 +95,61 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     } catch (_) {
       // The list itself shows the load failure; just end the refresh spinner.
     }
+  }
+
+  Future<void> _checkLegacyPermission() async {
+    final granted = await AppStateScope.of(context).nativeBridge.hasLegacyMediaPermission();
+    if (mounted && granted != _legacyPermission) {
+      setState(() => _legacyPermission = granted);
+    }
+  }
+
+  Future<void> _requestLegacyPermission() async {
+    if (_legacyRequesting) return;
+    setState(() => _legacyRequesting = true);
+    final granted = await AppStateScope.of(context).nativeBridge.requestLegacyMediaPermission();
+    if (!mounted) return;
+    setState(() {
+      _legacyRequesting = false;
+      _legacyPermission = granted;
+    });
+    _reload();
+    if (!granted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('권한이 없어 예전 녹음·녹화를 불러오지 못했어요.')));
+    }
+  }
+
+  /// 5.26.200: `새로고침` re-scans the saved folders and imported files.
+  Future<void> _refreshSaved() async {
+    unawaited(_checkLegacyPermission());
+    _reload();
+    final pending = _local;
+    List<Map<Object?, Object?>>? rows;
+    try {
+      rows = pending == null ? null : await pending;
+    } catch (_) {
+      rows = null;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(rows == null ? '저장 파일을 새로고침했어요.' : '저장 파일 ${rows.length}개를 새로고침했어요.'),
+        duration: const Duration(seconds: 2),
+      ));
+  }
+
+  Future<void> _importSaved({bool folder = false}) async {
+    final added = await AppStateScope.of(context).nativeBridge.importSavedMedia(folder: folder);
+    if (!mounted || added == null) return;
+    _reload();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(added > 0 ? '$added개 파일을 보관함에 불러왔어요.' : '새로 불러온 파일이 없어요.'),
+      ));
   }
 
   void _reload() {
@@ -231,7 +289,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _visible) _reload();
+    if (state == AppLifecycleState.resumed && _visible) {
+      _reload();
+      unawaited(_checkLegacyPermission());
+    }
   }
 
   @override
@@ -282,6 +343,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     final kind = row['kind']?.toString();
     return switch (origin) {
       'download' => kind == 'video' ? '받은 영상' : '받은 음성',
+      'imported' => '불러온 파일',
       'edited' => '편집',
       _ => kind == 'video' ? '녹화' : '녹음',
     };
@@ -291,24 +353,38 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     final uri = row['uri']?.toString() ?? '';
     final name = row['name']?.toString() ?? '저장 파일';
     if (uri.isEmpty) return;
+    final imported = row['origin']?.toString() == 'imported';
+    final legacy = row['legacy'] == true || (row['external'] == true && !imported);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('파일 삭제'),
-        content: Text('‘$name’ 파일을 삭제할까요?\n삭제한 파일은 되돌릴 수 없어요.'),
+        title: Text(imported ? '목록에서 빼기' : '파일 삭제'),
+        content: Text(
+          imported
+              ? '‘$name’ 파일을 보관함 목록에서만 뺄까요?\n원래 파일은 기기에 그대로 남아요.'
+              : legacy
+                  ? '‘$name’ 파일은 예전 설치 때 저장된 파일이라 앱에서 지우지 않아요. 필요하면 내 파일 앱에서 삭제해 주세요.'
+                  : '‘$name’ 파일을 삭제할까요?\n삭제한 파일은 되돌릴 수 없어요.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
           FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('삭제')),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || legacy) return;
     final ok = await AppStateScope.of(context).nativeBridge.deleteRecording(uri);
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(ok ? '파일을 삭제했어요.' : '파일을 삭제하지 못했어요.')),
+        SnackBar(
+          content: Text(
+            imported
+                ? (ok ? '보관함 목록에서 뺐어요. 원래 파일은 그대로 있어요.' : '목록에서 빼지 못했어요.')
+                : (ok ? '파일을 삭제했어요.' : '파일을 삭제하지 못했어요.'),
+          ),
+        ),
       );
     if (ok) _reload();
   }
@@ -320,6 +396,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     if (visible && !_visible) {
       _local = state.nativeBridge.listRecordings();
       if (state.capabilities.sdkInt >= 29) {
+        unawaited(_checkLegacyPermission());
         unawaited(_checkRecoverable());
         unawaited(_loadDownloadQueue());
       }
@@ -942,7 +1019,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       : kind == 'audio' || kind == 'video';
                               final matchOrigin = _origin == _OriginFilter.all ||
                                   (_origin == _OriginFilter.download && origin == 'download') ||
-                                  (_origin == _OriginFilter.recording && origin == 'recording') ||
+                                  (_origin == _OriginFilter.recording && (origin == 'recording' || origin == 'imported')) ||
                                   (_origin == _OriginFilter.edited && origin == 'edited');
                               final matchQuery = query.isEmpty || name.contains(query);
                               return matchKind && matchOrigin && matchQuery;
@@ -969,9 +1046,65 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 SanctuarySectionHeader(
                                   title: headerTitle,
                                   compact: true,
-                                  actionLabel: '새로고침',
-                                  onAction: _reload,
                                 ),
+                                if (state.capabilities.sdkInt >= 29)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      alignment: WrapAlignment.end,
+                                      children: [
+                                        TextButton.icon(
+                                          key: const ValueKey('library-saved-refresh'),
+                                          onPressed: _refreshSaved,
+                                          style: TextButton.styleFrom(
+                                            visualDensity: VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                                          ),
+                                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                                          label: const Text('새로고침'),
+                                        ),
+                                        TextButton.icon(
+                                          key: const ValueKey('library-saved-import'),
+                                          onPressed: () => _importSaved(),
+                                          onLongPress: () => _importSaved(folder: true),
+                                          style: TextButton.styleFrom(
+                                            visualDensity: VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                                          ),
+                                          icon: const Icon(Icons.add_rounded, size: 18),
+                                          label: const Text('불러오기'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                if (state.capabilities.sdkInt >= 29 && _legacyPermission == false)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: SanctuaryCard(
+                                      key: const ValueKey('library-legacy-permission-banner'),
+                                      onTap: _legacyRequesting ? null : _requestLegacyPermission,
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.history_rounded, size: 20, color: c.accent),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              '예전 녹음·녹화 불러오기',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: c.ink,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(Icons.chevron_right_rounded, size: 20, color: c.secondary),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 if (result.connectionState != ConnectionState.done)
                                   const Text('저장 파일을 불러오는 중…')
                                 else if (result.hasError)
@@ -1090,7 +1223,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       final uri = Uri.tryParse(row['uri']?.toString() ?? '');
                                       if (uri == null ||
                                           uri.scheme != 'content' ||
-                                          !(uri.authority == 'media' || uri.authority.endsWith('.savedmedia'))) {
+                                          !(uri.authority == 'media' ||
+                                              uri.authority.endsWith('.savedmedia') ||
+                                              row['origin'] == 'imported')) {
                                         return;
                                       }
                                       await state.playback.stop();
