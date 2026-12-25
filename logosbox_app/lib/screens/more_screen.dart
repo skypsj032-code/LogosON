@@ -17,6 +17,7 @@ import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/confirm_dialog.dart';
+import 'bible_college_screen.dart';
 import 'category_browser_screen.dart';
 import 'church_guide_screen.dart';
 import 'home_screen.dart';
@@ -180,6 +181,12 @@ class _MoreScreenState extends State<MoreScreen> {
                             icon: Icons.play_circle_outline_rounded,
                             title: '예배 다시보기',
                             onTap: () => _push(context, const SermonBrowserScreen()),
+                          ),
+                          SanctuaryMenuRow(
+                            icon: Icons.menu_book_rounded,
+                            title: '성경대학',
+                            subtitle: '성경 공부 · 강좌',
+                            onTap: () => _push(context, const BibleCollegeScreen()),
                           ),
                           SanctuaryMenuRow(
                             icon: Icons.music_note_rounded,

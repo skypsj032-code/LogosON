@@ -14,6 +14,7 @@ import '../services/live_engine.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
 import '../widgets/sanctuary_widgets.dart';
+import 'bible_college_screen.dart';
 import 'category_browser_screen.dart';
 import 'live_screen.dart';
 import 'church_guide_screen.dart';
@@ -494,6 +495,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             _quickChip(
               c,
+              Icons.menu_book_rounded,
+              '성경대학',
+              () => _push(const BibleCollegeScreen()),
+            ),
+            _quickChip(
+              c,
               Icons.search_rounded,
               '검색',
               () => _push(const VideoSearchScreen()),
@@ -829,6 +836,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     categoryKey: 'B140',
                   ),
                 ),
+              ),
+              _quickChip(
+                c,
+                Icons.menu_book_rounded,
+                '성경대학',
+                () => _push(const BibleCollegeScreen()),
               ),
               _quickChip(
                 c,
