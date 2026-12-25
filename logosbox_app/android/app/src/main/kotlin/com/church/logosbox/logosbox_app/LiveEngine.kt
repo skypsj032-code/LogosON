@@ -175,6 +175,9 @@ internal class LiveEngine(
             }
             override fun onPlayerError(error: PlaybackException) {
                 if (player !== p) return
+                runCatching {
+                    com.church.recordmod.AppLog.w("LiveEngine", "LIVE_PLAYER_ERROR ${error.errorCodeName} retries=${retries} playWhenReady=${p.playWhenReady}", error)
+                }
                 if (waiting != null) {
                     main.post { if (player === p && waiting != null) close() }
                 } else if (retries < 3 && p.playWhenReady) {
@@ -343,6 +346,7 @@ class LivePlaybackNotice : Service() {
                 return
             }
             runCatching { context.startForegroundService(intent) }.onFailure {
+                runCatching { com.church.recordmod.AppLog.w("LiveNotice", "NOTICE_SHOW startForegroundService failed ${it.javaClass.name}: ${it.message}") }
                 synchronized(lock) {
                     pendingStart = false
                     pendingIntent = null
@@ -368,7 +372,9 @@ class LivePlaybackNotice : Service() {
                 if (r != null) {
                     r.mainHandler.post { r.stopGracefully() }
                 } else {
-                    runCatching { context.stopService(Intent(context, LivePlaybackNotice::class.java)) }
+                    runCatching { context.stopService(Intent(context, LivePlaybackNotice::class.java)) }.onFailure {
+                        runCatching { com.church.recordmod.AppLog.w("LiveNotice", "NOTICE_HIDE stopService failed ${it.javaClass.name}: ${it.message}") }
+                    }
                 }
             }
         }
@@ -424,7 +430,8 @@ class LivePlaybackNotice : Service() {
                 startForeground(ID, notification)
             }
             true
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            runCatching { com.church.recordmod.AppLog.w("LiveNotice", "NOTICE_START_FOREGROUND failed ${e.javaClass.name}: ${e.message}") }
             false
         }
     }
@@ -500,6 +507,7 @@ class LivePlaybackNotice : Service() {
                 stopGracefully()
             }
         } else {
+            runCatching { com.church.recordmod.AppLog.w("LiveNotice", "NOTICE_START_COMMAND startForeground failed; stopping notice") }
             promoteThenStop(startId)
         }
         return START_NOT_STICKY

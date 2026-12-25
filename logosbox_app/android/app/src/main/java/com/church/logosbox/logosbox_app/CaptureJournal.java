@@ -94,6 +94,23 @@ public final class CaptureJournal {
         current.append(data);
     }
 
+    /** 5.26.197: total committed bytes across this session and its rotated parts (progress only). */
+    public synchronized long committedTotalBytes() throws IOException {
+        long total = committedBytes();
+        String prefix = checkpoint.getFileName() + ".";
+        try (java.nio.file.DirectoryStream<Path> files = Files.newDirectoryStream(checkpoint.getParent())) {
+            for (Path file : files) {
+                String name = file.getFileName().toString();
+                if (!name.startsWith(prefix)) continue;
+                String suffix = name.substring(prefix.length());
+                if (!suffix.matches("[1-9][0-9]{0,6}")) continue;
+                try { total += part(Integer.parseInt(suffix)).committedBytes(); }
+                catch (IOException ignored) { }
+            }
+        }
+        return total;
+    }
+
     private void writeCommitted(OutputStream out, byte[] buffer) throws IOException {
         long remaining = committedBytes();
         if (remaining == 0) throw new IOException("No complete segment is available");
@@ -107,9 +124,32 @@ public final class CaptureJournal {
         }
     }
 
+    /** 5.26.197: reports bytes copied so far (throttling is the caller's job). */
+    public interface CopyProgress {
+        void onCopied(long copiedBytes);
+    }
+
     public synchronized void copyCommittedTo(Path output) throws IOException {
+        copyCommittedTo(output, null);
+    }
+
+    public synchronized void copyCommittedTo(Path output, CopyProgress progress) throws IOException {
         boolean created = false;
-        try (OutputStream out = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
+        final long[] copied = {0L};
+        try (OutputStream rawOut = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW);
+             OutputStream out = progress == null ? rawOut : new OutputStream() {
+                 @Override public void write(int b) throws IOException {
+                     rawOut.write(b);
+                     copied[0]++;
+                     try { progress.onCopied(copied[0]); } catch (RuntimeException ignored) { }
+                 }
+                 @Override public void write(byte[] b, int off, int len) throws IOException {
+                     rawOut.write(b, off, len);
+                     copied[0] += len;
+                     try { progress.onCopied(copied[0]); } catch (RuntimeException ignored) { }
+                 }
+                 @Override public void flush() throws IOException { rawOut.flush(); }
+             }) {
             created = true;
             byte[] buffer = new byte[64 * 1024];
             writeCommitted(out, buffer);

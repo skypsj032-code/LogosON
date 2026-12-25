@@ -93,14 +93,17 @@ class WatchLink : WearableListenerService() {
                     queued = LiveCaptureService.command(this,CaptureSource.CHURCH,"start","audio") == "starting"
                     detail = if (queued) "교회 라이브 녹음 요청" else "휴대폰에서 녹음을 시작해 주세요."
                     recordWatchAction(this, "start", detail)
+                    runCatching { com.church.recordmod.AppLog.i("WatchLink", "WATCH_RECORD start queued=${queued}") }
                 } else if (cmd.startsWith("save:") && supported) {
                     queued = LiveCaptureService.watchSave(this,cmd.substring(5).toLongOrNull() ?: 0L)
                     detail = if (queued) "저장 중" else "녹음 상태를 다시 확인해 주세요."
                     recordWatchAction(this, "save", detail)
+                    runCatching { com.church.recordmod.AppLog.i("WatchLink", "WATCH_RECORD save queued=${queued}") }
                 } else if (cmd.startsWith("discard:") && supported) {
                     queued = LiveCaptureService.discard(cmd.substringAfter(':').toLongOrNull() ?: 0L)
                     detail = if (queued) "저장 없이 취소 중" else "현재 녹음 상태를 다시 확인해 주세요."
                     recordWatchAction(this, "discard", detail)
+                    runCatching { com.church.recordmod.AppLog.i("WatchLink", "WATCH_RECORD discard queued=${queued}") }
                 }
                 fun respond(data: Map<*,*>?) {
                     if (answer.task.isComplete) return
@@ -125,7 +128,10 @@ class WatchLink : WearableListenerService() {
                         override fun notImplemented() = respond(null)
                     })
                 }
-            } catch (e: Exception) { answer.trySetException(e) }
+            } catch (e: Exception) {
+                runCatching { com.church.recordmod.AppLog.e("WatchLink", "WATCH_RECORD error ${e.javaClass.name}: ${e.message}", e) }
+                answer.trySetException(e)
+            }
         }
         return answer.task
     }

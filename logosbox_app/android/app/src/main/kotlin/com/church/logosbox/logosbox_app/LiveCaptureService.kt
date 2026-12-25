@@ -65,6 +65,71 @@ open class LiveCaptureService : Service() {
         }
     }
 
+    // 5.26.197: diagnostics in the exportable AppLog. Never logs URLs, keys or tokens.
+    private fun logInfo(message: String) {
+        runCatching { com.church.recordmod.AppLog.i("LiveCapture", message) }
+    }
+
+    private fun describe(error: Throwable): String {
+        val top = error.stackTrace.firstOrNull()?.let { "${it.className}.${it.methodName}:${it.lineNumber}" } ?: "?"
+        val cause = error.cause?.let { " cause=${it.javaClass.name}: ${it.message}" } ?: ""
+        return "${error.javaClass.name}: ${error.message}$cause at $top"
+    }
+
+    private fun logError(where: String, error: Throwable) {
+        runCatching {
+            com.church.recordmod.AppLog.e("LiveCapture", "LIVE_CAPTURE_ERROR where=$where kind=${track.kind} ${describe(error)}", error)
+        }
+    }
+
+    private var lastSavingNoticeAt = 0L
+    private var lastSavingPercent = -1
+    private var lastSavingStage = ""
+
+    /** 5.26.197: saving notification with progress and WITHOUT the "중지하고 저장" action. */
+    private fun updateSavingNotice(source: CaptureSource, stage: String, percent: Int, force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        val pct = percent.coerceIn(0, 100)
+        if (!force && stage == lastSavingStage && pct - lastSavingPercent < 5 && now - lastSavingNoticeAt < 500L) return
+        lastSavingNoticeAt = now
+        lastSavingPercent = pct
+        lastSavingStage = stage
+        val label = if (track === video) "녹화" else "녹음"
+        val text = if (stage.isBlank() || pct <= 0) "잠시만 기다려 주세요${if (stage.isBlank()) "" else " ($stage)"}" else "$stage ($pct%)"
+        runCatching {
+            getSystemService(NotificationManager::class.java)?.notify(track.id, Notification.Builder(this, CHANNEL)
+                .setContentTitle("${source.title} 라이브 $label 저장 중")
+                .setContentText(text)
+                .setOnlyAlertOnce(true)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setOngoing(true)
+                .setProgress(100, pct, pct <= 0)
+                .setContentIntent(openCaptureRoute())
+                .build())
+        }
+    }
+
+    private fun beginSaving(source: CaptureSource) {
+        track.saveStage = "파일 확인 중"
+        track.savePercent = 0
+        lastSavingStage = ""
+        lastSavingPercent = -1
+        updateSavingNotice(source, "파일 확인 중", 0, true)
+    }
+
+    private fun saveWithProgress(source: CaptureSource, journal: CaptureJournal, kind: LiveCaptureFiles.Kind, name: String): android.net.Uri {
+        val startedAt = SystemClock.elapsedRealtime()
+        logInfo("LIVE_CAPTURE_SAVE_START kind=${kind.name} source=${source.id} committed=${track.bytes} gaps=${track.gaps.size}")
+        val uri = LiveCaptureFiles.save(this, journal, kind, name) { stage, percent ->
+            if (track.saveStage != stage) logInfo("LIVE_CAPTURE_SAVE_STAGE kind=${kind.name} stage=$stage percent=$percent")
+            track.saveStage = stage
+            track.savePercent = percent
+            main.post { if (track.state == "saving") updateSavingNotice(source, stage, percent) }
+        }
+        logInfo("LIVE_CAPTURE_SAVE_OK kind=${kind.name} uri=$uri elapsedMs=${SystemClock.elapsedRealtime() - startedAt}")
+        return uri
+    }
+
     private fun releaseCpu() {
         val wifi = networkLock
         networkLock = null
@@ -78,10 +143,14 @@ open class LiveCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val source = CaptureSource.parse(intent?.getStringExtra("source"))
+        logInfo("LIVE_CAPTURE_COMMAND kind=${track.kind} action=${intent?.action} source=${source?.id} state=${track.state} jobActive=${job != null}")
         if (intent?.action == "stop") {
-            if (source == track.activeSource && job != null) {
+            if (source != null && source == track.activeSource && job != null) {
                 stopping = true
                 track.state = "saving"
+                logInfo("LIVE_CAPTURE_STOP_TAP kind=${track.kind} source=${source.id}")
+                // Remove "중지하고 저장" immediately, before the capture loop notices the stop.
+                beginSaving(source)
                 notifyWidget(this)
             }
             if (job == null) stopSelf()
@@ -100,22 +169,31 @@ open class LiveCaptureService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "로고스온 라이브 저장", NotificationManager.IMPORTANCE_LOW))
             startForeground(track.id, notification(source), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            val recover = intent?.action == "recover"
+            val minutes = intent?.getIntExtra("minutes", 0) ?: 0
+            logInfo("LIVE_CAPTURE_START kind=${track.kind} source=${source.id} " +
+                (if (recover || minutes <= 0) "unlimited" else "minutes=$minutes") + " recover=$recover")
+            if (recover) beginSaving(source)
             keepCpuAwake(if (intent?.action == "recover") 1 else intent?.getIntExtra("minutes", 0) ?: 0)
             WatchLink.publish(this, true)
             notifyWidget(this)
             job = thread(name = "logoson-live-${track.kind}") {
                 val result = try {
                     if (intent?.action == "recover") recover(source) else capture(source, kind)
-                } catch (_: NoBroadcast) {
+                } catch (e: NoBroadcast) {
+                    logInfo("LIVE_CAPTURE_NO_BROADCAST kind=${track.kind} ${describe(e)}")
                     "offline"
-                } catch (_: IllegalArgumentException) {
+                } catch (e: IllegalArgumentException) {
+                    logError("capture-unsupported", e)
                     "unsupported"
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    logError(if (intent?.action == "recover") "recover" else "capture", e)
                     if (recoverable(this, source, track.kind) != null) "recoverable" else "failed"
                 }
                 main.post { finish(result) }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logError("start-foreground", e)
             finish("failed")
         }
         return START_NOT_STICKY
@@ -123,6 +201,7 @@ open class LiveCaptureService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android 15 dataSync limit: stop promptly and keep committed parts for recovery.
+        runCatching { com.church.recordmod.AppLog.w("LiveCapture", "LIVE_CAPTURE_ERROR where=onTimeout kind=${track.kind} fgsType=$fgsType state=${track.state} bytes=${track.bytes}") }
         expired = true
         stopping = true
         releaseCpu()
@@ -154,7 +233,10 @@ open class LiveCaptureService : Service() {
             while (rows.length() > 30) rows.remove(0)
             prefs.edit().putString("rows", rows.toString()).apply()
         }
+        logInfo("LIVE_CAPTURE_FINISH kind=${track.kind} result=$result bytes=${track.bytes} gaps=${track.gaps.size}")
         track.bytes = 0L
+        track.saveStage = ""
+        track.savePercent = 0
         track.state = result
         shared.clear()
         WatchLink.publish(this, isBusy())
@@ -191,6 +273,7 @@ open class LiveCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        logInfo("LIVE_CAPTURE_DESTROY kind=${track.kind} state=${track.state} stopping=$stopping")
         stopping = true
         releaseCpu()
         super.onDestroy()
@@ -327,6 +410,7 @@ open class LiveCaptureService : Service() {
                         }
                     }
                     if (wrote) {
+                        if (interrupted != 0L) logInfo("LIVE_CAPTURE_RECONNECTED kind=${track.kind} failures=$failures gapMs=${System.currentTimeMillis() - interrupted} committed=$committed")
                         failures = 0
                         closeGap()
                     }
@@ -341,12 +425,14 @@ open class LiveCaptureService : Service() {
                 } catch (_: NoBroadcast) {
                     if (committed == 0L) throw NoBroadcast()
                     break
-                } catch (_: IOException) {
+                } catch (e: IOException) {
                     if (stopping || currentToken == track.discardToken) break
                     failures++
                     if (interrupted == 0L) {
                         interrupted = System.currentTimeMillis()
                         track.disconnectedAt = interrupted
+                        runCatching { com.church.recordmod.AppLog.w("LiveCapture",
+                            "LIVE_CAPTURE_GAP kind=${track.kind} failures=$failures committed=$committed ${describe(e)}") }
                     }
                     if (failures == 3) runCatching { updateNotice(source, true) }
                     if (committed == 0L && failures >= 4) throw IOException("Live unavailable")
@@ -375,7 +461,9 @@ open class LiveCaptureService : Service() {
                 track.state = "saving"
             }
             closeGap()
-            LiveCaptureFiles.save(this, journal, kind, captureName(source, false, started))
+            main.post { if (track.state == "saving") beginSaving(source) }
+            logInfo("LIVE_CAPTURE_SAVE_INPUT kind=${kind.name} committed=$committed partial=$partial failures=$failures lowSpace=$lowSpace")
+            saveWithProgress(source, journal, kind, captureName(source, false, started))
             journal.clearParts()
             if (lowSpace) return "spaceSaved"
             return if (partial || failures > 0) "partial" else "saved"
@@ -389,7 +477,8 @@ open class LiveCaptureService : Service() {
         val (part, mark) = recoverable(this, source, track.kind) ?: return "empty"
         val kind = if (part.name.startsWith("${source.id}-video-")) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
         val journal = CaptureJournal(part.toPath(), mark.toPath(), LIMIT)
-        LiveCaptureFiles.save(this, journal, kind, captureName(source, true))
+        main.post { if (track.state == "saving") beginSaving(source) }
+        saveWithProgress(source, journal, kind, captureName(source, true))
         journal.clearParts()
         return "recovered"
     }
@@ -475,6 +564,8 @@ open class LiveCaptureService : Service() {
             @Volatile var watchToken = 0L
             @Volatile var discardToken = 0L
             @Volatile var state = "idle"
+            @Volatile var saveStage = ""
+            @Volatile var savePercent = 0
             @Volatile var activeSource: CaptureSource? = null
         }
         private val audio = Track("audio", LiveCaptureService::class.java, ID)
@@ -543,6 +634,8 @@ open class LiveCaptureService : Service() {
             "free" to (context.filesDir.usableSpace - audio.bytes - video.bytes - 128L*1024*1024).coerceAtLeast(0L),
             "combined" to (audio.bytes + video.bytes),
             "gaps" to (if (activeSource == source) gaps.joinToString(", ") else ""),
+            "saveStage" to (if (activeSource == source && state == "saving") saveStage else ""),
+            "savePercent" to (if (activeSource == source && state == "saving") savePercent else 0),
             "disconnectedAt" to (if (activeSource == source && state == "reconnecting") disconnectedAt else 0L),
             "canRecover" to (state !in busy && recoverable(context, source, this.kind) != null),
         ) }
@@ -583,6 +676,8 @@ open class LiveCaptureService : Service() {
                     scheduled = alarmToken != null
                     gaps = emptyList()
                     disconnectedAt = 0L
+                    saveStage = ""
+                    savePercent = 0
                     activeSource = source
                     state = if (command == "recover") "saving" else "starting"
                     val out = try {

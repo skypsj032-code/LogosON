@@ -262,6 +262,13 @@ public final class AppLog {
                             stream.write(recent.getBytes(UTF8));
                             any=true;
                         }
+                        // 5.26.197: recent logcat of this process (native media/player logs).
+                        String logcat=processLogcat();
+                        if(!logcat.isEmpty()){
+                            stream.write("\n--- process logcat (recent) ---\n".getBytes(UTF8));
+                            stream.write(logcat.getBytes(UTF8));
+                            any=true;
+                        }
                         if(!any)stream.write("(기록된 오류가 없어요)\n".getBytes(UTF8));
                     }finally{stream.close();}
                     result=out;
@@ -273,6 +280,52 @@ public final class AppLog {
             final File done=result;final String failed=problem;
             main.post(()->callback.onExport(done,failed));
         });
+    }
+
+    private static final Pattern SECRET=Pattern.compile(
+        "(?i)(authorization|bearer|token|password|passwd|apikey|api[_-]?key|secret|cookie)([^\\s:=]*\\s*[:=]?\\s*)(\\S+)");
+
+    /** 5.26.197: this process's recent logcat, capped at 64 KB, secrets redacted; empty on any failure. */
+    static String processLogcat(){
+        Process process=null;
+        try{
+            process=new ProcessBuilder("logcat","-d","--pid="+android.os.Process.myPid(),"-v","threadtime","-t","600")
+                .redirectErrorStream(true).start();
+            final Process running=process;
+            final java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();
+            Thread reader=new Thread(()->{
+                try(InputStream in=running.getInputStream()){
+                    byte[] chunk=new byte[8192];
+                    int n;
+                    while((n=in.read(chunk))>=0){
+                        synchronized(buffer){
+                            buffer.write(chunk,0,n);
+                            // Keep the newest 64 KB.
+                            if(buffer.size()>2*64*1024){
+                                byte[] all=buffer.toByteArray();
+                                buffer.reset();
+                                buffer.write(all,all.length-64*1024,64*1024);
+                            }
+                        }
+                    }
+                }catch(Exception ignored){}
+            },"LogosAppLogcat");
+            reader.setDaemon(true);
+            reader.start();
+            if(!process.waitFor(1500,java.util.concurrent.TimeUnit.MILLISECONDS)){
+                process.destroy();
+            }
+            reader.join(500);
+            byte[] all;
+            synchronized(buffer){all=buffer.toByteArray();}
+            if(all.length>64*1024)all=java.util.Arrays.copyOfRange(all,all.length-64*1024,all.length);
+            String text=sanitize(new String(all,UTF8));
+            return SECRET.matcher(text).replaceAll("$1$2[redacted]");
+        }catch(Throwable ignored){
+            return "";
+        }finally{
+            if(process!=null)try{process.destroy();}catch(Exception ignored){}
+        }
     }
 
     public static void clear(Context context,Runnable done){

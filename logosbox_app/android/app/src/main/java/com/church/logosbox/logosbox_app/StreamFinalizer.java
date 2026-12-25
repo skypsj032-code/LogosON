@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import android.os.SystemClock;
 
 /**
  * Converts unprotected H264/H265 + AAC MPEG-TS recordings to MP4, or extracts
@@ -94,16 +95,41 @@ public final class StreamFinalizer {
         }
     }
 
+    /** 5.26.197: optional save-progress callback (stage label, 0..100 within this stage). */
+    public interface ProgressListener {
+        void onProgress(String stage, int percent);
+    }
+
+    static void report(ProgressListener progress, String stage, int percent) {
+        if (progress == null) return;
+        try { progress.onProgress(stage, Math.max(0, Math.min(100, percent))); }
+        catch (RuntimeException ignored) { }
+    }
+
+    private static void appLog(char level, String message, Throwable error) {
+        try {
+            if (level == 'E') com.church.recordmod.AppLog.e("StreamFinalizer", message, error);
+            else com.church.recordmod.AppLog.i("StreamFinalizer", message);
+        } catch (Throwable ignored) { }
+    }
+
     public static void remux(File source, File destination, boolean audioOnly)
             throws IOException {
         remux(source,destination,audioOnly,Long.MAX_VALUE);
+    }
+    public static void remux(File source, File destination, boolean audioOnly, ProgressListener progress)
+            throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try{extractor.setDataSource(source.getAbsolutePath());}
+        catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
+        remux(extractor,destination,audioOnly,Long.MAX_VALUE,progress,source.length());
     }
     static void remux(File source, File destination, boolean audioOnly, long limitUs)
             throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         try{extractor.setDataSource(source.getAbsolutePath());}
         catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
-        remux(extractor,destination,audioOnly,limitUs);
+        remux(extractor,destination,audioOnly,limitUs,null,-1L);
     }
     /** Extract directly from a content URI without copying a large video first. */
     public static void remux(Context context,Uri source,File destination,boolean audioOnly)
@@ -111,10 +137,12 @@ public final class StreamFinalizer {
         MediaExtractor extractor=new MediaExtractor();
         try{extractor.setDataSource(context,source,null);}
         catch(Exception error){extractor.release();throw new IOException("원본 미디어를 열지 못했습니다",error);}
-        remux(extractor,destination,audioOnly,Long.MAX_VALUE);
+        remux(extractor,destination,audioOnly,Long.MAX_VALUE,null,-1L);
     }
-    private static void remux(MediaExtractor extractor,File destination,boolean audioOnly,long limitUs)
+    private static void remux(MediaExtractor extractor,File destination,boolean audioOnly,long limitUs,
+            ProgressListener progress,long sourceBytes)
             throws IOException {
+        final long startedAtMs=SystemClock.elapsedRealtime();
         MediaMuxer muxer = null;
         boolean started = false;
         boolean sourceHasAudio=false;
@@ -162,6 +190,9 @@ public final class StreamFinalizer {
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             long[] nominalStep = new long[count];
             boolean[] videoTrack = new boolean[count];
+            // 5.26.197: precomputed once; the per-frame loop must not call getTrackFormat (JNI).
+            boolean[] audioTrack = new boolean[count];
+            long durationUs = -1L;
             PtsTimeline[] timelines = new PtsTimeline[count];
             Arrays.fill(nominalStep, 23000L); // AAC 1024 samples at 44.1/48kHz
             for(int i=0;i<count;i++){
@@ -181,9 +212,21 @@ public final class StreamFinalizer {
                     if(fps>0)nominalStep[i]=1000000L/fps;
                 }
                 videoTrack[i]=trackMime!=null && trackMime.startsWith("video/");
+                audioTrack[i]=trackMime!=null && trackMime.startsWith("audio/");
+                if(fmt.containsKey(MediaFormat.KEY_DURATION)){
+                    try{durationUs=Math.max(durationUs,fmt.getLong(MediaFormat.KEY_DURATION));}catch(Exception ignored){}
+                }
                 timelines[i]=new PtsTimeline(videoTrack[i],nominalStep[i]);
             }
             int samples = 0;
+            int skippedBadAudio = 0;
+            long bytesRead = 0L;
+            long firstSeenPts = Long.MIN_VALUE;
+            int lastPercent = -1;
+            long lastProgressAt = 0L;
+            final String remuxStage = audioOnly ? "녹음 변환 중" : "영상 변환 중";
+            appLog('I', "REMUX_START audioOnly="+audioOnly+" tracks="+count+" sourceBytes="+sourceBytes, null);
+            report(progress, remuxStage, 0);
             long audioFirstPts=-1,audioLastPts=-1,videoFirstPts=-1,videoLastPts=-1;
             while (true) {
                 if(Thread.currentThread().isInterrupted())throw new IOException("음성 준비가 중단되었습니다");
@@ -210,14 +253,26 @@ public final class StreamFinalizer {
                 if(aacTrack[originalTrack]&&adtsMode[originalTrack]<0)
                     adtsMode[originalTrack]=AdtsFrames.isCompleteSequence(buffer,0,size)?1:0;
                 boolean grouped=adtsMode[originalTrack]==1;
-                if(grouped&&!AdtsFrames.isCompleteSequence(buffer,0,size))
-                    throw new IOException("손상된 AAC 프레임이 있어 원본을 보관합니다");
+                // 5.26.197: a truncated/corrupt ADTS packet at an HLS reception-gap
+                // boundary must not abort a multi-hour recording; skip that sample only.
+                if(grouped&&!AdtsFrames.isCompleteSequence(buffer,0,size)){
+                    skippedBadAudio++;
+                    if(!extractor.advance())break;
+                    continue;
+                }
                 if(grouped&&adtsTimes[originalTrack]==null)
                     throw new IOException("AAC 샘플 속도를 알 수 없어 원본을 보관합니다");
                 int offset=0,index=0;
+                boolean badFrame=false;
                 do {
-                    int header=grouped?AdtsFrames.headerLength(buffer,offset):0;
-                    int frame=grouped?AdtsFrames.frameLength(buffer,offset):size;
+                    int header=0,frame=size;
+                    if(grouped){
+                        // Defensive: never index past the sample or advance by <= 0.
+                        if(offset<0||size-offset<7){badFrame=true;break;}
+                        header=AdtsFrames.headerLength(buffer,offset);
+                        frame=AdtsFrames.frameLength(buffer,offset);
+                        if(frame<=header||frame>size-offset){badFrame=true;break;}
+                    }
                     long sourcePts=grouped?adtsTimes[originalTrack].adjust(
                         samplePts+index*adtsTimes[originalTrack].step()):samplePts;
                     long pts=timelines[originalTrack].normalize(sourcePts);
@@ -226,17 +281,30 @@ public final class StreamFinalizer {
                         info.set(offset+header,frame-header,pts,extractor.getSampleFlags() & 1);
                         muxer.writeSampleData(mapped[originalTrack],buffer,info);
                         samples++;
-                        String trackMime=extractor.getTrackFormat(originalTrack).getString(MediaFormat.KEY_MIME);
-                        if(trackMime!=null&&trackMime.startsWith("audio/")){
+                        if(audioTrack[originalTrack]){
                             if(audioFirstPts<0)audioFirstPts=pts;
                             audioLastPts=pts;
-                        }else if(trackMime!=null&&trackMime.startsWith("video/")){
+                        }else if(videoTrack[originalTrack]){
                             if(videoFirstPts<0)videoFirstPts=pts;
                             videoLastPts=pts;
                         }
                     }
                     offset+=frame;index++;
                 }while(offset<size);
+                if(badFrame)skippedBadAudio++;
+                bytesRead+=size;
+                if(progress!=null){
+                    int pct=-1;
+                    if(firstSeenPts==Long.MIN_VALUE&&samplePts>=0)firstSeenPts=samplePts;
+                    if(durationUs>0&&firstSeenPts!=Long.MIN_VALUE&&samplePts>=firstSeenPts)
+                        pct=(int)Math.min(99L,(samplePts-firstSeenPts)*100L/durationUs);
+                    else if(sourceBytes>0)pct=(int)Math.min(99L,bytesRead*100L/sourceBytes);
+                    long now=SystemClock.elapsedRealtime();
+                    if(pct>=0&&(lastPercent<0||pct-lastPercent>=5||now-lastProgressAt>=500L)&&pct!=lastPercent){
+                        lastPercent=pct;lastProgressAt=now;
+                        report(progress,remuxStage,pct);
+                    }
+                }
                 if (!extractor.advance()) break;
             }
             if (samples == 0) throw new IOException("변환할 샘플이 없습니다");
@@ -245,9 +313,17 @@ public final class StreamFinalizer {
             long deltaUs=(audioLastPts>=0&&videoLastPts>=0)?Math.abs(audioLastPts-videoLastPts):-1;
             java.util.logging.Logger.getLogger("ChurchRecorder").info("REC_AV_SYNC remux audioPts="+audioFirstPts+".."+audioLastPts
                 +"us="+audioSpanUs+" videoPts="+videoFirstPts+".."+videoLastPts+"us="+videoSpanUs
-                +" endDeltaUs="+deltaUs+" samples="+samples);
+                +" endDeltaUs="+deltaUs+" samples="+samples+" skippedBadAudio="+skippedBadAudio);
+            appLog('I', "REC_AV_SYNC remux audioOnly="+audioOnly+" audioUs="+audioSpanUs+" videoUs="+videoSpanUs
+                +" endDeltaUs="+deltaUs+" samples="+samples+" skippedBadAudio="+skippedBadAudio
+                +" elapsedMs="+(SystemClock.elapsedRealtime()-startedAtMs), null);
+            report(progress, remuxStage, 100);
         } catch (RuntimeException error) {
+            appLog('E', "REMUX_ERROR runtime", error);
             throw new IOException("MP4/M4A 컨테이너 변환 실패: " + error.getMessage(), error);
+        } catch (IOException error) {
+            appLog('E', "REMUX_ERROR", error);
+            throw error;
         } finally {
             extractor.release();
             if (muxer != null) {

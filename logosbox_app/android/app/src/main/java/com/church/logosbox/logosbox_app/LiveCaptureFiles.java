@@ -39,6 +39,24 @@ public final class LiveCaptureFiles {
      */
     public static Uri save(Context context, CaptureJournal journal, Kind kind,
                            String titleWithoutExtension) throws IOException {
+        return save(context, journal, kind, titleWithoutExtension, null);
+    }
+
+    private static void logStage(String message) {
+        try { com.church.recordmod.AppLog.i("LiveCaptureFiles", message); } catch (Throwable ignored) { }
+    }
+
+    private static void logError(String message, Throwable error) {
+        try { com.church.recordmod.AppLog.e("LiveCaptureFiles", message, error); } catch (Throwable ignored) { }
+    }
+
+    /**
+     * 5.26.197: same as {@link #save(Context, CaptureJournal, Kind, String)} but reports
+     * overall progress: copy 0..30% ("임시 파일 정리 중"), remux 30..85%
+     * ("녹음 변환 중"/"영상 변환 중"), verify+publish 85..100% ("보관함에 저장 중").
+     */
+    public static Uri save(Context context, CaptureJournal journal, Kind kind,
+                           String titleWithoutExtension, StreamFinalizer.ProgressListener progress) throws IOException {
         if (android.os.Build.VERSION.SDK_INT < 29) throw new IOException("Android 10 required");
         if (titleWithoutExtension == null || titleWithoutExtension.trim().isEmpty()
                 || titleWithoutExtension.length() > 120 || titleWithoutExtension.matches(".*[/\\\\\r\n].*")) {
@@ -48,11 +66,43 @@ public final class LiveCaptureFiles {
         File stage = Files.createTempDirectory(cache.toPath(), "live-render-").toFile();
         File snapshot = new File(stage, "input.m2ts");
         File converted = new File(stage, "clip" + kind.extension);
+        final long startedAt = android.os.SystemClock.elapsedRealtime();
+        final String convertStage = kind == Kind.AUDIO ? "녹음 변환 중" : "영상 변환 중";
         try {
-            journal.copyCommittedTo(snapshot.toPath());
-            StreamFinalizer.remux(snapshot, converted, kind == Kind.AUDIO);
+            StreamFinalizer.report(progress, "임시 파일 정리 중", 0);
+            logStage("SAVE_STAGE copy kind=" + kind);
+            final long[] expected = {0L};
+            try {
+                expected[0] = journal.committedTotalBytes();
+            } catch (IOException ignored) { }
+            final long[] lastAt = {0L};
+            final int[] lastPct = {-1};
+            journal.copyCommittedTo(snapshot.toPath(), progress == null ? null : copied -> {
+                if (expected[0] <= 0) return;
+                int pct = (int) Math.min(30L, copied * 30L / expected[0]);
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (pct != lastPct[0] && (lastPct[0] < 0 || pct - lastPct[0] >= 2 || now - lastAt[0] >= 500L)) {
+                    lastPct[0] = pct;
+                    lastAt[0] = now;
+                    StreamFinalizer.report(progress, "임시 파일 정리 중", pct);
+                }
+            });
+            StreamFinalizer.report(progress, convertStage, 30);
+            logStage("SAVE_STAGE remux kind=" + kind + " snapshotBytes=" + snapshot.length());
+            StreamFinalizer.remux(snapshot, converted, kind == Kind.AUDIO, progress == null ? null
+                    : (ignoredStage, pct) -> StreamFinalizer.report(progress, convertStage, 30 + pct * 55 / 100));
+            StreamFinalizer.report(progress, "보관함에 저장 중", 85);
+            logStage("SAVE_STAGE verify kind=" + kind + " convertedBytes=" + converted.length());
             verifyReadable(converted, kind);
-            return publish(context.getContentResolver(), converted, kind, titleWithoutExtension);
+            StreamFinalizer.report(progress, "보관함에 저장 중", 92);
+            logStage("SAVE_STAGE publish kind=" + kind);
+            Uri saved = publish(context.getContentResolver(), converted, kind, titleWithoutExtension);
+            StreamFinalizer.report(progress, "보관함에 저장 중", 100);
+            logStage("SAVE_PUBLISHED kind=" + kind + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt));
+            return saved;
+        } catch (IOException | RuntimeException error) {
+            logError("SAVE_ERROR kind=" + kind + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt), error);
+            throw error;
         } finally {
             converted.delete();
             snapshot.delete();

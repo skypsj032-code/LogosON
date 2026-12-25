@@ -283,6 +283,8 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     final estimate = elapsed >= 30 && combined > 0 && free != null
         ? (free * elapsed / combined / 120).floor() : null;
     final received = bytes > 0 ? '\n수신 ${(bytes / 1048576).toStringAsFixed(1)} MB' : '';
+    final saveStage = row?['saveStage'] as String? ?? '';
+    final savePercent = (row?['savePercent'] as num?)?.toInt() ?? 0;
     final audio = kind == 'audio';
     final title = audio ? '녹음' : '녹화';
     final active = {'starting', 'reconnecting', 'audio', 'video'}.contains(state);
@@ -336,10 +338,14 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
         // 5.26.191: compact summary in the narrow half-width column; the full
         // timestamps stay in the capture history (capture_history.dart).
         if (gaps.isNotEmpty)
-          Text(
-            '수신 불안정 ${gapCount(gaps)}회',
-            textAlign: TextAlign.center,
-            maxLines: 2,
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 4,
+            children: [
+              // Kept as its own exact text (existing tests and wording).
+              Text('수신 불안정 ${gapCount(gaps)}회', textAlign: TextAlign.center, maxLines: 2),
+              const Text('(자동 이어받음)', textAlign: TextAlign.center),
+            ],
           ),
         if (recover && !active)
           OutlinedButton(
@@ -350,6 +356,26 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
           liveRegion: !active,
           child: Text(status, textAlign: TextAlign.center),
         ),
+        // 5.26.197: show that saving is still working (progress, stage, received MB).
+        if (state == 'saving') ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: LinearProgressIndicator(
+              value: savePercent > 0 ? savePercent.clamp(0, 100) / 100.0 : null,
+              minHeight: 5,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          Text(
+            [
+              savePercent > 0
+                  ? '${saveStage.isEmpty ? '저장 중' : saveStage} · $savePercent%'
+                  : (saveStage.isEmpty ? '잠시만 기다려 주세요' : '$saveStage · 잠시만 기다려 주세요'),
+              if (bytes > 0) '수신 ${(bytes / 1048576).toStringAsFixed(1)} MB',
+            ].join(' · '),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ],
     );
   }
