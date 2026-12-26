@@ -80,7 +80,11 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final state = AppStateScope.maybeOf(context);
-    if (_pipState == null && state != null) {
+    if (state != null && !identical(_pipState, state)) {
+      // 5.26.206: if the inherited AppState instance changes, release the
+      // previous owner so bibleCollegePipActive cannot stay stuck on.
+      _pipState?.unregisterPipActionTarget(_onPipAction);
+      _pipState?.setBibleCollegePip(false);
       _pipState = state;
       state.setBibleCollegePip(true);
       state.registerPipActionTarget(_onPipAction);
@@ -178,7 +182,7 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(const SnackBar(content: Text('필기를 복사했어요.')));
   }
 
@@ -205,7 +209,9 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
     final opener = widget.openUrl ?? openBibleCollegeUrl;
     final ok = await opener(Uri.parse(_current.watchUrl));
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
         const SnackBar(content: Text('YouTube를 열 수 없어요.')),
       );
     }
@@ -546,7 +552,7 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
           const SizedBox(height: 6),
           Text(
             '필기는 보관함의 북마크에 함께 보관되고, 백업 파일에도 저장돼요.',
-            style: TextStyle(fontSize: 11.5, color: c.tertiary),
+            style: TextStyle(fontSize: 12, color: c.tertiary),
           ),
         ],
       ),
@@ -612,7 +618,7 @@ class _Badge extends StatelessWidget {
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
       child: Text(
         text,
-        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
       ),
     );
   }

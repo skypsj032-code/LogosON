@@ -448,15 +448,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               color: c.ink,
             ),
           ),
-          OutlinedButton.icon(
-            onPressed: () => showHomeLayoutEditor(context),
-            icon: const Icon(Icons.tune_rounded, size: 17),
-            label: const Text('홈 편집'),
-            style: OutlinedButton.styleFrom(
-              backgroundColor: c.surface,
-              minimumSize: const Size(0, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
+          IconButton(
+            key: const ValueKey('home-topbar-search'),
+            onPressed: () => _push(const VideoSearchScreen()),
+            tooltip: '영상 검색',
+            icon: Icon(Icons.search_rounded, color: c.ink),
           ),
         ],
       ),
@@ -547,74 +543,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _quickChip(
-              c,
-              Icons.play_circle_outline_rounded,
-              '설교',
-              () => _push(const SermonBrowserScreen()),
-            ),
-            _quickChip(
-              c,
-              Icons.music_note_rounded,
-              '찬양',
-              () => _push(
-                const CategoryBrowserScreen(
-                  title: '찬양',
-                  categoryKey: 'B140',
-                ),
-              ),
-            ),
-            _quickChip(
-              c,
-              Icons.menu_book_rounded,
-              '성경대학',
-              () => _push(const BibleCollegeScreen()),
-            ),
-            _quickChip(
-              c,
-              Icons.search_rounded,
-              '검색',
-              () => _push(const VideoSearchScreen()),
-            ),
-            _quickChip(
-              c,
-              Icons.menu_book_rounded,
-              '주보',
-              () => _push(
-                const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
-              ),
-            ),
-            _quickChip(
-              c,
-              Icons.schedule_rounded,
-              '예배안내',
-              () => _push(
-                const ChurchGuideScreen(section: ChurchGuideSection.worship),
-              ),
-            ),
-            _quickChip(
-              c,
-              Icons.live_tv_rounded,
-              'CTS',
-              () => openPlaybackScreen(
-                context,
-                const VideoItem(
-                  title: ChurchApi.ctsLiveTitle,
-                  date: '',
-                  url: ChurchApi.ctsLiveUrl,
-                  category: '생방송',
-                ),
-                isLive: true,
-                liveAudioSource: LiveAudioSource.cts,
-              ),
-            ),
-          ],
-        ),
         ],
       );
     }
@@ -895,115 +823,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 12),
           ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _quickChip(
-                c,
-                Icons.play_circle_outline_rounded,
-                '설교',
-                () => _push(const SermonBrowserScreen()),
-              ),
-              _quickChip(
-                c,
-                Icons.music_note_rounded,
-                '찬양',
-                () => _push(
-                  const CategoryBrowserScreen(
-                    title: '찬양',
-                    categoryKey: 'B140',
-                  ),
-                ),
-              ),
-              _quickChip(
-                c,
-                Icons.menu_book_rounded,
-                '성경대학',
-                () => _push(const BibleCollegeScreen()),
-              ),
-              _quickChip(
-                c,
-                Icons.search_rounded,
-                '검색',
-                () => _push(const VideoSearchScreen()),
-              ),
-              _quickChip(
-                c,
-                Icons.menu_book_rounded,
-                '주보',
-                () => _push(
-                  const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
-                ),
-              ),
-              _quickChip(
-                c,
-                Icons.schedule_rounded,
-                '예배안내',
-                () => _push(
-                  const ChurchGuideScreen(section: ChurchGuideSection.worship),
-                ),
-              ),
-              _quickChip(
-                c,
-                Icons.live_tv_rounded,
-                'CTS',
-                () => openPlaybackScreen(
-                  context,
-                  const VideoItem(
-                    title: ChurchApi.ctsLiveTitle,
-                    date: '',
-                    url: ChurchApi.ctsLiveUrl,
-                    category: '생방송',
-                  ),
-                  isLive: true,
-                  liveAudioSource: LiveAudioSource.cts,
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
-
-  Widget _quickChip(
-    LogosColors c,
-    IconData icon,
-    String label,
-    VoidCallback onTap,
-  ) {
-    return Material(
-      color: c.surfaceMuted,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
-        side: BorderSide(color: c.cardBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: c.accent),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: c.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
 
   Widget _buildFeaturedEntries(LogosColors c) {
     return IntrinsicHeight(
@@ -1055,11 +878,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
           child: Row(
             children: [
-              Icon(icon, size: 30, color: c.accent),
-              const SizedBox(width: 10),
+              Icon(icon, size: 26, color: c.accent),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1070,23 +893,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.w800,
                         color: c.ink,
-                        letterSpacing: -0.2,
+                        letterSpacing: -0.3,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: c.secondary, height: 1.3),
+                      style: TextStyle(fontSize: 12, color: c.secondary, height: 1.3),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, size: 22, color: c.accent),
             ],
           ),
         ),

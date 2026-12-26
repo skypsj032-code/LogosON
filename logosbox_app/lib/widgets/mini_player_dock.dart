@@ -446,13 +446,11 @@ class _ExpandedDock extends StatelessWidget {
                     key: const ValueKey('mini-player-shrink'),
                     onPressed: onShrink,
                     tooltip: '작게 보기',
-                    visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.close_fullscreen_rounded, size: 20, color: c.secondary),
                   ),
                   IconButton(
                     onPressed: playback.togglePlayPause,
                     tooltip: playback.isPlaying ? '일시정지' : '재생',
-                    visualDensity: VisualDensity.compact,
                     icon: Icon(
                       playback.isPlaying
                           ? Icons.pause_rounded
@@ -463,7 +461,6 @@ class _ExpandedDock extends StatelessWidget {
                   IconButton(
                     onPressed: playback.stop,
                     tooltip: '닫기 (아래로 밀어도 닫혀요)',
-                    visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.close_rounded, size: 20, color: c.tertiary),
                   ),
                 ],
@@ -542,7 +539,6 @@ class _CompactPill extends StatelessWidget {
                 IconButton(
                   onPressed: playback.togglePlayPause,
                   tooltip: playback.isPlaying ? '일시정지' : '재생',
-                  visualDensity: VisualDensity.compact,
                   icon: Icon(
                     playback.isPlaying
                         ? Icons.pause_rounded
@@ -553,7 +549,6 @@ class _CompactPill extends StatelessWidget {
                 IconButton(
                   onPressed: playback.stop,
                   tooltip: '닫기 (아래로 밀어도 닫혀요)',
-                  visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.close_rounded, size: 18, color: c.tertiary),
                 ),
               ],

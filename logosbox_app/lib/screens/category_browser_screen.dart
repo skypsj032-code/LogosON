@@ -84,7 +84,11 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
             onBack: () => Navigator.of(context).maybePop(),
           ),
           Expanded(
-            child: ListView(
+            child: RefreshIndicator(
+              onRefresh: () => _load(reset: true),
+              color: c.accent,
+              child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
                 Center(
@@ -149,6 +153,7 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ],

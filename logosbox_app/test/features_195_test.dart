@@ -132,7 +132,7 @@ void main() {
       _expectTabsVisible();
       expect(find.byType(MiniPlayerDock), findsOneWidget);
 
-      final chip = find.text('설교').first;
+      final chip = find.byKey(const ValueKey('home-featured-sermons'));
       await tester.ensureVisible(chip);
       await tester.tap(chip);
       await _settle(tester);
@@ -157,7 +157,7 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: state));
       await _settle(tester);
 
-      await tester.tap(find.text('검색').first);
+      await tester.tap(find.byKey(const ValueKey('home-topbar-search')));
       await _settle(tester);
       expect(find.byType(VideoSearchScreen), findsOneWidget);
       _expectTabsVisible();

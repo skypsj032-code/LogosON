@@ -179,7 +179,7 @@ void main() {
 
   group('5.26.202 version', () {
     test('release is 5.26.202 and notes mention all features', () {
-      expect(kCurrentReleaseVersion, '5.26.205');
+      expect(kCurrentReleaseVersion, '5.26.206');
       final notes = kWhatsNewNotes['5.26.202']!.join(' ');
       expect(notes, contains('교우소식'));
       expect(notes, contains('교회 주보'));

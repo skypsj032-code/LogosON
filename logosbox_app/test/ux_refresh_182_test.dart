@@ -408,8 +408,8 @@ void main() {
       expect(find.byTooltip('방송 상태 새로고침'), findsOneWidget);
       expect(find.text('미리보기'), findsNothing);
       expect(find.text('CTS 기독교TV 실시간 보기'), findsNothing);
-      // Quick shortcuts are preserved.
-      expect(find.text('CTS'), findsOneWidget);
+      // 5.26.206: featured entry & topbar search are shown without duplicate quick chips.
+      expect(find.text('설교 다시보기'), findsOneWidget);
 
       final cards = find.byType(VideoPosterCard);
       expect(cards, findsWidgets);

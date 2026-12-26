@@ -4,8 +4,8 @@ import '../services/app_state.dart';
 import '../services/stt_models.dart';
 import '../services/stt_transcript_store.dart';
 import '../theme/logos_tokens.dart';
-import '../widgets/confirm_dialog.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/confirm_dialog.dart';
 
 /// 5.26.189: AI Speech-to-Text (STT) provider, model, endpoint & secure API key settings.
 class SttSettingsScreen extends StatefulWidget {
@@ -144,7 +144,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
 
   void _snack(String msg) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -170,8 +170,15 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
     final keyStatus = _keyStatuses[preset.id.wireId] ?? SttKeyStatus.empty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('AI 음성 받아쓰기 (STT)')),
-      body: _loading
+      backgroundColor: c.canvas,
+      body: Column(
+        children: [
+          SanctuaryHeader(
+            title: '음성 받아쓰기 · 설교 요약',
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -257,7 +264,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                                       child: Text(
                                                         '키 등록됨',
                                                         style: TextStyle(
-                                                          fontSize: 11,
+                                                          fontSize: 12,
                                                           fontWeight: FontWeight.w700,
                                                           color: c.accent,
                                                         ),
@@ -310,7 +317,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                 const SizedBox(height: 12),
                               ],
                               if (preset.allowCustomModel) ...[
-                                TextField(
+                                TextField(textInputAction: TextInputAction.done, 
                                   key: const ValueKey('stt-model-input'),
                                   controller: _modelController,
                                   decoration: const InputDecoration(
@@ -324,7 +331,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                 const SizedBox(height: 12),
                               ],
                               if (preset.requiresCustomUrl) ...[
-                                TextField(
+                                TextField(textInputAction: TextInputAction.done, 
                                   key: const ValueKey('stt-custom-url-input'),
                                   controller: preset.id == SttProviderId.clova
                                       ? _clovaUrlController
@@ -357,7 +364,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                     child: TextButton(
                                       key: const ValueKey('stt-vito-switch'),
                                       onPressed: () => _selectProvider(SttProviderId.rtzrVito),
-                                      child: const Text('RTZR VITO (sommers)로 바꾸기'),
+                                      child: const Text('VITO 한국어(추천)로 바꾸기'),
                                     ),
                                   ),
                                 ],
@@ -437,7 +444,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                 ],
                               ),
                               const SizedBox(height: 10),
-                              TextField(
+                              TextField(textInputAction: TextInputAction.done, 
                                 key: const ValueKey('stt-key-input'),
                                 controller: _keyController,
                                 obscureText: _obscureKey,
@@ -470,7 +477,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                 key: const ValueKey('stt-key-save'),
                                 onPressed: _savingKey ? null : _saveApiKey,
                                 icon: const Icon(Icons.key_rounded, size: 18),
-                                label: Text(keyStatus.hasKey ? 'API 키 교체 저장' : 'API 키 보안 저장'),
+                                label: Text(keyStatus.hasKey ? '키 저장' : 'API 키 보안 저장'),
                               ),
                             ],
                           ),
@@ -481,6 +488,9 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 }

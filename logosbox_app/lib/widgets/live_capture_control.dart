@@ -158,7 +158,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     messenger
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
           content: Text(kind == 'video' ? '녹화를 저장했어요.' : '녹음을 저장했어요.'),
@@ -192,7 +192,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
                 if (!mounted) return;
                 if (match == null) {
                   ScaffoldMessenger.maybeOf(context)
-                    ?..hideCurrentSnackBar()
+                    ?..clearSnackBars()
                     ..showSnackBar(
                       const SnackBar(
                         content: Text('저장 마무리 중이에요. 잠시 후 보관함에서 이름을 변경해 주세요.'),
@@ -211,7 +211,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
               } on PlatformException {
                 if (!mounted) return;
                 ScaffoldMessenger.maybeOf(context)
-                  ?..hideCurrentSnackBar()
+                  ?..clearSnackBars()
                   ..showSnackBar(
                     const SnackBar(
                       content: Text('저장 마무리 중이에요. 잠시 후 보관함에서 이름을 변경해 주세요.'),
@@ -413,7 +413,7 @@ class _DirectMinutesDialogState extends State<_DirectMinutesDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('녹음·녹화 시간 제한 직접 입력'),
-      content: TextField(
+      content: TextField(textInputAction: TextInputAction.done, 
         controller: _ctrl,
         keyboardType: TextInputType.number,
         decoration: InputDecoration(

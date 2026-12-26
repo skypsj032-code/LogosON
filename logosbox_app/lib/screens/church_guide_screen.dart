@@ -68,6 +68,8 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
   List<GuideEntry> _entries = const [];
   List<WorshipGroup> _worshipGroups = const [];
   int _selectedWorshipGroup = 0;
+  // 5.26.206: 교우소식 filter — null means 전체.
+  NewsTopic? _newsTopicFilter;
 
   GuideEntry? _openedEntry;
   bool _articleLoading = false;
@@ -301,7 +303,11 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
   }
 
   Widget _buildBody(LogosColors c) {
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: () => _loadList(page: _page),
+      color: c.accent,
+      child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
         Center(
@@ -310,6 +316,10 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.section == ChurchGuideSection.news && _openedEntry == null) ...[
+                  _buildNewsTopicChips(),
+                  const SizedBox(height: 14),
+                ],
                 if (widget.section == ChurchGuideSection.newspaper) ...[
                   SanctuarySegmentBar<NewspaperSection>(
                     options: NewspaperSection.values
@@ -355,6 +365,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -461,7 +472,86 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     ];
   }
 
+  Widget _buildNewsTopicChips() {
+    const options = <(NewsTopic?, String)>[
+      (null, '전체'),
+      (NewsTopic.condolence, '장례'),
+      (NewsTopic.wedding, '결혼'),
+      (NewsTopic.birth, '출산'),
+      (NewsTopic.other, '기타'),
+    ];
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        key: const ValueKey('news-topic-filter'),
+        scrollDirection: Axis.horizontal,
+        itemCount: options.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, idx) => SanctuaryFilterChip(
+          label: options[idx].$2,
+          selected: _newsTopicFilter == options[idx].$1,
+          onTap: () => setState(() => _newsTopicFilter = options[idx].$1),
+        ),
+      ),
+    );
+  }
+
+  List<GuideEntry> get _visibleEntries {
+    final filter = _newsTopicFilter;
+    if (widget.section != ChurchGuideSection.news || filter == null) {
+      return _entries;
+    }
+    return _entries.where((e) {
+      final topic = ChurchGuideApi.newsListTopic(e.title);
+      if (filter == NewsTopic.other) {
+        return topic != NewsTopic.condolence &&
+            topic != NewsTopic.wedding &&
+            topic != NewsTopic.birth;
+      }
+      return topic == filter;
+    }).toList(growable: false);
+  }
+
+  Widget _newsTopicIcon(NewsTopic topic) {
+    final (icon, bg, fg) = switch (topic) {
+      NewsTopic.condolence => (
+          Icons.local_florist_outlined,
+          const Color(0xFFE8ECF1),
+          const Color(0xFF4A5568),
+        ),
+      NewsTopic.wedding => (
+          Icons.favorite_outline_rounded,
+          const Color(0xFFFBE4EA),
+          const Color(0xFFB8325A),
+        ),
+      NewsTopic.birth => (
+          Icons.child_friendly_outlined,
+          const Color(0xFFFFF1D6),
+          const Color(0xFFB7791F),
+        ),
+      _ => (
+          Icons.campaign_outlined,
+          const Color(0xFFF1EEE9),
+          const Color(0xFF6B6258),
+        ),
+    };
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      child: Icon(icon, size: 19, color: fg),
+    );
+  }
+
   List<Widget> _buildEntries(LogosColors c) {
+    final entries = _visibleEntries;
+    if (_entries.isNotEmpty && entries.isEmpty) {
+      return [
+        SanctuaryCard(
+          child: Text('이 분류의 교우소식이 없어요.', style: TextStyle(color: c.secondary)),
+        ),
+      ];
+    }
     if (_entries.isEmpty) {
       return [
         SanctuaryCard(
@@ -474,9 +564,9 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
         padding: EdgeInsets.zero,
         child: Column(
           children: [
-            for (var i = 0; i < _entries.length; i++) ...[
+            for (var i = 0; i < entries.length; i++) ...[
               InkWell(
-                onTap: () => _openEntry(_entries[i]),
+                onTap: () => _openEntry(entries[i]),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -484,6 +574,12 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                   ),
                   child: Row(
                     children: [
+                      if (widget.section == ChurchGuideSection.news) ...[
+                        _newsTopicIcon(
+                          ChurchGuideApi.newsListTopic(entries[i].title),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,10 +587,10 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                             Text(
                               widget.section == ChurchGuideSection.bulletins
                                   ? ChurchGuideApi.bulletinHeading(
-                                      _entries[i].title,
+                                      entries[i].title,
                                     )
                                   : ChurchGuideApi.newsDisplayTitle(
-                                      _entries[i].title,
+                                      entries[i].title,
                                     ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -505,10 +601,18 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                                 color: c.ink,
                               ),
                             ),
-                            if (_entries[i].date.isNotEmpty) ...[
+                            if (entries[i].date.isNotEmpty ||
+                                widget.section == ChurchGuideSection.news) ...[
                               const SizedBox(height: 4),
                               Text(
-                                _entries[i].date,
+                                widget.section == ChurchGuideSection.news
+                                    ? [
+                                        if (entries[i].date.isNotEmpty) entries[i].date,
+                                        ChurchGuideApi.newsTopicLabel(
+                                          ChurchGuideApi.newsListTopic(entries[i].title),
+                                        ),
+                                      ].join(' · ')
+                                    : entries[i].date,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: c.tertiary,
@@ -524,7 +628,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                   ),
                 ),
               ),
-              if (i < _entries.length - 1)
+              if (i < entries.length - 1)
                 Divider(height: 1, indent: 16, endIndent: 16, color: c.separator),
             ],
           ],

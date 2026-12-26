@@ -618,6 +618,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _autoRecordTimer?.cancel();
     _seekFlashTimer?.cancel();
     _endBoost();
+    // 5.26.206: restore the window brightness changed by the swipe gesture.
+    if (_changedLight) {
+      _changedLight = false;
+      unawaited(_light(null));
+    }
     unawaited(_orient('leave'));
     super.dispose();
   }
@@ -966,7 +971,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 context: sheetContext,
                 builder: (d) => AlertDialog(
                   title: Text('메모 수정 · ${formatDurationMs(item.positionMs)}'),
-                  content: TextField(
+                  content: TextField(textInputAction: TextInputAction.done, 
                     key: const ValueKey('bookmark-edit-field'),
                     controller: ctrl,
                     maxLength: 60,
@@ -1947,7 +1952,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               final entered = await state.nativeBridge.enterPip();
               if (entered || !context.mounted) return;
               ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
+                ..clearSnackBars()
                 ..showSnackBar(
                   const SnackBar(
                     content: Text('작은 화면으로 전환하지 못했어요. 앱 설정에서 작은 화면 권한을 확인해 주세요.'),

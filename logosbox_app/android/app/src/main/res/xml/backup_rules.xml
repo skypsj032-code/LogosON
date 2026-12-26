@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 5.26.206: Android Auto Backup (API <= 30).
+     Includes ONLY non-secret user settings, playlists, bookmarks, and Bible College notes.
+     Explicitly excludes STT API keys (logoson_stt_secrets.xml), caches, and recordings. -->
+<full-backup-content>
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
+    <include domain="sharedpref" path="church_tv_user_options_v3.xml" />
+    <exclude domain="sharedpref" path="logoson_stt_secrets.xml" />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

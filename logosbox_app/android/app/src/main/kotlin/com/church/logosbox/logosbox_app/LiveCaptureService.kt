@@ -486,13 +486,12 @@ open class LiveCaptureService : Service() {
     private fun captureName(source: CaptureSource, recovery: Boolean, start: Date = Date()): String {
         val local = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Seoul"))
         local.time = start
-        val hour = local.get(java.util.Calendar.HOUR_OF_DAY)
-        val label = if (source != CaptureSource.CHURCH || recovery) "라이브" else when (local.get(java.util.Calendar.DAY_OF_WEEK)) {
-            java.util.Calendar.SUNDAY -> if (hour in 6..20) "주일예배" else "라이브"
-            java.util.Calendar.WEDNESDAY -> if (hour >= 18) "수요예배" else "라이브"
-            java.util.Calendar.FRIDAY -> if (hour >= 19) "금요철야" else "라이브"
-            else -> "라이브"
-        }
+        // 5.26.206: label by worship time slot (manual and scheduled captures share this path).
+        val label = if (source != CaptureSource.CHURCH || recovery) WorshipLabel.LIVE else WorshipLabel.worshipLabelFor(
+            local.get(java.util.Calendar.DAY_OF_WEEK),
+            local.get(java.util.Calendar.HOUR_OF_DAY),
+            local.get(java.util.Calendar.MINUTE),
+        )
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).apply { timeZone = local.timeZone }
         return source.title + " " + label + " " + stamp.format(start) + if (recovery) " 복구" else ""
     }

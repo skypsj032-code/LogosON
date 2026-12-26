@@ -436,7 +436,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     await SermonArchiveDiskCache.clear();
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(const SnackBar(content: Text('저장한 설교 목록 캐시를 지웠어요.')));
   }
 
@@ -478,14 +478,12 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
           IconButton(
             key: const ValueKey('sermon-cache-refresh'),
             tooltip: '전체 목록 새로 받기',
-            visualDensity: VisualDensity.compact,
             onPressed: _recacheArchive,
             icon: Icon(Icons.refresh_rounded, size: 18, color: c.tertiary),
           ),
           IconButton(
             key: const ValueKey('sermon-cache-clear'),
             tooltip: '캐시 지우기',
-            visualDensity: VisualDensity.compact,
             onPressed: _clearArchiveCache,
             icon: Icon(Icons.delete_outline_rounded, size: 18, color: c.tertiary),
           ),
@@ -761,7 +759,6 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                               label: Text('재생목록에 모두 담기 (${items.length}개)'),
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(0, 40),
-                                visualDensity: VisualDensity.compact,
                                 tapTargetSize: MaterialTapTargetSize.padded,
                               ),
                             ),

@@ -328,8 +328,35 @@ class ChurchGuideApi {
     return date.isEmpty ? title : date;
   }
 
-  static String newsDisplayTitle(String title) =>
-      VideoSearchUtils.clean(title);
+  /// 5.26.206: drop the repeated list prefix `94. [결혼 장례]` from 교우소식 titles.
+  static String newsDisplayTitle(String title) {
+    var out = VideoSearchUtils.clean(title);
+    out = out.replaceFirst(RegExp(r'^[0-9]{1,6}\s*\.\s*'), '');
+    out = out.replaceFirst(RegExp(r'^\[\s*(?:결혼\s*장례|장례|부고|소천|결혼|출산|경조사|교우소식)\s*\]\s*'), '');
+    out = out.replaceFirst(RegExp(r'^[0-9]{1,6}\s*\.\s*'), '');
+    return out.trim();
+  }
+
+  /// 5.26.206: classify a 교우소식 list row (title only, prefix removed).
+  static NewsTopic newsListTopic(String title) {
+    final clean = newsDisplayTitle(title);
+    final base = newsTopic(clean, '');
+    if (base != NewsTopic.other && base != NewsTopic.business) return base;
+    if (RegExp(r'군\s*과\s*.+양|양\s*과\s*.+군|화촉').hasMatch(clean)) {
+      return NewsTopic.wedding;
+    }
+    if (RegExp(r'친부|친모|시부|시모|남편|아내|부인|장모|장인|빙부|빙모|조모|조부|별세|소천|천국환송').hasMatch(clean)) {
+      return NewsTopic.condolence;
+    }
+    return NewsTopic.other;
+  }
+
+  static String newsTopicLabel(NewsTopic topic) => switch (topic) {
+        NewsTopic.condolence => '장례',
+        NewsTopic.wedding => '결혼',
+        NewsTopic.birth => '출산',
+        _ => '기타',
+      };
 
   static String newsDisplayBody(String body) =>
       body.replaceAllMapped(RegExp(r'\*\*([^*\r\n]+)\*\*'), (m) => m.group(1) ?? '');

@@ -116,7 +116,7 @@ class InlineVideoPreviewManager extends ChangeNotifier {
     if (gen != _generation) return;
     if (active) {
       messenger
-        ?..hideCurrentSnackBar()
+        ?..clearSnackBars()
         ..showSnackBar(const SnackBar(content: Text(blockedMessage)));
       return;
     }

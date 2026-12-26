@@ -55,6 +55,9 @@ class SttService {
 
   static Future<Uint8List> _defaultReadBytes(String path) => File(path).readAsBytes();
 
+  /// 5.26.206: no STT HTTP call may hang forever on a stalled connection.
+  static const Duration httpTimeout = Duration(minutes: 3);
+
   void dispose() {
     if (_ownsClient) _client.close();
   }
@@ -358,7 +361,7 @@ class SttService {
           'client_id': creds.clientId,
           'client_secret': creds.clientSecret,
         },
-      );
+      ).timeout(httpTimeout);
       _checkCancelled(cancelToken);
       if (auth.statusCode < 200 || auth.statusCode >= 300) {
         throw SttException(
@@ -402,7 +405,7 @@ class SttService {
     for (var attempt = 1; attempt <= assemblyMaxPolls; attempt++) {
       _checkCancelled(cancelToken);
       onPoll?.call(attempt);
-      final poll = await _client.get(pollUri, headers: {'Authorization': 'Bearer $token'});
+      final poll = await _client.get(pollUri, headers: {'Authorization': 'Bearer $token'}).timeout(httpTimeout);
       _checkCancelled(cancelToken);
       _ensureOk(poll, creds.clientSecret);
       final json = _decodeJsonMap(poll.body);
@@ -536,7 +539,7 @@ class SttService {
         'Content-Type': mimeType.isEmpty ? 'audio/mp4' : mimeType,
       },
       body: bytes,
-    );
+    ).timeout(httpTimeout);
     _checkCancelled(cancelToken);
     _ensureOk(resp, apiKey);
     return parseDeepgramResponse(resp.body);
@@ -557,7 +560,7 @@ class SttService {
         'Content-Type': 'application/octet-stream',
       },
       body: bytes,
-    );
+    ).timeout(httpTimeout);
     _checkCancelled(cancelToken);
     _ensureOk(uploadResp, apiKey);
     final uploadJson = _decodeJsonMap(uploadResp.body);
@@ -604,7 +607,7 @@ class SttService {
       final pollResp = await _client.get(
         pollUri,
         headers: {'Authorization': apiKey},
-      );
+      ).timeout(httpTimeout);
       _checkCancelled(cancelToken);
       _ensureOk(pollResp, apiKey);
       final pollJson = _decodeJsonMap(pollResp.body);
@@ -675,8 +678,8 @@ class SttService {
     String apiKey,
     SttCancelToken? cancelToken,
   ) async {
-    final streamed = await _client.send(req);
-    final resp = await http.Response.fromStream(streamed);
+    final streamed = await _client.send(req).timeout(httpTimeout);
+    final resp = await http.Response.fromStream(streamed).timeout(httpTimeout);
     _checkCancelled(cancelToken);
     _ensureOk(resp, apiKey);
     return resp;
@@ -689,7 +692,8 @@ class SttService {
     required String apiKey,
     SttCancelToken? cancelToken,
   }) async {
-    final resp = await _client.post(endpoint, headers: headers, body: body);
+    final resp =
+        await _client.post(endpoint, headers: headers, body: body).timeout(httpTimeout);
     _checkCancelled(cancelToken);
     _ensureOk(resp, apiKey);
     return resp;

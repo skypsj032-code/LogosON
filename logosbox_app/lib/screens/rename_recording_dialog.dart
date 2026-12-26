@@ -25,7 +25,7 @@ Future<bool> showRenameRecordingDialog(
   final ok = await state.nativeBridge.renameRecording(uri, nextName);
   if (!context.mounted) return ok;
   ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+    ..clearSnackBars()
     ..showSnackBar(
       SnackBar(
         content: Text(ok ? '파일 이름을 변경했어요.' : '파일 이름을 변경하지 못했어요.'),
@@ -62,7 +62,7 @@ class _RenameRecordingDialogState extends State<_RenameRecordingDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('파일 이름 변경'),
-      content: TextField(
+      content: TextField(textInputAction: TextInputAction.done, 
         controller: _controller,
         autofocus: true,
         maxLength: 80,

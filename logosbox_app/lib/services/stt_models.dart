@@ -469,7 +469,7 @@ class SttTranscript {
       ..writeln('# $recordingTitle')
       ..writeln()
       ..writeln('- 녹음일: ${formattedDate()}')
-      ..writeln('- 변환 AI: $providerLabel (`$model`)')
+      ..writeln('- 변환 AI: $providerLabel ($model)')
       ..writeln('- 글자 수: $charCount자')
       ..writeln()
       ..writeln('---')

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/bible_college_api.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/modern_search_bar.dart';
+import '../widgets/logos_motion.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'bible_college_player_screen.dart';
 
@@ -114,7 +115,9 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
     final opener = widget.openUrl ?? openBibleCollegeUrl;
     final ok = await opener(uri);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
         const SnackBar(content: Text('YouTube를 열 수 없어요.')),
       );
     }
@@ -126,8 +129,8 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
     List<BibleCollegeVideo> playlistVideos,
     BibleCollegeVideo video,
   ) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    Navigator.of(context, rootNavigator: true).push<void>(
+      LogosSheetRoute<void>(
         builder: (_) => BibleCollegePlayerScreen(
           initialVideo: video,
           playlistTitle: playlist.title,
@@ -473,7 +476,7 @@ class _PlaylistCard extends StatelessWidget {
                             child: Text(
                               playlist.videoCountText,
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: c.tertiary,
                               ),
@@ -558,7 +561,7 @@ class _LectureCard extends StatelessWidget {
                           video.durationText,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

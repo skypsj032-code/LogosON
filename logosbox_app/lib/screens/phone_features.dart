@@ -29,7 +29,9 @@ Future<void> phonePage(BuildContext context, String page, {Uri? uri, String? tit
   } catch (_) {
     if (resume && item == playback.currentVideo && !playback.isPlaying) await playback.togglePlayPause();
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
       const SnackBar(content: Text('화면을 열지 못했어요. 다시 시도해 주세요.')));
     }
   }
@@ -45,7 +47,9 @@ Future<void> openSavedExternally(BuildContext context, Uri uri, {String? title})
     });
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
         const SnackBar(content: Text('이 파일을 열 수 있는 앱을 찾지 못했어요.')),
       );
     }
@@ -69,7 +73,9 @@ Future<void> queueMedia(BuildContext context, VideoItem video) async {
         {..._metadata(video), 'audio': choice == 'audio'});
   } on PlatformException { message = null; }
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
       SnackBar(content: Text(message ?? '다운로드를 시작하지 못했어요.')));
   }
 }
@@ -92,7 +98,7 @@ Future<void> queueDirectDownload(
   }
   if (context.mounted) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(
         SnackBar(content: Text(message ?? '다운로드를 시작하지 못했어요.')),
       );

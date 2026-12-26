@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
 
 class CaptureHistory extends StatefulWidget {
   const CaptureHistory({super.key});
@@ -18,8 +20,10 @@ class _History extends State<CaptureHistory> {
     'wifiOnly':'Wi-Fi 확인 필요','recoverable':'복구 가능','recovered':'복구 완료','offline':'방송 종료','discarded':'저장 취소','empty':'수신 데이터 없음','unsupported':'지원하지 않는 방송'};
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar: AppBar(title:const Text('녹음·녹화 기록')),
-    body: FutureBuilder<List>(future: entries,builder: (context,snap){
+    backgroundColor: context.logos.canvas,
+    body: Column(children: [
+      SanctuaryHeader(title: '녹음·녹화 기록', onBack: () => Navigator.of(context).maybePop()),
+      Expanded(child: FutureBuilder<List>(future: entries,builder: (context,snap){
       if(snap.hasError) return const Center(child: Text('기록을 읽지 못했어요.'));
       if(!snap.hasData) return const Center(child:CircularProgressIndicator());
       if(snap.data!.isEmpty) return const Center(child:Text('아직 완료된 저장 작업이 없어요.'));
@@ -36,6 +40,7 @@ class _History extends State<CaptureHistory> {
             ].join('\n')),
           )),
       ]);
-    }),
+    })),
+    ]),
   );
 }

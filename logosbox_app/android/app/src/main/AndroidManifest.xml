@@ -21,7 +21,10 @@
     <application
         android:label="로고스온"
         android:name="com.church.recordmod.LogosApp"
-        android:icon="@drawable/church_launcher_record">
+        android:icon="@drawable/church_launcher_record"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <!-- 5.26.202: periodic 교우소식 · 교회 주보 new-post check (JobScheduler). -->
         <service android:name=".ChurchUpdateJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"

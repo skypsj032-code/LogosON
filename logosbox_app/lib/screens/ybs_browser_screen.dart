@@ -122,14 +122,18 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
       ));
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
         const SnackBar(content: Text('이 영상의 스트림 주소를 찾지 못했어요.')),
       );
     }
   }
 
   Future<void> _playYbsVideo(YbsVideo item, {bool audioOnly = false}) async {
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
       const SnackBar(content: Text('영상 주소를 불러오는 중입니다…')),
     );
     await _withYbsVideo(
@@ -307,7 +311,22 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
     if (_error != null) {
       return [
         SanctuaryCard(
-          child: Text(_error!, style: TextStyle(color: c.secondary)),
+          child: Column(
+            children: [
+              Text(_error!, style: TextStyle(color: c.secondary)),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () {
+                  if (_searchQuery.isNotEmpty) {
+                    _runSearch(_searchQuery, page: _page);
+                  } else if (_selectedSection != null) {
+                    _loadSection(_selectedSection!, page: _page);
+                  }
+                },
+                child: const Text('다시 시도'),
+              ),
+            ],
+          ),
         ),
       ];
     }

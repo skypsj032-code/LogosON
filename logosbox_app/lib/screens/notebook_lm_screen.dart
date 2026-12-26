@@ -188,7 +188,7 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
+        ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
             content: Text(
@@ -201,7 +201,7 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
       return;
     }
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(
         SnackBar(content: Text('${selected.length}개 제목·주소를 복사했어요.')),
       );
@@ -555,7 +555,7 @@ class _ManualLinkDialogState extends State<_ManualLinkDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
+            TextField(textInputAction: TextInputAction.done, 
               key: const ValueKey('notebook-manual-title'),
               controller: _titleCtrl,
               decoration: const InputDecoration(
@@ -564,7 +564,7 @@ class _ManualLinkDialogState extends State<_ManualLinkDialog> {
               ),
             ),
             const SizedBox(height: 10),
-            TextField(
+            TextField(textInputAction: TextInputAction.done, 
               key: const ValueKey('notebook-manual-url'),
               controller: _urlCtrl,
               keyboardType: TextInputType.url,

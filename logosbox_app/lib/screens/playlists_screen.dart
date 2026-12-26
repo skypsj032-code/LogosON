@@ -20,7 +20,7 @@ Future<String?> _promptPlaylistName(
     context: context,
     builder: (dialog) => AlertDialog(
       title: Text(title),
-      content: TextField(
+      content: TextField(textInputAction: TextInputAction.done, 
         controller: controller,
         autofocus: true,
         maxLength: 40,
@@ -121,7 +121,7 @@ class _AddVideosToPlaylistSheetBody extends StatelessWidget {
 
   void _snack(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -289,7 +289,7 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
                 await state.createPlaylist(name, initialVideo: video);
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
+                  ..clearSnackBars()
                   ..showSnackBar(
                     SnackBar(content: Text('‘$name’ 재생목록에 추가했어요.')),
                   );
@@ -340,7 +340,7 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
                           await state.toggleVideoInPlaylist(playlist.id, video);
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
+                        ..clearSnackBars()
                         ..showSnackBar(
                           SnackBar(
                             content: Text(
@@ -897,7 +897,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                                       removed,
                                                     );
                                                     messenger
-                                                      ..hideCurrentSnackBar()
+                                                      ..clearSnackBars()
                                                       ..showSnackBar(
                                                         SnackBar(
                                                           content: Text(

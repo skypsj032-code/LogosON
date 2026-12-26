@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../services/app_state.dart';
 import '../services/tab_scroll_to_top.dart';
 import '../theme/logos_tokens.dart';
+import '../widgets/logos_motion.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/video_preview_overlay.dart';
 import '../widgets/confirm_dialog.dart';
@@ -118,7 +119,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     _reload();
     if (!granted) {
       ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
+        ..clearSnackBars()
         ..showSnackBar(const SnackBar(content: Text('권한이 없어 예전 녹음·녹화를 불러오지 못했어요.')));
     }
   }
@@ -136,7 +137,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(
         content: Text(rows == null ? '저장 파일을 새로고침했어요.' : '저장 파일 ${rows.length}개를 새로고침했어요.'),
         duration: const Duration(seconds: 2),
@@ -148,7 +149,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     if (!mounted || added == null) return;
     _reload();
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(
         content: Text(added > 0 ? '$added개 파일을 보관함에 불러왔어요.' : '새로 불러온 파일이 없어요.'),
       ));
@@ -210,7 +211,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
       if (!mounted) return;
       if (msg != null && msg.isNotEmpty) {
         ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
+          ..clearSnackBars()
           ..showSnackBar(SnackBar(content: Text(msg)));
       }
       await _loadDownloadQueue();
@@ -276,7 +277,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     if (!mounted) return;
     setState(() => _recovering = false);
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
           content: Text(
@@ -378,7 +379,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     final ok = await AppStateScope.of(context).nativeBridge.deleteRecording(uri);
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
           content: Text(
@@ -728,7 +729,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                       Row(
                         children: [
                           Expanded(
-                            child: TextField(
+                            child: TextField(textInputAction: TextInputAction.done, 
                               controller: _search,
                               onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
@@ -958,8 +959,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       playlistId: '',
                                       thumbnailUrl: mark.video.thumbnail,
                                     );
-                                    Navigator.of(context).push<void>(
-                                      MaterialPageRoute<void>(
+                                    Navigator.of(context, rootNavigator: true).push<void>(
+                                      LogosSheetRoute<void>(
                                         builder: (_) => BibleCollegePlayerScreen(
                                           initialVideo: lecture,
                                           playlistTitle: mark.video.date.isEmpty
@@ -1104,7 +1105,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                           key: const ValueKey('library-saved-refresh'),
                                           onPressed: _refreshSaved,
                                           style: TextButton.styleFrom(
-                                            visualDensity: VisualDensity.compact,
                                             padding: const EdgeInsets.symmetric(horizontal: 10),
                                           ),
                                           icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -1115,7 +1115,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                           onPressed: () => _importSaved(),
                                           onLongPress: () => _importSaved(folder: true),
                                           style: TextButton.styleFrom(
-                                            visualDensity: VisualDensity.compact,
                                             padding: const EdgeInsets.symmetric(horizontal: 10),
                                           ),
                                           icon: const Icon(Icons.add_rounded, size: 18),
@@ -1275,8 +1274,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       }
                                       await state.playback.stop();
                                       if (!context.mounted) return;
-                                      await Navigator.of(context).push<void>(
-                                        MaterialPageRoute(
+                                      await Navigator.of(context, rootNavigator: true).push<void>(
+                                        LogosSheetRoute<void>(
                                           builder: (_) => LocalSavedMedia(
                                             uri: uri,
                                             title: row['name']?.toString() ?? '저장 파일',

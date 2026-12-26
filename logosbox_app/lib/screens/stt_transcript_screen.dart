@@ -298,7 +298,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
 
   void _snack(String msg) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
@@ -308,17 +308,20 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
     final current = _currentTranscript();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('AI 음성 받아쓰기'),
-        actions: [
-          IconButton(
-            tooltip: 'STT 설정',
-            icon: const Icon(Icons.tune_rounded),
-            onPressed: _transcribing ? null : _openSettings,
+      backgroundColor: c.canvas,
+      body: Column(
+        children: [
+          SanctuaryHeader(
+            title: '음성 받아쓰기 · 설교 요약',
+            onBack: () => Navigator.of(context).maybePop(),
+            trailing: IconButton(
+              tooltip: '받아쓰기 설정',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: _transcribing ? null : _openSettings,
+            ),
           ),
-        ],
-      ),
-      body: _loading
+          Expanded(
+            child: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -413,7 +416,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                                     key: const ValueKey('stt-open-settings-btn'),
                                     onPressed: _openSettings,
                                     icon: const Icon(Icons.key_rounded, size: 18),
-                                    label: const Text('STT 설정에서 API 키 등록하기'),
+                                    label: const Text('받아쓰기 설정에서 키 연결하기'),
                                   ),
                               ],
                             ),
@@ -530,6 +533,9 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 }

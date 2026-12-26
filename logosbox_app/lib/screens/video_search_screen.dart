@@ -87,6 +87,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
 
     final state = AppStateScope.of(context);
     await state.rememberSearch(query);
+    if (!mounted) return;
     setState(() {
       _searching = true;
       _hasSearched = true;
@@ -194,7 +195,9 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
       ));
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
         const SnackBar(content: Text('YBSTV 영상 주소를 불러오지 못했어요.')),
       );
     }

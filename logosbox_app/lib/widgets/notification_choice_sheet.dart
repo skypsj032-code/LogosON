@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
+import 'sanctuary_widgets.dart';
 
 /// 5.26.202: first-launch notification choice, shown once after the
 /// `업데이트 안내` dialog has closed.
@@ -77,6 +78,7 @@ class _NotificationChoiceSheetState extends State<NotificationChoiceSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const LogosSheetDragHandle(),
             Text(
               '새 소식 알림을 받아볼까요?',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: c.ink),
@@ -104,11 +106,13 @@ class _NotificationChoiceSheetState extends State<NotificationChoiceSheet> {
             const SizedBox(height: 12),
             FilledButton(
               key: const ValueKey('notification-choice-start'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: _saving ? null : _start,
               child: const Text('이대로 시작'),
             ),
             TextButton(
               key: const ValueKey('notification-choice-later'),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: _saving ? null : _later,
               child: const Text('나중에 설정'),
             ),

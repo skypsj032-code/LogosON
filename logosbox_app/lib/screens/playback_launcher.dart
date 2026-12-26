@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../services/app_state.dart';
 import '../services/playback_controller.dart';
+import '../widgets/logos_motion.dart';
+import '../app.dart' show logosonRouteObserver;
 import 'player_screen.dart';
 
 /// 5.26.193: route name used to detect / bring back the player after PiP.
@@ -49,8 +51,18 @@ Future<void> openPlaybackScreen(
     startAtMs: effectiveStart,
     playlist: playlist,
   );
+  // 5.26.206: a second tap while the player is already open must not stack
+  // another PlayerScreen; switch the running session instead.
+  if (logosonRouteObserver.hasActivePlayer(navigator)) {
+    if (!logosonRouteObserver.playerOnTop) {
+      navigator.popUntil((route) =>
+          route.settings.name == playerRouteName || route.isFirst);
+    }
+    await openFuture;
+    return;
+  }
   await navigator.push<void>(
-    MaterialPageRoute<void>(
+    LogosSheetRoute<void>(
       settings: const RouteSettings(name: playerRouteName),
       builder: (_) => const PlayerScreen(),
     ),
@@ -61,8 +73,16 @@ Future<void> openPlaybackScreen(
 Future<void> openCurrentPlayerScreen(BuildContext context) async {
   final playback = AppStateScope.of(context).playback;
   if (playback.isMuted) unawaited(playback.setMuted(false));
-  await Navigator.of(context, rootNavigator: true).push<void>(
-    MaterialPageRoute<void>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (logosonRouteObserver.hasActivePlayer(navigator)) {
+    if (!logosonRouteObserver.playerOnTop) {
+      navigator.popUntil((route) =>
+          route.settings.name == playerRouteName || route.isFirst);
+    }
+    return;
+  }
+  await navigator.push<void>(
+    LogosSheetRoute<void>(
       settings: const RouteSettings(name: playerRouteName),
       builder: (_) => const PlayerScreen(),
     ),

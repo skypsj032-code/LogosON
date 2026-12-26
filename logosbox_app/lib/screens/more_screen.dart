@@ -117,8 +117,8 @@ class _MoreScreenState extends State<MoreScreen> {
                         ),
                         SanctuaryMenuRow(
                           icon: Icons.record_voice_over_rounded,
-                          title: 'AI 음성 받아쓰기 (STT)',
-                          subtitle: '한국어 AI 제공자 · API 키 보안 설정',
+                          title: '음성 받아쓰기 · 설교 요약',
+                          subtitle: '한국어 받아쓰기 · 키 설정',
                           onTap: () => _push(context, const SttSettingsScreen()),
                         ),
                         SanctuaryMenuRow(
@@ -290,7 +290,9 @@ class _MoreScreenState extends State<MoreScreen> {
                               if (!ok || !context.mounted) return;
                               await state.clearSearches();
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
                                   const SnackBar(
                                     content: Text('최근 검색어를 모두 지웠어요.'),
                                   ),
@@ -312,7 +314,9 @@ class _MoreScreenState extends State<MoreScreen> {
                               if (!ok || !context.mounted) return;
                               await state.clearResumeHistory();
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
                                   const SnackBar(
                                     content: Text('이어보기 기록을 모두 지웠어요.'),
                                   ),
@@ -366,7 +370,9 @@ class _MoreScreenState extends State<MoreScreen> {
                                 opened = false;
                               }
                               if (!opened && context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
                                   const SnackBar(
                                     content: Text('개인정보처리방침 페이지를 열 수 없어요.'),
                                   ),
@@ -433,7 +439,7 @@ class _ArchiveCacheRowState extends State<_ArchiveCacheRow> {
               await SermonArchiveDiskCache.clear();
               if (!context.mounted) return;
               ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
+                ..clearSnackBars()
                 ..showSnackBar(const SnackBar(content: Text('저장한 설교 목록 캐시를 지웠어요.')));
             }
           : null,

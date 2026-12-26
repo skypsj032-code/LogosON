@@ -40,7 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _toast(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
@@ -578,7 +578,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
     if (!mounted) return;
     setState(() => _checkingNow = false);
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(result.message)));
   }
 

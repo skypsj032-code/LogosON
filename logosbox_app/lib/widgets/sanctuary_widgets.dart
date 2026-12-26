@@ -535,17 +535,20 @@ class VideoPosterCard extends StatelessWidget {
     required IconData icon,
     required String tooltip,
     required VoidCallback onPressed,
+    bool onDark = true,
   }) {
     return IconButton(
       key: key,
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Icon(icon, size: 21),
+      icon: Icon(icon, size: 20),
       style: IconButton.styleFrom(
-        foregroundColor: c.ink,
-        backgroundColor: c.surfaceMuted,
-        minimumSize: const Size(42, 42),
-        fixedSize: const Size(42, 42),
+        foregroundColor: onDark ? Colors.white : c.ink,
+        backgroundColor: onDark
+            ? Colors.black.withValues(alpha: 0.52)
+            : c.surfaceMuted,
+        minimumSize: const Size(44, 44),
+        fixedSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: const CircleBorder(),
@@ -595,6 +598,7 @@ class VideoPosterCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const LogosSheetDragHandle(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                 child: Text(
@@ -656,7 +660,38 @@ class VideoPosterCard extends StatelessWidget {
     final hasThumb = video.thumbnail.isNotEmpty;
     final resumePos = resume != null && resume!.positionMs > 1000 ? resume : null;
 
-    // 5.26.193: hold the card to play an inline preview inside the thumbnail.
+    // 5.26.206: overlay title, metadata, resume badge and action icons directly
+    // on the 16:9 thumbnail (or fallback gradient) so there is zero whitespace
+    // below the poster image.
+    final Widget background = hasThumb
+        ? Image.network(
+            video.thumbnail,
+            width: double.infinity,
+            height: double.infinity,
+            cacheWidth: 640,
+            fit: BoxFit.cover,
+            frameBuilder: (context, image, frame, _) =>
+                frame == null ? ColoredBox(color: c.posterFallbackStart) : image,
+            errorBuilder: (_, _, _) => Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [c.posterFallbackStart, c.overlay],
+                ),
+              ),
+            ),
+          )
+        : Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [c.posterFallbackStart, c.overlay],
+              ),
+            ),
+          );
+
     return LongPressVideoPreview(
       source: PreviewSource.video(
         title: video.title,
@@ -664,36 +699,180 @@ class VideoPosterCard extends StatelessWidget {
         thumbnail: video.thumbnail,
       ),
       child: SanctuaryCard(
-      padding: EdgeInsets.zero,
-      onTap: onPlay,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (hasThumb)
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(LogosGeometry.cardRadius - 1),
+        padding: EdgeInsets.zero,
+        onTap: onPlay,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(LogosGeometry.cardRadius - 1),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: InlinePreviewSlot(
+              source: PreviewSource.video(
+                title: video.title,
+                url: video.url,
+                thumbnail: video.thumbnail,
               ),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: InlinePreviewSlot(
-                  source: PreviewSource.video(
-                    title: video.title,
-                    url: video.url,
-                    thumbnail: video.thumbnail,
-                  ),
-                  child: Stack(
+              child: Stack(
+                key: const ValueKey('card-overlay-stack'),
+                fit: StackFit.expand,
                 children: [
-                  Image.network(
-                video.thumbnail,
-                width: double.infinity,
-                cacheWidth: 640,
-                fit: BoxFit.cover,
-                frameBuilder: (context, image, frame, _) => AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: frame == null ? ColoredBox(color: c.softRed) : image,
-                ),
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  background,
+                  // Bottom dark gradient scrim for crisp text & icon legibility.
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.35, 0.7, 1.0],
+                        colors: [
+                          Colors.black.withValues(alpha: 0.12),
+                          Colors.black.withValues(alpha: 0.18),
+                          Colors.black.withValues(alpha: 0.68),
+                          Colors.black.withValues(alpha: 0.88),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (resumePos != null)
+                    Positioned(
+                      left: 12,
+                      top: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.68),
+                          borderRadius:
+                              BorderRadius.circular(LogosGeometry.pillRadius),
+                        ),
+                        child: Text(
+                          '이어보기 ${formatDurationMs(resumePos.positionMs)}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: resumePos != null && resumePos.durationMs > 0 ? 10 : 8,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    video.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: compact ? 14 : 15,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.3,
+                                      color: Colors.white,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                  if (video.date.isNotEmpty ||
+                                      video.category.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      [
+                                        if (video.date.isNotEmpty) video.date,
+                                        if (video.category.isNotEmpty)
+                                          video.category,
+                                      ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.85),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            if (slimActions &&
+                                (onListen != null ||
+                                    onAddToPlaylist != null)) ...[
+                              const SizedBox(width: 6),
+                              Row(
+                                key: const ValueKey('card-slim-actions'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (onListen != null)
+                                    _slimIcon(
+                                      c,
+                                      key: const ValueKey('card-listen-button'),
+                                      icon: Icons.headphones_rounded,
+                                      tooltip: '듣기 모드',
+                                      onPressed: onListen!,
+                                    ),
+                                  if (onAddToPlaylist != null) ...[
+                                    if (onListen != null)
+                                      const SizedBox(width: 4),
+                                    _slimIcon(
+                                      c,
+                                      key:
+                                          const ValueKey('card-playlist-button'),
+                                      icon: Icons.playlist_add_rounded,
+                                      tooltip: '재생목록에 추가',
+                                      onPressed: onAddToPlaylist!,
+                                    ),
+                                  ],
+                                  const SizedBox(width: 4),
+                                  _slimIcon(
+                                    c,
+                                    key: const ValueKey('card-save-button'),
+                                    icon: Icons.download_rounded,
+                                    tooltip: '저장',
+                                    onPressed: () =>
+                                        _showCardSaveSheet(context),
+                                  ),
+                                ],
+                              ),
+                            ] else if (!slimActions && onListen != null) ...[
+                              const SizedBox(width: 6),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _tonePill(
+                                    c,
+                                    key: const ValueKey('card-listen-button'),
+                                    icon: Icons.headphones_rounded,
+                                    label: '듣기 모드',
+                                    onPressed: onListen!,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  _tonePill(
+                                    c,
+                                    key: const ValueKey('card-save-button'),
+                                    icon: Icons.download_rounded,
+                                    label: '저장',
+                                    onPressed: () =>
+                                        _showCardSaveSheet(context),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   if (resumePos != null && resumePos.durationMs > 0)
                     Positioned(
@@ -709,165 +888,10 @@ class VideoPosterCard extends StatelessWidget {
                       ),
                     ),
                 ],
-                  ),
-                ),
               ),
-            )
-          else
-            _InlinePreviewFallbackSlot(video: video),
-          if (!hasThumb && resumePos != null && resumePos.durationMs > 0)
-            LinearProgressIndicator(
-              key: const ValueKey('card-resume-progress'),
-              value: resumePos.progress,
-              minHeight: 3,
-              backgroundColor: c.softAccentBorder,
-              valueColor: AlwaysStoppedAnimation<Color>(c.liveDot),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (resumePos != null) ...[
-                  SanctuaryStatusBadge(
-                    label: '이어보기 ${formatDurationMs(resumePos.positionMs)}',
-                    highlighted: true,
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                Text(
-                  video.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: compact ? 14.5 : 15.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.32,
-                    color: c.ink,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    if (video.date.isNotEmpty)
-                      Text(
-                        video.date,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: c.secondary,
-                        ),
-                      ),
-                    if (video.date.isNotEmpty && video.category.isNotEmpty)
-                      Text(
-                        '  ·  ',
-                        style: TextStyle(fontSize: 12.5, color: c.tertiary),
-                      ),
-                    if (video.category.isNotEmpty)
-                      Flexible(
-                        child: Text(
-                          video.category,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: c.tertiary,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                if (slimActions && (onListen != null || onAddToPlaylist != null)) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    key: const ValueKey('card-slim-actions'),
-                    children: [
-                      if (onListen != null)
-                        _slimIcon(
-                          c,
-                          key: const ValueKey('card-listen-button'),
-                          icon: Icons.headphones_rounded,
-                          tooltip: '듣기 모드',
-                          onPressed: onListen!,
-                        ),
-                      if (onAddToPlaylist != null) ...[
-                        if (onListen != null) const SizedBox(width: 8),
-                        _slimIcon(
-                          c,
-                          key: const ValueKey('card-playlist-button'),
-                          icon: Icons.playlist_add_rounded,
-                          tooltip: '재생목록에 추가',
-                          onPressed: onAddToPlaylist!,
-                        ),
-                      ],
-                      const SizedBox(width: 8),
-                      _slimIcon(
-                        c,
-                        key: const ValueKey('card-save-button'),
-                        icon: Icons.download_rounded,
-                        tooltip: '저장',
-                        onPressed: () => _showCardSaveSheet(context),
-                      ),
-                    ],
-                  ),
-                ] else if (!slimActions && onListen != null) ...[
-                  // 5.26.182: tap card = play; bottom row is 듣기 모드 + 저장.
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _tonePill(
-                          c,
-                          key: const ValueKey('card-listen-button'),
-                          icon: Icons.headphones_rounded,
-                          label: '듣기 모드',
-                          onPressed: onListen!,
-                        ),
-                      ),
-                      ...[
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _tonePill(
-                            c,
-                            key: const ValueKey('card-save-button'),
-                            icon: Icons.download_rounded,
-                            label: '저장',
-                            onPressed: () => _showCardSaveSheet(context),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-                if (!compact && onAddToPlaylist != null && onListen == null) ...[
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: onAddToPlaylist,
-                      icon: const Icon(Icons.playlist_add_rounded, size: 17),
-                      label: const Text('재생목록에 추가'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        shape: const StadiumBorder(),
-                        side: BorderSide(color: c.separator),
-                        foregroundColor: c.ink,
-                        textStyle: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
             ),
           ),
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -1017,25 +1041,44 @@ class BookmarkCopyButton extends StatelessWidget {
 
 /// 5.26.193: cards without a thumbnail still get an inline 16:9 preview slot
 /// while their preview is active (nothing is shown otherwise).
-class _InlinePreviewFallbackSlot extends StatelessWidget {
-  const _InlinePreviewFallbackSlot({required this.video});
-
-  final VideoItem video;
+class LogosSheetDragHandle extends StatelessWidget {
+  const LogosSheetDragHandle({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final source = PreviewSource.video(title: video.title, url: video.url);
-    return AnimatedBuilder(
-      animation: InlineVideoPreviewManager.instance,
-      builder: (context, _) {
-        if (!InlineVideoPreviewManager.instance.isActiveFor(source)) {
-          return const SizedBox.shrink();
-        }
-        return AspectRatio(
-          aspectRatio: 16 / 9,
-          child: InlinePreviewSlot(source: source, child: const SizedBox.shrink()),
-        );
-      },
+    final c = context.logos;
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.only(top: 6, bottom: 10),
+        width: 36,
+        height: 4,
+        decoration: BoxDecoration(
+          color: c.separator,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
     );
   }
+}
+
+/// 5.26.206: show a floating snackbar after clearing any queued ones so rapid
+/// taps never stack multiple snackbars.
+void showLogosSnackBar(
+  BuildContext context,
+  String message, {
+  SnackBarAction? action,
+  Duration duration = const Duration(seconds: 3),
+}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        action: action,
+        duration: duration,
+      ),
+    );
 }

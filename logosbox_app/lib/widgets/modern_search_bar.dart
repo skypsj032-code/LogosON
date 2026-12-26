@@ -119,7 +119,6 @@ class _ModernSearchBarState extends State<ModernSearchBar> {
                   IconButton(
                     key: const ValueKey('search-clear'),
                     tooltip: '검색어 지우기',
-                    visualDensity: VisualDensity.compact,
                     onPressed: () {
                       widget.controller.clear();
                       widget.onClear?.call();

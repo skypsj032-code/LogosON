@@ -486,7 +486,7 @@ void main() {
 
       final md = t.toMarkdown();
       expect(md, startsWith('# 주일 2부 예배 설교.m4a'));
-      expect(md, contains('- 변환 AI: OpenAI (`gpt-4o-transcribe`)'));
+      expect(md, contains('- 변환 AI: OpenAI (gpt-4o-transcribe)'));
       expect(md, contains('---'));
 
       expect(t.safeExportFileName('md'), '주일 2부 예배 설교.md');
@@ -616,7 +616,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('AI 음성 받아쓰기 (STT)'), findsOneWidget);
+      expect(find.text('음성 받아쓰기 · 설교 요약'), findsOneWidget);
     });
 
     testWidgets(

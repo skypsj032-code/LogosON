@@ -1,8 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
 import 'package:video_player/video_player.dart';
 
-import '../theme/logos_tokens.dart';
 
 const _media = MethodChannel('com.church.logosbox/native_engine');
 
@@ -38,7 +39,9 @@ class _OfflineButtonState extends State<OfflineButton> {
     }
     if (!mounted) return;
     setState(() => busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
       SnackBar(
         content: Text(switch (result) {
           'ok' => '저장 완료 · 보관함에서 새로고침해 주세요.',
@@ -177,18 +180,18 @@ class _AudioEditorState extends State<AudioEditor> {
         context: context,
         builder: (d) => AlertDialog(
           scrollable: true,
-          title: const Text('MP3 태그 입력 (선택)'),
-          content: Column(
+          title: const Text('파일 정보 입력 (선택)'),
+          content: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: '제목')),
-              TextField(controller: artistCtrl, decoration: const InputDecoration(labelText: '아티스트 / 설교자')),
-              TextField(controller: albumCtrl, decoration: const InputDecoration(labelText: '앨범 / 예배')),
-              TextField(controller: yearCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '연도')),
-              TextField(controller: genreCtrl, decoration: const InputDecoration(labelText: '장르')),
-              TextField(controller: trackCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '트랙 번호')),
+              TextField(controller: titleCtrl, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: '제목')),
+              TextField(controller: artistCtrl, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: '아티스트 / 설교자')),
+              TextField(controller: albumCtrl, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: '앨범 / 예배')),
+              TextField(controller: yearCtrl, keyboardType: TextInputType.number, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: '연도')),
+              TextField(controller: genreCtrl, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: '장르')),
+              TextField(controller: trackCtrl, keyboardType: TextInputType.number, textInputAction: TextInputAction.done, decoration: const InputDecoration(labelText: '트랙 번호')),
             ],
-          ),
+          )),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
             TextButton(onPressed: () => Navigator.pop(d, const <String, String>{}), child: const Text('건너뛰기')),
@@ -233,7 +236,9 @@ class _AudioEditorState extends State<AudioEditor> {
         if (tags != null && tags.isNotEmpty) 'tags': tags,
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
           const SnackBar(content: Text('저장 완료 · 보관함과 음악 폴더에 편집본을 추가했어요.')),
         );
         Navigator.pop(context);
@@ -241,7 +246,9 @@ class _AudioEditorState extends State<AudioEditor> {
     } catch (_) {
       if (mounted) {
         setState(() => saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
           const SnackBar(content: Text('저장에 실패했어요. 구간과 저장 공간을 확인해 주세요.')),
         );
       }
@@ -271,14 +278,20 @@ class _AudioEditorState extends State<AudioEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(_isMp3 ? 'MP3 구간·태그 편집' : '녹음 구간 편집')),
-        body: ListView(
+        backgroundColor: context.logos.canvas,
+        body: Column(children: [
+          SanctuaryHeader(
+            title: _isMp3 ? '녹음 구간 · 정보 편집' : '녹음 구간 편집',
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(child: ListView(
           padding: const EdgeInsets.all(18),
           children: [
             Text(widget.title),
             const SizedBox(height: 12),
             TextField(
               controller: outputName,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: '저장 파일 이름',
                 isDense: true,
@@ -286,7 +299,7 @@ class _AudioEditorState extends State<AudioEditor> {
             ),
             const SizedBox(height: 18),
             if (failed)
-              const Text('파형을 읽지 못했어요. AAC(M4A) 또는 MP3 파일을 선택해 주세요.')
+              const Text('파형을 읽지 못했어요. 지원되는 녹음 파일(M4A·MP3)을 선택해 주세요.')
             else if (bins == null) ...[
               const LinearProgressIndicator(),
               const Text('파형 분석 중…'),
@@ -364,7 +377,8 @@ class _AudioEditorState extends State<AudioEditor> {
               ),
             ],
           ],
-        ),
+        )),
+        ]),
       );
 }
 

@@ -22,8 +22,8 @@ class ChurchUpdateBadge extends StatelessWidget {
       child: Container(
         key: ValueKey('church-update-badge-${kind.key}'),
         margin: const EdgeInsets.only(left: 6),
-        width: 18,
-        height: 18,
+        width: 20,
+        height: 20,
         alignment: Alignment.center,
         decoration: const BoxDecoration(
           color: Color(0xFFE53935),
@@ -33,7 +33,7 @@ class ChurchUpdateBadge extends StatelessWidget {
           'N',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 10.5,
+            fontSize: 12,
             fontWeight: FontWeight.w900,
             height: 1,
           ),

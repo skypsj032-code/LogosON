@@ -9,6 +9,8 @@ java com.sun.tools.javac.Main -source 17 -target 17 -d "$out" \
 java com.sun.tools.javac.Main -source 17 -target 17 -d "$out" "$src"/AdtsFrames.java test/adts_skip_probe.java
 java -ea -cp "$out" com.church.logosbox.logosbox_app.AdtsSkipProbe
 java -ea -cp "$out" com.church.logosbox.logosbox_app.LiveStorageProbe
+java com.sun.tools.javac.Main -source 17 -target 17 -d "$out" "$src"/WorshipLabel.java test/worship_label_probe.java
+java -ea -cp "$out" com.church.logosbox.logosbox_app.WorshipLabelProbe
 if [[ "${1:-}" == --java-only ]]; then exit 0; fi
 flutter pub get --enforce-lockfile
 flutter analyze

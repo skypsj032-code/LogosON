@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
 
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
@@ -19,7 +21,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
   void tell(String text) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
@@ -78,7 +80,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
         return AlertDialog(
           scrollable: true,
           title: Text(play ? '말씀·찬양 예약 재생' : '라이브 저장 예약'),
-          content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          content: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (play) Text(saved['title'].toString()),
             Text('현재 예약 · $current'),
             if (last.isNotEmpty) Text('최근 결과 · $last'),
@@ -98,6 +100,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
             TextField(
               controller: minutesCtrl,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: '저장 시간(분)',
                 hintText: '예: 60',
@@ -127,7 +130,7 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
               TextButton(onPressed: () => update(() => days = 127), child: const Text('매일')),
             ]),
             if (play) const Text('인터넷에 연결되어 있으면 처음부터 소리로 재생해요.') else const Text('방송 소리만 녹음해요. 녹화는 영상도 함께 저장해요. 방송이 없거나 이미 저장 중이면 건너뛰어요. 10분 또는 256MiB 단위로 나눠 저장하며 모바일 데이터가 사용될 수 있어요.'),
-          ]),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('닫기')),
             if (saved['id'] != null || isLegacy)
@@ -236,10 +239,18 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('예약 관리'), actions: [
-      IconButton(icon: const Icon(Icons.refresh), tooltip: '새로고침', onPressed: refresh),
-    ]),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
+    backgroundColor: context.logos.canvas,
+    body: Column(children: [
+      SanctuaryHeader(
+        title: '예약 관리',
+        onBack: () => Navigator.of(context).maybePop(),
+        trailing: IconButton(
+          icon: const Icon(Icons.refresh),
+          tooltip: '새로고침',
+          onPressed: refresh,
+        ),
+      ),
+      Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
       if (widget.live) OutlinedButton.icon(onPressed: () => edit(), icon: const Icon(Icons.add),
         label: const Text('라이브 녹음·녹화 추가')),
       if (widget.live)
@@ -249,6 +260,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
       else if (items == null) const LinearProgressIndicator()
       else if (items!.isEmpty) const Text('등록한 예약이 없어요.')
       else for (final row in items!) _tile(row),
+    ])),
     ]),
   );
   Widget _tile(Map<String,dynamic> row) {

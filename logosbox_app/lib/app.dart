@@ -9,6 +9,7 @@ import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
 import 'widgets/cover_now_playing.dart';
 import 'widgets/mini_player_dock.dart';
+import 'widgets/logos_motion.dart';
 import 'widgets/whats_new_dialog.dart';
 import 'widgets/app_guide_screen.dart';
 import 'dart:async';
@@ -83,6 +84,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   final List<GlobalKey<NavigatorState>> _tabNavKeys =
       List<GlobalKey<NavigatorState>>.generate(4, (_) => GlobalKey<NavigatorState>());
   bool _bypassCoverScreen = false;
+  // 5.26.206: whether each tab's nested navigator has a sub-screen to pop.
+  final List<bool> _tabCanPop = List<bool>.filled(4, false);
+  late final List<_TabStackObserver> _tabObservers = List<_TabStackObserver>.generate(
+    4,
+    (i) => _TabStackObserver(() {
+      final canPop = _tabNavKeys[i].currentState?.canPop() ?? false;
+      if (!mounted || _tabCanPop[i] == canPop) return;
+      setState(() => _tabCanPop[i] = canPop);
+    }),
+  );
 
   @override
   void initState() {
@@ -99,10 +110,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       final dialogContext = logosonNavigatorKey.currentContext;
       if (dialogContext != null) {
         unawaited(() async {
+          // 5.26.206: on a first install the full app guide is shown; skip the
+          // update notice so the two never appear back to back.
+          final guideWanted = await shouldShowAppGuide();
+          final guidePending = guideWanted && dialogContext.mounted;
           // 5.26.202: the notification choice follows the update notice, never overlaps.
-          await maybeShowWhatsNew(dialogContext);
+          if (guidePending) {
+            await markWhatsNewSeen();
+          } else if (dialogContext.mounted) {
+            await maybeShowWhatsNew(dialogContext);
+          }
           // 5.26.202: full app guide once for every user, after the update notice.
-          if (dialogContext.mounted && await shouldShowAppGuide()) {
+          if (guidePending && dialogContext.mounted) {
             if (dialogContext.mounted) {
               await showAppGuide(dialogContext, AppStateScope.of(dialogContext));
             }
@@ -326,20 +345,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     ];
     final body = _ActiveTabScope(
       tab: _tab,
-      child: IndexedStack(
-      index: _tab,
+      // 5.26.206: keep every tab navigator alive (like IndexedStack) while
+      // cross-fading the selected tab over 160ms with a 4px upward settle.
+      child: Stack(
+      fit: StackFit.expand,
       children: [
         for (var i = 0; i < roots.length; i++)
-          NavigatorPopHandler<void>(
+          _TabFade(
+            active: _tab == i,
+            child: NavigatorPopHandler<void>(
             enabled: _tab == i,
             onPopWithResult: (_) => _tabNavKeys[i].currentState?.maybePop(),
             child: Navigator(
               key: _tabNavKeys[i],
+              observers: [_tabObservers[i]],
               onGenerateRoute: (settings) => MaterialPageRoute<void>(
                 settings: settings,
                 builder: (_) => roots[i],
               ),
             ),
+          ),
           ),
       ],
     ),
@@ -407,9 +432,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemBars,
       child: PopScope<void>(
-      canPop: _tab == 0,
+      // 5.26.206: system back first closes a sub-screen inside the current tab;
+      // only when the tab is at its root does back return to 홈 (other tabs)
+      // or leave the app (홈).
+      canPop: _tab == 0 && !_tabCanPop[_tab],
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _tab != 0) {
+        if (didPop) return;
+        final nav = _tabNavKeys[_tab].currentState;
+        if (nav != null && nav.canPop()) {
+          nav.pop();
+          return;
+        }
+        if (_tab != 0) {
           setState(() => _tab = 0);
         }
       },
@@ -424,6 +458,82 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 /// which is always centered behind the icon (the earlier separate pill overlay
 /// that sat off-center and clashed with the tap ripple). Tap splash and
 /// highlight are disabled so no stray circle or shadow appears on press.
+/// 5.26.206: tracks push/pop inside one tab navigator so the shell [PopScope]
+/// knows whether system back should pop a sub-screen first.
+class _TabStackObserver extends NavigatorObserver {
+  _TabStackObserver(this.onChanged);
+  final VoidCallback onChanged;
+
+  void _schedule() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChanged());
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _schedule();
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _schedule();
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _schedule();
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _schedule();
+}
+
+/// 5.26.206: 160ms cross-fade + 4px vertical settle between bottom tabs.
+/// Inactive tabs stay mounted (state preserved) but are hidden, not tappable,
+/// and excluded from semantics. Honors the reduce-motion setting.
+class _TabFade extends StatefulWidget {
+  const _TabFade({required this.active, required this.child});
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_TabFade> createState() => _TabFadeState();
+}
+
+class _TabFadeState extends State<_TabFade> {
+  late bool _hidden = !widget.active;
+
+  @override
+  void didUpdateWidget(covariant _TabFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active) _hidden = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.active;
+    final reduce = LogosMotion.reduceMotion(context);
+    final duration = reduce ? Duration.zero : LogosMotion.tabFadeDuration;
+    // Inactive tabs fade out, then go offstage (still mounted) so they behave
+    // like the previous IndexedStack for input, semantics and finders.
+    return Offstage(
+      offstage: !active && (_hidden || reduce),
+      child: IgnorePointer(
+        ignoring: !active,
+        child: ExcludeSemantics(
+          excluding: !active,
+          child: AnimatedOpacity(
+            opacity: active ? 1 : 0,
+            duration: duration,
+            curve: LogosMotion.curve,
+            onEnd: () {
+              if (!widget.active && mounted && !_hidden) {
+                setState(() => _hidden = true);
+              }
+            },
+            child: AnimatedSlide(
+              offset: active || reduce ? Offset.zero : const Offset(0, 0.006),
+              duration: duration,
+              curve: LogosMotion.curve,
+              child: TickerMode(enabled: active, child: widget.child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SlidingTabBar extends StatelessWidget {
   const _SlidingTabBar({
     required this.selectedIndex,
@@ -543,15 +653,37 @@ final LogosonRouteObserver logosonRouteObserver = LogosonRouteObserver();
 class LogosonRouteObserver extends NavigatorObserver {
   final List<Route<dynamic>> stack = <Route<dynamic>>[];
 
-  Route<dynamic>? get top => stack.isEmpty ? null : stack.last;
+  void _prune([NavigatorState? nav]) {
+    final active = nav ?? navigator ?? logosonNavigatorKey.currentState;
+    stack.removeWhere(
+      (r) => !r.isActive || (active != null && r.navigator != active),
+    );
+  }
 
-  bool get playerInStack =>
-      stack.any((r) => r.settings.name == playerRouteName);
+  Route<dynamic>? get top {
+    _prune();
+    return stack.isEmpty ? null : stack.last;
+  }
+
+  bool get playerInStack {
+    _prune();
+    return stack.any((r) => r.settings.name == playerRouteName);
+  }
 
   bool get playerOnTop => top?.settings.name == playerRouteName;
 
+  bool hasActivePlayer(NavigatorState nav) {
+    _prune(nav);
+    return stack.any((r) => r.settings.name == playerRouteName && r.navigator == nav);
+  }
+
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null) {
+      stack.clear();
+    } else {
+      _prune(route.navigator);
+    }
     stack.add(route);
   }
 
@@ -594,7 +726,7 @@ void bringPlayerToTopAfterPip(AppState state) {
     if (logosonRouteObserver.playerOnTop) return;
   }
   navigator.push<void>(
-    MaterialPageRoute<void>(
+    LogosSheetRoute<void>(
       settings: const RouteSettings(name: playerRouteName),
       builder: (_) => const PlayerScreen(),
     ),
@@ -606,6 +738,12 @@ void closePlayerAfterPipStop() {
   final navigator = logosonNavigatorKey.currentState;
   if (navigator == null) return;
   if (!logosonRouteObserver.playerInStack) return;
+  // 5.26.206: sheets or dialogs opened above the player are closed first,
+  // then the player itself (unless it is the root route).
   navigator.popUntil((route) =>
-      route.settings.name != playerRouteName || route.isFirst);
+      route.settings.name == playerRouteName || route.isFirst);
+  final top = logosonRouteObserver.top;
+  if (top != null && top.settings.name == playerRouteName && !top.isFirst) {
+    navigator.pop();
+  }
 }

@@ -6,10 +6,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.205';
+const String kCurrentReleaseVersion = '5.26.206';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.206': [
+    '홈 화면에서 중복되던 설교 바로가기를 하나로 정리하고, 상단에 영상 검색 버튼을 넣었어요. 설교 다시보기·성경대학 버튼도 글자가 잘리지 않게 다듬었어요.',
+    '설교·영상 카드의 하단 여백을 없애고 썸네일 위에 제목과 듣기·재생목록·저장 버튼을 깔끔하게 얹었어요.',
+    '교우소식에 전체 · 장례 · 결혼 · 출산 · 기타 분류 필터를 추가하고, 제목 앞의 번호·말머리를 정리했어요.',
+    '생방송 녹음·녹화 파일 이름에 예배 시간대(새벽예배 · 주일 1~5부예배 · 삼일예배 · 금요철야예배)가 자동으로 붙어요.',
+    '화면 전환을 부드럽게 다듬고, 기기 변경 시 설정·재생목록·북마크·성경대학 필기를 안전하게 자동 백업해요(API 키 제외).',
+  ],
   '5.26.205': [
     '교우소식 · 교회주보 새 글 확인 주기를 15분으로 줄였어요. 앱 사용법 안내를 뒤로가기로 닫아도 알림이 켜져 있으면 자동으로 확인해요.',
     "더보기 → 설정 → 알림에서 기기 알림 허용 상태를 보고, '새 소식 지금 확인'으로 바로 확인할 수 있어요.",
@@ -131,4 +138,13 @@ Future<void> showWhatsNewDialog(BuildContext context) {
       );
     },
   );
+}
+
+/// 5.26.206: record the current version without showing the dialog (used when
+/// the first-run app guide is shown instead).
+Future<void> markWhatsNewSeen() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(kWhatsNewSeenKey, kCurrentReleaseVersion);
+  } catch (_) {}
 }
