@@ -275,8 +275,50 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
     _syncMediaSession(force: true);
   }
 
+  // 5.26.203: PiP RemoteActions for the saved video player.
+  AppState? _pipActionState;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.video) return;
+    final state = AppStateScope.maybeOf(context);
+    if (_pipActionState == null && state != null) {
+      _pipActionState = state;
+      state.registerPipActionTarget(_onPipAction);
+      _player.addListener(_reportPipPlayback);
+    }
+  }
+
+  void _reportPipPlayback() {
+    _pipActionState?.reportPipPlaybackState(_player.value.isPlaying);
+  }
+
+  Future<void> _onPipAction(String action) async {
+    switch (action) {
+      case 'toggle':
+        if (_player.value.isPlaying) {
+          await _player.pause();
+        } else {
+          await _player.play();
+        }
+      case 'listen':
+        // Saved video has no separate 듣기 모드: keep playing with the window closed.
+        break;
+      case 'stop':
+        await _player.pause();
+        if (mounted) Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   void dispose() {
+    final pipState = _pipActionState;
+    if (pipState != null) {
+      _player.removeListener(_reportPipPlayback);
+      pipState.unregisterPipActionTarget(_onPipAction);
+      _pipActionState = null;
+    }
     _controls?.cancel();
     _hide?.cancel();
     if (_changedLight) unawaited(_light(null));

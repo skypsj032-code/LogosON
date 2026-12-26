@@ -283,6 +283,17 @@ List<SermonListEntry> groupSermonSeries(List<VideoItem> items) {
       entries.add((i, SermonListEntry.single(v)));
       continue;
     }
+    // 5.26.203: without distinct part markers, the same title uploaded twice on
+    // one date (e.g. 예배 [전체] + 설교본) is a duplicate upload, not a series.
+    // Keep it as separate single entries unless the episodes span 2+ dates.
+    final distinctParts = bucket.map((e) => parsed[e]!.part).whereType<int>().toSet();
+    if (distinctParts.length < 2) {
+      final dates = bucket.map((e) => e.date.trim()).where((d) => d.isNotEmpty).toSet();
+      if (dates.length < 2) {
+        entries.add((i, SermonListEntry.single(v)));
+        continue;
+      }
+    }
     if (!emitted.add(p.groupKey)) continue;
 
     final numbered = bucket.any((e) => parsed[e]!.hasPart);

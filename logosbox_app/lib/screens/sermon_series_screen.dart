@@ -194,7 +194,7 @@ class SermonSeriesScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '${group.badgeLabel} · ${group.dateRangeLabel}',
+                          '시리즈 · ${group.dateRangeLabel}',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.secondary),
                         ),
                         const SizedBox(height: 10),

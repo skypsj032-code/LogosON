@@ -275,6 +275,65 @@ class AppState extends ChangeNotifier {
   bool? _reportedVideo;
   bool get inPip => _inPip;
 
+  // 5.26.203: PiP RemoteAction targets registered by players that are not the
+  // church PlaybackController (저장 영상 · 성경대학). The latest one wins.
+  final List<Future<void> Function(String action)> _pipActionTargets = [];
+  bool? _reportedPipPlaying;
+
+  void registerPipActionTarget(Future<void> Function(String action) target) {
+    _pipActionTargets.remove(target);
+    _pipActionTargets.add(target);
+    _reportedPipPlaying = null;
+  }
+
+  void unregisterPipActionTarget(Future<void> Function(String action) target) {
+    _pipActionTargets.remove(target);
+    _reportedPipPlaying = null;
+    _syncPipPlaybackState();
+  }
+
+  /// Reports the play/pause state shown on the PiP `재생` / `일시정지` action.
+  void reportPipPlaybackState(bool playing) {
+    if (!_capabilities.supportsPip) return;
+    if (_reportedPipPlaying == playing) return;
+    _reportedPipPlaying = playing;
+    unawaited(_pip.invokeMethod<void>('setPipPlaybackState', playing).catchError((Object _) {
+      _reportedPipPlaying = null;
+    }));
+  }
+
+  void _syncPipPlaybackState() {
+    if (_pipActionTargets.isNotEmpty) return; // the owning screen reports its own state
+    reportPipPlaybackState(playback.isPlaying);
+  }
+
+  /// 5.26.203: PiP action button pressed (`toggle` · `listen` · `stop`).
+  Future<void> handlePipAction(String action) async {
+    if (_pipActionTargets.isNotEmpty) {
+      await _pipActionTargets.last(action);
+      return;
+    }
+    switch (action) {
+      case 'toggle':
+        await playback.togglePlayPause();
+      case 'listen':
+        // Same as Java listenFromPip: close the small window, keep audio in 듣기 모드.
+        if (playback.hasSession && !playback.audioOnly) playback.toggleAudioOnly();
+        _inPip = false;
+        notifyListeners();
+      case 'stop':
+        await playback.stop();
+        _inPip = false;
+        notifyListeners();
+        _popPlayerAfterPipStop();
+    }
+  }
+
+  /// Set by the app shell: close PlayerScreen after PiP `재생 종료`.
+  void Function()? onPipStopClosePlayer;
+
+  void _popPlayerAfterPipStop() => onPipStopClosePlayer?.call();
+
   /// 5.26.193: set by the app shell to bring PlayerScreen to the top.
   void Function()? onPipReturnedToApp;
 
@@ -312,6 +371,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _syncPip() {
+    _syncPipPlaybackState();
     if (!_capabilities.supportsPip) return;
     final value = playback.controller?.value;
     final active = bibleCollegePipActive || shouldAutoPip(
@@ -356,6 +416,10 @@ class AppState extends ChangeNotifier {
         } else if (call.method == 'dismissed') {
           // 5.26.193: PiP closed with X -> pause, never open the player.
           await handlePipDismissed();
+        } else if (call.method == 'action') {
+          // 5.26.203: PiP RemoteAction (toggle / listen / stop).
+          final action = call.arguments;
+          if (action is String) await handlePipAction(action);
         } else if (call.method == 'returned') {
           // 5.26.193: PiP expanded back into the app -> player on top.
           _inPip = false;

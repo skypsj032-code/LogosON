@@ -1,6 +1,12 @@
 package com.church.logosbox.logosbox_app
 
 import android.app.PictureInPictureParams
+import android.app.PendingIntent
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.graphics.drawable.Icon
 import com.church.recordmod.PhoneFeatures
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +26,10 @@ class MainActivity : FlutterActivity() {
     private var pendingRoute: Map<String, String>? = null
     private var videoPlaying = false
     private var pipVisible = false
+    // 5.26.203: PiP RemoteActions restored from the Java player (재생·일시정지 · 듣기 모드 · 재생 종료).
+    private var pipMediaPlaying = true
+    private var pipActionReceiver: BroadcastReceiver? = null
+    private var pipKeepAudioOnExit = false
     private var pendingPipExit: Runnable? = null
     private var pendingPipExitKind: Runnable? = null
 
@@ -182,10 +192,90 @@ class MainActivity : FlutterActivity() {
     }
 
     @android.annotation.TargetApi(26)
+    private fun pipAction(action: String, request: Int): PendingIntent {
+        val intent = Intent(action).setPackage(packageName)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getBroadcast(this, request, intent, flags)
+    }
+
+    @android.annotation.TargetApi(26)
     private fun pipParams(): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
         if (Build.VERSION.SDK_INT >= 31) builder.setAutoEnterEnabled(videoPlaying && autoPipAllowed())
+        // 5.26.203: same three actions, labels and icons as MobilePlayerActivity.pipParams().
+        val playPause = if (pipMediaPlaying) {
+            RemoteAction(
+                Icon.createWithResource(this, android.R.drawable.ic_media_pause),
+                "일시정지", "일시정지",
+                pipAction(PIP_ACTION_TOGGLE, 9811),
+            )
+        } else {
+            RemoteAction(
+                Icon.createWithResource(this, android.R.drawable.ic_media_play),
+                "재생", "재생",
+                pipAction(PIP_ACTION_TOGGLE, 9811),
+            )
+        }
+        val listen = RemoteAction(
+            Icon.createWithResource(this, android.R.drawable.ic_lock_silent_mode_off),
+            "듣기 모드", "작은 화면을 닫고 듣기 모드로 전환",
+            pipAction(PIP_ACTION_LISTEN, 9814),
+        )
+        val stop = RemoteAction(
+            Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+            "재생 종료", "재생 종료",
+            pipAction(PIP_ACTION_STOP, 9812),
+        )
+        builder.setActions(listOf(playPause, listen, stop))
         return builder.build()
+    }
+
+    private fun refreshPipParamsSafely() {
+        if (Build.VERSION.SDK_INT >= 26 && supportsPip()) {
+            runCatching { setPictureInPictureParams(pipParams()) }
+        }
+    }
+
+    private fun registerPipActionReceiver() {
+        if (Build.VERSION.SDK_INT < 26 || pipActionReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val inPip = pipVisible || isInPictureInPictureMode
+                if (!inPip) return
+                when (intent.action) {
+                    PIP_ACTION_TOGGLE -> pipBridge?.invokeMethod("action", "toggle")
+                    PIP_ACTION_LISTEN -> {
+                        // Leaving PiP into the background must not pause (듣기 모드 keeps audio).
+                        pipKeepAudioOnExit = true
+                        pipBridge?.invokeMethod("action", "listen")
+                        moveTaskToBack(true)
+                    }
+                    PIP_ACTION_STOP -> {
+                        pipKeepAudioOnExit = false
+                        pipBridge?.invokeMethod("action", "stop")
+                        moveTaskToBack(true)
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(PIP_ACTION_TOGGLE)
+            addAction(PIP_ACTION_LISTEN)
+            addAction(PIP_ACTION_STOP)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receiver, filter)
+        }
+        pipActionReceiver = receiver
+    }
+
+    private fun unregisterPipActionReceiver() {
+        val receiver = pipActionReceiver ?: return
+        pipActionReceiver = null
+        runCatching { unregisterReceiver(receiver) }
     }
 
     private fun enterVideoPip(): Boolean {
@@ -203,12 +293,17 @@ class MainActivity : FlutterActivity() {
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(inPip, config)
         val wasPip = pipVisible
+        if (inPip) pipKeepAudioOnExit = false
         pipVisible = inPip
         pipBridge?.invokeMethod("visible", inPip)
         // 5.26.193: leaving PiP either expands back into the app (activity stays
         // STARTED/RESUMED) or is closed with X / dismissed (activity is CREATED
         // because onStop already ran). Tell Flutter which one happened.
-        if (!inPip && wasPip) {
+        if (!inPip && wasPip && pipKeepAudioOnExit) {
+            // 5.26.203: `듣기 모드` action closed PiP; keep playing, no dismissed/returned.
+            pendingPipExitKind?.let { window.decorView.removeCallbacks(it) }
+            pendingPipExitKind = null
+        } else if (!inPip && wasPip) {
             pendingPipExitKind?.let { window.decorView.removeCallbacks(it) }
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                 pendingPipExitKind = null
@@ -232,7 +327,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         val interactive = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
-        if (pipVisible && interactive && !isChangingConfigurations) {
+        if (pipVisible && interactive && !isChangingConfigurations && !pipKeepAudioOnExit) {
             // A screen lock can stop the PiP activity before isInteractive flips.
             val check = Runnable {
                 val power = getSystemService(android.os.PowerManager::class.java)
@@ -318,14 +413,24 @@ class MainActivity : FlutterActivity() {
         }
         pipBridge = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
-                if (call.method != "videoPlaying") {
-                    result.notImplemented()
-                } else {
-                    videoPlaying = call.arguments == true
-                    if (Build.VERSION.SDK_INT >= 31 && supportsPip()) {
-                        runCatching { setPictureInPictureParams(pipParams()) }
+                when (call.method) {
+                    "videoPlaying" -> {
+                        videoPlaying = call.arguments == true
+                        if (Build.VERSION.SDK_INT >= 31 && supportsPip()) {
+                            runCatching { setPictureInPictureParams(pipParams()) }
+                        }
+                        result.success(pipVisible)
                     }
-                    result.success(pipVisible)
+                    // 5.26.203: actual play/pause state for the PiP 재생/일시정지 action icon.
+                    "setPipPlaybackState" -> {
+                        val playing = call.arguments == true
+                        if (playing != pipMediaPlaying) {
+                            pipMediaPlaying = playing
+                            refreshPipParamsSafely()
+                        }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
         }
@@ -1099,6 +1204,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        registerPipActionReceiver()
+    }
+
+    override fun onDestroy() {
+        unregisterPipActionReceiver()
+        super.onDestroy()
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         pendingPipExit?.let { window.decorView.removeCallbacks(it) }
         pendingPipExit = null
@@ -1133,5 +1248,8 @@ class MainActivity : FlutterActivity() {
         const val BACKUP_MAX_BYTES = 4 * 1024 * 1024
         const val LEGACY_MEDIA_PERM_REQUEST = 5200
         const val SAVED_MEDIA_IMPORT_REQUEST = 5201
+        const val PIP_ACTION_TOGGLE = "com.church.logosbox.logosbox_app.PIP_TOGGLE"
+        const val PIP_ACTION_LISTEN = "com.church.logosbox.logosbox_app.PIP_LISTEN"
+        const val PIP_ACTION_STOP = "com.church.logosbox.logosbox_app.PIP_STOP"
     }
 }

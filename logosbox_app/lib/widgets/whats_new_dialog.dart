@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.202';
+const String kCurrentReleaseVersion = '5.26.203';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.203': [
+    '설교 다시보기 시리즈에서 같은 날 올라온 같은 예배의 중복 영상(예배 전체 · 설교본)은 더 이상 시리즈로 묶이지 않아요.',
+    '시리즈 화면 위쪽에 편 수가 두 번 나오던 표시를 한 번만 보이도록 고쳤어요.',
+    '작은 화면(PiP)에서 재생 · 일시정지, 듣기 모드, 재생 종료 버튼을 다시 쓸 수 있어요.',
+  ],
   '5.26.202': [
     '교우소식이나 교회 주보에 새 글이 올라오면 알려 드려요. 알림을 누르면 해당 화면으로 바로 열리고, 확인하기 전에는 메뉴 옆에 N 표시가 보여요.',
     '처음 실행할 때 교우소식 새 글 알림과 교회주보 새 호 알림을 받을지 고를 수 있고, 더보기 → 설정 → 알림에서 언제든 바꿀 수 있어요.',

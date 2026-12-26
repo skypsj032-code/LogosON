@@ -113,6 +113,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       if (!mounted) return;
       AppStateScope.of(context).onPipReturnedToApp =
           () => bringPlayerToTopAfterPip(AppStateScope.of(context));
+      // 5.26.203: PiP `재생 종료` stops playback and closes the player screen.
+      AppStateScope.of(context).onPipStopClosePlayer =
+          () => closePlayerAfterPipStop();
     });
     _deepLink.setMethodCallHandler((call) async {
       if (call.method == 'route' && call.arguments is Map) {
@@ -570,4 +573,13 @@ void bringPlayerToTopAfterPip(AppState state) {
       builder: (_) => const PlayerScreen(),
     ),
   );
+}
+
+/// 5.26.203: PiP `재생 종료` -> remove PlayerScreen from the stack (playback already stopped).
+void closePlayerAfterPipStop() {
+  final navigator = logosonNavigatorKey.currentState;
+  if (navigator == null) return;
+  if (!logosonRouteObserver.playerInStack) return;
+  navigator.popUntil((route) =>
+      route.settings.name != playerRouteName || route.isFirst);
 }

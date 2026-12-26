@@ -83,12 +83,23 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
     if (_pipState == null && state != null) {
       _pipState = state;
       state.setBibleCollegePip(true);
+      state.registerPipActionTarget(_onPipAction);
     }
     _pauseChurchPlaybackOnce();
   }
 
+  /// 5.26.203: PiP RemoteActions. The YouTube embed exposes no play/pause API,
+  /// so `toggle` is left to the embed; `listen` keeps the lecture as is (the
+  /// native side closes the small window without pausing); `stop` closes it.
+  Future<void> _onPipAction(String action) async {
+    if (action == 'stop' && mounted) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   void dispose() {
+    _pipState?.unregisterPipActionTarget(_onPipAction);
     _pipState?.setBibleCollegePip(false);
     _pipState = null;
     _noteSaveTimer?.cancel();
