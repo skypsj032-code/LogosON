@@ -632,3 +632,25 @@ class WatchStatus {
   final int lastAtMs;
 
 }
+
+
+/// 5.26.202: battery optimization helpers for the app guide.
+extension NativeBridgeBattery on NativeBridge {
+  Future<bool> batteryOptimizationIgnored() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await NativeBridge._channel.invokeMethod<bool>('batteryOptimizationIgnored') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<bool> openBatteryOptimizationSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await NativeBridge._channel.invokeMethod<bool>('openBatteryOptimizationSettings') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+}

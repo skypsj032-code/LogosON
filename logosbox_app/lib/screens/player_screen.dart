@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/live_engine.dart';
 
 import '../data/models.dart';
+import '../data/sermon_filters.dart';
 import '../services/app_state.dart';
 import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
@@ -29,6 +30,35 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   bool _showOverlay = true;
   bool _fullscreen = false;
+  // 5.26.202: swipe down (video or top header) closes the player to the mini player.
+  double _dismissDy = 0;
+  double _dismissDrag = 0;
+  double _headerDrag = 0;
+
+  void _closePlayer() {
+    if (!mounted) return;
+    unawaited(AppStateScope.of(context).refreshResumeMap());
+    Navigator.of(context).maybePop();
+  }
+
+  void _onHeaderDragUpdate(DragUpdateDetails d) {
+    if (_fullscreen || _locked) return;
+    _headerDrag += d.delta.dy;
+    final dy = _headerDrag.clamp(0.0, 240.0);
+    if (dy != _dismissDy) setState(() => _dismissDy = dy);
+  }
+
+  void _onHeaderDragEnd(DragEndDetails d) {
+    if (_fullscreen || _locked) return;
+    final v = d.primaryVelocity ?? 0;
+    final close = _headerDrag >= 56 || (v >= 700 && _headerDrag > 12);
+    _headerDrag = 0;
+    if (close) {
+      _closePlayer();
+    } else if (_dismissDy != 0) {
+      setState(() => _dismissDy = 0);
+    }
+  }
   BoxFit _fullscreenFit = BoxFit.contain;
   double? _scrubMs;
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
@@ -208,8 +238,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final seenUrls = <String>{if (current.url.isNotEmpty) current.url};
     final result = <VideoItem>[];
 
+    // 5.26.202: keep Chinese / sign-language sermons out of `관련 영상`,
+    // unless the current video is itself one of those.
+    final currentSpecial = SermonFilters.isSpecialAudienceSermon(current);
     void addIfNew(VideoItem item) {
       if (item.url.isEmpty) return;
+      if (!currentSpecial && SermonFilters.isSpecialAudienceSermon(item)) return;
       if (seenKeys.contains(item.resumeKey) || seenUrls.contains(item.url)) return;
       seenKeys.add(item.resumeKey);
       seenUrls.add(item.url);
@@ -1442,6 +1476,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       } : null,
       onVerticalDragStart: allowDrag ? (d) {
         _vertical = 0;
+        _dismissDrag = 0;
         final x = d.localPosition.dx / box.maxWidth;
         _centerDrag = !_fullscreen || (x >= .38 && x <= .62);
         _left = x < .5;
@@ -1452,6 +1487,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       onVerticalDragUpdate: allowDrag ? (d) {
         if (_pinching) return;
         _vertical += d.delta.dy;
+        if (!_fullscreen && _centerDrag) {
+          _dismissDrag = _vertical;
+          final dy = _vertical.clamp(0.0, 240.0);
+          if (dy != _dismissDy) setState(() => _dismissDy = dy);
+        }
         if (_centerDrag || !ready) return;
         if (_left) {
           unawaited(_light(-d.delta.dy / box.maxHeight));
@@ -1467,7 +1507,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _setFull(true);
         } else if (_fullscreen && delta >= 36) {
           _setFull(false);
+        } else if (!_fullscreen && !_locked &&
+            (_dismissDrag >= 56 ||
+                ((d.primaryVelocity ?? 0) >= 700 && _dismissDrag > 12))) {
+          // 5.26.202: swipe down on the video closes the player.
+          _closePlayer();
+          return;
         }
+        if (_dismissDy != 0) setState(() => _dismissDy = 0);
       } : null,
       onTapDown: (d) => _tapDownX = d.localPosition.dx,
       onTap: _locked ? null : () {
@@ -1855,23 +1902,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     )));
 
-    final header = SizedBox(
+    final header = GestureDetector(
+      key: const ValueKey('player-header-drag'),
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragUpdate: _onHeaderDragUpdate,
+      onVerticalDragEnd: _onHeaderDragEnd,
+      child: SizedBox(
       height: 52,
       child: Row(children: [
-        IconButton(
-          onPressed: () async {
-            await state.refreshResumeMap();
-            if (context.mounted) {
-              Navigator.of(context).maybePop();
-            }
-          },
-          tooltip: '닫기',
-          icon: const Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 28,
-            color: Colors.white,
-          ),
-        ),
+        // 5.26.202: the ⌄ close button is removed; swipe down to close.
+        const SizedBox(width: 16),
         Expanded(child: Text(
           playback.isLive ? '라이브' : playback.audioOnly ? '듣기 모드' : '다시보기',
           maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -1923,6 +1963,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         const SizedBox(width: 4),
       ]),
+      ),
     );
 
     final details = Center(
@@ -2077,7 +2118,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Scaffold(
           backgroundColor: Colors.black,
           body: SafeArea(
-            child: _fullscreen
+            child: Transform.translate(
+              offset: Offset(0, _fullscreen ? 0 : _dismissDy),
+              child: _fullscreen
               ? Stack(fit: StackFit.expand, children: [
                   AbsorbPointer(absorbing: _locked, child: stage),
                   if (_showOverlay && !_locked && !playback.audioOnly)
@@ -2137,6 +2180,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     Expanded(child: ColoredBox(color: panelBg, child: ListView(children: [panel]))),
                   ]);
                 }),
+            ),
           ),
         ),
       ),

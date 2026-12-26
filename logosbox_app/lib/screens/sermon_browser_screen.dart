@@ -50,8 +50,9 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
   static const int _renderStep = 40;
   int _visibleLimit = _renderStep;
 
-  /// 5.26.201: `시리즈 모아보기` groups series / duplicate titles (default ON).
-  bool _groupSeries = true;
+  /// 5.26.202: `시리즈` topic chip shows only real series (2+ sermons).
+  static const String _seriesTopic = '시리즈';
+  bool get _seriesOnly => _selectedTopic == _seriesTopic;
   CatalogCacheStats? _cacheStats;
 
   static const _serviceFilters = [
@@ -282,8 +283,41 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     _loadArchive();
   }
 
+  // 5.26.202: videos before 2001 (2000 · 1999 · 1986, 39 items) exist only in
+  // the S000 전체 영상 archive, not in B139 설교 다시보기.
+  bool _legacyArchiveLoaded = false;
+  bool _legacyArchiveLoading = false;
+
+  Future<void> _loadLegacyArchive() async {
+    if (_legacyArchiveLoaded || _legacyArchiveLoading) return;
+    _legacyArchiveLoading = true;
+    final api = AppStateScope.of(context).api;
+    final found = <VideoItem>[];
+    try {
+      for (var page = 1; page <= 6; page++) {
+        final batch = await api.fetchCategoryPage('S000', page: page, size: 5000);
+        found.addAll(batch.where((v) {
+          final y = int.tryParse(SermonFilters.yearOf(v) ?? '');
+          return y != null && y < 2001;
+        }));
+        if (batch.length < 1000) break;
+      }
+      if (!mounted) return;
+      setState(() {
+        _mergeArchive(found);
+        _legacyArchiveLoaded = true;
+      });
+    } catch (_) {
+      // Leave the year list as is; the user can retry by reselecting.
+    } finally {
+      _legacyArchiveLoading = false;
+    }
+  }
+
   void _onYearSelected(String year) {
     setState(() => _selectedYear = year);
+    final y = int.tryParse(year);
+    if (y != null && y < 2001) unawaited(_loadLegacyArchive());
     if (year != '전체') _loadArchive();
   }
 
@@ -482,8 +516,9 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
 
   List<VideoItem> get _filtered {
     return _loaded.where((v) {
-      if (SermonTopics.isPraise(v)) return false;
-      if (_selectedTopic.isNotEmpty) {
+      final legacyYear = int.tryParse(SermonFilters.yearOf(v) ?? '') ?? 9999;
+      if (SermonTopics.isPraise(v) && legacyYear >= 2001) return false;
+      if (_selectedTopic.isNotEmpty && !_seriesOnly) {
         if (!SermonTopics.matches(_selectedTopic, v.title)) return false;
       }
       // 5.26.199: Chinese / sign-language sermons live only in their own
@@ -534,11 +569,22 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     }
   }
 
+  /// 5.26.202: in `시리즈` view, keep loading while the list is too short to scroll.
+  void _fillSeriesIfShort() {
+    if (!_seriesOnly || !mounted || !_scrollCtrl.hasClients) return;
+    if (_scrollCtrl.position.maxScrollExtent > 0) return;
+    if (_entries(_filtered).length > _visibleLimit) {
+      _loadMoreIfNeeded();
+    } else if (!_archiveComplete && !_archiveLoading) {
+      unawaited(_loadArchive());
+    }
+  }
+
   List<SermonListEntry> _entries(List<VideoItem> items) {
-    if (!_groupSeries) {
+    if (!_seriesOnly) {
       return [for (final v in items) SermonListEntry.single(v)];
     }
-    return groupSermonSeries(items);
+    return groupSermonSeries(items).where((e) => e.isSeries).toList(growable: false);
   }
 
   int _entryVideoCount(SermonListEntry e) => e.group?.count ?? 1;
@@ -558,6 +604,9 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     final c = context.logos;
     final state = AppStateScope.of(context);
     final items = _filtered;
+    if (_seriesOnly) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fillSeriesIfShort());
+    }
     final entries = _entries(items);
     final visibleEntries = entries.take(_visibleLimit).toList(growable: false);
     final shownVideos = visibleEntries.fold<int>(0, (n, e) => n + _entryVideoCount(e));
@@ -640,6 +689,18 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                       setState(() => _selectedTopic = ''),
                                 ),
                               ),
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: SanctuaryFilterChip(
+                                  key: const ValueKey('sermon-series-chip'),
+                                  label: _seriesTopic,
+                                  selected: _seriesOnly,
+                                  onTap: () => setState(() {
+                                    _selectedTopic = _seriesOnly ? '' : _seriesTopic;
+                                    _visibleLimit = _renderStep;
+                                  }),
+                                ),
+                              ),
                               ...SermonTopics.labels.map(
                                 (topic) => Padding(
                                   padding: const EdgeInsets.only(right: 6),
@@ -703,14 +764,18 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            SanctuaryFilterChip(
-                              key: const ValueKey('sermon-series-toggle'),
-                              label: '시리즈 모아보기',
-                              selected: _groupSeries,
-                              onTap: () => setState(() => _groupSeries = !_groupSeries),
-                            ),
                             const Spacer(),
-                            if (items.isNotEmpty)
+                            if (_seriesOnly)
+                              Text(
+                                '시리즈 ${_entries(items).length}개',
+                                key: const ValueKey('sermon-series-count'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.secondary,
+                                ),
+                              )
+                            else if (items.isNotEmpty)
                               Text(
                                 '총 ${items.length}편',
                                 key: const ValueKey('sermon-total-count'),

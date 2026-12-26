@@ -256,10 +256,9 @@ void main() {
           await tester.pumpWidget(_app(h, const Scaffold(body: HomeScreen())));
       await _settle(tester);
 
-      expect(find.text('미리보기'), findsOneWidget);
-      expect(find.text('소리 켜기'), findsNothing);
-
-      await tester.tap(find.text('미리보기'));
+      // 5.26.202: the muted preview now starts automatically.
+      expect(find.text('미리보기 끄기'), findsOneWidget);
+      expect(find.text('소리 켜기'), findsOneWidget);
       await _settle(tester);
 
       expect(h.playback.isLive, isTrue);
@@ -293,8 +292,8 @@ void main() {
       final h = await _harness();
           await tester.pumpWidget(_app(h, const Scaffold(body: HomeScreen())));
       await _settle(tester);
-      await tester.tap(find.text('미리보기'));
-      await _settle(tester);
+      // 5.26.202: auto-started muted preview.
+      expect(find.text('미리보기 끄기'), findsOneWidget);
       expect(h.playback.isMuted, isTrue);
       expect(h.current.value.volume, 0.0);
 

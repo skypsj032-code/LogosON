@@ -202,7 +202,7 @@ void main() {
       _v('홀로 선 설교', '2024-03-31', 'se20240331-sun4.mp4'),
     ];
 
-    testWidgets('toggle groups series, opens detail, and toggles back to flat cards', (tester) async {
+    testWidgets('시리즈 chip shows only series of 2+, opens detail, and returns to flat list', (tester) async {
       tester.view.physicalSize = const Size(420, 4000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -216,15 +216,21 @@ void main() {
       expect(find.text('재생목록에 모두 담기 (5개)'), findsOneWidget);
       expect(find.text('총 5편'), findsOneWidget);
 
-      final toggle = find.byKey(const ValueKey('sermon-series-toggle'));
+      // 5.26.202: default is the plain sermon list.
+      expect(find.byKey(const ValueKey('sermon-series-toggle')), findsNothing);
+      expect(find.byType(SermonSeriesCard), findsNothing);
+      expect(find.text('믿음의 길 1'), findsOneWidget);
+      final toggle = find.byKey(const ValueKey('sermon-series-chip'));
       expect(toggle, findsOneWidget);
-      expect(find.text('시리즈 모아보기'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
 
-      // Default ON: two series cards + one single.
+      // `시리즈`: only the two real series, the single sermon is excluded.
+      expect(find.text('시리즈 2개'), findsOneWidget);
       expect(find.byType(SermonSeriesCard), findsNWidgets(2));
       expect(find.text('시리즈 · 2편'), findsNWidgets(2));
       expect(find.text('믿음의 길'), findsOneWidget);
-      expect(find.text('홀로 선 설교'), findsOneWidget);
+      expect(find.text('홀로 선 설교'), findsNothing);
       expect(find.text('믿음의 길 1'), findsNothing);
 
       // Open the numbered series detail.
@@ -250,8 +256,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SermonSeriesScreen), findsNothing);
 
-      // Toggle OFF: flat individual cards.
-      await tester.tap(toggle);
+      // Back to `전체 주제`: flat individual cards.
+      await tester.tap(find.text('전체 주제'));
       await tester.pumpAndSettle();
       expect(find.byType(SermonSeriesCard), findsNothing);
       expect(find.text('믿음의 길 1'), findsOneWidget);
@@ -426,7 +432,7 @@ void main() {
     });
 
     test('release notes mention series, rename, home entry and notes', () {
-      expect(kCurrentReleaseVersion, '5.26.201');
+      expect(kCurrentReleaseVersion, '5.26.202');
       final notes = kWhatsNewNotes['5.26.201']!.join(' ');
       expect(notes, contains('시리즈'));
       expect(notes, contains('설교 다시보기'));

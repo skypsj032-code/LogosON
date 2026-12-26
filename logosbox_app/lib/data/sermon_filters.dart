@@ -12,7 +12,7 @@ import 'models.dart';
 /// Title/category keywords and a weekday fallback are used only when the file
 /// name carries no service code.
 abstract final class SermonFilters {
-  static const String earliestArchiveYear = '2001';
+  static const String earliestArchiveYear = '1986';
 
   static final RegExp _hangul = RegExp(r'[\uAC00-\uD7A3]');
   static final RegExp _han = RegExp(r'[\u4E00-\u9FFF]');

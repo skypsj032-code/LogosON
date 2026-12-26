@@ -475,8 +475,8 @@ void main() {
     final h = await _harness();
     await tester.pumpWidget(_app(h, const Scaffold(body: HomeScreen()), brightness: Brightness.dark));
     await _settle(tester);
-    await tester.tap(find.text('미리보기'));
-    await _settle(tester);
+    // 5.26.202: auto-started muted preview.
+    expect(find.text('미리보기 끄기'), findsOneWidget);
     final text = find.byKey(const ValueKey('home-live-badge-text'));
     expect(text, findsOneWidget);
     final badge = tester.widget<Container>(

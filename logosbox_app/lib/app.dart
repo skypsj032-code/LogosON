@@ -10,6 +10,7 @@ import 'theme/logos_tokens.dart';
 import 'widgets/cover_now_playing.dart';
 import 'widgets/mini_player_dock.dart';
 import 'widgets/whats_new_dialog.dart';
+import 'widgets/app_guide_screen.dart';
 import 'dart:async';
 
 import 'screens/church_guide_screen.dart';
@@ -72,7 +73,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   static const _deepLink = MethodChannel('logoson/deep-link');
   int _tab = 0;
   final TabScrollToTop _tabScroll = TabScrollToTop();
@@ -85,10 +86,28 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // 5.26.202: foreground check for new 교우소식 · 교회 주보 posts.
+      final alerts = AppStateScope.of(context).updates;
+      unawaited(alerts.load().then((_) => alerts.checkNow()));
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final dialogContext = logosonNavigatorKey.currentContext;
-      if (dialogContext != null) unawaited(maybeShowWhatsNew(dialogContext));
+      if (dialogContext != null) {
+        unawaited(() async {
+          // 5.26.202: the notification choice follows the update notice, never overlaps.
+          await maybeShowWhatsNew(dialogContext);
+          // 5.26.202: full app guide once for every user, after the update notice.
+          if (dialogContext.mounted && await shouldShowAppGuide()) {
+            if (dialogContext.mounted) {
+              await showAppGuide(dialogContext, AppStateScope.of(dialogContext));
+            }
+          }
+        }());
+      }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -115,6 +134,14 @@ class _MainShellState extends State<MainShell> {
       // Non-Android / widget tests.
     } on PlatformException {
       // Ignore transient startup channel errors.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      // Reload badges written by the background job, then check again.
+      unawaited(AppStateScope.of(context).updates.checkNow());
     }
   }
 
@@ -184,6 +211,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabScroll.dispose();
     _deepLink.setMethodCallHandler(null);
     super.dispose();
@@ -453,7 +481,10 @@ class _PipSurface extends StatelessWidget {
       animation: state,
       builder: (context, _) {
         final ctrl = state.playback.controller;
-        final pip = state.inPip;
+        // 5.26.202: 성경대학 lectures render their own YouTube view, so in PiP
+        // keep the screen itself visible (it hides its chrome) instead of the
+        // church playback surface.
+        final pip = state.inPip && !state.bibleCollegePipActive;
         return Stack(fit: StackFit.expand, children: [
           Offstage(
             offstage: pip,
@@ -523,6 +554,7 @@ class LogosonRouteObserver extends NavigatorObserver {
 /// 5.26.193: PiP expanded back into the app -> show the current player on top.
 void bringPlayerToTopAfterPip(AppState state) {
   final playback = state.playback;
+  if (state.bibleCollegePipActive) return;
   if (!playback.hasSession || playback.audioOnly) return;
   final navigator = logosonNavigatorKey.currentState;
   if (navigator == null) return;

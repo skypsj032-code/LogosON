@@ -69,8 +69,28 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
     _noteVideoId = _current.videoId;
   }
 
+  // 5.26.202: auto PiP while the lecture screen is open (same mechanism as
+  // PlayerScreen: AppState reports `videoPlaying` to MainActivity).
+  AppState? _pipState;
+  final GlobalKey _embedSlotKey = GlobalKey();
+  double _dismissDy = 0;
+  double _headerDrag = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = AppStateScope.maybeOf(context);
+    if (_pipState == null && state != null) {
+      _pipState = state;
+      state.setBibleCollegePip(true);
+    }
+    _pauseChurchPlaybackOnce();
+  }
+
   @override
   void dispose() {
+    _pipState?.setBibleCollegePip(false);
+    _pipState = null;
     _noteSaveTimer?.cancel();
     if (_noteDirty) {
       // Best effort: persist a pending edit when leaving the player.
@@ -151,9 +171,7 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
       ..showSnackBar(const SnackBar(content: Text('필기를 복사했어요.')));
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void _pauseChurchPlaybackOnce() {
     if (_pausedChurchPlayback) return;
     _pausedChurchPlayback = true;
     // Never play two audio tracks at once: pause church audio/video first.
@@ -234,13 +252,47 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
       if (!_noteDirty) _loadNoteFor(_current.videoId);
     }
     final current = _current;
+    final inPip = (state?.inPip ?? false) && (state?.bibleCollegePipActive ?? false);
+    if (inPip) {
+      return Scaffold(
+        key: const ValueKey('bible-college-player'),
+        backgroundColor: Colors.black,
+        body: SizedBox.expand(
+          key: const ValueKey('bible-college-pip-video'),
+          child: KeyedSubtree(key: _embedSlotKey, child: _embed(current)),
+        ),
+      );
+    }
     final number = _index + 1;
     final hasNote = _noteCtrl.text.trim().isNotEmpty ||
         (state?.bibleCollegeNoteText(current.videoId).isNotEmpty ?? false);
-    return Scaffold(
+    return Transform.translate(
+      offset: Offset(0, _dismissDy),
+      child: Scaffold(
       key: const ValueKey('bible-college-player'),
       backgroundColor: c.canvas,
       appBar: AppBar(
+        // 5.26.202: no back button; swipe the top bar down to close.
+        automaticallyImplyLeading: false,
+        flexibleSpace: GestureDetector(
+          key: const ValueKey('bible-college-header-drag'),
+          behavior: HitTestBehavior.translucent,
+          onVerticalDragUpdate: (d) {
+            _headerDrag += d.delta.dy;
+            final dy = _headerDrag.clamp(0.0, 240.0);
+            if (dy != _dismissDy) setState(() => _dismissDy = dy);
+          },
+          onVerticalDragEnd: (d) {
+            final close = _headerDrag >= 56 ||
+                ((d.primaryVelocity ?? 0) >= 700 && _headerDrag > 12);
+            _headerDrag = 0;
+            if (close) {
+              Navigator.of(context).maybePop();
+            } else if (_dismissDy != 0) {
+              setState(() => _dismissDy = 0);
+            }
+          },
+        ),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         elevation: 0,
@@ -265,14 +317,18 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ColoredBox(
-                color: Colors.black,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: _embed(current),
+              // 5.26.202: let the lecture video shrink on short windows so the
+              // controls below never overflow.
+              Flexible(
+                child: ColoredBox(
+                  color: Colors.black,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: KeyedSubtree(key: _embedSlotKey, child: _embed(current)),
+                      ),
                     ),
                   ),
                 ),
@@ -418,6 +474,7 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

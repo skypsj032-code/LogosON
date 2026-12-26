@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/app_state.dart';
 import '../services/stt_models.dart';
 import '../services/stt_service.dart';
+import '../services/stt_progress_notice.dart';
 import '../services/stt_transcript_store.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -64,8 +65,47 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
     }
   }
 
+  // 5.26.202: mirror progress to the Android notification shade.
+  static const _notice = SttProgressNotice();
+  Timer? _noticeTicker;
+  DateTime? _noticeStarted;
+  SttProgress? _noticeLast;
+  bool _noticeActive = false;
+
+  void _noticeUpdate(SttProgress p) {
+    if (!_noticeActive) return;
+    _noticeLast = p;
+    final started = _noticeStarted ?? DateTime.now();
+    unawaited(_notice.show(p, elapsed: DateTime.now().difference(started)));
+  }
+
+  void _noticeStart() {
+    _noticeActive = true;
+    _noticeStarted = DateTime.now();
+    _noticeTicker?.cancel();
+    // Keep the indeterminate notification moving with elapsed time.
+    _noticeTicker = Timer.periodic(const Duration(seconds: 5), (_) {
+      final last = _noticeLast;
+      if (_noticeActive && last != null) _noticeUpdate(last);
+    });
+  }
+
+  void _noticeFinish({bool? success, String message = ''}) {
+    if (!_noticeActive) return;
+    _noticeActive = false;
+    _noticeTicker?.cancel();
+    _noticeTicker = null;
+    _noticeLast = null;
+    if (success == null) {
+      unawaited(_notice.cancel());
+    } else {
+      unawaited(_notice.complete(success: success, message: message));
+    }
+  }
+
   @override
   void dispose() {
+    _noticeFinish();
     _cancelToken?.cancel();
     _ownedService?.dispose();
     _textController.dispose();
@@ -116,6 +156,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
       _transcribing = true;
       _error = null;
       _cancelToken = token;
+      _noticeStart();
       _progress = const SttProgress(
         stage: SttStage.preparing,
         currentChunk: 0,
@@ -132,9 +173,11 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
         cacheStore: _store,
         cancelToken: token,
         onProgress: (p) {
+          _noticeUpdate(p);
           if (mounted) setState(() => _progress = p);
         },
       );
+      _noticeFinish(success: true, message: widget.recordingTitle);
       if (!mounted) return;
       setState(() {
         _transcript = result;
@@ -144,6 +187,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
         _cancelToken = null;
       });
     } on SttCancelledException {
+      _noticeFinish();
       if (!mounted) return;
       setState(() {
         _transcribing = false;
@@ -152,6 +196,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
       });
       _snack('음성 변환을 취소했어요.');
     } on SttException catch (e) {
+      _noticeFinish(success: false, message: e.message);
       if (!mounted) return;
       setState(() {
         _transcribing = false;
@@ -159,6 +204,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
         _error = e.message;
       });
     } on FormatException catch (e) {
+      _noticeFinish(success: false, message: e.message);
       if (!mounted) return;
       setState(() {
         _transcribing = false;
@@ -166,6 +212,10 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
         _error = e.message;
       });
     } catch (_) {
+      _noticeFinish(
+        success: false,
+        message: '음성 변환 중 오류가 발생했어요. 네트워크와 API 설정을 확인해 주세요.',
+      );
       if (!mounted) return;
       setState(() {
         _transcribing = false;

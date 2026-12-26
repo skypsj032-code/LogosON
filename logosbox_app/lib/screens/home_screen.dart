@@ -9,8 +9,11 @@ import '../data/church_guide_api.dart';
 import '../data/models.dart';
 import '../data/sermon_topics.dart';
 import '../services/app_state.dart';
+import '../services/church_update_alerts.dart';
+import '../widgets/church_update_badge.dart';
 import '../services/tab_scroll_to_top.dart';
 import '../services/live_engine.dart';
+import '../services/playback_controller.dart' show liveCaptureActiveForPlayback;
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -191,9 +194,77 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
   }
 
+  // 5.26.202: automatic muted live preview inside the home `방송 중` card.
+  bool _autoPreviewOwned = false;
+  bool _autoPreviewDismissed = false;
+  bool _autoPreviewScheduled = false;
+  bool _tabVisible = true;
+
+  bool _homePreviewVisible() {
+    if (!mounted || !_visible || !_tabVisible) return false;
+    return ModalRoute.of(context)?.isCurrent ?? true;
+  }
+
+  /// Another screen (full player, pushed page) covers the home route.
+  bool _homeCoveredByRoute() =>
+      mounted && !(ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _scheduleAutoPreview() {
+    if (_autoPreviewScheduled) return;
+    _autoPreviewScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoPreviewScheduled = false;
+      if (mounted) unawaited(_syncAutoPreview());
+    });
+  }
+
+  Future<void> _syncAutoPreview() async {
+    final state = AppStateScope.of(context);
+    final playback = state.playback;
+    final visible = _homePreviewVisible();
+    if (!visible) {
+      // Another screen on top of home (e.g. the full player) took over: keep it.
+      if (_homeCoveredByRoute() && _visible && _tabVisible) {
+        _autoPreviewOwned = false;
+        return;
+      }
+      // Left the home tab or went to the background: stop our preview.
+      if (_autoPreviewOwned && playback.hasSession && playback.isLive) {
+        _autoPreviewOwned = false;
+        await playback.stop();
+      }
+      return;
+    }
+    final live = _liveStatus;
+    if (live == null || !live.open || live.url.isEmpty) return;
+    if (_autoPreviewDismissed || _autoPreviewOwned) return;
+    // Another playback (sermon, listening mode, full live) is active.
+    if (playback.hasSession) return;
+    if (await liveCaptureActiveForPlayback()) return;
+    if (!mounted || !_homePreviewVisible() || playback.hasSession) return;
+    _autoPreviewOwned = true;
+    await playback.open(
+      VideoItem(
+        title: '연세중앙교회 실시간 방송',
+        date: '',
+        url: live.url,
+        category: '생방송',
+      ),
+      isLive: true,
+      liveAudioSource: LiveAudioSource.church,
+      startMuted: true,
+    );
+    if (mounted && !_homePreviewVisible() && _autoPreviewOwned &&
+        playback.hasSession && playback.isLive) {
+      _autoPreviewOwned = false;
+      await playback.stop();
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _visible = state == AppLifecycleState.resumed;
+    _scheduleAutoPreview();
     _livePoll?.cancel();
     if (_visible) _scheduleLivePoll();
   }
@@ -324,6 +395,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final c = context.logos;
+    _tabVisible = Visibility.of(context);
+    _scheduleAutoPreview();
     final visibleCards = state.homeLayout.where((e) => e.visible).toList();
 
     return RefreshIndicator(
@@ -687,8 +760,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
                               onTap: () {
                                 if (state.playback.isLive && state.playback.hasSession) {
+                                  _autoPreviewOwned = false;
+                                  _autoPreviewDismissed = true;
                                   unawaited(state.playback.stop());
                                 } else {
+                                  _autoPreviewDismissed = false;
                                   unawaited(
                                     state.playback.open(
                                       VideoItem(
@@ -1059,13 +1135,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               children: [
                 const SanctuaryIconTile(icon: Icons.menu_book_rounded, size: 34),
                 const SizedBox(height: 10),
-                Text(
-                  '교회 주보',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.ink,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '교회 주보',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                        ),
+                      ),
+                    ),
+                    const ChurchUpdateBadge(kind: ChurchUpdateKind.bulletin),
+                  ],
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -1129,13 +1214,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               const SanctuaryIconTile(icon: Icons.campaign_rounded, size: 30),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  '교우소식',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: c.ink,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '교우소식',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: c.ink,
+                        ),
+                      ),
+                    ),
+                    const ChurchUpdateBadge(kind: ChurchUpdateKind.news),
+                  ],
                 ),
               ),
               TextButton(

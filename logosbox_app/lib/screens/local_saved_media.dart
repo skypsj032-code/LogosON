@@ -291,6 +291,35 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
     super.dispose();
   }
 
+  // 5.26.202: swipe the top header down to close (back button removed).
+  double _dismissDy = 0;
+  double _headerDrag = 0;
+
+  Widget _swipeHeader(Widget header) {
+    return GestureDetector(
+      key: const ValueKey('saved-media-header-drag'),
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragUpdate: (d) {
+        if (_fullscreen) return;
+        _headerDrag += d.delta.dy;
+        final dy = _headerDrag.clamp(0.0, 240.0);
+        if (dy != _dismissDy) setState(() => _dismissDy = dy);
+      },
+      onVerticalDragEnd: (d) {
+        if (_fullscreen) return;
+        final close = _headerDrag >= 56 ||
+            ((d.primaryVelocity ?? 0) >= 700 && _headerDrag > 12);
+        _headerDrag = 0;
+        if (close) {
+          Navigator.of(context).maybePop();
+        } else if (_dismissDy != 0) {
+          setState(() => _dismissDy = 0);
+        }
+      },
+      child: header,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
@@ -313,17 +342,16 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
       },
       child: Scaffold(
         backgroundColor: _fullscreen ? Colors.black : c.canvas,
-        body: SafeArea(
+        body: Transform.translate(
+          offset: Offset(0, _fullscreen ? 0 : _dismissDy),
+          child: SafeArea(
           child: FutureBuilder<void>(
             future: _initialize,
             builder: (_, loading) {
               if (loading.hasError) {
                 return Column(
                   children: [
-                    SanctuaryHeader(
-                      title: _title,
-                      onBack: () => Navigator.of(context).maybePop(),
-                    ),
+                    _swipeHeader(SanctuaryHeader(title: _title)),
                     const Expanded(
                       child: Center(child: Text('저장 파일을 재생하지 못했어요.')),
                     ),
@@ -333,10 +361,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
               if (loading.connectionState != ConnectionState.done) {
                 return Column(
                   children: [
-                    SanctuaryHeader(
-                      title: _title,
-                      onBack: () => Navigator.of(context).maybePop(),
-                    ),
+                    _swipeHeader(SanctuaryHeader(title: _title)),
                     const Expanded(
                       child: Center(child: CircularProgressIndicator()),
                     ),
@@ -408,10 +433,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
 
               return Column(
                 children: [
-                  SanctuaryHeader(
-                    title: _title,
-                    onBack: () => Navigator.of(context).maybePop(),
-                  ),
+                  _swipeHeader(SanctuaryHeader(title: _title)),
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.all(16),
@@ -795,6 +817,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
               );
             },
           ),
+        ),
         ),
       ),
     );

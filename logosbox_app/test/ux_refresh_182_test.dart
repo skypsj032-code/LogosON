@@ -446,8 +446,8 @@ void main() {
       expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsNothing);
       expect(find.text('방송 중'), findsOneWidget);
       expect(find.text('생방송 보기'), findsOneWidget);
-      expect(find.text('미리보기'), findsOneWidget);
-      await tester.tap(find.text('미리보기'));
+      // 5.26.202: auto-started muted preview.
+      expect(find.text('미리보기 끄기'), findsOneWidget);
       await _settle(tester);
       expect(h.playback.isMuted, isTrue);
       expect(h.current.lastVolume, 0.0);

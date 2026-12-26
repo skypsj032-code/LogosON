@@ -7,6 +7,7 @@ import '../data/church_api.dart';
 import '../data/church_guide_api.dart';
 import '../data/models.dart';
 import 'local_store.dart';
+import 'church_update_alerts.dart';
 import 'native_bridge.dart';
 import 'playback_controller.dart';
 import '../widgets/video_preview_overlay.dart';
@@ -27,6 +28,8 @@ class AppState extends ChangeNotifier {
     _ambientPlayerBg = store.loadAmbientPlayerBg();
     _userPlaylists = store.loadUserPlaylists().toList();
     _bookmarks = store.loadBookmarks().toList();
+    updates = ChurchUpdateAlerts.forApi(guideApi);
+    updates.addListener(notifyListeners);
     _themeModeNotifier = ValueNotifier<ThemeMode>(materialThemeMode);
     _lastResumeRevision = playback.resumeRevision;
     _playbackStructureSignature = _computePlaybackSignature();
@@ -38,6 +41,9 @@ class AppState extends ChangeNotifier {
   final ChurchGuideApi guideApi;
   final PlaybackController playback;
   final NativeBridge nativeBridge;
+
+  /// 5.26.202: 교우소식 · 교회 주보 new-post alerts and `N` badges.
+  late final ChurchUpdateAlerts updates;
 
   late AppThemePreference _themeMode;
   late final ValueNotifier<ThemeMode> _themeModeNotifier;
@@ -211,6 +217,8 @@ class AppState extends ChangeNotifier {
   Future<void> refreshPlaybackSettings() async {
     _playbackSettings = await nativeBridge.getPlaybackSettings();
     playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);
+    // 5.26.202: apply the saved 화면 방향 setting to the whole app.
+    unawaited(applyOrientationPreference(_playbackSettings.orientation));
     notifyListeners();
   }
 
@@ -238,6 +246,9 @@ class AppState extends ChangeNotifier {
       'background_record' => _playbackSettings.copyWith(backgroundRecord: value == true),
       _ => _playbackSettings,
     };
+    if (key == 'orientation') {
+      unawaited(applyOrientationPreference(_playbackSettings.orientation));
+    }
     playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);
     notifyListeners();
   }
@@ -281,10 +292,29 @@ class AppState extends ChangeNotifier {
     required bool ready, required bool failed, required bool completed,
   }) => session && !audioOnly && playing && ready && !failed && !completed;
 
+  // 5.26.202: a 성경대학 lecture screen is open -> allow PiP auto-enter for it.
+  int _bibleCollegePipOwners = 0;
+  bool _disposedState = false;
+  bool get bibleCollegePipActive => _bibleCollegePipOwners > 0;
+
+  void setBibleCollegePip(bool active) {
+    final before = bibleCollegePipActive;
+    _bibleCollegePipOwners = active
+        ? _bibleCollegePipOwners + 1
+        : (_bibleCollegePipOwners > 0 ? _bibleCollegePipOwners - 1 : 0);
+    if (before == bibleCollegePipActive) return;
+    _reportedVideo = null;
+    _syncPip();
+    // Called from didChangeDependencies / dispose, which can run mid-build.
+    scheduleMicrotask(() {
+      if (!_disposedState) notifyListeners();
+    });
+  }
+
   void _syncPip() {
     if (!_capabilities.supportsPip) return;
     final value = playback.controller?.value;
-    final active = shouldAutoPip(
+    final active = bibleCollegePipActive || shouldAutoPip(
       session: playback.hasSession, audioOnly: playback.audioOnly,
       playing: playback.isPlaying, ready: value?.isInitialized ?? false,
       failed: playback.errorMessage != null || (value?.hasError ?? false), completed: value?.isCompleted ?? false,
@@ -654,6 +684,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposedState = true;
     if (_capabilities.supportsPip) {
       _pip.setMethodCallHandler(null);
       unawaited(_reportVideo(false));
@@ -661,6 +692,8 @@ class AppState extends ChangeNotifier {
     if (_capabilities.supportsWearSync) _watch.setMethodCallHandler(null);
     playback.removeListener(_onPlaybackChanged);
     playback.dispose();
+    updates.removeListener(notifyListeners);
+    updates.dispose();
     _themeModeNotifier.dispose();
     super.dispose();
   }
@@ -680,5 +713,26 @@ class AppStateScope extends InheritedNotifier<AppState> {
     final scope = context.dependOnInheritedWidgetOfExactType<AppStateScope>();
     assert(scope != null, 'AppStateScope not found in widget tree');
     return scope!.notifier!;
+  }
+}
+
+
+/// 5.26.202: `설정 → 화면 방향` applied app-wide.
+/// `auto` follows the device rotation setting, `portrait` locks portrait,
+/// `landscape` locks landscape. Player fullscreen still switches orientation
+/// natively and restores this preference when it leaves.
+Future<void> applyOrientationPreference(String mode) async {
+  final List<DeviceOrientation> orientations = switch (mode) {
+    'portrait' => const [DeviceOrientation.portraitUp],
+    'landscape' => const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ],
+    _ => const <DeviceOrientation>[],
+  };
+  try {
+    await SystemChrome.setPreferredOrientations(orientations);
+  } catch (_) {
+    // Orientation locks can be refused by the host.
   }
 }

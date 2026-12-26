@@ -5,9 +5,13 @@ import '../services/backup_codec.dart';
 import '../services/backup_service.dart';
 
 import '../data/models.dart';
+import 'dart:async';
+
 import '../services/app_state.dart';
+import '../services/church_update_alerts.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/app_guide_screen.dart';
 import 'home_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -377,6 +381,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ],
                             ),
                           ),
+                          const SanctuarySectionHeader(title: '알림', compact: true),
+                          _NotificationSettingsCard(state: state),
+                          const SizedBox(height: 12),
                           const SanctuarySectionHeader(title: '앱 아이콘', compact: true),
                           SanctuaryCard(
                             child: SanctuarySegmentBar<String>(
@@ -428,6 +435,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           const SizedBox(height: 10),
                           SanctuaryMenuGroup(
                             children: [
+                              SanctuaryMenuRow(
+                                key: const ValueKey('settings-app-guide'),
+                                icon: Icons.menu_book_rounded,
+                                title: '앱 사용법 다시 보기',
+                                onTap: () => showAppGuide(context, state),
+                              ),
                               SanctuaryMenuRow(
                                 icon: Icons.battery_saver_rounded,
                                 title: '기본 설정 안내 다시 보기 (배터리·알림)',
@@ -488,6 +501,115 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// 5.26.202: `알림` section — 교우소식 / 교회주보 new-post alert switches.
+class _NotificationSettingsCard extends StatefulWidget {
+  const _NotificationSettingsCard({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_NotificationSettingsCard> createState() => _NotificationSettingsCardState();
+}
+
+class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
+    with WidgetsBindingObserver {
+  bool _permissionOff = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(widget.state.updates.load());
+    unawaited(_refreshPermission());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshPermission());
+  }
+
+  Future<void> _refreshPermission() async {
+    final enabled = await widget.state.updates.store.notificationsEnabled();
+    if (mounted) setState(() => _permissionOff = !enabled);
+  }
+
+  Future<void> _allow() async {
+    final granted = await widget.state.nativeBridge.requestNotificationPermission();
+    if (!granted) {
+      await widget.state.updates.store.openNotificationSettings();
+    }
+    await _refreshPermission();
+  }
+
+  Future<void> _toggle(ChurchUpdateKind kind, bool value) async {
+    if (value) {
+      await widget.state.nativeBridge.requestNotificationPermission();
+    }
+    await widget.state.updates.setEnabled(kind, value);
+    await _refreshPermission();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final alerts = widget.state.updates;
+    return AnimatedBuilder(
+      animation: alerts,
+      builder: (context, _) {
+        final s = alerts.state;
+        return SanctuaryCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile.adaptive(
+                key: const ValueKey('settings-notify-news'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('교우소식 새 글 알림'),
+                value: s.newsEnabled,
+                onChanged: (v) => unawaited(_toggle(ChurchUpdateKind.news, v)),
+              ),
+              SwitchListTile.adaptive(
+                key: const ValueKey('settings-notify-bulletin'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('교회주보 새 호 알림'),
+                value: s.bulletinEnabled,
+                onChanged: (v) => unawaited(_toggle(ChurchUpdateKind.bulletin, v)),
+              ),
+              if (_permissionOff)
+                Padding(
+                  key: const ValueKey('settings-notify-permission-off'),
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '기기 알림 권한이 꺼져 있어요',
+                          style: TextStyle(fontSize: 12.5, color: c.secondary),
+                        ),
+                      ),
+                      TextButton(
+                        key: const ValueKey('settings-notify-allow'),
+                        onPressed: () => unawaited(_allow()),
+                        child: const Text('허용하기'),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -16,6 +16,8 @@ import '../services/tab_scroll_to_top.dart';
 
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/church_update_alerts.dart';
+import '../widgets/church_update_badge.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/confirm_dialog.dart';
@@ -132,6 +134,9 @@ class _MoreScreenState extends State<MoreScreen> {
                           SanctuaryMenuRow(
                             icon: Icons.menu_book_rounded,
                             title: '교회 주보',
+                            trailing: const ChurchUpdateMenuTrailing(
+                              kind: ChurchUpdateKind.bulletin,
+                            ),
                             onTap: () => _push(
                               context,
                               const ChurchGuideScreen(
@@ -142,6 +147,9 @@ class _MoreScreenState extends State<MoreScreen> {
                           SanctuaryMenuRow(
                             icon: Icons.campaign_rounded,
                             title: '교우소식',
+                            trailing: const ChurchUpdateMenuTrailing(
+                              kind: ChurchUpdateKind.news,
+                            ),
                             onTap: () => _push(
                               context,
                               const ChurchGuideScreen(

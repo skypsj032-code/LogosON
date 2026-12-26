@@ -336,6 +336,41 @@ class MainActivity : FlutterActivity() {
             PhoneFeatures.setDownloadQueueListener(Runnable { emitChanged() })
         }
         WatchLink.channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/watch")
+        // 5.26.202: 교우소식 · 교회 주보 update alerts (shared state with the background job).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/church-updates").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getState" -> result.success(ChurchUpdateCheck.stateMap(this))
+                "setState" -> {
+                    (call.arguments as? Map<*, *>)?.let { ChurchUpdateCheck.saveState(this, it) }
+                    result.success(null)
+                }
+                "syncSchedule" -> {
+                    ChurchUpdateCheck.syncSchedule(this)
+                    result.success(null)
+                }
+                "notify" -> {
+                    val kind = if (call.argument<String>("kind") == "bulletin") ChurchUpdateCheck.Kind.BULLETIN else ChurchUpdateCheck.Kind.NEWS
+                    ChurchUpdateCheck.post(this, kind, call.argument<String>("body").orEmpty())
+                    result.success(null)
+                }
+                "notificationsEnabled" -> result.success(ChurchUpdateCheck.notificationsEnabled(this))
+                "openNotificationSettings" -> {
+                    runCatching {
+                        val i = if (Build.VERSION.SDK_INT >= 26) {
+                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                        } else {
+                            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(android.net.Uri.parse("package:$packageName"))
+                        }
+                        startActivity(i)
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        ChurchUpdateCheck.syncSchedule(this)
         pendingRoute = extractRoute(intent) ?: pendingRoute
         deepLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/deep-link").also { ch ->
             ch.setMethodCallHandler { call, result ->
@@ -864,6 +899,55 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                // 5.26.202: STT progress notification.
+                "showSttProgress" -> {
+                    SttProgressNotice.show(
+                        applicationContext,
+                        call.argument<String>("title").orEmpty(),
+                        call.argument<String>("stage").orEmpty(),
+                        call.argument<Int>("progressPercent") ?: 0,
+                        call.argument<Boolean>("indeterminate") ?: true,
+                    )
+                    result.success(null)
+                }
+                "completeSttProgress" -> {
+                    SttProgressNotice.complete(
+                        applicationContext,
+                        call.argument<Boolean>("success") ?: true,
+                        call.argument<String>("message").orEmpty(),
+                    )
+                    result.success(null)
+                }
+                "cancelSttProgress" -> {
+                    SttProgressNotice.cancel(applicationContext)
+                    result.success(null)
+                }
+
+                // 5.26.202: battery optimization exclusion from the app guide.
+                "batteryOptimizationIgnored" -> {
+                    val pm = getSystemService(android.os.PowerManager::class.java)
+                    result.success(Build.VERSION.SDK_INT < 23 || pm?.isIgnoringBatteryOptimizations(packageName) == true)
+                }
+                "openBatteryOptimizationSettings" -> {
+                    val opened = runCatching {
+                        val pm = getSystemService(android.os.PowerManager::class.java)
+                        if (Build.VERSION.SDK_INT >= 23 && pm?.isIgnoringBatteryOptimizations(packageName) != true) {
+                            @Suppress("BatteryLife")
+                            val request = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                .setData(android.net.Uri.parse("package:$packageName"))
+                            try {
+                                startActivity(request)
+                            } catch (_: Exception) {
+                                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            }
+                        } else {
+                            startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
+                        true
+                    }.getOrDefault(false)
+                    result.success(opened)
+                }
+
                 "watchStatus" -> {
                     WatchLink.queryStatus(this) { info ->
                         runOnUiThread { result.success(info) }
@@ -1028,6 +1112,7 @@ class MainActivity : FlutterActivity() {
         deepLinkChannel?.setMethodCallHandler(null)
         deepLinkChannel = null
         videoPlaying = false
+        SttProgressNotice.cancel(applicationContext)
         if (Build.VERSION.SDK_INT >= 29) {
             LiveCaptureService.mediaSaved = null
             PhoneFeatures.setDownloadQueueListener(null)

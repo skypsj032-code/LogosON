@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -5,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/church_guide_api.dart';
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/church_update_alerts.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 
@@ -73,6 +75,18 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
   @override
   void initState() {
     super.initState();
+    // 5.26.202: opening 교우소식 / 교회 주보 clears its `N` badge.
+    final updateKind = switch (widget.section) {
+      ChurchGuideSection.news => ChurchUpdateKind.news,
+      ChurchGuideSection.bulletins => ChurchUpdateKind.bulletin,
+      _ => null,
+    };
+    if (updateKind != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(AppStateScope.maybeOf(context)?.updates.markRead(updateKind));
+      });
+    }
     if (widget.initialEntries != null) {
       _entries = widget.initialEntries!;
     }
