@@ -6,10 +6,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.206';
+const String kCurrentReleaseVersion = '5.26.207';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.207': [
+    '설교 받아쓰기 화면에서 설교 복습 노트를 열 수 있어요. 핵심 메시지 3줄 요약, 인용 성경 구절, 이번 주 기도 제목, 구역·가족 나눔 질문으로 정리되고, 구절이나 목차의 시간을 누르면 그 부분부터 들을 수 있어요.',
+    '복습 노트는 노트 공유로 바로 보내거나, 은혜 말씀 카드 이미지로 만들어 공유할 수 있어요.',
+    'API 키 없이도 복습 노트 요청문을 복사해 Gemini · ChatGPT · NotebookLM에 붙여넣어 정리할 수 있어요.',
+    '더보기에서 저장된 설교 원고와 복습 노트를 한 번에 검색할 수 있어요.',
+    '성경대학 필기로 강의 요약과 5문항 복습 퀴즈를 풀 수 있어요.',
+    '1시간이 넘는 긴 녹음 받아쓰기가 중간에 멈춰도 끝난 구간 다음부터 이어서 변환하고, 교회·성경 용어를 바로잡아요.',
+    '30초 API 키 연동 마법사에서 무료 키 발급 페이지 열기, 복사한 키 자동 인식, 연결 테스트, 가족 폰으로 키 전달을 할 수 있어요.',
+  ],
   '5.26.206': [
     '홈 화면에서 중복되던 설교 바로가기를 하나로 정리하고, 상단에 영상 검색 버튼을 넣었어요. 설교 다시보기·성경대학 버튼도 글자가 잘리지 않게 다듬었어요.',
     '설교·영상 카드의 하단 여백을 없애고 썸네일 위에 제목과 듣기·재생목록·저장 버튼을 깔끔하게 얹었어요.',

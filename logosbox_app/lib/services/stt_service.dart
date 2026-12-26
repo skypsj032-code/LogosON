@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'native_bridge.dart';
 import 'stt_models.dart';
+import 'sermon_ai.dart';
 import 'stt_transcript_store.dart';
 
 /// Adapter over native secure key storage and audio chunk preparation.
@@ -88,6 +89,7 @@ class SttService {
     required int recordedAtSeconds,
     required SttSettings settings,
     SttTranscriptStore? cacheStore,
+    SttChunkProgressStore? chunkProgressStore,
     SttCancelToken? cancelToken,
     void Function(SttProgress progress)? onProgress,
   }) async {
@@ -129,9 +131,42 @@ class SttService {
         throw const SttException('변환할 오디오 데이터를 찾지 못했어요.');
       }
 
+      // 5.26.207: resume long (1h+) transcriptions from the last completed chunk.
+      SttChunkProgress? progress;
+      if (chunkProgressStore != null) {
+        final saved = chunkProgressStore.load(recordingUri);
+        if (saved != null &&
+            saved.completed.isNotEmpty &&
+            saved.matches(
+              providerId: preset.id.wireId,
+              model: settings.effectiveModel,
+              chunks: chunks,
+            )) {
+          progress = saved;
+        } else {
+          progress = SttChunkProgress.start(
+            recordingUri: recordingUri,
+            providerId: preset.id.wireId,
+            model: settings.effectiveModel,
+            chunks: chunks,
+          );
+        }
+      }
+
       final parts = <String>[];
       for (var i = 0; i < chunks.length; i++) {
         _checkCancelled(cancelToken);
+        final resumed = progress?.completed[i];
+        if (resumed != null) {
+          parts.add(resumed);
+          onProgress?.call(SttProgress(
+            stage: SttStage.transcribing,
+            currentChunk: i + 1,
+            totalChunks: chunks.length,
+            message: '이전에 변환한 구간 ${i + 1} / ${chunks.length} 이어받는 중…',
+          ));
+          continue;
+        }
         final chunk = chunks[i];
         final stepLabel = chunks.length > 1
             ? '음성 구간 ${i + 1} / ${chunks.length} 변환 중…'
@@ -163,6 +198,10 @@ class SttService {
           },
         );
         parts.add(partText);
+        if (progress != null && chunkProgressStore != null) {
+          progress = progress.withChunk(i, partText);
+          await chunkProgressStore.save(progress);
+        }
       }
 
       onProgress?.call(SttProgress(
@@ -172,7 +211,7 @@ class SttService {
         message: '변환 결과를 정리하는 중…',
       ));
 
-      final fullText = stitchChunkTexts(parts);
+      final fullText = SermonTerminologyCorrector.correct(stitchChunkTexts(parts));
       if (fullText.isEmpty) {
         throw const SttException('인식된 음성이 없어요. 녹음 상태를 확인해 주세요.');
       }
@@ -188,9 +227,13 @@ class SttService {
         text: fullText,
         createdAtMs: DateTime.now().millisecondsSinceEpoch,
         chunkCount: chunks.length,
+        durationMs: prepared.totalDurationMs,
       );
       if (cacheStore != null) {
         await cacheStore.saveTranscript(transcript);
+      }
+      if (chunkProgressStore != null) {
+        await chunkProgressStore.clear(recordingUri);
       }
       onProgress?.call(SttProgress(
         stage: SttStage.done,

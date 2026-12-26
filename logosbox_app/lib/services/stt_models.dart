@@ -417,6 +417,7 @@ class SttTranscript {
     required this.text,
     required this.createdAtMs,
     this.chunkCount = 1,
+    this.durationMs = 0,
   });
 
   final String recordingUri;
@@ -429,6 +430,9 @@ class SttTranscript {
   final String text;
   final int createdAtMs;
   final int chunkCount;
+
+  /// 5.26.207: source audio duration, used to validate AI timestamps (0 = unknown).
+  final int durationMs;
 
   int get charCount => text.trim().length;
 
@@ -444,6 +448,7 @@ class SttTranscript {
       text: text ?? this.text,
       createdAtMs: createdAtMs,
       chunkCount: chunkCount,
+      durationMs: durationMs,
     );
   }
 
@@ -500,6 +505,7 @@ class SttTranscript {
         'text': text,
         'createdAtMs': createdAtMs,
         'chunkCount': chunkCount,
+        if (durationMs > 0) 'durationMs': durationMs,
       };
 
   static SttTranscript? fromJson(Map<String, dynamic> json) {
@@ -519,6 +525,7 @@ class SttTranscript {
       text: text,
       createdAtMs: (json['createdAtMs'] as num?)?.toInt() ?? 0,
       chunkCount: (json['chunkCount'] as num?)?.toInt() ?? 1,
+      durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -545,6 +545,29 @@ class NativeBridge {
     }
   }
 
+  /// 5.26.207: shares binary content (PNG grace card) through the Android share sheet.
+  Future<bool> shareBinaryFile({
+    required String fileName,
+    required String mimeType,
+    required String base64,
+    String subject = '',
+  }) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('shareBinaryFile', {
+            'fileName': fileName,
+            'mimeType': mimeType,
+            'base64': base64,
+            'subject': subject,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Opens Android SAF document creation sheet for .txt / .md export.
   /// Returns 'saved', 'cancelled', or 'unavailable'.
   Future<String> saveTextFile({

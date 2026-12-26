@@ -21,12 +21,16 @@ class LocalSavedMedia extends StatefulWidget {
     required this.title,
     required this.video,
     this.controller,
+    this.initialPositionMs = 0,
   });
 
   final Uri uri;
   final String title;
   final bool video;
   final VideoPlayerController? controller;
+
+  /// 5.26.207: start playback at a sermon timestamp (review note / search jump).
+  final int initialPositionMs;
 
   @override
   State<LocalSavedMedia> createState() => _LocalSavedMediaState();
@@ -76,6 +80,11 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
     final kind = widget.video ? 'video' : 'audio';
     try {
       await _player.initialize();
+      if (widget.initialPositionMs > 0) {
+        final dur = _player.value.duration.inMilliseconds;
+        final target = dur > 0 && widget.initialPositionMs > dur ? dur : widget.initialPositionMs;
+        await _player.seekTo(Duration(milliseconds: target));
+      }
     } catch (error) {
       unawaited(
         const NativeBridge().logInfo(

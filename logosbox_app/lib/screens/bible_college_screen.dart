@@ -9,6 +9,7 @@ import '../widgets/modern_search_bar.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'bible_college_player_screen.dart';
+import 'bible_college_quiz_screen.dart';
 
 /// Opens a normal YouTube page in the external app/browser (never extracts streams).
 Future<bool> openBibleCollegeUrl(Uri uri) async {
@@ -184,6 +185,19 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          key: const ValueKey('bible-college-open-quiz'),
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const BibleCollegeQuizPickerScreen(),
+                            ),
+                          ),
+                          icon: const Icon(Icons.quiz_rounded, size: 18),
+                          label: const Text('강의 요약 · 복습 퀴즈'),
+                        ),
+                      ),
                         Text(
                           '성경 공부 · 강좌',
                           style: TextStyle(

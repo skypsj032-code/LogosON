@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/bible_college_api.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
+import 'bible_college_quiz_screen.dart';
 import 'bible_college_screen.dart' show openBibleCollegeUrl;
 
 /// Strict YouTube video id check (same rule as native YouTubeEmbedView).
@@ -519,6 +520,25 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
                 style: TextStyle(fontSize: 12, color: c.tertiary),
               ),
               const SizedBox(width: 4),
+              TextButton.icon(
+                key: const ValueKey('bible-college-note-quiz'),
+                onPressed: _noteCtrl.text.trim().isEmpty
+                    ? null
+                    : () async {
+                        await _flushNote();
+                        if (!mounted) return;
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => BibleCollegeQuizScreen(
+                              title: current.title,
+                              sourceText: _noteCtrl.text,
+                            ),
+                          ),
+                        );
+                      },
+                icon: const Icon(Icons.quiz_rounded, size: 17),
+                label: const Text('요약 · 퀴즈'),
+              ),
               TextButton.icon(
                 key: const ValueKey('bible-college-note-copy'),
                 onPressed: _noteCtrl.text.trim().isEmpty ? null : _copyNote,

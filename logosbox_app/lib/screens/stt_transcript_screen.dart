@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
+import '../services/sermon_ai.dart';
 import '../services/stt_models.dart';
 import '../services/stt_service.dart';
 import '../services/stt_progress_notice.dart';
 import '../services/stt_transcript_store.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
+import 'sermon_review_screen.dart';
 import 'stt_settings_screen.dart';
 
 /// 5.26.189: Runs AI STT for a saved recording and displays/shares the transcript.
@@ -165,7 +167,10 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
       );
     });
     try {
+      // 5.26.207: persist per-chunk progress so long transcriptions resume.
+      final chunkProgressStore = await SttChunkProgressStore.open();
       final result = await _service().transcribeRecording(
+        chunkProgressStore: chunkProgressStore,
         recordingUri: widget.recordingUri,
         recordingTitle: widget.recordingTitle,
         recordedAtSeconds: widget.recordedAtSeconds,
@@ -294,6 +299,22 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
       subject: current.recordingTitle,
     );
     if (!ok && mounted) _snack('파일 공유 시트를 열지 못했어요.');
+  }
+
+  Future<void> _openReviewNote() async {
+    final current = _currentTranscript();
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SermonReviewScreen(
+          recordingUri: widget.recordingUri,
+          recordingTitle: widget.recordingTitle,
+          transcriptText: current?.text,
+          durationSeconds:
+              current != null && current.durationMs > 0 ? current.durationMs ~/ 1000 : null,
+          dateText: current?.formattedDate() ?? '',
+        ),
+      ),
+    );
   }
 
   void _snack(String msg) {
@@ -456,6 +477,12 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                                 onPressed: () => _shareAsFile(markdown: true),
                                 icon: const Icon(Icons.attach_file_rounded, size: 18),
                                 label: const Text('.md 파일 공유'),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('stt-review-note-btn'),
+                                onPressed: _openReviewNote,
+                                icon: const Icon(Icons.menu_book_rounded, size: 18),
+                                label: const Text('설교 복습 노트'),
                               ),
                             ],
                           ),

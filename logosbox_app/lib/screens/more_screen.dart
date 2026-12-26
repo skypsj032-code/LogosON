@@ -5,7 +5,10 @@ import 'playlists_screen.dart';
 import '../services/catalog_cache_service.dart';
 import '../widgets/whats_new_dialog.dart';
 import 'settings_screen.dart';
+import 'api_key_wizard_screen.dart';
+import 'bible_college_quiz_screen.dart';
 import 'stt_settings_screen.dart';
+import 'transcript_search_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -326,6 +329,31 @@ class _MoreScreenState extends State<MoreScreen> {
                           ),
                         ],
                       ),
+                      const SanctuarySectionHeader(title: '설교 복습 · AI', compact: true),
+                      SanctuaryMenuGroup(children: [
+                        SanctuaryMenuRow(
+                          key: const ValueKey('more-transcript-search'),
+                          icon: Icons.manage_search_rounded,
+                          title: '설교 원고 통합 검색',
+                          subtitle: '저장된 받아쓰기 · 복습 노트 찾기',
+                          onTap: () => _push(context, const TranscriptSearchScreen()),
+                        ),
+                        SanctuaryMenuRow(
+                          key: const ValueKey('more-bible-quiz'),
+                          icon: Icons.quiz_rounded,
+                          title: '성경대학 요약 · 복습 퀴즈',
+                          subtitle: '강의 필기로 요약과 5문항 퀴즈',
+                          onTap: () => _push(context, const BibleCollegeQuizPickerScreen()),
+                        ),
+                        SanctuaryMenuRow(
+                          key: const ValueKey('more-api-key-wizard'),
+                          icon: Icons.key_rounded,
+                          title: '30초 API 키 연동',
+                          subtitle: '무료 키 받기 · 자동 감지 · 연결 테스트',
+                          onTap: () => _push(context, const ApiKeyWizardScreen()),
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
                       const SanctuarySectionHeader(title: '앱 정보', compact: true),
                       SanctuaryMenuGroup(
                         children: [

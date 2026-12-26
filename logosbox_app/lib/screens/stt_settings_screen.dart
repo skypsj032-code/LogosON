@@ -6,6 +6,7 @@ import '../services/stt_transcript_store.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/confirm_dialog.dart';
+import 'api_key_wizard_screen.dart';
 
 /// 5.26.189: AI Speech-to-Text (STT) provider, model, endpoint & secure API key settings.
 class SttSettingsScreen extends StatefulWidget {
@@ -400,6 +401,25 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
                                 ],
                               ),
                             ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // 5.26.207: guided 30-second key setup.
+                        SanctuaryCard(
+                          child: ListTile(
+                            key: const ValueKey('stt-open-key-wizard'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.auto_fix_high_rounded),
+                            title: const Text('30초 API 키 연동 마법사'),
+                            subtitle: const Text('무료 키 받기 · 클립보드 자동 감지 · 연결 테스트 · 가족 전달'),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () async {
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(builder: (_) => const ApiKeyWizardScreen()),
+                              );
+                              if (mounted) await _refreshKeyStatuses();
+                            },
                           ),
                         ),
                         const SizedBox(height: 16),

@@ -1210,6 +1210,41 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                // 5.26.207: share a PNG (grace card) via FileProvider + ACTION_SEND.
+                "shareBinaryFile" -> {
+                    val rawName = call.argument<String>("fileName") ?: "grace_card.png"
+                    val mimeType = call.argument<String>("mimeType") ?: "image/png"
+                    val base64 = call.argument<String>("base64").orEmpty()
+                    val subject = call.argument<String>("subject").orEmpty()
+                    if (base64.isBlank()) {
+                        result.success(false)
+                    } else {
+                        result.success(try {
+                            val safeName = rawName
+                                .map { ch -> if (ch.isLetterOrDigit() || ch == '.' || ch == '_' || ch == '-') ch else '_' }
+                                .joinToString("")
+                                .trim()
+                                .ifBlank { "grace_card.png" }
+                            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                            val shareDir = java.io.File(cacheDir, "stt_share")
+                            if (!shareDir.isDirectory) shareDir.mkdirs()
+                            val outFile = java.io.File(shareDir, safeName)
+                            outFile.writeBytes(bytes)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this,
+                                "$packageName.fileprovider",
+                                outFile,
+                            )
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType(mimeType)
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            if (subject.isNotBlank()) send.putExtra(Intent.EXTRA_SUBJECT, subject)
+                            startActivity(Intent.createChooser(send, "이미지로 공유"))
+                            true
+                        } catch (_: Exception) { false })
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
