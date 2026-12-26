@@ -51,7 +51,7 @@ class _GuidePage {
 const List<_GuidePage> _pages = [
   _GuidePage(Icons.home_rounded, '홈 · 실시간 방송 · 설교', [
     '홈에서 방송 중이면 실시간 예배 미리보기가 소리 꺼진 상태로 자동 재생돼요. 소리 켜기로 바로 들을 수 있어요.',
-    '설교 다시보기에서 `시리즈`를 누르면 여러 편으로 이어지는 연작만 모아 볼 수 있어요.',
+    "설교 다시보기에서 '시리즈'를 누르면 여러 편으로 이어지는 연작만 모아 볼 수 있어요.",
     '연도에서 1986년부터 올해까지 전체 영상을 찾아볼 수 있어요.',
   ]),
   _GuidePage(Icons.swipe_vertical_rounded, '영상 제스처 & 전체화면', [
@@ -62,7 +62,7 @@ const List<_GuidePage> _pages = [
   ]),
   _GuidePage(Icons.school_rounded, '성경대학 & 필기 · 작은 창(PiP)', [
     '성경대학 강의를 앱 안에서 바로 볼 수 있어요.',
-    '`내 필기`는 자동 저장되고 복사할 수 있어요.',
+    "'내 필기'는 자동 저장되고 복사할 수 있어요.",
     '강의를 보다가 앱을 나가면 작은 창(PiP)으로 이어서 볼 수 있어요.',
   ]),
   _GuidePage(Icons.mic_rounded, '라이브 녹음·녹화 & AI 받아쓰기', [
@@ -170,11 +170,13 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink),
                   ),
                   const Spacer(),
-                  TextButton(
-                    key: const ValueKey('app-guide-dismiss'),
-                    onPressed: () => _finish(saveChoices: false),
-                    child: const Text('다시 안 보기'),
-                  ),
+                  // 5.26.205: the last page offers 나중에 / 시작하기 instead.
+                  if (!last)
+                    TextButton(
+                      key: const ValueKey('app-guide-dismiss'),
+                      onPressed: () => _finish(saveChoices: false),
+                      child: const Text('다시 안 보기'),
+                    ),
                 ],
               ),
             ),
@@ -213,7 +215,7 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
                       child: OutlinedButton(
                         key: const ValueKey('app-guide-dismiss-bottom'),
                         onPressed: () => _finish(saveChoices: false),
-                        child: const Text('다시 안 보기'),
+                        child: const Text('나중에'),
                       ),
                     ),
                   if (last) const SizedBox(width: 10),
@@ -271,7 +273,7 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
                   icon: Icon(_notificationsAllowed
                       ? Icons.check_circle_rounded
                       : Icons.notifications_rounded),
-                  label: Text(_notificationsAllowed ? '허용됨' : '허용하기'),
+                  label: const Text('알림 허용'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -286,7 +288,7 @@ class _AppGuideScreenState extends State<AppGuideScreen> {
                       ? Icons.check_circle_rounded
                       : Icons.battery_saver_rounded),
                   label: Text(
-                      _batteryIgnored ? '배터리 최적화 제외됨' : '배터리 최적화 제외'),
+                      '배터리 제외'),
                 ),
               ),
             ],

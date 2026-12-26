@@ -16,6 +16,7 @@ import android.os.Build
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Calendar
 
 /**
  * 5.26.202: `교우소식` · `교회 주보` new-post alerts.
@@ -27,7 +28,8 @@ import java.net.URL
 object ChurchUpdateCheck {
     const val PREFS = "logoson_church_updates"
     const val JOB_ID = 526202
-    private const val PERIOD_MS = 3L * 60L * 60L * 1000L
+    // 5.26.205: check every 15 minutes (was 3 hours).
+    private const val PERIOD_MS = 15L * 60L * 1000L
     private const val SEEN_LIMIT = 120
     private const val CHANNEL = "logoson_church_updates"
     private const val BULLETINS = "https://app.yonsei.or.kr/page/subp.html?cd=YN002&pno=1"
@@ -35,9 +37,68 @@ object ChurchUpdateCheck {
 
     data class Item(val id: String, val title: String)
 
-    enum class Kind(val key: String, val notificationTitle: String, val screen: String, val notifyId: Int) {
-        NEWS("news", "새 교우소식이 올라왔어요", "news", 5262021),
-        BULLETIN("bulletin", "새 교회주보가 올라왔어요", "bulletins", 5262022),
+    enum class Kind(
+        val key: String,
+        val notificationTitle: String,
+        val screen: String,
+        val notifyId: Int,
+        val pendingCount: String,
+        val pendingTitle: String,
+        val pendingSeq: String,
+    ) {
+        NEWS("news", "새 교우소식이 올라왔어요", "news", 5262021, "pendingNewsCount", "pendingNewsTitle", "pendingNewsSeq"),
+        BULLETIN("bulletin", "새 교회주보가 올라왔어요", "bulletins", 5262022, "pendingBulletinCount", "pendingBulletinTitle", "pendingBulletinSeq"),
+    }
+
+    /** 5.26.205: quiet hours are 22:00 <= now < 07:00 local time. */
+    fun isQuietTime(now: Calendar = Calendar.getInstance()): Boolean {
+        val hour = now.get(Calendar.HOUR_OF_DAY)
+        return hour >= 22 || hour < 7
+    }
+
+    private fun quietNow(p: SharedPreferences) =
+        p.getBoolean("quietHoursEnabled", true) && isQuietTime()
+
+    private fun clearPending(e: SharedPreferences.Editor, kind: Kind): SharedPreferences.Editor =
+        e.putInt(kind.pendingCount, 0).putString(kind.pendingTitle, "").putString(kind.pendingSeq, "")
+
+    /**
+     * 5.26.205: posts [fresh] now, or holds it back during quiet hours.
+     * Held-back posts are merged into one notification on the first delivery
+     * outside quiet hours. The in-app N badge is set by applyResult regardless.
+     */
+    @Synchronized
+    fun deliver(c: Context, kind: Kind, fresh: List<Item>) {
+        val p = prefs(c)
+        if (!enabled(p, kind)) {
+            if (p.getInt(kind.pendingCount, 0) > 0) clearPending(p.edit(), kind).commit()
+            return
+        }
+        val pendingCount = p.getInt(kind.pendingCount, 0)
+        if (quietNow(p)) {
+            if (fresh.isEmpty()) return
+            val e = p.edit().putInt(kind.pendingCount, pendingCount + fresh.size)
+            // Keep the newest held-back post (fresh is newest first).
+            e.putString(kind.pendingTitle, fresh.first().title)
+            e.putString(kind.pendingSeq, fresh.first().id)
+            e.commit()
+            return
+        }
+        if (fresh.isEmpty() && pendingCount == 0) return
+        val count = pendingCount + fresh.size
+        val newest = fresh.firstOrNull()
+        val title = newest?.title ?: (p.getString(kind.pendingTitle, "") ?: "")
+        val seq = newest?.id ?: (p.getString(kind.pendingSeq, "") ?: "")
+        val body = if (count <= 1) title.trim() else "${title.trim()} 외 ${count - 1}건"
+        // Keep held-back posts while the device blocks notifications.
+        if (!notificationsEnabled(c)) return
+        post(c, kind, body, if (count == 1) seq else "", title)
+        if (pendingCount > 0) clearPending(p.edit(), kind).commit()
+    }
+
+    /** Sends alerts held back overnight once quiet hours are over. */
+    fun flushPending(c: Context) {
+        for (kind in Kind.values()) deliver(c, kind, emptyList())
     }
 
     private fun prefs(c: Context): SharedPreferences =
@@ -65,16 +126,33 @@ object ChurchUpdateCheck {
             "bulletinSeen" to writeIds(readIds(p, "bulletinSeen")),
             "newsUnread" to p.getBoolean("newsUnread", false),
             "bulletinUnread" to p.getBoolean("bulletinUnread", false),
+            // 5.26.205: last successful check (epoch millis, 0 = never).
+            "lastCheckedAtMs" to p.getLong("lastCheckedAtMs", 0L),
+            // 5.26.205: quiet hours (22:00-07:00) and alerts held back overnight.
+            "quietHoursEnabled" to p.getBoolean("quietHoursEnabled", true),
+            "pendingNewsCount" to p.getInt("pendingNewsCount", 0),
+            "pendingBulletinCount" to p.getInt("pendingBulletinCount", 0),
+            "pendingNewsTitle" to (p.getString("pendingNewsTitle", "") ?: ""),
+            "pendingBulletinTitle" to (p.getString("pendingBulletinTitle", "") ?: ""),
+            "pendingNewsSeq" to (p.getString("pendingNewsSeq", "") ?: ""),
+            "pendingBulletinSeq" to (p.getString("pendingBulletinSeq", "") ?: ""),
         )
     }
 
     @Synchronized
     fun saveState(c: Context, m: Map<*, *>) {
         val e = prefs(c).edit()
-        for (k in listOf("newsEnabled", "bulletinEnabled", "onboardingDone", "newsUnread", "bulletinUnread")) {
+        for (k in listOf("newsEnabled", "bulletinEnabled", "onboardingDone", "newsUnread", "bulletinUnread", "quietHoursEnabled")) {
             (m[k] as? Boolean)?.let { e.putBoolean(k, it) }
         }
         for (k in listOf("newsSeen", "bulletinSeen")) {
+            (m[k] as? String)?.let { e.putString(k, it) }
+        }
+        (m["lastCheckedAtMs"] as? Number)?.let { e.putLong("lastCheckedAtMs", it.toLong()) }
+        for (k in listOf("pendingNewsCount", "pendingBulletinCount")) {
+            (m[k] as? Number)?.let { e.putInt(k, it.toInt()) }
+        }
+        for (k in listOf("pendingNewsTitle", "pendingBulletinTitle", "pendingNewsSeq", "pendingBulletinSeq")) {
             (m[k] as? String)?.let { e.putString(k, it) }
         }
         e.commit()
@@ -83,18 +161,22 @@ object ChurchUpdateCheck {
     private fun enabled(p: SharedPreferences, kind: Kind) =
         p.getBoolean(if (kind == Kind.NEWS) "newsEnabled" else "bulletinEnabled", true)
 
-    /** Schedules the periodic check while at least one alert is on, else cancels it. */
+    /**
+     * Schedules the periodic check while at least one alert is on, else cancels it.
+     * 5.26.205: independent of onboarding completion, and a job left over from an
+     * older period (3 hours) is replaced with the current [PERIOD_MS].
+     */
     fun syncSchedule(c: Context) {
         val p = prefs(c)
         val scheduler = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
-        val wanted = p.getBoolean("onboardingDone", false) &&
-            (p.getBoolean("newsEnabled", true) || p.getBoolean("bulletinEnabled", true))
+        val wanted = p.getBoolean("newsEnabled", true) || p.getBoolean("bulletinEnabled", true)
         val existing = runCatching { scheduler.getPendingJob(JOB_ID) }.getOrNull()
         if (!wanted) {
             if (existing != null) scheduler.cancel(JOB_ID)
             return
         }
-        if (existing != null) return
+        if (existing != null && existing.intervalMillis == PERIOD_MS) return
+        if (existing != null) scheduler.cancel(JOB_ID)
         runCatching {
             scheduler.schedule(
                 JobInfo.Builder(JOB_ID, ComponentName(c.applicationContext, ChurchUpdateJobService::class.java))
@@ -184,12 +266,19 @@ object ChurchUpdateCheck {
 
     /** Runs one check for both kinds. Safe to call from any background thread. */
     fun runCheck(c: Context) {
+        var reached = false
         for (kind in Kind.values()) {
             val html = fetch(if (kind == Kind.NEWS) NEWS else BULLETINS) ?: continue
+            reached = true
             val latest = if (kind == Kind.NEWS) parseNews(html) else parseBulletins(html)
             if (latest.isEmpty()) continue
             val fresh = applyResult(c, kind, latest)
-            if (fresh.isNotEmpty()) post(c, kind, body(fresh))
+            deliver(c, kind, fresh)
+        }
+        flushPending(c)
+        // 5.26.205: remember when the server was last reached successfully.
+        if (reached) {
+            prefs(c).edit().putLong("lastCheckedAtMs", System.currentTimeMillis()).commit()
         }
     }
 
@@ -214,7 +303,7 @@ object ChurchUpdateCheck {
         return if (notify) fresh else emptyList()
     }
 
-    fun post(c: Context, kind: Kind, body: String) {
+    fun post(c: Context, kind: Kind, body: String, seq: String = "", title: String = "") {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= 26) {
@@ -226,6 +315,13 @@ object ChurchUpdateCheck {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("open_screen", kind.screen)
             .putExtra("open_tab", "more")
+        // 5.26.205: a single new post opens its article directly.
+        if (seq.isNotEmpty()) {
+            launch.putExtra("open_seq", seq).putExtra("open_title", title)
+        } else {
+            launch.removeExtra("open_seq")
+            launch.removeExtra("open_title")
+        }
         val pi = PendingIntent.getActivity(
             c, kind.notifyId, launch,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -233,7 +329,7 @@ object ChurchUpdateCheck {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else {
             @Suppress("DEPRECATION") Notification.Builder(c)
         }
-        builder.setSmallIcon(android.R.drawable.stat_notify_more)
+        builder.setSmallIcon(R.drawable.ic_stat_logoson)
             .setContentTitle(kind.notificationTitle)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))

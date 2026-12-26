@@ -357,7 +357,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
-                                  title: const Text('알림 상세 정보 표시'),
+                                  title: const Text('녹화·녹음 알림에 상세 정보 표시'),
                                   value: s.notificationDetail,
                                   onChanged: (v) => state.updatePlaybackSetting('notification_detail', v),
                                 ),
@@ -519,6 +519,7 @@ class _NotificationSettingsCard extends StatefulWidget {
 class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
     with WidgetsBindingObserver {
   bool _permissionOff = false;
+  bool _checkingNow = false;
 
   @override
   void initState() {
@@ -536,7 +537,11 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_refreshPermission());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshPermission());
+      // 5.26.205: pick up checks the background job ran meanwhile.
+      unawaited(widget.state.updates.load());
+    }
   }
 
   Future<void> _refreshPermission() async {
@@ -560,6 +565,108 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
     await _refreshPermission();
   }
 
+  /// 5.26.205: manual check from 설정 → 알림.
+  Future<void> _checkNow() async {
+    if (_checkingNow) return;
+    setState(() => _checkingNow = true);
+    ChurchUpdateCheckResult result;
+    try {
+      result = await widget.state.updates.checkNow();
+    } catch (_) {
+      result = const ChurchUpdateCheckResult(hadError: true);
+    }
+    if (!mounted) return;
+    setState(() => _checkingNow = false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(result.message)));
+  }
+
+  /// 5.26.205: device notification permission status, above the alert switches.
+  Widget _permissionBanner(LogosColors c) {
+    if (!_permissionOff) {
+      return Padding(
+        key: const ValueKey('settings-notify-permission-on'),
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: c.green, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '기기 알림: 허용됨',
+              style: TextStyle(fontSize: 12.5, color: c.secondary),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      key: const ValueKey('settings-notify-permission-off'),
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(left: 12, right: 4),
+      decoration: BoxDecoration(
+        color: c.softRed,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '기기 알림이 꺼져 있어요',
+              style: TextStyle(fontSize: 12.5, color: c.ink),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('settings-notify-allow'),
+            onPressed: () => unawaited(_allow()),
+            child: const Text('허용하기'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 5.26.205: manual check row, below the alert switches.
+  Widget _checkNowRow(LogosColors c, ChurchUpdateState s) {
+    return Padding(
+      key: const ValueKey('settings-notify-check-row'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('새 소식 지금 확인'),
+                const SizedBox(height: 2),
+                Text(
+                  churchUpdateLastCheckedLabel(s.lastCheckedAtMs),
+                  key: const ValueKey('settings-notify-last-checked'),
+                  style: TextStyle(fontSize: 12.5, color: c.secondary),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('settings-notify-check-now'),
+            onPressed: _checkingNow ? null : () => unawaited(_checkNow()),
+            child: _checkingNow
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('지금 확인'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
@@ -572,6 +679,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _permissionBanner(c),
               SwitchListTile.adaptive(
                 key: const ValueKey('settings-notify-news'),
                 contentPadding: EdgeInsets.zero,
@@ -586,26 +694,16 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
                 value: s.bulletinEnabled,
                 onChanged: (v) => unawaited(_toggle(ChurchUpdateKind.bulletin, v)),
               ),
-              if (_permissionOff)
-                Padding(
-                  key: const ValueKey('settings-notify-permission-off'),
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '기기 알림 권한이 꺼져 있어요',
-                          style: TextStyle(fontSize: 12.5, color: c.secondary),
-                        ),
-                      ),
-                      TextButton(
-                        key: const ValueKey('settings-notify-allow'),
-                        onPressed: () => unawaited(_allow()),
-                        child: const Text('허용하기'),
-                      ),
-                    ],
-                  ),
-                ),
+              // 5.26.205: quiet hours (22:00-07:00), default on.
+              SwitchListTile.adaptive(
+                key: const ValueKey('settings-notify-quiet-hours'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('야간 알림 안 받기 (22:00 ~ 07:00)'),
+                subtitle: const Text('밤사이 올라온 새 소식은 아침 7시 이후 한 번에 알려 드려요'),
+                value: s.quietHoursEnabled,
+                onChanged: (v) => unawaited(alerts.setQuietHours(v)),
+              ),
+              _checkNowRow(c, s),
             ],
           ),
         );

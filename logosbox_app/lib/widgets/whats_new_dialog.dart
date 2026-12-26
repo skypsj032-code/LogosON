@@ -6,12 +6,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.204';
+const String kCurrentReleaseVersion = '5.26.205';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.205': [
+    '교우소식 · 교회주보 새 글 확인 주기를 15분으로 줄였어요. 앱 사용법 안내를 뒤로가기로 닫아도 알림이 켜져 있으면 자동으로 확인해요.',
+    "더보기 → 설정 → 알림에서 기기 알림 허용 상태를 보고, '새 소식 지금 확인'으로 바로 확인할 수 있어요.",
+  ],
   '5.26.204': [
-    '설교 다시보기의 `시리즈`에서 `최신순`과 `편수 많은 순`으로 정렬해 볼 수 있어요.',
+    "설교 다시보기의 '시리즈'에서 '최신순'과 '편수 많은 순'으로 정렬해 볼 수 있어요.",
   ],
   '5.26.203': [
     '설교 다시보기 시리즈에서 같은 날 올라온 같은 예배의 중복 영상(예배 전체 · 설교본)은 더 이상 시리즈로 묶이지 않아요.',
@@ -24,7 +28,7 @@ const Map<String, List<String>> kWhatsNewNotes = {
     '성경대학 강의를 보다가 앱 밖으로 나가면 작은 화면(PiP)으로 이어서 볼 수 있어요.',
     'AI 음성 받아쓰기 진행 상황을 알림창에서 확인할 수 있어요.',
     '홈 화면의 방송 중 카드에서 실시간 예배 미리보기가 소리 꺼진 상태로 자동 재생돼요. 소리 켜기로 바로 소리를 켤 수 있어요.',
-    '설교 다시보기의 주제에서 `시리즈`를 누르면 2편 이상 이어지는 시리즈만 모아 볼 수 있어요.',
+    "설교 다시보기의 주제에서 '시리즈'를 누르면 2편 이상 이어지는 시리즈만 모아 볼 수 있어요.",
     '연도에서 1986년 · 1999년 · 2000년 영상도 볼 수 있어요.',
     '설정의 화면 방향(기기 설정 따르기 · 세로 고정 · 가로 고정)이 앱 전체에 적용돼요.',
     '재생 화면에서 아래로 쓸어내리면 닫히고 미니 플레이어로 이어져요. 위쪽 닫기 버튼은 없앴어요.',

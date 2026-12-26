@@ -65,6 +65,14 @@ class MainActivity : FlutterActivity() {
         val map = mutableMapOf<String, String>()
         if (tab.isNotEmpty()) map["tab"] = tab
         if (screen.isNotEmpty()) map["screen"] = screen
+        // 5.26.205: single new 교우소식 / 교회주보 post -> open its article.
+        val seq = intent.getStringExtra("open_seq")?.trim().orEmpty()
+        if (seq.isNotEmpty() && (screen == "news" || screen == "bulletins")) {
+            map["seq"] = seq
+            map["title"] = intent.getStringExtra("open_title")?.trim().orEmpty()
+        }
+        intent.removeExtra("open_seq")
+        intent.removeExtra("open_title")
         intent.removeExtra("open_tab")
         intent.removeExtra("open_screen")
         return map
@@ -455,7 +463,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "notify" -> {
                     val kind = if (call.argument<String>("kind") == "bulletin") ChurchUpdateCheck.Kind.BULLETIN else ChurchUpdateCheck.Kind.NEWS
-                    ChurchUpdateCheck.post(this, kind, call.argument<String>("body").orEmpty())
+                    ChurchUpdateCheck.post(
+                        this, kind, call.argument<String>("body").orEmpty(),
+                        call.argument<String>("seq").orEmpty(), call.argument<String>("title").orEmpty(),
+                    )
                     result.success(null)
                 }
                 "notificationsEnabled" -> result.success(ChurchUpdateCheck.notificationsEnabled(this))

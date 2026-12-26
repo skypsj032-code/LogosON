@@ -10,6 +10,11 @@ import java.util.UUID
 
 class LiveAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // 5.26.205: after an update or reboot, (re)schedule the 교우소식 · 교회주보
+        // check with the current period even if the app is not opened.
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            runCatching { ChurchUpdateCheck.syncSchedule(context) }
+        }
         if (Build.VERSION.SDK_INT < 26) return
         migratePlayback(context)
         val now = System.currentTimeMillis()

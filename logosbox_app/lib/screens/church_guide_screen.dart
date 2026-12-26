@@ -44,11 +44,15 @@ class ChurchGuideScreen extends StatefulWidget {
     required this.section,
     this.initialEntry,
     this.initialEntries,
+    this.returnToList = false,
   });
 
   final ChurchGuideSection section;
   final GuideEntry? initialEntry;
   final List<GuideEntry>? initialEntries;
+
+  /// 5.26.205: opened from a notification for one post; back shows the list.
+  final bool returnToList;
 
   @override
   State<ChurchGuideScreen> createState() => _ChurchGuideScreenState();
@@ -236,7 +240,8 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     final c = context.logos;
 
     return PopScope(
-      canPop: _openedEntry == null || widget.initialEntry != null,
+      canPop: _openedEntry == null ||
+          (widget.initialEntry != null && !widget.returnToList),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _openedEntry != null) {
           setState(() => _openedEntry = null);
@@ -256,7 +261,8 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                       ? ChurchGuideApi.bulletinHeading(_openedEntry!.title)
                       : ChurchGuideApi.newsDisplayTitle(_openedEntry!.title)),
               onBack: () {
-                if (_openedEntry != null && widget.initialEntry == null) {
+                if (_openedEntry != null &&
+                    (widget.initialEntry == null || widget.returnToList)) {
                   setState(() => _openedEntry = null);
                   if (_entries.isEmpty) _loadList();
                 } else {

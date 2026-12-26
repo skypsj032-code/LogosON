@@ -41,7 +41,12 @@ class _MemoryStore extends ChurchUpdateStore {
   Future<void> save(ChurchUpdateState s) async => state = s;
 
   @override
-  Future<void> notify(ChurchUpdateKind kind, String body) async {
+  Future<void> notify(
+    ChurchUpdateKind kind,
+    String body, {
+    String seq = '',
+    String title = '',
+  }) async {
     posted.add('${kind.key}:$body');
   }
 
@@ -174,7 +179,7 @@ void main() {
 
   group('5.26.202 version', () {
     test('release is 5.26.202 and notes mention all features', () {
-      expect(kCurrentReleaseVersion, '5.26.204');
+      expect(kCurrentReleaseVersion, '5.26.205');
       final notes = kWhatsNewNotes['5.26.202']!.join(' ');
       expect(notes, contains('교우소식'));
       expect(notes, contains('교회 주보'));
@@ -251,7 +256,7 @@ void main() {
       final alerts = ChurchUpdateAlerts(
         store: store,
         fetch: (kind) async => kind == ChurchUpdateKind.news ? news : [_i('b1')],
-      );
+      )..clock = () => DateTime(2026, 12, 27, 12); // daytime: no quiet hours
       await alerts.checkNow();
       expect(store.posted, isEmpty);
       news = [_i('2'), _i('1')];
@@ -371,7 +376,9 @@ void main() {
       await tester.pumpWidget(_app(s, const SettingsScreen()));
       await tester.pumpAndSettle();
       final row = find.byKey(const ValueKey('settings-app-guide'));
-      await tester.scrollUntilVisible(row, 200);
+      await tester.scrollUntilVisible(row, 300);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('app-guide-screen')), findsOneWidget);

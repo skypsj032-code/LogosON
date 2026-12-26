@@ -13,6 +13,7 @@ import 'widgets/whats_new_dialog.dart';
 import 'widgets/app_guide_screen.dart';
 import 'dart:async';
 
+import 'data/models.dart';
 import 'screens/church_guide_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -162,16 +163,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         setState(() => _tab = 3);
     }
     final screen = route['screen']?.toString();
-    if (screen == 'bulletins') {
-      _pushInActiveTab(
+    if (screen == 'bulletins' || screen == 'news') {
+      // 5.26.205: a notification for a single new post carries its seq, so the
+      // article opens directly; back returns to the list.
+      final seq = route['seq']?.toString().trim() ?? '';
+      final title = route['title']?.toString() ?? '';
+      final entry = seq.isEmpty
+          ? null
+          : GuideEntry(id: seq, title: title, date: '', url: '');
+      _pushGuideFromNotification(
         MaterialPageRoute<void>(
-          builder: (_) => const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
-        ),
-      );
-    } else if (screen == 'news') {
-      _pushInActiveTab(
-        MaterialPageRoute<void>(
-          builder: (_) => const ChurchGuideScreen(section: ChurchGuideSection.news),
+          settings: const RouteSettings(name: _churchGuideRouteName),
+          builder: (_) => ChurchGuideScreen(
+            section: screen == 'news'
+                ? ChurchGuideSection.news
+                : ChurchGuideSection.bulletins,
+            initialEntry: entry,
+            returnToList: entry != null,
+          ),
         ),
       );
     } else if (screen == 'schedules') {
@@ -185,6 +194,23 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         MaterialPageRoute<void>(builder: (_) => const NotebookLmScreen()),
       );
     }
+  }
+
+  static const _churchGuideRouteName = 'church-guide-notification';
+
+  /// 5.26.205: notification taps replace 교우소식 / 교회주보 screens opened by an
+  /// earlier tap instead of stacking another copy on the same tab.
+  void _pushGuideFromNotification(Route<void> route) {
+    final tab = _tab;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final nav = _tabNavKeys[tab].currentState ?? Navigator.of(context);
+      nav.popUntil(
+        (r) => r.isFirst || r.settings.name != _churchGuideRouteName,
+      );
+      nav.push<void>(route);
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// 5.26.195: open deep-linked sub-screens inside the active tab's navigator.
