@@ -165,13 +165,16 @@ void main() {
       expect(manifest, contains('android:dataExtractionRules="@xml/data_extraction_rules"'));
 
       final backupRules = File('android/app/src/main/res/xml/backup_rules.xml').readAsStringSync();
-      expect(backupRules, contains('FlutterSharedPreferences.xml'));
-      expect(backupRules, contains('church_tv_user_options_v3.xml'));
-      expect(backupRules, contains('exclude domain="sharedpref" path="logoson_stt_secrets.xml"'));
+      expect(backupRules, contains('<include domain="sharedpref" path="FlutterSharedPreferences.xml"'));
+      expect(backupRules, contains('<include domain="sharedpref" path="church_tv_user_options_v3.xml"'));
+      expect(backupRules, isNot(contains('<include domain="sharedpref" path="logoson_stt_secrets.xml"')));
+      expect(backupRules, isNot(contains('<exclude ')));
 
       final dataRules = File('android/app/src/main/res/xml/data_extraction_rules.xml').readAsStringSync();
-      expect(dataRules, contains('FlutterSharedPreferences.xml'));
-      expect(dataRules, contains('exclude domain="sharedpref" path="logoson_stt_secrets.xml"'));
+      expect(dataRules, contains('<include domain="sharedpref" path="FlutterSharedPreferences.xml"'));
+      expect(dataRules, contains('<include domain="sharedpref" path="church_tv_user_options_v3.xml"'));
+      expect(dataRules, isNot(contains('<include domain="sharedpref" path="logoson_stt_secrets.xml"')));
+      expect(dataRules, isNot(contains('<exclude ')));
     });
 
     test('MoreScreen displays natural Korean STT label', () {
