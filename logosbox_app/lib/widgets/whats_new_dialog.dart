@@ -6,10 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.203';
+const String kCurrentReleaseVersion = '5.26.204';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.204': [
+    '설교 다시보기의 `시리즈`에서 `최신순`과 `편수 많은 순`으로 정렬해 볼 수 있어요.',
+  ],
   '5.26.203': [
     '설교 다시보기 시리즈에서 같은 날 올라온 같은 예배의 중복 영상(예배 전체 · 설교본)은 더 이상 시리즈로 묶이지 않아요.',
     '시리즈 화면 위쪽에 편 수가 두 번 나오던 표시를 한 번만 보이도록 고쳤어요.',

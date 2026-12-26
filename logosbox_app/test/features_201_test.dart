@@ -432,7 +432,7 @@ void main() {
     });
 
     test('release notes mention series, rename, home entry and notes', () {
-      expect(kCurrentReleaseVersion, '5.26.203');
+      expect(kCurrentReleaseVersion, '5.26.204');
       final notes = kWhatsNewNotes['5.26.201']!.join(' ');
       expect(notes, contains('시리즈'));
       expect(notes, contains('설교 다시보기'));

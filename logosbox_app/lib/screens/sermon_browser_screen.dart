@@ -53,6 +53,9 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
   /// 5.26.202: `시리즈` topic chip shows only real series (2+ sermons).
   static const String _seriesTopic = '시리즈';
   bool get _seriesOnly => _selectedTopic == _seriesTopic;
+
+  /// 5.26.204: `시리즈` list sort (`최신순` default / `편수 많은 순`).
+  SermonSeriesSort _seriesSort = SermonSeriesSort.latest;
   CatalogCacheStats? _cacheStats;
 
   static const _serviceFilters = [
@@ -584,7 +587,10 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     if (!_seriesOnly) {
       return [for (final v in items) SermonListEntry.single(v)];
     }
-    return groupSermonSeries(items).where((e) => e.isSeries).toList(growable: false);
+    final series =
+        groupSermonSeries(items).where((e) => e.isSeries).toList(growable: false);
+    // 5.26.204: apply the selected series sort.
+    return sortSermonSeries(series, _seriesSort);
   }
 
   int _entryVideoCount(SermonListEntry e) => e.group?.count ?? 1;
@@ -764,7 +770,29 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            const Spacer(),
+                            // 5.26.204: series sort chips, only in `시리즈` view.
+                            if (_seriesOnly)
+                              Expanded(
+                                child: Wrap(
+                                  key: const ValueKey('sermon-series-sort'),
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final sort in SermonSeriesSort.values)
+                                      SanctuaryFilterChip(
+                                        key: ValueKey('sermon-series-sort-${sort.name}'),
+                                        label: sort.label,
+                                        selected: _seriesSort == sort,
+                                        onTap: () => setState(() {
+                                          _seriesSort = sort;
+                                          _visibleLimit = _renderStep;
+                                        }),
+                                      ),
+                                  ],
+                                ),
+                              )
+                            else
+                              const Spacer(),
                             if (_seriesOnly)
                               Text(
                                 '시리즈 ${_entries(items).length}개',

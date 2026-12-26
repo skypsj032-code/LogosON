@@ -353,3 +353,50 @@ List<SermonListEntry> groupSermonSeries(List<VideoItem> items) {
   });
   return [for (final e in indexed) e.$2];
 }
+
+/// 5.26.204: sort order of the `시리즈` list.
+enum SermonSeriesSort {
+  /// Existing order from [groupSermonSeries]: newest episode date first.
+  latest('최신순'),
+
+  /// Most episodes first; ties by newest episode date, then title.
+  mostEpisodes('편수 많은 순');
+
+  const SermonSeriesSort(this.label);
+
+  final String label;
+}
+
+int _compareDateDesc(String a, String b) {
+  final ad = a.trim();
+  final bd = b.trim();
+  if (ad.isEmpty && bd.isEmpty) return 0;
+  if (ad.isEmpty) return 1;
+  if (bd.isEmpty) return -1;
+  return bd.compareTo(ad);
+}
+
+/// 5.26.204: returns a new list of series entries sorted by [sort].
+/// [entries] is not modified. [SermonSeriesSort.latest] keeps the given order.
+List<SermonListEntry> sortSermonSeries(
+  List<SermonListEntry> entries,
+  SermonSeriesSort sort,
+) {
+  final out = List<SermonListEntry>.of(entries);
+  if (sort == SermonSeriesSort.latest) return out;
+  final indexed = [for (var i = 0; i < out.length; i++) (i, out[i])];
+  indexed.sort((a, b) {
+    final ea = a.$2;
+    final eb = b.$2;
+    final ca = ea.group?.count ?? 1;
+    final cb = eb.group?.count ?? 1;
+    if (ca != cb) return cb.compareTo(ca);
+    final d = _compareDateDesc(ea.latestDate, eb.latestDate);
+    if (d != 0) return d;
+    final ta = ea.group?.baseTitle ?? ea.video!.title;
+    final tb = eb.group?.baseTitle ?? eb.video!.title;
+    final t = ta.compareTo(tb);
+    return t != 0 ? t : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
+}
