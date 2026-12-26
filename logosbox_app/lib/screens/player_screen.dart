@@ -6,6 +6,8 @@ import 'playlists_screen.dart';
 import 'media_tools.dart';
 import 'scheduled_audio.dart';
 import 'sermon_browser_screen.dart';
+import 'sermon_review_screen.dart';
+import 'stt_transcript_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/live_engine.dart';
@@ -14,6 +16,7 @@ import '../data/models.dart';
 import '../data/sermon_filters.dart';
 import '../services/app_state.dart';
 import '../services/playback_controller.dart';
+import '../services/audio_preferences_209.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/video_preview_overlay.dart';
@@ -629,14 +632,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   static const _speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
-  Future<void> _cycleSpeed(AppState state) async {
-    final current = state.playback.speed;
-    final idx = _speeds.indexWhere((s) => (s - current).abs() < 0.05);
-    final next = _speeds[(idx + 1) % _speeds.length];
-    unawaited(HapticFeedback.selectionClick());
-    await state.playback.setSpeed(next);
-  }
-
   Future<void> _openExternally(String rawUrl) async {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null) return;
@@ -751,7 +746,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           semanticsLabel: '재생 속도, ${_speedLabel(playback.speed)}',
           onPressed: _showSpeedSheet,
         ),
-      if (ready && !playback.audioOnly)
+      // 5.26.209: live 화질 is on the top app bar only.
+      if (ready && !playback.audioOnly && !playback.isLive)
         _actionPill(
           key: const ValueKey('quality-panel-button'),
           compact: compact,
@@ -770,8 +766,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     ];
     if (playback.isLive) {
-      // 5.26.191: live has only 듣기 모드 · 화질 · 재생 도구; lay them out in a
+      // 5.26.191: live has only 듣기 모드 · 재생 도구; lay them out in a
       // Wrap so 재생 도구 is never clipped or scrolled off at 360dp.
+      // 5.26.209: 화질 moved to the top app bar.
       return SizedBox(
         key: const ValueKey('player-action-bar'),
         width: double.infinity,
@@ -779,18 +776,133 @@ class _PlayerScreenState extends State<PlayerScreen> {
           spacing: 6,
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
-          children: pills,
+          children: [for (final pill in pills) if (pill.key != const ValueKey('quality-panel-button')) pill],
         ),
       );
     }
+    // 5.26.209: fixed 5-column bar (icon above, short label below). No horizontal scroll.
+    final repeat = playback.repeatMode;
     return SizedBox(
       key: const ValueKey('player-action-bar'),
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: pills.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (_, i) => pills[i],
+      width: double.infinity,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _gridAction(
+            key: const ValueKey('player-mode-button'),
+            icon: playback.audioOnly ? Icons.videocam_rounded : Icons.headphones_rounded,
+            label: playback.audioOnly ? '영상' : '듣기',
+            semanticsLabel: playback.audioOnly ? '영상 보기' : '듣기 모드',
+            onPressed: playback.toggleAudioOnly,
+          ),
+          _gridAction(
+            key: const ValueKey('player-repeat-button'),
+            icon: repeat == QueueRepeatMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+            label: '반복',
+            semanticsLabel: '반복, ${repeat.label}',
+            active: repeat != QueueRepeatMode.off,
+            badge: repeat == QueueRepeatMode.one ? '1' : repeat == QueueRepeatMode.all ? '전체' : null,
+            onPressed: () async {
+              await playback.cycleRepeatMode();
+              if (mounted) _notice(playback.repeatMode.label);
+            },
+          ),
+          _gridAction(
+            key: const ValueKey('player-queue-button'),
+            icon: Icons.playlist_add_rounded,
+            label: '담기',
+            semanticsLabel: '재생목록에 담기',
+            onPressed: () => unawaited(showAddToPlaylistSheet(context, video)),
+          ),
+          _gridAction(
+            key: const ValueKey('player-save-button'),
+            icon: Icons.download_rounded,
+            label: '저장',
+            onPressed: () => _showSaveSheet(state, video),
+          ),
+          _gridAction(
+            key: const ValueKey('player-more-button'),
+            icon: Icons.more_horiz_rounded,
+            label: '더보기',
+            semanticsLabel: '더보기, 재생 도구',
+            onPressed: () => _tools(state),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 5.26.209: one of the five equal columns under the video.
+  Widget _gridAction({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+    String? semanticsLabel,
+    bool active = false,
+    String? badge,
+  }) {
+    final c = context.logos;
+    final color = active ? c.accent : c.ink;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        label: semanticsLabel ?? label,
+        excludeSemantics: true,
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(14),
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: active ? c.accent.withValues(alpha: 0.14) : c.surfaceMuted,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(icon, size: 22, color: color),
+                        if (badge != null)
+                          Positioned(
+                            right: -4,
+                            top: -6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: c.accent,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                badge,
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1249,6 +1361,66 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// 5.26.209: audio enhancement sheet. Numeric values are typed directly.
+  Future<void> _showAudioSettingsSheet() async {
+    final prefs = AudioPreferences209.instance;
+    await prefs.load();
+    if (!mounted) return;
+    _controls?.cancel();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('audio-settings-sheet'),
+          padding: EdgeInsets.fromLTRB(8, 12, 8, 16 + MediaQuery.viewInsetsOf(sheet).bottom),
+          child: AnimatedBuilder(
+            animation: prefs,
+            builder: (context, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: Text('소리 설정', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('audio-stabilize-toggle'),
+                  title: const Text('소리 안정화 (볼륨 일정하게)'),
+                  subtitle: const Text('라이브·저장 설교·오디오에 적용돼요'),
+                  value: prefs.stabilize,
+                  onChanged: (v) => unawaited(prefs.setStabilize(v)),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('audio-vocal-toggle'),
+                  title: const Text('목소리 또렷하게 (보컬 강조)'),
+                  value: prefs.vocalBoost,
+                  onChanged: (v) => unawaited(prefs.setVocalBoost(v)),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('audio-category-speed-toggle'),
+                  title: const Text('분류별 배속 기억'),
+                  value: prefs.categorySpeedMemory,
+                  onChanged: (v) => unawaited(prefs.setCategorySpeedMemory(v)),
+                ),
+                _DirectNumberField(
+                  key: const ValueKey('audio-crossfade-input'),
+                  label: '다음 곡 부드럽게 이어듣기 (크로스페이드) · 초',
+                  helper: '0~30초, 0이면 꺼져요',
+                  initial: prefs.crossfadeSeconds,
+                  min: 0,
+                  max: 30,
+                  onSubmit: (v) => unawaited(prefs.setCrossfadeSeconds(v)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) _resetTimer();
+  }
+
   Future<void> _tools(AppState state) async {
     final p = state.playback;
     final ctrl = p.controller;
@@ -1305,6 +1477,76 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           if (_zoom > 1)
             ListTile(title: const Text('원래 크기로'), onTap:(){Navigator.pop(sheet);setState(()=>_zoom=1);}),
+          if (!p.isLive && p.currentVideo != null)
+            Builder(builder: (_) {
+              final count = state.bookmarksFor(p.currentVideo!).length;
+              return ListTile(
+                key: const ValueKey('player-bookmark-button'),
+                minTileHeight: 48,
+                leading: Icon(count > 0 ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
+                title: Text(count > 0 ? '북마크 · $count' : '북마크'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  unawaited(_showBookmarkSheet(state, p.currentVideo!));
+                },
+              );
+            }),
+          if (p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-share'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.share_rounded),
+              title: const Text('공유'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final v = p.currentVideo!;
+                final link = v.detailUrl.isNotEmpty ? v.detailUrl : v.url;
+                unawaited(state.nativeBridge.shareText(subject: v.title, text: '${v.title}\n$link'));
+              },
+            ),
+          if (!p.isLive && p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-ai-note'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.auto_awesome_rounded),
+              title: const Text('AI 노트'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final v = p.currentVideo!;
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SermonReviewScreen(recordingUri: v.url, recordingTitle: v.title, dateText: v.date),
+                ));
+              },
+            ),
+          if (!p.isLive && p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-transcript'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.article_outlined),
+              title: const Text('원고'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final v = p.currentVideo!;
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SttTranscriptScreen(
+                    recordingUri: v.url,
+                    recordingTitle: v.title,
+                    recordedAtSeconds: 0,
+                  ),
+                ));
+              },
+            ),
+          ListTile(
+            key: const ValueKey('tools-audio-settings'),
+            minTileHeight: 48,
+            leading: const Icon(Icons.graphic_eq_rounded),
+            title: const Text('소리 설정'),
+            subtitle: const Text('소리 안정화 · 크로스페이드 · 보컬 강조'),
+            onTap: () {
+              Navigator.pop(sheet);
+              unawaited(_showAudioSettingsSheet());
+            },
+          ),
           ListTile(
             key: const ValueKey('tools-open-external'),
             minTileHeight: 48,
@@ -1317,8 +1559,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
             },
           ),
           const Text('취침 타이머 · 마지막 5초 동안 소리가 작아져요'),
-          Wrap(children: [for(final n in [15,30,60,90,0])
-            TextButton(onPressed:(){Navigator.pop(sheet);p.sleepAfter(n);_notice(n==0?'타이머 해제':'$n분 뒤 재생 종료');}, child:Text(n==0?'해제':'$n분'))]),
+          _SleepDirectInput(
+            active: p.sleepAt != null,
+            onSet: (n) {
+              Navigator.pop(sheet);
+              p.sleepAfter(n);
+              _notice('$n분 뒤 재생 종료');
+            },
+            onClear: () {
+              Navigator.pop(sheet);
+              p.sleepAfter(0);
+              _notice('타이머 해제');
+            },
+          ),
           if (!p.isLive)
             ListTile(
               key: const ValueKey('sleep-end-of-sermon'),
@@ -1930,7 +2183,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         if (!playback.isLive)
           TextButton(
-            onPressed: () => _cycleSpeed(state),
+            key: const ValueKey('player-speed-button'),
+            onPressed: _showSpeedSheet,
             style: TextButton.styleFrom(
               foregroundColor: Colors.white,
               minimumSize: const Size(48, 48),
@@ -1940,6 +2194,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        if (!playback.audioOnly && ready)
+          TextButton(
+            key: const ValueKey('quality-panel-button'),
+            onPressed: _showQualitySheet,
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+            ),
+            child: Semantics(
+              button: true,
+              label: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
+              excludeSemantics: true,
+              child: Text(
+                playback.qualityHeight == 0 ? '자동' : '${playback.qualityHeight}p',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
             ),
           ),
@@ -2022,77 +2295,39 @@ class _PlayerScreenState extends State<PlayerScreen> {
             const SizedBox(height: 14),
             _buildActionBar(state, playback, video, ready),
             const SizedBox(height: 12),
+            // 5.26.209: the big 다음 영상 / 지금 재생 box duplicated 관련 영상; it is
+            // now a slim bar shown only while the autoplay countdown runs.
             if (!playback.isLive &&
-                (playback.previousVideo != null || playback.nextVideo != null)) ...[
+                playback.autoplaySeconds != null &&
+                playback.nextVideo != null) ...[
               Container(
-                padding: const EdgeInsets.all(12),
+                key: const ValueKey('player-autoplay-slim-bar'),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: c.surfaceMuted,
                   borderRadius: BorderRadius.circular(LogosGeometry.subCardRadius),
                   border: Border.all(color: c.separator),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Row(
                   children: [
-                    if (playback.nextVideo != null) ...[
-                      Text(
-                        playback.autoplaySeconds != null
-                            ? '${playback.autoplaySeconds}초 뒤 다음 ${playback.audioOnly ? "듣기" : "영상"} 자동 재생'
-                            : (playback.audioOnly ? '다음 듣기' : '다음 영상'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: playback.autoplaySeconds != null ? c.accent : c.secondary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        playback.nextVideo!.title,
-                        maxLines: 2,
+                    Expanded(
+                      child: Text(
+                        '${playback.autoplaySeconds}초 뒤 · ${playback.nextVideo!.title}',
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
-                        ),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink),
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          if (playback.autoplaySeconds != null) ...[
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: playback.cancelAutoplay,
-                                child: const Text('취소'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              onPressed: () => playback.playNext(),
-                              icon: const Icon(Icons.skip_next_rounded, size: 18),
-                              label: const Text('지금 재생'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (playback.previousVideo != null) ...[
-                      if (playback.nextVideo != null) const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () => playback.playPrevious(),
-                          icon: const Icon(Icons.skip_previous_rounded, size: 18),
-                          label: Text(
-                            '이전 영상 · ${playback.previousVideo!.title}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
+                    TextButton(
+                      onPressed: playback.cancelAutoplay,
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: const Text('취소'),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: () => playback.playNext(),
+                      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: const Text('지금 재생'),
+                    ),
                   ],
                 ),
               ),
@@ -2334,6 +2569,158 @@ class _ListenStage extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// 5.26.209: direct numeric input (no preset buttons).
+class _DirectNumberField extends StatefulWidget {
+  const _DirectNumberField({
+    super.key,
+    required this.label,
+    required this.helper,
+    required this.initial,
+    required this.min,
+    required this.max,
+    required this.onSubmit,
+  });
+
+  final String label;
+  final String helper;
+  final int initial;
+  final int min;
+  final int max;
+  final ValueChanged<int> onSubmit;
+
+  @override
+  State<_DirectNumberField> createState() => _DirectNumberFieldState();
+}
+
+class _DirectNumberFieldState extends State<_DirectNumberField> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial > 0 ? '${widget.initial}' : '');
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = parseDirectInt(_controller.text, min: widget.min, max: widget.max);
+    if (value == null) {
+      setState(() => _error = '${widget.min}~${widget.max} 사이 숫자를 입력해 주세요.');
+      return;
+    }
+    setState(() => _error = null);
+    widget.onSubmit(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: widget.label,
+                helperText: widget.helper,
+                errorText: _error,
+                border: const OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: FilledButton.tonal(
+              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: _submit,
+              child: const Text('적용'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SleepDirectInput extends StatefulWidget {
+  const _SleepDirectInput({required this.active, required this.onSet, required this.onClear});
+
+  final bool active;
+  final ValueChanged<int> onSet;
+  final VoidCallback onClear;
+
+  @override
+  State<_SleepDirectInput> createState() => _SleepDirectInputState();
+}
+
+class _SleepDirectInputState extends State<_SleepDirectInput> {
+  final TextEditingController _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = parseDirectInt(_controller.text, min: 1, max: 600);
+    if (value == null) {
+      setState(() => _error = '1~600 사이 분을 입력해 주세요.');
+      return;
+    }
+    widget.onSet(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: TextField(
+              key: const ValueKey('sleep-minutes-input'),
+              controller: _controller,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: '직접 입력(분)',
+                errorText: _error,
+                border: const OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: FilledButton.tonal(
+              key: const ValueKey('sleep-minutes-apply'),
+              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: _submit,
+              child: const Text('적용'),
+            ),
+          ),
+          if (widget.active)
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: widget.onClear,
+              child: const Text('해제'),
+            ),
         ],
       ),
     );

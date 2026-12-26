@@ -191,6 +191,13 @@ Future<void> _doubleTapAt(WidgetTester tester, Offset p) async {
 }
 
 Future<void> _revealInBar(WidgetTester tester, Finder target) async {
+  // 5.26.209: the action bar is a fixed 5-column row without horizontal scroll.
+  if (find.descendant(
+    of: find.byKey(const ValueKey('player-action-bar')),
+    matching: find.byType(Scrollable),
+  ).evaluate().isEmpty) {
+    return;
+  }
   final barScroll = find.descendant(
     of: find.byKey(const ValueKey('player-action-bar')),
     matching: find.byType(Scrollable),
@@ -566,8 +573,10 @@ void main() {
       await h.playback.open(_v1);
       await tester.pumpWidget(_app(h, const PlayerScreen()));
       await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('player-more-button')));
+      await _settle(tester);
       final pill = find.byKey(const ValueKey('player-bookmark-button'));
-      await _revealInBar(tester, pill);
+      await tester.ensureVisible(pill);
       await tester.tap(pill);
       await _settle(tester);
       final copy = find.byKey(const ValueKey('bookmark-copy-bm_a'));

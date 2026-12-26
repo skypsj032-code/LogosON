@@ -434,6 +434,33 @@ class AppState extends ChangeNotifier {
       _watch.setMethodCallHandler((call) async {
         if (call.method != 'watchPlayer') return null;
         final cmd = call.arguments;
+        // 5.26.209: watch playlist browsing (bezel selection on the watch).
+        if (cmd is String && (cmd == 'playlists' || cmd.startsWith('plist:') || cmd.startsWith('pplay:'))) {
+          final lists = userPlaylists;
+          if (cmd == 'playlists') {
+            return {
+              'playlists': [
+                for (final pl in lists) {'name': pl.name, 'count': pl.videos.length},
+              ],
+            };
+          }
+          final parts = cmd.split(':');
+          final listIndex = parts.length > 1 ? int.tryParse(parts[1]) ?? -1 : -1;
+          if (listIndex < 0 || listIndex >= lists.length) return {'songs': <String>[]};
+          final target = lists[listIndex];
+          if (cmd.startsWith('plist:')) {
+            return {'songs': [for (final v in target.videos) v.title]};
+          }
+          final songIndex = parts.length > 2 ? int.tryParse(parts[2]) ?? -1 : -1;
+          if (songIndex >= 0 && songIndex < target.videos.length) {
+            unawaited(playback.open(
+              target.videos[songIndex],
+              playlist: target.videos,
+              audioOnly: true,
+            ));
+          }
+          return {'songs': [for (final v in target.videos) v.title]};
+        }
         final ready = playback.controller?.value.isInitialized == true;
         final seekable = ready && !playback.isLive && playback.duration > Duration.zero;
         if (ready && ((cmd == 'pause' && playback.isPlaying) ||

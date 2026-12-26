@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'services/live_engine.dart';
 
 import 'services/app_state.dart';
+import 'services/audio_preferences_209.dart';
 import 'screens/bug_report_screen.dart';
 import 'services/bug_report_service.dart';
 import 'services/easy_mode.dart';
@@ -40,6 +41,7 @@ class LogosBoxApp extends StatelessWidget {
   // 5.26.190: build light/dark ThemeData once instead of on every AppState tick.
   static final ThemeData _lightTheme = LogosTheme.build(Brightness.light);
   static final ThemeData _darkTheme = LogosTheme.build(Brightness.dark);
+  static final ThemeData _oledTheme = LogosTheme.build(Brightness.dark, oled: true);
 
   @override
   Widget build(BuildContext context) {
@@ -48,12 +50,14 @@ class LogosBoxApp extends StatelessWidget {
       child: ValueListenableBuilder<ThemeMode>(
         valueListenable: appState.themeModeListenable,
         builder: (context, themeMode, _) {
-          return MaterialApp(
+          return ListenableBuilder(
+            listenable: AudioPreferences209.instance,
+            builder: (context, _) => MaterialApp(
             title: '로고스온',
             debugShowCheckedModeBanner: false,
             theme: _lightTheme,
-            darkTheme: _darkTheme,
-            themeMode: themeMode,
+            darkTheme: AudioPreferences209.instance.oledWorship ? _oledTheme : _darkTheme,
+            themeMode: AudioPreferences209.instance.oledWorship ? ThemeMode.dark : themeMode,
             // 5.26.185: keep very large/small system font sizes from breaking layouts.
             // 5.26.208: 쉬운 화면 모드 scales text up to a comfortable 1.25x.
             builder: (context, child) => ValueListenableBuilder<bool>(
@@ -73,6 +77,7 @@ class LogosBoxApp extends StatelessWidget {
             navigatorKey: logosonNavigatorKey,
             navigatorObservers: [logosonRouteObserver],
             home: const MainShell(),
+            ),
           );
         },
       ),

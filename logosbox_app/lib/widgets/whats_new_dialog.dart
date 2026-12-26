@@ -6,10 +6,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.208';
+const String kCurrentReleaseVersion = '5.26.209';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.209': [
+    '영상 아래 버튼을 스크롤 없이 한눈에 보이는 5칸(듣기 · 반복 · 담기 · 저장 · 더보기)으로 정리했고, 화질은 위쪽 막대에서 바로 고를 수 있어요.',
+    '반복 버튼으로 반복 끔 · 한곡 반복 · 전체 반복을 바꿀 수 있고, 담기에서 지금 재생 중인 재생목록에 바로 추가하거나 다음 곡으로 예약할 수 있어요.',
+    '홈의 ’찬양’에서 예배 찬양 · 예물찬양 · 특송 · 찬양대 · 찬양기도 · 집회를 골라 전체 듣기와 셔플 재생을 할 수 있어요.',
+    '더보기 재생 도구의 ’소리 설정’에서 소리 안정화 · 보컬 강조 · 크로스페이드를 조절하고, 취침 타이머는 분을 직접 입력해요.',
+    '90% 이상 본 영상에는 완청 표시가 붙고, 설정의 ’검정 OLED 예배 모드’를 켤 수 있어요.',
+  ],
   '5.26.208': [
     '더보기 → 앱 정보의 ’업데이트 확인’에서 새 버전이 있는지 보고, 앱 안에서 바로 받아 설치할 수 있어요(직접 설치용 APK).',
     '더보기 → ’오류 제보’에서 문제를 알려 줄 수 있어요. 휴대폰을 흔들어 제보 화면을 여는 기능도 켤 수 있고, 제보에는 API 키와 이메일 주소가 담기지 않아요.',

@@ -14,7 +14,9 @@ android {
         minSdk 30
         targetSdk 34
         versionCode logosboxVersion.getProperty('versionCode').toInteger()
-        versionName logosboxVersion.getProperty('versionName')
+        // 5.26.26: Wear keeps its own versionName; versionCode follows the phone
+        // (11067) so it stays above the installed 5.26.25 (10883) for in-place upgrade.
+        versionName logosboxVersion.getProperty('wearVersionName', logosboxVersion.getProperty('versionName'))
     }
 
     sourceSets.main.java.srcDir 'src/shared/java'

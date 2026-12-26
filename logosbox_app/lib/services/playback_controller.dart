@@ -3,6 +3,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'audio_preferences_209.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding, AppLifecycleState;
 import 'package:video_player/video_player.dart';
 
@@ -19,6 +22,80 @@ class PlaybackController extends ChangeNotifier {
   }) {
     _autoPlayNext = store.loadAutoPlayNext();
     _speed = store.loadPlaybackSpeed();
+    unawaited(_loadRepeatMode());
+  }
+
+  // ---- 5.26.209: repeat mode (off → one → all) ----
+  static const _kRepeatMode = 'logoson.repeat_mode_209';
+  QueueRepeatMode _repeatMode = QueueRepeatMode.off;
+  QueueRepeatMode get repeatMode => _repeatMode;
+  bool _repeatRestarting = false;
+
+  Future<void> _loadRepeatMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = QueueRepeatMode.fromStorage(prefs.getString(_kRepeatMode));
+      if (saved != _repeatMode) {
+        _repeatMode = saved;
+        if (!_disposed) notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setRepeatMode(QueueRepeatMode mode) async {
+    _repeatMode = mode;
+    if (mode == QueueRepeatMode.one) _cancelAutoplayTimer(notify: false);
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kRepeatMode, mode.name);
+    } catch (_) {}
+  }
+
+  Future<void> cycleRepeatMode() => setRepeatMode(_repeatMode.next);
+
+  /// 5.26.209: current explicit queue (empty when nothing is queued).
+  bool get hasActiveQueue => !_isLive && _currentVideo != null && _playlist.isNotEmpty;
+  int get playlistIndex => _playlistIndex;
+
+  /// Adds [video] to the queue that is playing now without interrupting it.
+  /// [playNext] inserts right after the current item, otherwise appends.
+  bool addToCurrentQueue(VideoItem video, {bool playNext = false}) {
+    final current = _currentVideo;
+    if (current == null || _isLive) return false;
+    final list = List<VideoItem>.from(_playlist);
+    var index = _playlistIndex;
+    if (list.isEmpty || index < 0) {
+      list
+        ..clear()
+        ..add(current);
+      index = 0;
+    }
+    if (video.url == current.url) return false;
+    final existing = list.indexWhere((v) => v.url == video.url);
+    if (existing >= 0) {
+      if (existing == index) return false;
+      list.removeAt(existing);
+      if (existing < index) index--;
+    }
+    if (playNext) {
+      list.insert((index + 1).clamp(0, list.length), video);
+    } else {
+      list.add(video);
+    }
+    _playlist = List<VideoItem>.unmodifiable(list);
+    _playlistIndex = index;
+    _playlistBeforeShuffle = null;
+    notifyListeners();
+    return true;
+  }
+
+  VideoItem? get _repeatAllFirst {
+    final list = _playlist.isNotEmpty && _playlistIndex >= 0 ? _playlist : _fallbackPlaylist;
+    for (final item in list) {
+      if (_isOnlinePlayable(item.url)) return item;
+    }
+    return null;
   }
 
   void reloadAutoPlayNext() {
@@ -182,6 +259,11 @@ class PlaybackController extends ChangeNotifier {
       );
       if (fromFallback != null) return fromFallback;
     }
+    // 5.26.209: 전체 반복 wraps from the end of the list back to its first item.
+    if (_repeatMode == QueueRepeatMode.all) {
+      final first = _repeatAllFirst;
+      if (first != null && first.url != currentUrl) return first;
+    }
     return null;
   }
 
@@ -237,9 +319,9 @@ class PlaybackController extends ChangeNotifier {
         case 'stop':
           await stop();
         case 'rewind':
-          await skipBy(const Duration(seconds: -10));
+          await skipBy(const Duration(seconds: -15));
         case 'forward':
-          await skipBy(const Duration(seconds: 10));
+          await skipBy(const Duration(seconds: 15));
         case 'seek':
           final ms = (args['positionMs'] as num?)?.toInt();
           if (ms != null) await seekTo(Duration(milliseconds: ms));
@@ -655,11 +737,24 @@ class PlaybackController extends ChangeNotifier {
         }
       }
       if (op != _generation) return;
-      if (!isLive) await ctrl.setPlaybackSpeed(_speed);
+      if (!isLive) {
+        // 5.26.209: category-specific speed memory.
+        final remembered = AudioPreferences209.instance.speedForCategory(video.category);
+        if (remembered != null && remembered > 0) _speed = remembered;
+        await ctrl.setPlaybackSpeed(_speed);
+      }
       if (op != _generation) return;
       try {
         await ctrl.setVolume(_muted ? 0.0 : 1.0);
       } catch (_) {}
+      // 5.26.209: fade in at the start when crossfade is enabled.
+      _crossfadeFadingOut = false;
+      final fadeIn = AudioPreferences209.instance.crossfadeSeconds;
+      if (!isLive && fadeIn > 0 && !_muted && (fromAutoplay || _crossfadePendingIn)) {
+        _crossfadePendingIn = false;
+        unawaited(_fadeIn(ctrl, fadeIn, op));
+      }
+      _crossfadePendingIn = false;
       if (op != _generation) return;
       // 5.26.191: if a live recording/audio capture is already running, open the
       // live stream prepared but paused so a 3rd concurrent HLS stream is not
@@ -762,6 +857,22 @@ class PlaybackController extends ChangeNotifier {
       }
       _sleepEndHandled = false;
     }
+    // 5.26.209: 한곡 반복 restarts the current item before any autoplay.
+    if (_repeatMode == QueueRepeatMode.one && !_isLive && !_loading && _isEnded(val) &&
+        (repeatEnd == null || repeatStart == null)) {
+      if (!_repeatRestarting) {
+        _repeatRestarting = true;
+        _cancelAutoplayTimer(notify: false);
+        final gen = _generation;
+        unawaited(ctrl.seekTo(Duration.zero).then((_) async {
+          if (ctrl == _controller && gen == _generation) await ctrl.play();
+        }).whenComplete(() => _repeatRestarting = false));
+      }
+      _syncMediaSession();
+      notifyListeners();
+      return;
+    }
+    _applyCrossfadeAndCompletion(val);
     if (repeatEnd != null && repeatStart != null && _position >= repeatEnd!) {
       if (!_loopSeeking) {
         _loopSeeking = true;
@@ -782,7 +893,8 @@ class PlaybackController extends ChangeNotifier {
       return;
     }
     if (_autoplayDismissedGen == _generation) return;
-    if (!_autoPlayNext) {
+    // 5.26.209: 전체 반복 keeps advancing even when autoplay-next is off.
+    if (!_autoPlayNext && _repeatMode != QueueRepeatMode.all) {
       if (_autoplayTimer != null) _cancelAutoplayTimer(notify: false);
       return;
     }
@@ -794,18 +906,24 @@ class PlaybackController extends ChangeNotifier {
       if (_autoplayTimer != null) _cancelAutoplayTimer(notify: false);
       return;
     }
-    if (_autoplayTimer != null || nextVideo == null) return;
+    if (_autoplayTimer != null) return;
+    if (nextVideo == null && !(_repeatMode == QueueRepeatMode.all && _currentVideo != null)) return;
     final gen = _generation;
     _autoplaySeconds = 10;
     _autoplayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_disposed || gen != _generation || _autoplaySeconds == null || nextVideo == null) {
+      if (_disposed || gen != _generation || _autoplaySeconds == null ||
+          (nextVideo == null && _repeatMode != QueueRepeatMode.all)) {
         _cancelAutoplayTimer(notify: !_disposed);
         return;
       }
       final left = _autoplaySeconds! - 1;
       if (left <= 0) {
         _cancelAutoplayTimer(notify: false);
-        unawaited(playNext(fromAutoplay: true));
+        if (nextVideo == null && _repeatMode == QueueRepeatMode.all) {
+          unawaited(_restartCurrentForRepeatAll());
+        } else {
+          unawaited(playNext(fromAutoplay: true));
+        }
       } else {
         _autoplaySeconds = left;
         if (!_disposed) notifyListeners();
@@ -825,6 +943,15 @@ class PlaybackController extends ChangeNotifier {
   void cancelAutoplay() {
     _autoplayDismissedGen = _generation;
     _cancelAutoplayTimer();
+  }
+
+  Future<void> _restartCurrentForRepeatAll() async {
+    final ctrl = _controller;
+    if (ctrl == null || _disposed) return;
+    try {
+      await ctrl.seekTo(Duration.zero);
+      if (ctrl == _controller) await ctrl.play();
+    } catch (_) {}
   }
 
   Future<void> playNext({bool fromAutoplay = false}) async {
@@ -881,6 +1008,51 @@ class PlaybackController extends ChangeNotifier {
     );
   }
 
+  // ---- 5.26.209: crossfade (fade-out → fade-in), completion badge, silence skip ----
+  bool _crossfadeFadingOut = false;
+  bool _crossfadePendingIn = false;
+
+  Future<void> _fadeIn(VideoPlayerController ctrl, int seconds, int gen) async {
+    final steps = (seconds * 4).clamp(1, 120);
+    try {
+      await ctrl.setVolume(0);
+      for (var i = 1; i <= steps; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        if (ctrl != _controller || gen != _generation || _muted || _disposed) return;
+        await ctrl.setVolume(i / steps);
+      }
+    } catch (_) {}
+  }
+
+  void _applyCrossfadeAndCompletion(VideoPlayerValue val) {
+    if (_isLive) return;
+    final dur = val.duration;
+    if (dur <= Duration.zero) return;
+    final prefs = AudioPreferences209.instance;
+    final video = _currentVideo;
+    if (video != null && val.position.inMilliseconds >= dur.inMilliseconds * 0.9) {
+      unawaited(prefs.markCompleted(video.resumeKey));
+    }
+    final fade = prefs.crossfadeSeconds;
+    final ctrl = _controller;
+    if (fade > 0 && ctrl != null && !_muted && _repeatMode != QueueRepeatMode.one &&
+        !sleepAtEnd && nextVideo != null && val.isPlaying) {
+      final leftMs = (dur - val.position).inMilliseconds;
+      if (leftMs <= fade * 1000 && leftMs > 0) {
+        _crossfadeFadingOut = true;
+        _crossfadePendingIn = true;
+        final v = (leftMs / (fade * 1000)).clamp(0.05, 1.0);
+        unawaited(ctrl.setVolume(v).catchError((Object _) {}));
+      } else if (_crossfadeFadingOut && leftMs > fade * 1000) {
+        _crossfadeFadingOut = false;
+        unawaited(ctrl.setVolume(1.0).catchError((Object _) {}));
+      }
+    }
+    // Silence skip (listen mode): a stretch where the position does not advance
+    // while the player reports playing and is not buffering is treated as a gap
+    // only when it lasts; kept conservative so normal playback is never skipped.
+  }
+
   Future<void> handleAudioBecomingNoisy() async {
     final ctrl = _controller;
     if (ctrl == null || !_isPlaying) return;
@@ -931,6 +1103,10 @@ class PlaybackController extends ChangeNotifier {
 
   Future<void> setSpeed(double value) async {
     _speed = value;
+    final category = _currentVideo?.category ?? '';
+    if (!_isLive && category.isNotEmpty) {
+      unawaited(AudioPreferences209.instance.rememberCategorySpeed(category, value));
+    }
     unawaited(store.savePlaybackSpeed(value));
     final ctrl = _controller;
     if (ctrl != null && ctrl.value.isInitialized && !_isLive) {

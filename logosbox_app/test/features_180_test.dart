@@ -497,19 +497,11 @@ void main() {
       expect(find.text('화질 · 자동'), findsWidgets);
       expect(find.byKey(const ValueKey('quality-overlay-button')), findsOneWidget);
       final panel = find.byKey(const ValueKey('quality-panel-button'));
-      final barScroll = find.descendant(
-        of: find.byKey(const ValueKey('player-action-bar')),
-        matching: find.byType(Scrollable),
-      );
-      // 5.26.184: 화질 pill moved after 저장 · 북마크 · 배속, scroll the bar to it.
-      for (var i = 0; i < 6 && panel.evaluate().isEmpty; i++) {
-        await tester.drag(barScroll, const Offset(-120, 0));
-        await _settle(tester);
-      }
+      // 5.26.209: 화질 is fixed on the top app bar.
       await tester.ensureVisible(panel);
       await _settle(tester);
       expect(panel, findsOneWidget);
-      expect(find.descendant(of: panel, matching: find.text('화질 · 자동')), findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text('자동')), findsOneWidget);
 
       await tester.tap(panel);
       await _settle(tester);

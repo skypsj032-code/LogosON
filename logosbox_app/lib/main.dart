@@ -7,6 +7,7 @@ import 'app.dart';
 import 'data/church_api.dart';
 import 'data/church_guide_api.dart';
 import 'services/app_state.dart';
+import 'services/audio_preferences_209.dart';
 import 'services/bug_report_service.dart';
 import 'services/local_store.dart';
 import 'services/native_bridge.dart';
@@ -27,6 +28,8 @@ Future<void> main() async {
     return false;
   };
   final store = await LocalStore.open();
+  // 5.26.209: audio enhancement preferences (repeat, crossfade, effects).
+  await AudioPreferences209.instance.load();
   final api = ChurchApi();
   final guideApi = ChurchGuideApi();
   final playback = PlaybackController(store: store);

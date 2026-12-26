@@ -8,6 +8,7 @@ import '../data/models.dart';
 import 'dart:async';
 
 import '../services/app_state.dart';
+import '../services/audio_preferences_209.dart';
 import '../services/church_update_alerts.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -182,6 +183,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     .toList(growable: false),
                                 selected: state.themeMode,
                                 onChanged: state.setThemeMode,
+                              ),
+                              // 5.26.209: 검정 OLED 예배 모드
+                              AnimatedBuilder(
+                                animation: AudioPreferences209.instance,
+                                builder: (context, _) => SwitchListTile(
+                                  key: const ValueKey('settings-oled-worship'),
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('검정 OLED 예배 모드'),
+                                  subtitle: const Text('배경을 완전한 검정으로 바꿔 눈부심을 줄여요'),
+                                  value: AudioPreferences209.instance.oledWorship,
+                                  onChanged: (v) => AudioPreferences209.instance.setOledWorship(v),
+                                ),
                               ),
                               if (isAndroid) ...[
                                 const SizedBox(height: 14),

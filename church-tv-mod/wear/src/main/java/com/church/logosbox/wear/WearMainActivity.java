@@ -10,6 +10,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,6 +37,9 @@ public final class WearMainActivity extends Activity {
     static final String PANEL_RECORDING = "recording";
     static final String PANEL_PLAYBACK = "playback";
     private static final String PANEL_SAVED = "saved";
+    private static final String PANEL_PLAYLISTS = "playlists";
+    // 5.26.26: playlist commands on the existing /logosbox/recording path.
+    private static final String PLAYLISTS = "playlists";
     private static final int NOTIFICATION_PERMISSION = 12;
     private static final int SURFACE = 0xff1f1a20;
     private static final int TEXT = 0xfffcf4f8;
@@ -45,7 +50,10 @@ public final class WearMainActivity extends Activity {
     private final Runnable poll = () -> exchange(statusCommand());
     private ScrollView scroll;
     private TextView heading, status;
-    private Button button, discard, otherPanel, saved;
+    private Button button, discard, otherPanel, saved, playlists;
+    private int playlistIndex = -1;
+    private int rotarySelection = 0;
+    private final java.util.ArrayList<Button> rotaryItems = new java.util.ArrayList<>();
     private LinearLayout seek, recordings;
     private String panel = PANEL_RECORDING;
     private String phone;
@@ -78,6 +86,15 @@ public final class WearMainActivity extends Activity {
 
         button = action("", true);
         button.setOnClickListener(view -> exchange(nextAction));
+        // 5.26.26: while recording, a long press stops and saves (prevents accidental taps).
+        button.setOnLongClickListener(view -> {
+            if (PANEL_RECORDING.equals(panel) && nextAction != null && nextAction.startsWith(RecordingLink.SAVE)) {
+                vibrate(300);
+                exchange(nextAction);
+                return true;
+            }
+            return false;
+        });
         add(column, button, 12);
         discard = action("저장 안 하고 취소", false);
         add(column, discard, 5);
@@ -99,6 +116,9 @@ public final class WearMainActivity extends Activity {
         saved = action("저장한 녹음", false);
         saved.setOnClickListener(view -> select(PANEL_SAVED));
         add(column, saved, 6);
+        playlists = action("재생목록", false);
+        playlists.setOnClickListener(view -> select(PANEL_PLAYLISTS));
+        add(column, playlists, 6);
         otherPanel = action("", false);
         otherPanel.setOnClickListener(view -> select(PANEL_RECORDING.equals(panel)
             ? PANEL_PLAYBACK : PANEL_RECORDING));
@@ -133,7 +153,12 @@ public final class WearMainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (PANEL_RECORDING.equals(panel)) super.onBackPressed();
+        if (PANEL_PLAYLISTS.equals(panel) && playlistIndex >= 0) {
+            playlistIndex = -1;
+            rotarySelection = 0;
+            exchange(PLAYLISTS);
+        } else if (PANEL_RECORDING.equals(panel)) super.onBackPressed();
+        else if (PANEL_PLAYLISTS.equals(panel)) select(PANEL_RECORDING);
         else select(PANEL_RECORDING);
     }
 
@@ -153,6 +178,15 @@ public final class WearMainActivity extends Activity {
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (PANEL_PLAYLISTS.equals(panel) && event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)
+            && event.getActionMasked() == MotionEvent.ACTION_SCROLL && !rotaryItems.isEmpty()) {
+            float axis = event.getAxisValue(MotionEvent.AXIS_SCROLL);
+            if (axis != 0) {
+                rotarySelection = Math.max(0, Math.min(rotaryItems.size() - 1, rotarySelection + (axis > 0 ? 1 : -1)));
+                highlightRotary();
+                return true;
+            }
+        }
         if (PANEL_SAVED.equals(panel) && event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)
             && event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
             float scaled = event.getAxisValue(MotionEvent.AXIS_SCROLL)
@@ -171,15 +205,21 @@ public final class WearMainActivity extends Activity {
     }
 
     private String statusCommand() {
+        if (PANEL_PLAYLISTS.equals(panel)) return playlistIndex < 0 ? PLAYLISTS : "plist:" + playlistIndex;
         return PANEL_SAVED.equals(panel) ? RecordingLink.SAVED : RecordingLink.STATUS;
     }
 
     private void select(String next) {
         panel = next;
+        button.setOnClickListener(view -> exchange(nextAction));
         boolean playback = PANEL_PLAYBACK.equals(panel);
         boolean library = PANEL_SAVED.equals(panel);
-        heading.setText(playback ? "휴대폰 재생" : library ? "저장한 녹음" : "휴대폰 녹음");
-        otherPanel.setText(playback || library ? "녹음 제어" : "재생 제어");
+        boolean lists = PANEL_PLAYLISTS.equals(panel);
+        heading.setText(playback ? "휴대폰 재생" : library ? "저장한 녹음" : lists ? "재생목록" : "휴대폰 녹음");
+        otherPanel.setText(playback || library || lists ? "녹음 제어" : "재생 제어");
+        playlistIndex = -1;
+        rotarySelection = 0;
+        rotaryItems.clear();
         recordings.removeAllViews();
         scroll.scrollTo(0, 0);
         clearOptions();
@@ -191,6 +231,7 @@ public final class WearMainActivity extends Activity {
         discard.setVisibility(View.GONE);
         seek.setVisibility(View.GONE);
         saved.setVisibility(View.GONE);
+        if (playlists != null) playlists.setVisibility(PANEL_RECORDING.equals(panel) ? View.VISIBLE : View.GONE);
     }
 
     private Button action(String text, boolean primary) {
@@ -289,6 +330,10 @@ public final class WearMainActivity extends Activity {
 
     private void render(JSONObject state) {
         clearOptions();
+        if (PANEL_PLAYLISTS.equals(panel)) {
+            renderPlaylists(state);
+            return;
+        }
         if (PANEL_PLAYBACK.equals(panel)) {
             renderPlayback(state);
             return;
@@ -304,7 +349,7 @@ public final class WearMainActivity extends Activity {
         if (state.optBoolean("queued")) {
             show(detail, "요청 확인 중", null);
         } else if (RecordingLink.AUDIO.equals(kind) && token != 0) {
-            show(detail, "중지·저장", RecordingLink.SAVE + token);
+            show(detail + "\n길게 눌러 종료", "중지·저장", RecordingLink.SAVE + token);
             if (state.optBoolean("canDiscard")) {
                 discard.setVisibility(View.VISIBLE);
                 discard.setOnClickListener(view -> confirm("녹음을 취소할까요?", "지금까지 녹음한 내용이 지워져요.",
@@ -317,6 +362,73 @@ public final class WearMainActivity extends Activity {
         } else {
             show(detail, "다시 연결", RecordingLink.STATUS);
         }
+    }
+
+    private void highlightRotary() {
+        for (int i = 0; i < rotaryItems.size(); i++) {
+            rotaryItems.get(i).setAlpha(i == rotarySelection ? 1f : 0.6f);
+            if (i == rotarySelection) rotaryItems.get(i).requestFocus();
+        }
+        if (rotarySelection < rotaryItems.size()) {
+            Button item = rotaryItems.get(rotarySelection);
+            scroll.smoothScrollTo(0, Math.max(0, item.getTop() + recordings.getTop() - dp(40)));
+        }
+    }
+
+    private void vibrate(long ms) {
+        try {
+            Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void renderPlaylists(JSONObject state) {
+        recordings.removeAllViews();
+        rotaryItems.clear();
+        if (playlistIndex < 0) {
+            JSONArray lists = state.optJSONArray("playlists");
+            if (lists == null || lists.length() == 0) {
+                show("휴대폰에 저장한 재생목록이 없어요.", "다시 확인", PLAYLISTS);
+                return;
+            }
+            show("베젤을 돌려 고르고 눌러 주세요.", "", null);
+            for (int i = 0; i < lists.length(); i++) {
+                JSONObject row = lists.optJSONObject(i);
+                if (row == null) continue;
+                final int index = i;
+                Button item = action(row.optString("name") + " · " + row.optInt("count") + "편", false);
+                item.setMinHeight(dp(48));
+                item.setMaxLines(2);
+                item.setOnClickListener(view -> {
+                    playlistIndex = index;
+                    rotarySelection = 0;
+                    exchange("plist:" + index);
+                });
+                add(recordings, item, 6);
+                rotaryItems.add(item);
+            }
+        } else {
+            JSONArray songs = state.optJSONArray("songs");
+            if (songs == null || songs.length() == 0) {
+                show("이 재생목록에 담긴 영상이 없어요.", "목록으로", PLAYLISTS);
+                button.setOnClickListener(view -> { playlistIndex = -1; exchange(PLAYLISTS); });
+                return;
+            }
+            show("곡을 누르면 휴대폰에서 듣기 모드로 재생해요.", "", null);
+            for (int i = 0; i < songs.length(); i++) {
+                final int index = i;
+                Button item = action(songs.optString(i), false);
+                item.setMinHeight(dp(48));
+                item.setMaxLines(2);
+                item.setEllipsize(TextUtils.TruncateAt.END);
+                item.setOnClickListener(view -> exchange("pplay:" + playlistIndex + ":" + index));
+                add(recordings, item, 6);
+                rotaryItems.add(item);
+            }
+        }
+        rotarySelection = Math.min(rotarySelection, Math.max(0, rotaryItems.size() - 1));
+        highlightRotary();
     }
 
     private void renderPlayback(JSONObject state) {

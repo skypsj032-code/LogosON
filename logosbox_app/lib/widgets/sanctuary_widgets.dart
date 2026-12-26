@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../theme/logos_tokens.dart';
+import '../services/audio_preferences_209.dart';
 import '../services/bug_report_service.dart';
 import '../screens/phone_features.dart';
 import 'video_preview_overlay.dart';
@@ -739,6 +740,24 @@ class VideoPosterCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // 5.26.209: 완청 배지 (90% 이상 시청 완료).
+                  if (resumePos == null && AudioPreferences209.instance.isCompleted(video.resumeKey))
+                    Positioned(
+                      left: 12,
+                      top: 10,
+                      child: Container(
+                        key: const ValueKey('card-completed-badge'),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.68),
+                          borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                        ),
+                        child: const Text(
+                          '완청',
+                          style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
                   if (resumePos != null)
                     Positioned(
                       left: 12,

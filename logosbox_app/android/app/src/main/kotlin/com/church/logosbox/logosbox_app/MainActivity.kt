@@ -513,6 +513,9 @@ class MainActivity : FlutterActivity() {
             this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/features208"),
         )
+        // 5.26.209: volume stabilization, vocal boost, storage check.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AudioEffects209.CHANNEL)
+            .setMethodCallHandler { call, result -> AudioEffects209.handle(applicationContext, call, result) }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,

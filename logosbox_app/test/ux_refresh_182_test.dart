@@ -189,6 +189,13 @@ Future<void> _androidSdk34() async {
 
 
 Future<void> _revealInBar(WidgetTester tester, Finder target) async {
+  // 5.26.209: the action bar is a fixed 5-column row without horizontal scroll.
+  if (find.descendant(
+    of: find.byKey(const ValueKey('player-action-bar')),
+    matching: find.byType(Scrollable),
+  ).evaluate().isEmpty) {
+    return;
+  }
   final barScroll = find.descendant(
     of: find.byKey(const ValueKey('player-action-bar')),
     matching: find.byType(Scrollable),
@@ -263,24 +270,22 @@ void main() {
 
         final bar = find.byKey(const ValueKey('player-action-bar'));
         expect(bar, findsOneWidget);
-        expect(tester.getSize(bar).height, 48);
+        expect(tester.getSize(bar).height, greaterThanOrEqualTo(48));
         final mode = find.byKey(const ValueKey('player-mode-button'));
-        expect(find.descendant(of: mode, matching: find.text('듣기 모드')), findsOneWidget);
+        expect(find.descendant(of: mode, matching: find.text('듣기')), findsOneWidget);
         final quality = find.byKey(const ValueKey('quality-panel-button'));
         await _revealInBar(tester, quality);
-        expect(find.descendant(of: quality, matching: find.text('화질 · 자동')), findsOneWidget);
-        final barScroll = find.descendant(of: bar, matching: find.byType(Scrollable));
+        expect(find.descendant(of: quality, matching: find.text('자동')), findsOneWidget);
+        expect(find.descendant(of: bar, matching: find.byType(Scrollable)), findsNothing);
         // 5.26.184: 「목록 담기」 moved into the 「재생 도구」 sheet as 「재생목록에 추가」.
-        for (final label in ['저장', '재생 도구']) {
+        for (final label in ['저장', '더보기']) {
           await _revealInBar(tester, find.descendant(of: bar, matching: find.text(label)));
           expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget, reason: label);
         }
-        await tester.drag(barScroll, const Offset(600, 0));
-        await _settle(tester);
 
         // All pills share one row.
         await _revealInBar(tester, quality);
-        final rowDy = <double>{tester.getTopLeft(quality).dy};
+        final rowDy = <double>{tester.getTopLeft(mode).dy};
         for (final key in ['player-save-button', 'player-more-button']) {
           final f = find.byKey(ValueKey(key));
           await _revealInBar(tester, f);
@@ -288,15 +293,13 @@ void main() {
           expect(tester.getSize(f).height, greaterThanOrEqualTo(48), reason: key);
         }
         expect(rowDy.length, 1, reason: 'all action pills share one row');
-        await tester.drag(barScroll, const Offset(600, 0));
-        await _settle(tester);
 
         // Old multi-row buttons and duplicate offline section are gone.
         expect(find.text('외부 열기'), findsNothing);
         expect(find.text('영상 받기'), findsNothing);
         expect(find.text('음성 받기'), findsNothing);
         expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('player-playlist-button'))), findsNothing);
-        expect(find.descendant(of: bar, matching: find.text('더보기')), findsNothing);
+        expect(find.descendant(of: bar, matching: find.text('더보기')), findsOneWidget);
         expect(find.descendant(of: bar, matching: find.text('목록 담기')), findsNothing);
         expect(find.text('오프라인 저장'), findsNothing);
         expect(find.byType(ExpansionTile), findsNothing);
@@ -314,7 +317,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('quality-option-720')));
         await _settle(tester);
         expect(h.playback.qualityHeight, 720);
-        expect(find.descendant(of: quality, matching: find.text('화질 · 720p')), findsOneWidget);
+        expect(find.descendant(of: quality, matching: find.text('720p')), findsOneWidget);
 
         // 저장 opens unified sheet.
         await _revealInBar(tester, find.byKey(const ValueKey('player-save-button')));
@@ -358,7 +361,7 @@ void main() {
         await tester.tap(mode);
         await _settle(tester);
         expect(h.playback.audioOnly, isTrue);
-        expect(find.descendant(of: mode, matching: find.text('영상 보기')), findsOneWidget);
+        expect(find.descendant(of: mode, matching: find.text('영상')), findsOneWidget);
         expect(quality, findsNothing);
 
         expect(tester.takeException(), isNull);

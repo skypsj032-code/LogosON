@@ -64,6 +64,10 @@ class LiveAlarm : BroadcastReceiver() {
                 }
             } catch (_: Exception) { "failed" }
             p.edit().putString("last", status).apply()
+            // 5.26.209: tell the user when a scheduled recording did not start.
+            if (!audio && status !in setOf("starting", "audio", "video", "queued")) {
+                AudioEffects209.notifyScheduleFailure(context, status)
+            }
             return
         }
     }

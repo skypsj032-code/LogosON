@@ -160,6 +160,13 @@ void _size(WidgetTester tester, Size size) {
 }
 
 Future<void> _revealInBar(WidgetTester tester, Finder target) async {
+  // 5.26.209: the action bar is a fixed 5-column row without horizontal scroll.
+  if (find.descendant(
+    of: find.byKey(const ValueKey('player-action-bar')),
+    matching: find.byType(Scrollable),
+  ).evaluate().isEmpty) {
+    return;
+  }
   final barScroll = find.descendant(
     of: find.byKey(const ValueKey('player-action-bar')),
     matching: find.byType(Scrollable),
@@ -274,13 +281,13 @@ void main() {
 
       final speed = find.byKey(const ValueKey('player-speed-button'));
       expect(speed, findsOneWidget);
-      expect(find.descendant(of: speed, matching: find.text('배속 · 1.0x')), findsOneWidget);
+      // 5.26.209: speed is the top app bar button showing e.g. 1.0x.
+      expect(find.descendant(of: speed, matching: find.text('1.0x')), findsOneWidget);
       expect(tester.getSize(speed).height, greaterThanOrEqualTo(48));
       final quality = find.byKey(const ValueKey('quality-panel-button'));
       final bookmark = find.byKey(const ValueKey('player-bookmark-button'));
-      // 5.26.184 (M5): order is 듣기 모드 · 저장 · 북마크 · 배속 · 화질 · 재생 도구.
-      await _revealInBar(tester, quality);
-      expect(tester.getTopLeft(bookmark).dx, lessThan(tester.getTopLeft(speed).dx));
+      // 5.26.209: 배속 · 화질 sit in the top app bar, 북마크 lives in 더보기.
+      expect(bookmark, findsNothing);
       expect(tester.getTopLeft(speed).dx, lessThan(tester.getTopLeft(quality).dx));
 
       await tester.tap(speed);
@@ -294,7 +301,7 @@ void main() {
       await _settle(tester);
       expect(h.playback.speed, 1.25);
       expect(h.current.value.playbackSpeed, 1.25);
-      expect(find.descendant(of: speed, matching: find.text('배속 · 1.25x')), findsOneWidget);
+      expect(find.descendant(of: speed, matching: find.text('1.25x')), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getDouble('logosbox.playback_speed'), 1.25);
 
@@ -346,10 +353,11 @@ void main() {
       await tester.pumpWidget(_app(h, const PlayerScreen()));
       await _settle(tester);
 
+      await tester.tap(find.byKey(const ValueKey('player-more-button')));
+      await _settle(tester);
       final pill = find.byKey(const ValueKey('player-bookmark-button'));
-      await _revealInBar(tester, pill);
+      await tester.ensureVisible(pill);
       expect(find.descendant(of: pill, matching: find.text('북마크')), findsOneWidget);
-      await _revealInBar(tester, pill);
       await tester.tap(pill);
       await _settle(tester);
       expect(find.text('설교 북마크·메모'), findsOneWidget);
@@ -394,7 +402,9 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const ValueKey('player-bookmark-sheet')), findsNothing);
       expect(h.playback.position, const Duration(minutes: 12, seconds: 34));
-      await _revealInBar(tester, pill);
+      // 5.26.209: 북마크 is inside the 더보기 sheet.
+      await tester.tap(find.byKey(const ValueKey('player-more-button')));
+      await _settle(tester);
       expect(find.descendant(of: pill, matching: find.text('북마크 · 2')), findsOneWidget);
 
       // Delete.
@@ -411,7 +421,8 @@ void main() {
       expect(h.state.bookmarks, hasLength(1));
       Navigator.of(tester.element(find.byKey(const ValueKey('player-bookmark-sheet')))).pop();
       await _settle(tester);
-      await _revealInBar(tester, pill);
+      await tester.tap(find.byKey(const ValueKey('player-more-button')));
+      await _settle(tester);
       expect(find.descendant(of: pill, matching: find.text('북마크 · 1')), findsOneWidget);
 
       expect(tester.takeException(), isNull);

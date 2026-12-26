@@ -1,0 +1,261 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../data/ybs_catalog.dart';
+import '../services/app_state.dart';
+import '../services/audio_preferences_209.dart';
+import '../theme/logos_tokens.dart';
+import 'playback_launcher.dart';
+
+/// 5.26.209: 「찬양」 hub filters. Each filter maps to YBSTV section codes.
+enum PraiseFilter {
+  all('전체', ['BS202', 'BS203', 'BS204', 'BS201', 'BS111', 'BS200']),
+  worship('예배 찬양', ['BS202']),
+  offering('예물찬양 · 특송', ['BS203', 'BS204']),
+  choir('찬양대', ['BS201']),
+  prayer('찬양기도 · 집회', ['BS111', 'BS200']);
+
+  const PraiseFilter(this.label, this.codes);
+  final String label;
+  final List<String> codes;
+}
+
+class PraiseHubScreen extends StatefulWidget {
+  const PraiseHubScreen({super.key, this.loader});
+
+  /// Test hook: replaces the network fetch for a section code.
+  final Future<List<YbsVideo>> Function(String code)? loader;
+
+  @override
+  State<PraiseHubScreen> createState() => _PraiseHubScreenState();
+}
+
+class _PraiseHubScreenState extends State<PraiseHubScreen> {
+  PraiseFilter _filter = PraiseFilter.all;
+  final Map<String, List<YbsVideo>> _cache = {};
+  bool _loading = false;
+  bool _starting = false;
+  String? _error;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<List<YbsVideo>> _fetch(String code) async {
+    final loader = widget.loader;
+    if (loader != null) return loader(code);
+    final section = YbsCatalog.section(code);
+    if (section == null) return const [];
+    final api = AppStateScope.of(context).api;
+    final res = await api.fetchYbsSection(section);
+    return res.videos;
+  }
+
+  Future<void> _load() async {
+    final ticket = ++_request;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      for (final code in _filter.codes) {
+        if (_cache.containsKey(code)) continue;
+        final items = await _fetch(code);
+        if (!mounted || ticket != _request) return;
+        _cache[code] = items;
+      }
+    } catch (_) {
+      if (!mounted || ticket != _request) return;
+      _error = '찬양 목록을 불러오지 못했어요. 연결을 확인해 주세요.';
+    }
+    if (!mounted || ticket != _request) return;
+    setState(() => _loading = false);
+  }
+
+  List<YbsVideo> get _items {
+    final seen = <String>{};
+    final out = <YbsVideo>[];
+    for (final code in _filter.codes) {
+      for (final v in _cache[code] ?? const <YbsVideo>[]) {
+        if (seen.add(v.pageUrl)) out.add(v);
+      }
+    }
+    return out;
+  }
+
+  Future<VideoItem?> _resolve(YbsVideo item) async {
+    final api = AppStateScope.of(context).api;
+    try {
+      final stream = await api.resolveYbsStream(item.pageUrl);
+      return VideoItem(
+        title: item.title,
+        date: item.date,
+        url: stream,
+        thumbnail: item.thumbnail,
+        seq: YbsCatalog.sequence(item.pageUrl),
+        detailUrl: item.pageUrl,
+        source: 'ybs',
+        category: '찬양',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _play(YbsVideo item, {bool audioOnly = false}) async {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(const SnackBar(content: Text('영상 주소를 불러오는 중입니다…')));
+    final video = await _resolve(item);
+    if (!mounted) return;
+    if (video == null) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text('이 영상의 스트림 주소를 찾지 못했어요.')));
+      return;
+    }
+    ScaffoldMessenger.of(context).clearSnackBars();
+    await openPlaybackScreen(context, video, audioOnly: audioOnly);
+  }
+
+  /// 전체 듣기 / 셔플 재생: resolves the list and plays it as one queue in
+  /// listen mode, so volume stabilization and crossfade apply between songs.
+  Future<void> _playAll({required bool shuffle}) async {
+    final items = List<YbsVideo>.from(_items);
+    if (items.isEmpty || _starting) return;
+    if (shuffle) items.shuffle(Random());
+    setState(() => _starting = true);
+    final resolved = <VideoItem>[];
+    // Resolve the first playable item first so playback starts quickly.
+    var index = 0;
+    while (index < items.length && resolved.isEmpty) {
+      final v = await _resolve(items[index]);
+      index++;
+      if (v != null) resolved.add(v);
+    }
+    if (!mounted) return;
+    if (resolved.isEmpty) {
+      setState(() => _starting = false);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(content: Text('재생할 수 있는 찬양을 찾지 못했어요.')));
+      return;
+    }
+    final rest = items.sublist(index);
+    final playback = AppStateScope.of(context).playback;
+    await AudioPreferences209.instance.load();
+    if (!mounted) return;
+    setState(() => _starting = false);
+    unawaited(openPlaybackScreen(context, resolved.first, audioOnly: true, playlist: resolved));
+    // Remaining songs are resolved in the background and appended to the queue.
+    unawaited(() async {
+      for (final item in rest) {
+        if (!mounted) return;
+        final v = await _resolve(item);
+        if (v == null) continue;
+        if (playback.currentVideo == null) return;
+        playback.addToCurrentQueue(v);
+      }
+    }());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    final items = _items;
+    return Scaffold(
+      backgroundColor: c.canvas,
+      appBar: AppBar(
+        title: const Text('찬양'),
+        backgroundColor: c.canvas,
+        foregroundColor: c.ink,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: [
+                for (final f in PraiseFilter.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      key: ValueKey('praise-filter-${f.name}'),
+                      label: Text(f.label),
+                      selected: _filter == f,
+                      onSelected: (_) {
+                        if (_filter == f) return;
+                        setState(() => _filter = f);
+                        unawaited(_load());
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    key: const ValueKey('praise-play-all'),
+                    style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: items.isEmpty || _starting ? null : () => _playAll(shuffle: false),
+                    icon: const Icon(Icons.headphones_rounded),
+                    label: const Text('전체 듣기'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    key: const ValueKey('praise-shuffle'),
+                    style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: items.isEmpty || _starting ? null : () => _playAll(shuffle: true),
+                    icon: const Icon(Icons.shuffle_rounded),
+                    label: const Text('셔플 재생'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _loading && items.isEmpty
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null && items.isEmpty
+                    ? Center(child: Text(_error!))
+                    : items.isEmpty
+                        ? const Center(child: Text('찬양 영상이 없어요.'))
+                        : ListView.builder(
+                            key: const ValueKey('praise-list'),
+                            itemCount: items.length,
+                            itemBuilder: (context, i) {
+                              final item = items[i];
+                              return ListTile(
+                                minTileHeight: 56,
+                                leading: const Icon(Icons.music_note_rounded),
+                                title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                                subtitle: item.date.isEmpty ? null : Text(item.date),
+                                onTap: () => _play(item),
+                                trailing: IconButton(
+                                  tooltip: '듣기 모드로 재생',
+                                  icon: const Icon(Icons.headphones_rounded),
+                                  onPressed: () => _play(item, audioOnly: true),
+                                ),
+                              );
+                            },
+                          ),
+          ),
+        ],
+      ),
+    );
+  }
+}

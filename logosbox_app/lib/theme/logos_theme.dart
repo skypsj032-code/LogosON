@@ -5,9 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import 'logos_tokens.dart';
 
 abstract final class LogosTheme {
-  static ThemeData build(Brightness brightness) {
+  static ThemeData build(Brightness brightness, {bool oled = false}) {
     final isDark = brightness == Brightness.dark;
-    final colors = isDark ? LogosColors.dark : LogosColors.light;
+    final base = isDark ? LogosColors.dark : LogosColors.light;
+    // 5.26.209: 검정 OLED 예배 모드 paints backgrounds pure black.
+    final colors = oled && isDark
+        ? base.copyWith(
+            canvas: const Color(0xFF000000),
+            surface: const Color(0xFF000000),
+            surfaceMuted: const Color(0xFF0A0A0A),
+          )
+        : base;
 
     final scheme = ColorScheme(
       brightness: brightness,

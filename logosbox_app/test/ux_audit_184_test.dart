@@ -176,24 +176,6 @@ Future<void> _android() async {
   );
 }
 
-Future<void> _revealInBar(WidgetTester tester, Finder target) async {
-  final barScroll = find.descendant(
-    of: find.byKey(const ValueKey('player-action-bar')),
-    matching: find.byType(Scrollable),
-  );
-  for (var i = 0; i < 6 && target.evaluate().isEmpty; i++) {
-    await tester.drag(barScroll, const Offset(120, 0));
-    await _settle(tester);
-  }
-  for (var i = 0; i < 6 && target.evaluate().isEmpty; i++) {
-    await tester.drag(barScroll, const Offset(-120, 0));
-    await _settle(tester);
-  }
-  if (target.evaluate().isNotEmpty) {
-    await tester.ensureVisible(target);
-    await _settle(tester);
-  }
-}
 
 final _bookmarks = [
   {
@@ -228,8 +210,10 @@ void main() {
       await h.playback.open(_v1, playlist: const [_v1]);
       await tester.pumpWidget(_app(h, const PlayerScreen()));
       await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('player-more-button')));
+      await _settle(tester);
       final pill = find.byKey(const ValueKey('player-bookmark-button'));
-      await _revealInBar(tester, pill);
+      await tester.ensureVisible(pill);
       await tester.tap(pill);
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('bookmark-delete-bm_a')));
@@ -378,57 +362,33 @@ void main() {
       await tester.pumpWidget(_app(h, const PlayerScreen()));
       await _settle(tester);
       final bar = find.byKey(const ValueKey('player-action-bar'));
-      expect(find.descendant(of: bar, matching: find.text('더보기')), findsNothing);
+      // 5.26.209: fixed 5-column bar 듣기 · 반복 · 담기 · 저장 · 더보기, no horizontal scroll.
       expect(find.descendant(of: bar, matching: find.text('목록 담기')), findsNothing);
       expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('player-playlist-button'))),
           findsNothing);
-      // Order: 듣기 모드 · 저장 · 북마크 · 배속 · 화질 · 재생 도구.
+      expect(find.descendant(of: bar, matching: find.byType(Scrollable)), findsNothing);
       final keys = [
         'player-mode-button',
+        'player-repeat-button',
+        'player-queue-button',
         'player-save-button',
-        'player-bookmark-button',
-        'player-speed-button',
-        'quality-panel-button',
         'player-more-button',
       ];
-      final xs = <double>[];
-      for (final k in keys) {
-        final f = find.byKey(ValueKey(k));
-        await _revealInBar(tester, f);
-        xs.add(tester.getTopLeft(f).dx - tester.getTopLeft(bar).dx +
-            tester.state<ScrollableState>(find.descendant(of: bar, matching: find.byType(Scrollable))).position.pixels);
-      }
-      for (var i = 1; i < xs.length; i++) {
-        expect(xs[i], greaterThan(xs[i - 1]), reason: keys[i]);
-      }
-      // Horizontal scrolling inside the 1-row bar is intentional when 6 pills do not fit.
-      // Every pill can be scrolled fully into view, with no RenderFlex overflow.
       final barRect = tester.getRect(bar);
+      var prev = double.negativeInfinity;
       for (final k in keys) {
         final f = find.byKey(ValueKey(k));
-        await _revealInBar(tester, f);
+        expect(f, findsOneWidget, reason: k);
         final r = tester.getRect(f);
+        expect(r.left, greaterThan(prev), reason: k);
+        prev = r.left;
         expect(r.left, greaterThanOrEqualTo(barRect.left - 0.5), reason: k);
         expect(r.right, lessThanOrEqualTo(barRect.right + 0.5), reason: k);
         expect(r.height, greaterThanOrEqualTo(48), reason: k);
       }
-      // 듣기 모드 · 저장 are fully visible, and 북마크 starts on screen, without scrolling.
-      await _revealInBar(tester, find.byKey(const ValueKey('player-mode-button')));
-      for (final k in keys.take(2)) {
-        final r = tester.getRect(find.byKey(ValueKey(k)));
-        expect(r.left, greaterThanOrEqualTo(barRect.left - 0.5), reason: k);
-        expect(r.right, lessThanOrEqualTo(barRect.right + 0.5), reason: k);
-      }
-      final bookmarkRect = tester.getRect(find.byKey(const ValueKey('player-bookmark-button')));
-      expect(bookmarkRect.left, lessThan(barRect.right), reason: '북마크 starts inside the bar');
       expect(tester.takeException(), isNull);
       final more = find.byKey(const ValueKey('player-more-button'));
-      await _revealInBar(tester, more);
-      expect(find.descendant(of: more, matching: find.text('재생 도구')), findsOneWidget);
-      final barScrollable = tester.state<ScrollableState>(
-        find.descendant(of: bar, matching: find.byType(Scrollable)),
-      );
-      expect(barScrollable.position.axis, Axis.horizontal);
+      expect(find.descendant(of: more, matching: find.text('더보기')), findsOneWidget);
       await tester.tap(more);
       await _settle(tester);
       final add = find.byKey(const ValueKey('player-playlist-button'));

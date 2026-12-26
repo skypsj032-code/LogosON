@@ -137,6 +137,13 @@ void _size(WidgetTester tester, Size size) {
 }
 
 Future<void> _revealInBar(WidgetTester tester, Finder target) async {
+  // 5.26.209: the action bar is a fixed 5-column row without horizontal scroll.
+  if (find.descendant(
+    of: find.byKey(const ValueKey('player-action-bar')),
+    matching: find.byType(Scrollable),
+  ).evaluate().isEmpty) {
+    return;
+  }
   final barScroll = find.descendant(
     of: find.byKey(const ValueKey('player-action-bar')),
     matching: find.byType(Scrollable),
@@ -319,8 +326,10 @@ void main() {
       await _settle(tester);
       expect(_haptics, contains(_selection));
 
+      await tester.tap(find.byKey(const ValueKey('player-more-button')));
+      await _settle(tester);
       final pill = find.byKey(const ValueKey('player-bookmark-button'));
-      await _revealInBar(tester, pill);
+      await tester.ensureVisible(pill);
       await tester.tap(pill);
       await _settle(tester);
       _haptics.clear();

@@ -277,6 +277,44 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
               ],
             ),
           ),
+          // 5.26.209: add to the queue that is playing now without interrupting it.
+          if (state.playback.hasSession &&
+              !state.playback.isLive &&
+              state.playback.currentVideo?.url != video.url) ...[
+            ListTile(
+              key: const ValueKey('queue-add-end'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.playlist_add_rounded),
+              title: const Text('현재 재생목록에 바로 추가'),
+              subtitle: const Text('맨 뒤에 추가'),
+              onTap: () {
+                final ok = state.playback.addToCurrentQueue(video);
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context)
+                  ..clearSnackBars()
+                  ..showSnackBar(SnackBar(
+                    content: Text(ok ? '현재 재생목록 맨 뒤에 추가했어요.' : '이미 현재 재생목록에 있어요.'),
+                  ));
+              },
+            ),
+            ListTile(
+              key: const ValueKey('queue-add-next'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.queue_play_next_rounded),
+              title: const Text('다음에 바로 재생'),
+              subtitle: const Text('현재 재생목록의 다음 곡으로 예약'),
+              onTap: () {
+                final ok = state.playback.addToCurrentQueue(video, playNext: true);
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context)
+                  ..clearSnackBars()
+                  ..showSnackBar(SnackBar(
+                    content: Text(ok ? '다음 곡으로 예약했어요.' : '이미 현재 재생목록에 있어요.'),
+                  ));
+              },
+            ),
+            const Divider(height: 12),
+          ],
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: OutlinedButton.icon(

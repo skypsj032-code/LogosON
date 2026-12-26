@@ -24,6 +24,7 @@ import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'bible_college_screen.dart';
+import 'praise_hub_screen.dart';
 import 'category_browser_screen.dart';
 import 'live_screen.dart';
 import 'church_guide_screen.dart';
@@ -995,6 +996,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               title: '성경대학',
               subtitle: '강좌별 말씀·필기',
               onTap: () => _push(const BibleCollegeScreen()),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _featuredCard(
+              c,
+              key: const ValueKey('home-featured-praise'),
+              icon: Icons.music_note_rounded,
+              title: '찬양',
+              subtitle: '예배 찬양·찬양대·특송',
+              onTap: () => _push(const PraiseHubScreen()),
             ),
           ),
         ],

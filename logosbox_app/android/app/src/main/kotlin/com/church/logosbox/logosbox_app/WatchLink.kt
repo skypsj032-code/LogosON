@@ -70,6 +70,7 @@ class WatchLink : WearableListenerService() {
     }
 
     override fun onRequest(nodeId: String, path: String, payload: ByteArray): Task<ByteArray> {
+        // 5.26.209: playlist commands (playlists · plist:N · pplay:N:M) share this path.
         if (path != "/logosbox/recording" || payload.size > 72)
             return Tasks.forException(IllegalArgumentException("Invalid request"))
         val cmd = payload.toString(Charsets.UTF_8)
@@ -81,7 +82,45 @@ class WatchLink : WearableListenerService() {
         val main = Handler(Looper.getMainLooper())
         main.post {
             try {
-                val nativePlayer = PlaybackSessionService.hasSession()
+                val playlistCommand = cmd == "playlists" || cmd.startsWith("plist:") || cmd.startsWith("pplay:")
+                val nativePlayer = PlaybackSessionService.hasSession() && !playlistCommand
+                if (playlistCommand) {
+                    val bridge = channel
+                    if (bridge == null) {
+                        answer.trySetResult(JSONObject().put("playlists", org.json.JSONArray()).toString().toByteArray())
+                        return@post
+                    }
+                    bridge.invokeMethod("watchPlayer", cmd, object : MethodChannel.Result {
+                        override fun success(result: Any?) {
+                            val map = result as? Map<*, *>
+                            val reply = JSONObject()
+                            val lists = map?.get("playlists") as? List<*>
+                            if (lists != null) {
+                                val arr = org.json.JSONArray()
+                                for (item in lists) {
+                                    val row = item as? Map<*, *> ?: continue
+                                    arr.put(JSONObject().put("name", row["name"] ?: "").put("count", row["count"] ?: 0))
+                                }
+                                reply.put("playlists", arr)
+                            }
+                            val songs = map?.get("songs") as? List<*>
+                            if (songs != null) {
+                                val arr = org.json.JSONArray()
+                                for (item in songs) arr.put(item?.toString() ?: "")
+                                reply.put("songs", arr)
+                            }
+                            reply.put("player", map?.get("player") ?: "idle")
+                            answer.trySetResult(reply.toString().toByteArray())
+                        }
+                        override fun error(code: String, message: String?, details: Any?) {
+                            answer.trySetResult(JSONObject().put("playlists", org.json.JSONArray()).toString().toByteArray())
+                        }
+                        override fun notImplemented() {
+                            answer.trySetResult(JSONObject().put("playlists", org.json.JSONArray()).toString().toByteArray())
+                        }
+                    })
+                    return@post
+                }
                 if (RecordingService.activeNow || (nativePlayer && !LiveCaptureService.isBusy() && cmd != "start")) {
                     answer.trySetResult(WearRecordingService.handleCommand(this,cmd))
                     return@post

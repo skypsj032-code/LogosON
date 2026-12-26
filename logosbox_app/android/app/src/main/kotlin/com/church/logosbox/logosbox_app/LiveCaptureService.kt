@@ -664,6 +664,11 @@ open class LiveCaptureService : Service() {
                     if (command != "start" && command != "recover") return "failed"
                     if (command == "start" && kind !in setOf("audio", "video")) return "failed"
                     if (command == "start" && !com.church.recordmod.AppSettings.wifiAllowed(context)) return "wifiOnly"
+                    // 5.26.209: refuse to start when storage is too low (pre-warning).
+                    if (command == "start" && !AudioEffects209.hasRoomForRecording(context)) {
+                        if (alarmToken != null) AudioEffects209.notifyScheduleFailure(context, "저장 공간이 부족해요.")
+                        return "noSpace"
+                    }
                     if (command == "start" && !com.church.recordmod.AppSettings.enabled(context,
                             if (kind == "audio") com.church.recordmod.AppSettings.AUDIO_RECORD
                             else com.church.recordmod.AppSettings.VIDEO_RECORD)) return "disabled"

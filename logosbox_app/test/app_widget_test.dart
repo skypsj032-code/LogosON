@@ -367,7 +367,9 @@ void main() {
 
     await tester.tap(find.text('은혜의 찬양'));
     await tester.pumpAndSettle();
-    expect(find.text('듣기 모드'), findsOneWidget);
+    // 5.26.209: the 5-column bar labels the listen button 「듣기」.
+    expect(find.byKey(const ValueKey('player-mode-button')), findsOneWidget);
+    expect(find.text('듣기'), findsOneWidget);
   });
 
   testWidgets('Wide desktop dark mode renders NavigationRail without overflow', (
