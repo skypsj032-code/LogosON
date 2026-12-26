@@ -1,5 +1,11 @@
 import 'dart:async';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/easy_mode.dart';
+import '../services/notice_banner_service.dart';
+import 'library_screen.dart';
+
 import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -184,10 +190,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _newsExcerpt = '';
   List<GuideEntry> _recentNewspaper = const [];
   String _newspaperExcerpt = '';
+  // 5.26.208: emergency 1-line notice banner (non-blocking fetch).
+  NoticeBanner _notice = NoticeBanner.inactive;
+  String? _noticeDismissedId;
+  final NoticeBannerService _noticeService = NoticeBannerService();
+
+  Future<void> _loadNotice() async {
+    final dismissed = await _noticeService.dismissedId();
+    final notice = await _noticeService.fetch();
+    if (!mounted) return;
+    setState(() {
+      _noticeDismissedId = dismissed;
+      _notice = notice;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    unawaited(_loadNotice());
     WidgetsBinding.instance.addObserver(this);
     final life = WidgetsBinding.instance.lifecycleState;
     _visible = life == null || life == AppLifecycleState.resumed;
@@ -413,14 +434,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildTopBar(state, c),
-                  const SizedBox(height: 12),
-                  // 5.26.201: prominent 1-tap entry cards for 설교 다시보기 and 성경대학.
-                  _buildFeaturedEntries(c),
-                  const SizedBox(height: 12),
-                  for (final setting in visibleCards) ...[
-                    _buildCardModule(context, state, c, setting.id),
-                    const SizedBox(height: 12),
+                  if (_notice.visibleWith(_noticeDismissedId)) ...[
+                    const SizedBox(height: 8),
+                    _buildNoticeBanner(c),
                   ],
+                  const SizedBox(height: 12),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: EasyModeSettings.enabled,
+                    builder: (context, easy, _) => easy
+                        ? _buildEasyHome(c)
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // 5.26.201: prominent 1-tap entry cards for 설교 다시보기 and 성경대학.
+                              _buildFeaturedEntries(c),
+                              const SizedBox(height: 12),
+                              for (final setting in visibleCards) ...[
+                                _buildCardModule(context, state, c, setting.id),
+                                const SizedBox(height: 12),
+                              ],
+                            ],
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -825,6 +860,114 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildNoticeBanner(LogosColors c) {
+    final notice = _notice;
+    final hasLink = notice.url.startsWith('https://');
+    return Material(
+      key: const ValueKey('home-notice-banner'),
+      color: c.softRed,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: c.accent.withValues(alpha: 0.45)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: hasLink
+            ? () async {
+                try {
+                  await launchUrl(Uri.parse(notice.url), mode: LaunchMode.externalApplication);
+                } catch (_) {}
+              }
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Row(
+            children: [
+              Icon(Icons.campaign_rounded, size: 20, color: c.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  notice.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('home-notice-dismiss'),
+                tooltip: '공지 닫기',
+                icon: Icon(Icons.close_rounded, size: 20, color: c.ink),
+                onPressed: () async {
+                  await _noticeService.dismiss(notice.id);
+                  if (mounted) {
+                    setState(() => _noticeDismissedId = notice.id.isEmpty ? '__dismissed__' : notice.id);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 5.26.208: 쉬운 화면 모드 home — four large high-contrast core cards.
+  Widget _buildEasyHome(LogosColors c) {
+    final cards = <(Key, IconData, String, VoidCallback)>[
+      (const ValueKey('easy-home-live'), Icons.sensors_rounded, '생방송', () => _push(const LiveScreen())),
+      (const ValueKey('easy-home-sermons'), Icons.play_circle_fill_rounded, '설교 다시보기',
+          () => _push(const SermonBrowserScreen())),
+      (const ValueKey('easy-home-bible-college'), Icons.menu_book_rounded, '성경대학',
+          () => _push(const BibleCollegeScreen())),
+      (const ValueKey('easy-home-library'), Icons.video_library_rounded, '보관함',
+          () => _push(const LibraryScreen())),
+    ];
+    return Column(
+      key: const ValueKey('home-easy-mode'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (key, icon, label, onTap) in cards) ...[
+          Material(
+            key: key,
+            color: c.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+              side: BorderSide(color: c.ink, width: 2),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 92),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 40, color: c.accent),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 32, color: c.ink),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+      ],
     );
   }
 

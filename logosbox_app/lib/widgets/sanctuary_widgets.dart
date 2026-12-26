@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../theme/logos_tokens.dart';
+import '../services/bug_report_service.dart';
 import '../screens/phone_features.dart';
 import 'video_preview_overlay.dart';
 
@@ -81,6 +82,12 @@ class SanctuaryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
+    // 5.26.208: remember the visible screen title for anonymous bug reports.
+    final ownerTab = ScreenTabScope.of(context);
+    if ((ownerTab == null || ownerTab == CurrentScreenTracker.activeTab) &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
+      CurrentScreenTracker.set(title);
+    }
     return Container(
       decoration: BoxDecoration(
         color: c.surface,

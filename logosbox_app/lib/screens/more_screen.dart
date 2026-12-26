@@ -11,6 +11,13 @@ import 'stt_settings_screen.dart';
 import 'transcript_search_screen.dart';
 import 'dart:async';
 
+import 'app_update_screen.dart';
+import 'bug_report_screen.dart';
+import 'local_short_stt_sheet.dart';
+import '../services/app_updater.dart';
+import '../services/easy_mode.dart';
+import '../services/network_guard.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -353,6 +360,8 @@ class _MoreScreenState extends State<MoreScreen> {
                           onTap: () => _push(context, const ApiKeyWizardScreen()),
                         ),
                       ]),
+                      const SanctuarySectionHeader(title: '화면 · 편의', compact: true),
+                      const _ConvenienceSettings208(),
                       const SizedBox(height: 16),
                       const SanctuarySectionHeader(title: '앱 정보', compact: true),
                       SanctuaryMenuGroup(
@@ -364,7 +373,15 @@ class _MoreScreenState extends State<MoreScreen> {
                           subtitle: '로고스온 $kCurrentReleaseVersion 변경 내용',
                           onTap: () => showWhatsNewDialog(context),
                         ),
+                          SanctuaryMenuRow(
+                            key: const ValueKey('more-update-history'),
+                            icon: Icons.history_edu_outlined,
+                            title: '업데이트 기록(버전별 달라진 점)',
+                            subtitle: '버전마다 무엇이 달라졌는지 다시 볼 수 있어요',
+                            onTap: () => showUpdateHistoryDialog(context),
+                          ),
                           const _ArchiveCacheRow(),
+                          const _UpdateCheckRow208(),
                           SanctuaryMenuRow(
                             icon: Icons.verified_outlined,
                             title: '로고스온 통합 앱',
@@ -471,6 +488,107 @@ class _ArchiveCacheRowState extends State<_ArchiveCacheRow> {
                 ..showSnackBar(const SnackBar(content: Text('저장한 설교 목록 캐시를 지웠어요.')));
             }
           : null,
+    );
+  }
+}
+
+
+/// 5.26.208: 쉬운 화면 모드 · 모바일 데이터 안내 · 짧은 받아쓰기 · 오류 제보.
+class _ConvenienceSettings208 extends StatefulWidget {
+  const _ConvenienceSettings208();
+
+  @override
+  State<_ConvenienceSettings208> createState() => _ConvenienceSettings208State();
+}
+
+class _ConvenienceSettings208State extends State<_ConvenienceSettings208> {
+  bool _warnCellular = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(NetworkGuard.instance.warnOnCellular().then((v) {
+      if (mounted) setState(() => _warnCellular = v);
+    }));
+  }
+
+  void _push(Widget page) {
+    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SanctuaryMenuGroup(children: [
+      ValueListenableBuilder<bool>(
+        valueListenable: EasyModeSettings.enabled,
+        builder: (context, easy, _) => SwitchListTile.adaptive(
+          key: const ValueKey('more-easy-mode'),
+          secondary: const Icon(Icons.accessibility_new_rounded),
+          title: const Text('쉬운 화면 모드'),
+          subtitle: const Text('글자를 크게, 홈은 큰 버튼 4개로 보여 줘요.'),
+          value: easy,
+          onChanged: (v) => unawaited(EasyModeSettings.set(v)),
+        ),
+      ),
+      SwitchListTile.adaptive(
+        key: const ValueKey('more-warn-cellular'),
+        secondary: const Icon(Icons.signal_cellular_alt_rounded),
+        title: const Text('모바일 데이터 사용 전 확인'),
+        subtitle: const Text('Wi-Fi가 아닐 때 재생·저장 전에 한 번 물어봐요.'),
+        value: _warnCellular,
+        onChanged: (v) async {
+          setState(() => _warnCellular = v);
+          await NetworkGuard.instance.setWarnOnCellular(v);
+        },
+      ),
+      SanctuaryMenuRow(
+        key: const ValueKey('more-local-short-stt'),
+        icon: Icons.mic_none_rounded,
+        title: '짧은 기도·메모 받아쓰기 (무료·기기 내장)',
+        subtitle: 'API 키 없이 1~3분 받아쓰기',
+        onTap: () => showLocalShortSttSheet(context),
+      ),
+      SanctuaryMenuRow(
+        key: const ValueKey('more-bug-report'),
+        icon: Icons.feedback_outlined,
+        title: '오류 제보',
+        subtitle: '흔들어 제보 설정 · 익명 기기 정보만 담겨요',
+        onTap: () => _push(const BugReportScreen()),
+      ),
+    ]);
+  }
+}
+
+/// 5.26.208: in-app update check, Direct flavor only (hidden on Play Store).
+class _UpdateCheckRow208 extends StatefulWidget {
+  const _UpdateCheckRow208();
+
+  @override
+  State<_UpdateCheckRow208> createState() => _UpdateCheckRow208State();
+}
+
+class _UpdateCheckRow208State extends State<_UpdateCheckRow208> {
+  bool _direct = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(const UpdaterNative().distribution().then((d) {
+      if (mounted) setState(() => _direct = updaterAllowedForDistribution(d));
+    }));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_direct) return const SizedBox.shrink();
+    return SanctuaryMenuRow(
+      key: const ValueKey('more-update-check'),
+      icon: Icons.system_update_alt_rounded,
+      title: '업데이트 확인',
+      subtitle: '새 버전이 있으면 앱 안에서 바로 설치해요',
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const AppUpdateScreen()),
+      ),
     );
   }
 }

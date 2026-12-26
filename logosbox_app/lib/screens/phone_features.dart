@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/network_guard.dart';
 
 const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
@@ -57,6 +58,9 @@ Future<void> openSavedExternally(BuildContext context, Uri uri, {String? title})
 }
 
 Future<void> queueMedia(BuildContext context, VideoItem video) async {
+  // 5.26.208: ask before downloading on mobile data.
+  if (!await NetworkGuard.instance.confirmIfCellular(action: '저장')) return;
+  if (!context.mounted) return;
   final choice = await showDialog<String>(context: context, builder: (d) => AlertDialog(
     title: const Text('백그라운드 저장'),
     content: Text('${video.title}\n\n화면을 닫아도 계속 받아요. Wi-Fi 전용 설정은 더보기에서, 진행 상황과 다시 시도는 보관함의 다운로드 대기열에서 확인하세요.'),
@@ -85,6 +89,9 @@ Future<void> queueDirectDownload(
   VideoItem video, {
   required bool audio,
 }) async {
+  // 5.26.208: ask before downloading on mobile data.
+  if (!await NetworkGuard.instance.confirmIfCellular(action: '저장')) return;
+  if (!context.mounted) return;
   String? message;
   try {
     message = await _bridge.invokeMethod<String>(

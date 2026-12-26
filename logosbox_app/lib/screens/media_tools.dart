@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../theme/logos_tokens.dart';
+import '../services/network_guard.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'package:video_player/video_player.dart';
 
@@ -17,6 +18,9 @@ class OfflineButton extends StatefulWidget {
 class _OfflineButtonState extends State<OfflineButton> {
   bool busy = false;
   Future<void> save() async {
+    // 5.26.208: ask before downloading on mobile data.
+    if (!await NetworkGuard.instance.confirmIfCellular(action: '저장')) return;
+    if (!mounted) return;
     final url = widget.url, title = widget.title;
     final ok = await showDialog<bool>(
       context: context,

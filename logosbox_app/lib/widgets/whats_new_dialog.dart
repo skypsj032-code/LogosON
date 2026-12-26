@@ -6,10 +6,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.207';
+const String kCurrentReleaseVersion = '5.26.208';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.208': [
+    '더보기 → 앱 정보의 ’업데이트 확인’에서 새 버전이 있는지 보고, 앱 안에서 바로 받아 설치할 수 있어요(직접 설치용 APK).',
+    '더보기 → ’오류 제보’에서 문제를 알려 줄 수 있어요. 휴대폰을 흔들어 제보 화면을 여는 기능도 켤 수 있고, 제보에는 API 키와 이메일 주소가 담기지 않아요.',
+    'Wi-Fi가 아닌 모바일 데이터로 재생·저장할 때 한 번 확인하고, Wi-Fi와 모바일 데이터 사이 연결이 바뀌면 재생을 자동으로 다시 연결해요.',
+    '교회에서 긴급 공지를 올리면 홈 화면 맨 위에 한 줄 공지가 보여요. 닫으면 같은 공지는 다시 뜨지 않아요.',
+    '더보기 → ’쉬운 화면 모드’를 켜면 글자가 커지고 홈 화면이 생방송 · 설교 다시보기 · 성경대학 · 보관함 큰 버튼 4개로 바뀌어요.',
+    '더보기와 음성 받아쓰기 화면에서 ’짧은 기도·메모 받아쓰기 (무료·기기 내장)’로 API 키 없이 1~3분 정도 받아쓸 수 있어요.',
+  ],
   '5.26.207': [
     '설교 받아쓰기 화면에서 설교 복습 노트를 열 수 있어요. 핵심 메시지 3줄 요약, 인용 성경 구절, 이번 주 기도 제목, 구역·가족 나눔 질문으로 정리되고, 구절이나 목차의 시간을 누르면 그 부분부터 들을 수 있어요.',
     '복습 노트는 노트 공유로 바로 보내거나, 은혜 말씀 카드 이미지로 만들어 공유할 수 있어요.',
@@ -80,6 +88,53 @@ const Map<String, List<String>> kWhatsNewNotes = {
   ],
 };
 
+/// Compares dotted versions such as 5.26.208 (a leading v is ignored).
+/// Returns <0, 0, >0. Non-numeric parts count as 0.
+int compareReleaseVersions(String a, String b) {
+  List<int> parts(String v) => v
+      .trim()
+      .replaceFirst(RegExp(r'^[vV]'), '')
+      .split('.')
+      .map((p) => int.tryParse(p.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+      .toList();
+  final pa = parts(a);
+  final pb = parts(b);
+  final n = pa.length > pb.length ? pa.length : pb.length;
+  for (var i = 0; i < n; i++) {
+    final x = i < pa.length ? pa[i] : 0;
+    final y = i < pb.length ? pb[i] : 0;
+    if (x != y) return x.compareTo(y);
+  }
+  return 0;
+}
+
+/// 5.26.208: versions with notes, newest first.
+List<String> allWhatsNewVersions() {
+  final list = kWhatsNewNotes.keys.toList()
+    ..sort((a, b) => compareReleaseVersions(b, a));
+  return list;
+}
+
+/// 5.26.208: every recorded version newer than [lastSeen] up to [current],
+/// newest first, so skipping intermediate versions still shows all changes.
+/// Unknown or missing [lastSeen] falls back to the current version only.
+List<String> whatsNewVersionsSince(
+  String? lastSeen, {
+  String current = kCurrentReleaseVersion,
+}) {
+  final seen = (lastSeen ?? '').trim();
+  if (seen.isEmpty || !RegExp(r'^[vV]?\d+(\.\d+)*$').hasMatch(seen)) {
+    return kWhatsNewNotes.containsKey(current) ? [current] : const [];
+  }
+  final list = kWhatsNewNotes.keys
+      .where((v) =>
+          compareReleaseVersions(v, seen) > 0 && compareReleaseVersions(v, current) <= 0)
+      .toList()
+    ..sort((a, b) => compareReleaseVersions(b, a));
+  if (list.isEmpty && kWhatsNewNotes.containsKey(current)) return [current];
+  return list;
+}
+
 /// Shows the dialog when this install has already recorded an older version.
 /// A fresh install (no key yet) just records the current version silently, and
 /// widget tests that never stored a previous version are not interrupted.
@@ -100,41 +155,93 @@ Future<bool> maybeShowWhatsNew(BuildContext context) async {
     }
     await prefs.setString(kWhatsNewSeenKey, kCurrentReleaseVersion);
     if (!context.mounted) return false;
-    await showWhatsNewDialog(context);
+    // 5.26.208: show every version between the previously seen one and now.
+    await showWhatsNewDialog(context, sinceVersion: seen, compareWithPrevious: true);
     return true;
   } catch (_) {
     return false;
   }
 }
 
-Future<void> showWhatsNewDialog(BuildContext context) {
-  final notes = kWhatsNewNotes[kCurrentReleaseVersion] ?? const <String>[];
+Widget _noteRow(BuildContext context, String note) {
+  final c = context.logos;
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('•  ', style: TextStyle(color: c.accent, fontWeight: FontWeight.w800)),
+        Expanded(
+          child: Text(note, style: TextStyle(fontSize: 13.5, height: 1.4, color: c.ink)),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _versionHeader(BuildContext context, String version) {
+  final c = context.logos;
+  return Padding(
+    key: ValueKey('whats-new-version-$version'),
+    padding: const EdgeInsets.only(top: 6, bottom: 6),
+    child: Text(
+      version,
+      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: c.accent),
+    ),
+  );
+}
+
+/// Current-version notes (manual "업데이트 사항 보기"), or, with
+/// [compareWithPrevious], every version after [sinceVersion] grouped by version.
+/// With [fullHistory], every recorded version is listed.
+Future<void> showWhatsNewDialog(
+  BuildContext context, {
+  String? sinceVersion,
+  bool compareWithPrevious = false,
+  bool fullHistory = false,
+}) {
+  final previous = (sinceVersion ?? '').trim().replaceFirst(RegExp(r'^[vV]'), '');
+  final versions = fullHistory
+      ? allWhatsNewVersions()
+      : compareWithPrevious
+          ? whatsNewVersionsSince(sinceVersion)
+          : <String>[kCurrentReleaseVersion];
+  final grouped = fullHistory || compareWithPrevious;
+  final String? subtitle = fullHistory
+      ? '버전별 달라진 점 전체 기록'
+      : compareWithPrevious && previous.isNotEmpty
+          ? '이전 버전(v$previous) 대비 달라진 점'
+          : null;
   return showDialog<void>(
     context: context,
     builder: (dialog) {
       final c = dialog.logos;
       return AlertDialog(
-        key: const ValueKey('whats-new-dialog'),
-        title: Text('업데이트 안내 · $kCurrentReleaseVersion'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final note in notes)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('•  ', style: TextStyle(color: c.accent, fontWeight: FontWeight.w800)),
-                      Expanded(
-                        child: Text(note, style: TextStyle(fontSize: 13.5, height: 1.4, color: c.ink)),
-                      ),
-                    ],
+        key: ValueKey(fullHistory ? 'update-history-dialog' : 'whats-new-dialog'),
+        title: Text(fullHistory ? '업데이트 기록' : '업데이트 안내 · $kCurrentReleaseVersion'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (subtitle != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      subtitle,
+                      key: const ValueKey('whats-new-since-label'),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.secondary),
+                    ),
                   ),
-                ),
-            ],
+                for (final version in versions) ...[
+                  if (grouped) _versionHeader(dialog, version),
+                  for (final note in kWhatsNewNotes[version] ?? const <String>[])
+                    _noteRow(dialog, note),
+                ],
+              ],
+            ),
           ),
         ),
         actions: [
@@ -148,6 +255,10 @@ Future<void> showWhatsNewDialog(BuildContext context) {
     },
   );
 }
+
+/// 5.26.208: full version-by-version change history, available any time.
+Future<void> showUpdateHistoryDialog(BuildContext context) =>
+    showWhatsNewDialog(context, fullHistory: true);
 
 /// 5.26.206: record the current version without showing the dialog (used when
 /// the first-run app guide is shown instead).

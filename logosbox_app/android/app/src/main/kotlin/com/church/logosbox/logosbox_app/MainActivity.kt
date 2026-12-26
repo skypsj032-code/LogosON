@@ -45,6 +45,8 @@ class MainActivity : FlutterActivity() {
     private var pendingLegacyMediaPermission: MethodChannel.Result? = null
     private var pendingSavedMediaImport: MethodChannel.Result? = null
     private var pendingSavedMediaImportFolder = false
+    // 5.26.208: updater (Direct only) · network events · shake report · local short STT.
+    private var features208: DeviceFeatures208? = null
 
     private fun extractRoute(intent: Intent?): Map<String, String>? {
         if (intent == null) return null
@@ -90,6 +92,7 @@ class MainActivity : FlutterActivity() {
             val granted = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
             reply.success(granted)
         }
+        features208?.onRequestPermissionsResult(requestCode)
         if (requestCode == LEGACY_MEDIA_PERM_REQUEST) {
             val reply = pendingLegacyMediaPermission ?: return
             pendingLegacyMediaPermission = null
@@ -333,6 +336,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onPause() {
+        features208?.onPause()
+        super.onPause()
+    }
+
     override fun onStop() {
         val interactive = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
         if (pipVisible && interactive && !isChangingConfigurations && !pipKeepAudioOnExit) {
@@ -353,6 +361,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        features208?.onResume()
         pendingPipExit?.let { window.decorView.removeCallbacks(it) }
         pendingPipExit = null
         liveEngine?.restoreVideo()
@@ -499,6 +508,11 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        // 5.26.208: events (networkChanged · shakeDetected · localStt*) use their own channel.
+        features208 = DeviceFeatures208(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/features208"),
+        )
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL_NAME,
@@ -613,6 +627,36 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                // 5.26.208 ------------------------------------------------------
+                "getDistribution" -> result.success(features208?.distribution() ?: "direct")
+                "getAppBuildInfo" -> result.success(features208?.deviceInfo())
+                "getCacheDirPath" -> result.success(features208?.cacheDirPath())
+                "sha256File" -> result.success(features208?.sha256File(call.argument<String>("path").orEmpty()))
+                "canInstallPackages" -> result.success(features208?.canInstallPackages() ?: false)
+                "openInstallPermissionSettings" -> result.success(features208?.openInstallPermissionSettings() ?: false)
+                "installApkFile" -> result.success(
+                    features208?.installApkFile(call.argument<String>("path").orEmpty()) ?: "unavailable",
+                )
+                "getNetworkType" -> result.success(features208?.networkType() ?: "none")
+                "startNetworkWatch" -> {
+                    features208?.startNetworkWatch()
+                    result.success(true)
+                }
+                "setShakeReportEnabled" -> {
+                    features208?.setShakeEnabled(call.argument<Boolean>("enabled") == true)
+                    result.success(true)
+                }
+                "hasMicPermission" -> result.success(features208?.hasMicPermission() ?: false)
+                "requestMicPermission" -> {
+                    val f = features208
+                    if (f == null) result.success(false) else f.requestMicPermission(result)
+                }
+                "startLocalShortStt" -> result.success(features208?.startLocalShortStt() ?: "unavailable")
+                "stopLocalShortStt" -> {
+                    features208?.stopLocalShortStt()
+                    result.success(true)
+                }
+                // ----------------------------------------------------------------
                 "getAppVersion" -> {
                     val info = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
                     result.success(info?.versionName ?: "")
@@ -1279,6 +1323,8 @@ class MainActivity : FlutterActivity() {
             PhoneFeatures.setDownloadQueueListener(null)
         }
         WatchLink.channel = null
+        features208?.dispose()
+        features208 = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

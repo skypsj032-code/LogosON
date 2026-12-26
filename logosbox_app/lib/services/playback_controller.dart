@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../data/models.dart';
 import 'local_store.dart';
+import 'network_guard.dart';
 import 'live_engine.dart';
 
 class PlaybackController extends ChangeNotifier {
@@ -545,6 +546,11 @@ class PlaybackController extends ChangeNotifier {
     bool keepPrevious = false,
     bool startMuted = false,
   }) async {
+    // 5.26.208: ask before streaming on mobile data (muted home preview excluded).
+    if (!startMuted && !fromAutoplay) {
+      final allowed = await NetworkGuard.instance.confirmIfCellular(action: '재생');
+      if (!allowed || _disposed) return;
+    }
     final op = ++_generation;
     onPlaybackOpened?.call();
     _muted = startMuted;

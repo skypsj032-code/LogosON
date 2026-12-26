@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="stt_share" path="stt_share/" />
+    <!-- 5.26.208: downloaded update APK (Direct flavor in-app updater). -->
+    <cache-path name="updates" path="updates/" />
 </paths>

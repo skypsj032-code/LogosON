@@ -66,8 +66,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('5.26.207 version', () {
-    test('release version is 5.26.207 with notes', () {
-      expect(kCurrentReleaseVersion, '5.26.207');
+    test('release version is 5.26.208 with notes', () {
+      expect(kCurrentReleaseVersion, '5.26.208');
       expect(kWhatsNewNotes['5.26.207'], isNotEmpty);
       expect(kWhatsNewNotes['5.26.206'], isNotEmpty);
     });

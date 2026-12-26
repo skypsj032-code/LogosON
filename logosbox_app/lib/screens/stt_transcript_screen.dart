@@ -1,3 +1,4 @@
+import 'local_short_stt_sheet.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -377,6 +378,14 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                               ),
                             ],
                           ),
+                        ),
+                        const SizedBox(height: 14),
+                        // 5.26.208: free on-device short dictation (no API key).
+                        OutlinedButton.icon(
+                          key: const ValueKey('stt-local-short-entry'),
+                          onPressed: _transcribing ? null : () => showLocalShortSttSheet(context),
+                          icon: const Icon(Icons.mic_none_rounded),
+                          label: const Text('짧은 기도·메모 받아쓰기 (무료·기기 내장)'),
                         ),
                         const SizedBox(height: 14),
 

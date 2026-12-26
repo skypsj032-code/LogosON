@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 5.26.208: in-app 1-tap APK updater. Direct (sideload) flavor ONLY.
+         The Play Store flavor (app.logoson.player) must never request this permission. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+</manifest>

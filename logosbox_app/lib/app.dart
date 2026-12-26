@@ -4,6 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'services/live_engine.dart';
 
 import 'services/app_state.dart';
+import 'screens/bug_report_screen.dart';
+import 'services/bug_report_service.dart';
+import 'services/easy_mode.dart';
+import 'services/network_guard.dart';
 import 'services/tab_scroll_to_top.dart';
 import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
@@ -51,12 +55,20 @@ class LogosBoxApp extends StatelessWidget {
             darkTheme: _darkTheme,
             themeMode: themeMode,
             // 5.26.185: keep very large/small system font sizes from breaking layouts.
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: MediaQuery.textScalerOf(context)
-                    .clamp(minScaleFactor: 0.9, maxScaleFactor: 1.35),
-              ),
-              child: _PipSurface(state: appState, child: child!),
+            // 5.26.208: 쉬운 화면 모드 scales text up to a comfortable 1.25x.
+            builder: (context, child) => ValueListenableBuilder<bool>(
+              valueListenable: EasyModeSettings.enabled,
+              builder: (context, easy, _) {
+                final base = MediaQuery.textScalerOf(context)
+                    .clamp(minScaleFactor: 0.9, maxScaleFactor: 1.35);
+                final scaler = easy
+                    ? TextScaler.linear(EasyModeSettings.scaleFor(base.scale(1), true))
+                    : base;
+                return MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: scaler),
+                  child: _PipSurface(state: appState, child: child!),
+                );
+              },
             ),
             navigatorKey: logosonNavigatorKey,
             navigatorObservers: [logosonRouteObserver],
@@ -99,6 +111,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 5.26.208: network watch (Wi-Fi <-> LTE reconnect), shake-to-report, easy mode.
+    NetworkGuard.instance.start();
+    NetworkGuard.instance.changes.listen(_onNetworkChanged208);
+    FeatureEvents.onShake = _onShake208;
+    unawaited(EasyModeSettings.load());
+    unawaited(BugReportService.shakeEnabled().then(BugReportService.applyShakeSetting));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // 5.26.202: foreground check for new 교우소식 · 교회 주보 posts.
@@ -173,13 +191,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final tab = route['tab']?.toString();
     switch (tab) {
       case 'home':
-        setState(() => _tab = 0);
+        setState(() => _tab = 0); CurrentScreenTracker.setTab(0);
       case 'live':
-        setState(() => _tab = 1);
+        setState(() => _tab = 1); CurrentScreenTracker.setTab(1);
       case 'library':
-        setState(() => _tab = 2);
+        setState(() => _tab = 2); CurrentScreenTracker.setTab(2);
       case 'more':
-        setState(() => _tab = 3);
+        setState(() => _tab = 3); CurrentScreenTracker.setTab(3);
     }
     final screen = route['screen']?.toString();
     if (screen == 'bulletins' || screen == 'news') {
@@ -203,12 +221,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         ),
       );
     } else if (screen == 'schedules') {
-      setState(() => _tab = 2);
+      setState(() => _tab = 2); CurrentScreenTracker.setTab(2);
       unawaited(manageLiveAlarm(context));
     } else if (screen == 'player') {
       _openPlayerRoute();
     } else if (screen == 'notebook') {
-      setState(() => _tab = 3);
+      setState(() => _tab = 3); CurrentScreenTracker.setTab(3);
       _pushInActiveTab(
         MaterialPageRoute<void>(builder: (_) => const NotebookLmScreen()),
       );
@@ -243,13 +261,44 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  // 5.26.208: reopen the current stream when the network moves Wi-Fi <-> LTE.
+  String? _lastReconnectTo;
+  DateTime _lastReconnectAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _onNetworkChanged208((String, String) change) {
+    final (from, to) = change;
+    if (!shouldReconnectOnNetworkChange(from, to)) return;
+    if (!mounted) return;
+    final playback = AppStateScope.of(context).playback;
+    if (!playback.hasSession) return;
+    final now = DateTime.now();
+    if (_lastReconnectTo == to && now.difference(_lastReconnectAt) < const Duration(seconds: 5)) return;
+    _lastReconnectTo = to;
+    _lastReconnectAt = now;
+    unawaited(playback.retry());
+  }
+
+  bool _shakeReportOpen = false;
+
+  void _onShake208() {
+    if (!mounted || _shakeReportOpen) return;
+    final nav = logosonNavigatorKey.currentState;
+    if (nav == null) return;
+    _shakeReportOpen = true;
+    nav
+        .push<void>(MaterialPageRoute<void>(
+          builder: (_) => const BugReportScreen(openedByShake: true),
+        ))
+        .whenComplete(() => _shakeReportOpen = false);
+  }
+
   /// Notification tap for the playback session: show the current player, or the
   /// live tab when nothing is loaded (e.g. the process was restarted).
   void _openPlayerRoute() {
     final navigator = Navigator.of(context, rootNavigator: true);
     navigator.popUntil((route) => route.isFirst);
     if (!AppStateScope.of(context).playback.hasSession) {
-      setState(() => _tab = 1);
+      setState(() => _tab = 1); CurrentScreenTracker.setTab(1);
       return;
     }
     // cover shows now playing
@@ -280,6 +329,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
     HapticFeedback.selectionClick();
     setState(() => _tab = idx);
+    CurrentScreenTracker.setTab(idx);
   }
 
   static const _tabs = [
@@ -351,7 +401,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       fit: StackFit.expand,
       children: [
         for (var i = 0; i < roots.length; i++)
-          _TabFade(
+          ScreenTabScope(
+          index: i,
+          child: _TabFade(
             active: _tab == i,
             child: NavigatorPopHandler<void>(
             enabled: _tab == i,
@@ -364,6 +416,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 builder: (_) => roots[i],
               ),
             ),
+          ),
           ),
           ),
       ],
@@ -444,7 +497,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           return;
         }
         if (_tab != 0) {
-          setState(() => _tab = 0);
+          setState(() => _tab = 0); CurrentScreenTracker.setTab(0);
         }
       },
       child: shell,
