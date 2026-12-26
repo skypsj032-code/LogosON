@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show StandardMessageCodec;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, StandardMessageCodec;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/bible_college_api.dart';
@@ -47,6 +47,14 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
   late int _index = _initialIndex();
   bool _pausedChurchPlayback = false;
 
+  // 5.26.201: `강의 목록` | `내 필기` tabs and per-lecture auto-saved notes.
+  bool _showNotes = false;
+  final TextEditingController _noteCtrl = TextEditingController();
+  Timer? _noteSaveTimer;
+  String _noteVideoId = '';
+  String _noteSavedText = '';
+  bool _noteDirty = false;
+
   int _initialIndex() {
     final i = _videos.indexWhere((v) => v.videoId == widget.initialVideo.videoId);
     return i < 0 ? 0 : i;
@@ -54,6 +62,94 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
 
   BibleCollegeVideo get _current =>
       _index >= 0 && _index < _videos.length ? _videos[_index] : widget.initialVideo;
+
+  @override
+  void initState() {
+    super.initState();
+    _noteVideoId = _current.videoId;
+  }
+
+  @override
+  void dispose() {
+    _noteSaveTimer?.cancel();
+    if (_noteDirty) {
+      // Best effort: persist a pending edit when leaving the player.
+      final state = _noteState;
+      if (state != null) {
+        final video = _videoById(_noteVideoId);
+        unawaited(state.saveBibleCollegeNote(
+          videoId: _noteVideoId,
+          title: video?.title ?? '',
+          url: video?.watchUrl ?? '',
+          thumbnail: video?.thumbnailUrl ?? '',
+          playlistTitle: widget.playlistTitle,
+          text: _noteCtrl.text,
+        ));
+      }
+    }
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  AppState? _noteState;
+
+  BibleCollegeVideo? _videoById(String id) {
+    for (final v in _videos) {
+      if (v.videoId == id) return v;
+    }
+    return widget.initialVideo.videoId == id ? widget.initialVideo : null;
+  }
+
+  void _loadNoteFor(String videoId) {
+    final state = _noteState;
+    final text = state?.bibleCollegeNoteText(videoId) ?? '';
+    _noteVideoId = videoId;
+    _noteSavedText = text;
+    _noteDirty = false;
+    _noteCtrl.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  Future<void> _flushNote() async {
+    _noteSaveTimer?.cancel();
+    if (!_noteDirty) return;
+    final state = _noteState;
+    if (state == null) return;
+    final id = _noteVideoId;
+    final text = _noteCtrl.text;
+    _noteDirty = false;
+    _noteSavedText = text.trim();
+    final video = _videoById(id);
+    await state.saveBibleCollegeNote(
+      videoId: id,
+      title: video?.title ?? '',
+      url: video?.watchUrl ?? '',
+      thumbnail: video?.thumbnailUrl ?? '',
+      playlistTitle: widget.playlistTitle,
+      text: text,
+    );
+  }
+
+  void _onNoteChanged(String _) {
+    _noteDirty = _noteCtrl.text.trim() != _noteSavedText;
+    _noteSaveTimer?.cancel();
+    _noteSaveTimer = Timer(const Duration(milliseconds: 600), () {
+      unawaited(_flushNote());
+    });
+    setState(() {});
+  }
+
+  Future<void> _copyNote() async {
+    final text = _noteCtrl.text.trim();
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('필기를 복사했어요.')));
+  }
 
   @override
   void didChangeDependencies() {
@@ -69,7 +165,11 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
 
   void _select(int index) {
     if (index < 0 || index >= _videos.length || index == _index) return;
-    setState(() => _index = index);
+    unawaited(_flushNote());
+    setState(() {
+      _index = index;
+      _loadNoteFor(_current.videoId);
+    });
   }
 
   Future<void> _openYoutube() async {
@@ -128,8 +228,15 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
+    final state = AppStateScope.maybeOf(context);
+    if (!identical(state, _noteState) || _noteState == null) {
+      _noteState = state;
+      if (!_noteDirty) _loadNoteFor(_current.videoId);
+    }
     final current = _current;
     final number = _index + 1;
+    final hasNote = _noteCtrl.text.trim().isNotEmpty ||
+        (state?.bibleCollegeNoteText(current.videoId).isNotEmpty ?? false);
     return Scaffold(
       key: const ValueKey('bible-college-player'),
       backgroundColor: c.canvas,
@@ -223,7 +330,34 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
                   ],
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _PlayerTab(
+                        key: const ValueKey('bible-college-tab-list'),
+                        label: '강의 목록',
+                        selected: !_showNotes,
+                        onTap: () => setState(() => _showNotes = false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _PlayerTab(
+                        key: const ValueKey('bible-college-tab-notes'),
+                        label: hasNote ? '내 필기 · 작성됨' : '내 필기',
+                        selected: _showNotes,
+                        onTap: () => setState(() => _showNotes = true),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               Divider(height: 1, color: c.separator),
+              if (_showNotes)
+                Expanded(child: _buildNotesPanel(c, current))
+              else
               Expanded(
                 child: ListView.builder(
                   key: const ValueKey('bible-college-player-list'),
@@ -282,6 +416,113 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotesPanel(LogosColors c, BibleCollegeVideo current) {
+    final saved = !_noteDirty;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '이 강의 필기 · ${current.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.secondary),
+                ),
+              ),
+              Text(
+                saved ? '자동 저장됨' : '저장 중…',
+                key: const ValueKey('bible-college-note-status'),
+                style: TextStyle(fontSize: 12, color: c.tertiary),
+              ),
+              const SizedBox(width: 4),
+              TextButton.icon(
+                key: const ValueKey('bible-college-note-copy'),
+                onPressed: _noteCtrl.text.trim().isEmpty ? null : _copyNote,
+                icon: const Icon(Icons.copy_rounded, size: 17),
+                label: const Text('복사'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: TextField(
+              key: const ValueKey('bible-college-note-field'),
+              controller: _noteCtrl,
+              onChanged: _onNoteChanged,
+              expands: true,
+              maxLines: null,
+              minLines: null,
+              textAlignVertical: TextAlignVertical.top,
+              keyboardType: TextInputType.multiline,
+              decoration: InputDecoration(
+                hintText: '강의를 보며 들은 말씀을 적어 보세요. 자동으로 저장돼요.',
+                filled: true,
+                fillColor: c.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: c.cardBorder),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '필기는 보관함의 북마크에 함께 보관되고, 백업 파일에도 저장돼요.',
+            style: TextStyle(fontSize: 11.5, color: c.tertiary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlayerTab extends StatelessWidget {
+  const _PlayerTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Material(
+      color: selected ? c.softRed : c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: selected ? c.accent.withValues(alpha: 0.45) : c.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? c.accent : c.ink,
+            ),
           ),
         ),
       ),

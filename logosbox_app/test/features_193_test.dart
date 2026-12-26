@@ -219,7 +219,7 @@ void main() {
     await tester.pumpWidget(_app(s, const SermonBrowserScreen()));
     await tester.pumpAndSettle();
 
-    for (final label in ['전체 예배', '주일 4부', '전체 주제', '중국어 예배', '수어 예배', '2026', '2020', '2019', '2001']) {
+    for (final label in ['전체 설교', '주일 4부', '전체 주제', '중국어 설교', '수어 설교', '2026', '2020', '2019', '2001']) {
       final chip = find.widgetWithText(SanctuaryFilterChip, label, skipOffstage: false);
       await _revealChip(tester, chip);
       expect(chip, findsOneWidget, reason: label);
@@ -258,7 +258,7 @@ void main() {
     }
 
     await pick('주일 4부');
-    expect(find.text('선택한 조건에 맞는 예배 영상이 아직 없어요.'), findsNothing);
+    expect(find.text('선택한 조건에 맞는 설교 영상이 아직 없어요.'), findsNothing);
     expect(find.text(_old2019.title), findsOneWidget);
     final newer = tester.getTopLeft(find.text(_sun4.title).first).dy;
     final older = tester.getTopLeft(find.text(_old2019.title)).dy;
@@ -308,11 +308,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '존재하지않는검색어xyz');
     await tester.pumpAndSettle();
-    expect(find.text('선택한 조건에 맞는 예배 영상이 아직 없어요.'), findsOneWidget);
+    expect(find.text('선택한 조건에 맞는 설교 영상이 아직 없어요.'), findsOneWidget);
     final buttons = find.text('이전 예배 더 불러오기').evaluate().length +
-        find.text('예배 영상 더 불러오기').evaluate().length;
+        find.text('설교 영상 더 불러오기').evaluate().length;
     expect(buttons, lessThanOrEqualTo(1));
-    expect(find.text('예배 영상 더 불러오기'), findsNothing);
+    expect(find.text('설교 영상 더 불러오기'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

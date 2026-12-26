@@ -5,6 +5,7 @@ import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
+import 'playlists_screen.dart';
 
 class CategoryBrowserScreen extends StatefulWidget {
   const CategoryBrowserScreen({
@@ -129,6 +130,7 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
                                   audioOnly: true,
                                   playlist: _items,
                                 ),
+                                onAddToPlaylist: () => showAddToPlaylistSheet(context, v),
                               ),
                             ),
                           ),

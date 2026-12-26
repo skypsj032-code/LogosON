@@ -248,7 +248,7 @@ class _CoverNowPlayingScreenState extends State<CoverNowPlayingScreen> {
           const SizedBox(height: 6),
           TextButton(
             onPressed: () => unawaited(_resumeRecent(state, recent.first)),
-            child: const Text('최근 설교 이어듣기', maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: const Text('최근 기록', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ],
       ],

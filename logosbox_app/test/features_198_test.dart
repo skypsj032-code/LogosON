@@ -338,8 +338,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.byKey(const ValueKey('sermon-archive-loading')), findsOneWidget);
-      expect(find.text('이전 예배 영상을 불러오는 중…'), findsOneWidget);
-      expect(find.text('선택한 조건에 맞는 예배 영상이 아직 없어요.'), findsNothing);
+      expect(find.text('이전 설교 영상을 불러오는 중…'), findsOneWidget);
+      expect(find.text('선택한 조건에 맞는 설교 영상이 아직 없어요.'), findsNothing);
       gate.complete();
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('sermon-archive-loading')), findsNothing);

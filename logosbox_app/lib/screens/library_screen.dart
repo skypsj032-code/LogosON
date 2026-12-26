@@ -11,8 +11,10 @@ import '../widgets/sanctuary_widgets.dart';
 import '../widgets/video_preview_overlay.dart';
 import '../widgets/confirm_dialog.dart';
 import 'live_alarm.dart';
+import '../data/bible_college_api.dart';
 import 'local_saved_media.dart';
 import 'phone_features.dart';
+import 'bible_college_player_screen.dart';
 import 'playback_launcher.dart';
 import 'playlists_screen.dart';
 import '../services/stt_transcript_store.dart';
@@ -21,7 +23,7 @@ import 'stt_transcript_screen.dart';
 
 enum _LibraryFilter {
   all('전체'),
-  resume('이어보기'),
+  resume('기록'),
   video('저장 영상'),
   audio('저장 음성'),
   bookmarks('북마크');
@@ -409,6 +411,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
       return r.title.toLowerCase().contains(query);
     }).toList(growable: false);
 
+    // 5.26.201: 기록 is its own filter, separate from saved media and 재생목록.
     final showResume = _filter == _LibraryFilter.all || _filter == _LibraryFilter.resume;
     final showBookmarks =
         _filter == _LibraryFilter.all || _filter == _LibraryFilter.bookmarks;
@@ -603,19 +606,36 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ),
                         const SizedBox(height: 12),
                       ],
-                      SanctuaryMenuGroup(
-                        children: [
-                          SanctuaryMenuRow(
-                            icon: Icons.playlist_play_rounded,
-                            title: '재생목록 · ${state.userPlaylists.length}개',
-                            subtitle: '직접 만든 말씀·찬양 목록 열기',
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const PlaylistsScreen(),
+                      // 5.26.201: YouTube-style split, 기록 and 재생목록 are separate entries.
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _LibraryQuickCard(
+                                key: const ValueKey('library-quick-history'),
+                                icon: Icons.history_rounded,
+                                title: '기록',
+                                subtitle: '최근 본 설교 · ${resumeList.length}편',
+                                onTap: () => setState(() => _filter = _LibraryFilter.resume),
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _LibraryQuickCard(
+                                key: const ValueKey('library-quick-playlists'),
+                                icon: Icons.playlist_play_rounded,
+                                title: '재생목록',
+                                subtitle: '내가 만든 목록 · ${state.userPlaylists.length}개',
+                                onTap: () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const PlaylistsScreen(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                       // 5.26.183: 5 filters (incl. 북마크) scroll horizontally on narrow screens.
@@ -757,9 +777,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                       const SizedBox(height: 14),
                       if (showResume) ...[
                         SanctuarySectionHeader(
-                          title: '이어보기 (${resumeList.length})',
+                          title: '기록 (${resumeList.length})',
                           compact: true,
-                          actionLabel: resumeList.isEmpty ? null : '전체 삭제',
+                          actionLabel: resumeList.isEmpty ? null : '기록 전체 지우기',
                           onAction: resumeList.isEmpty
                               ? null
                               : () async {
@@ -929,12 +949,35 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       ),
                                 child: SanctuaryCard(
                                 key: ValueKey('library-bookmark-${mark.id}'),
-                                onTap: () => openPlaybackScreen(
-                                  context,
-                                  mark.video,
-                                  audioOnly: mark.audioOnly,
-                                  startAtMs: mark.positionMs,
-                                ),
+                                onTap: () {
+                                  // 5.26.201: 성경대학 필기 opens the lecture player.
+                                  if (AppState.isBibleCollegeNote(mark)) {
+                                    final lecture = BibleCollegeVideo(
+                                      videoId: mark.video.seq,
+                                      title: mark.video.title,
+                                      playlistId: '',
+                                      thumbnailUrl: mark.video.thumbnail,
+                                    );
+                                    Navigator.of(context).push<void>(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => BibleCollegePlayerScreen(
+                                          initialVideo: lecture,
+                                          playlistTitle: mark.video.date.isEmpty
+                                              ? '성경대학'
+                                              : mark.video.date,
+                                          playlistVideos: [lecture],
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  openPlaybackScreen(
+                                    context,
+                                    mark.video,
+                                    audioOnly: mark.audioOnly,
+                                    startAtMs: mark.positionMs,
+                                  );
+                                },
                                 child: Row(
                                   children: [
                                     Container(
@@ -948,7 +991,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         widthFactor: 1,
                                         heightFactor: 1,
                                         child: Text(
-                                        formatDurationMs(mark.positionMs),
+                                        AppState.isBibleCollegeNote(mark)
+                                            ? '필기'
+                                            : formatDurationMs(mark.positionMs),
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
@@ -1256,6 +1301,67 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 5.26.201: top quick-entry card in 보관함 (`기록` / `재생목록`).
+class _LibraryQuickCard extends StatelessWidget {
+  const _LibraryQuickCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Material(
+      color: c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+        side: BorderSide(color: c.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Row(
+            children: [
+              Icon(icon, size: 26, color: c.accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: c.ink),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: c.secondary),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 20, color: c.tertiary),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -272,13 +272,13 @@ void main() {
       // Dedicated categories.
       await tester.tap(find.text('전체 주제'));
       await tester.pumpAndSettle();
-      final chnChip = find.widgetWithText(SanctuaryFilterChip, '중국어 예배');
+      final chnChip = find.widgetWithText(SanctuaryFilterChip, '중국어 설교');
       await _revealChip(tester, chnChip);
       await tester.tap(chnChip);
       await tester.pumpAndSettle();
       expect(find.text(_chn.title), findsOneWidget);
       expect(find.text(_sun4.title), findsNothing);
-      final signChip = find.widgetWithText(SanctuaryFilterChip, '수어 예배');
+      final signChip = find.widgetWithText(SanctuaryFilterChip, '수어 설교');
       await _revealChip(tester, signChip);
       await tester.tap(signChip);
       await tester.pumpAndSettle();
@@ -387,12 +387,12 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: s));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsOneWidget);
-      expect(find.textContaining('업데이트 안내 · 5.26.200'), findsOneWidget);
+      expect(find.textContaining('업데이트 안내 · 5.26.201'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('whats-new-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.200');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.201');
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -403,7 +403,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.200');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.201');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

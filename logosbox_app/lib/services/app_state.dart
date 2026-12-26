@@ -116,6 +116,72 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 5.26.201: 성경대학 lecture notes live in the sermon bookmark store under a
+  /// `biblecollege:<videoId>` key, so they are included in JSON backup/restore
+  /// and shown in 보관함 북마크, without colliding with sermon bookmarks.
+  static const String bibleCollegeNotePrefix = 'biblecollege:';
+
+  static String bibleCollegeNoteKey(String videoId) => '$bibleCollegeNotePrefix$videoId';
+
+  static bool isBibleCollegeNote(SermonBookmark b) =>
+      b.videoKey.startsWith(bibleCollegeNotePrefix);
+
+  SermonBookmark? bibleCollegeNote(String videoId) {
+    final key = bibleCollegeNoteKey(videoId);
+    for (final b in _bookmarks) {
+      if (b.videoKey == key) return b;
+    }
+    return null;
+  }
+
+  String bibleCollegeNoteText(String videoId) => bibleCollegeNote(videoId)?.memo ?? '';
+
+  /// Saves (or clears, when [text] is blank) the note for one lecture.
+  Future<void> saveBibleCollegeNote({
+    required String videoId,
+    required String title,
+    required String url,
+    String thumbnail = '',
+    String playlistTitle = '',
+    required String text,
+  }) async {
+    final key = bibleCollegeNoteKey(videoId);
+    final trimmed = text.trim();
+    final idx = _bookmarks.indexWhere((b) => b.videoKey == key);
+    if (trimmed.isEmpty) {
+      if (idx < 0) return;
+      _bookmarks = List<SermonBookmark>.from(_bookmarks)..removeAt(idx);
+    } else if (idx >= 0) {
+      if (_bookmarks[idx].memo == trimmed) return;
+      final updated = List<SermonBookmark>.from(_bookmarks);
+      updated[idx] = updated[idx].copyWith(memo: trimmed);
+      _bookmarks = updated;
+    } else {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      _bookmarks = [
+        SermonBookmark(
+          id: 'bcnote_${videoId}_$now',
+          video: VideoItem(
+            title: title,
+            date: playlistTitle,
+            url: url,
+            thumbnail: thumbnail,
+            seq: videoId,
+            category: '성경대학',
+            source: 'biblecollege',
+          ),
+          videoKey: key,
+          positionMs: 0,
+          createdAtMs: now,
+          memo: trimmed,
+        ),
+        ..._bookmarks,
+      ];
+    }
+    await store.saveBookmarks(_bookmarks);
+    notifyListeners();
+  }
+
   /// Reloads cached Flutter-side data after a backup restore.
   void reloadFromStore() {
     _themeMode = store.loadThemeMode();

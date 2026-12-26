@@ -590,7 +590,62 @@ List<VideoItem> shuffledPlaylistVideos(List<VideoItem> videos, [Random? random])
   return copy;
 }
 
-class PlaylistDetailScreen extends StatelessWidget {
+
+/// 5.26.201: playlist detail sort modes.
+enum PlaylistSortOrder {
+  manual('직접 정렬'),
+  recentlyAdded('최근 담은 순'),
+  newestDate('최신 날짜순'),
+  oldestDate('오래된 날짜순'),
+  titleAsc('제목 가나다순'),
+  titleDesc('제목 역순');
+
+  const PlaylistSortOrder(this.label);
+  final String label;
+}
+
+/// Returns [videos] ordered by [order]. Stable for ties; empty dates go last.
+List<VideoItem> sortPlaylistVideos(List<VideoItem> videos, PlaylistSortOrder order) {
+  final indexed = [for (var i = 0; i < videos.length; i++) (i, videos[i])];
+  int byDate(VideoItem a, VideoItem b, {required bool newestFirst}) {
+    final ad = a.date.trim();
+    final bd = b.date.trim();
+    if (ad.isEmpty && bd.isEmpty) return 0;
+    if (ad.isEmpty) return 1;
+    if (bd.isEmpty) return -1;
+    return newestFirst ? bd.compareTo(ad) : ad.compareTo(bd);
+  }
+
+  switch (order) {
+    case PlaylistSortOrder.manual:
+      break;
+    case PlaylistSortOrder.recentlyAdded:
+      indexed.sort((a, b) => b.$1.compareTo(a.$1));
+    case PlaylistSortOrder.newestDate:
+      indexed.sort((a, b) {
+        final c = byDate(a.$2, b.$2, newestFirst: true);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    case PlaylistSortOrder.oldestDate:
+      indexed.sort((a, b) {
+        final c = byDate(a.$2, b.$2, newestFirst: false);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    case PlaylistSortOrder.titleAsc:
+      indexed.sort((a, b) {
+        final c = a.$2.title.trim().compareTo(b.$2.title.trim());
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    case PlaylistSortOrder.titleDesc:
+      indexed.sort((a, b) {
+        final c = b.$2.title.trim().compareTo(a.$2.title.trim());
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+  }
+  return [for (final e in indexed) e.$2];
+}
+
+class PlaylistDetailScreen extends StatefulWidget {
   const PlaylistDetailScreen({
     super.key,
     required this.playlistId,
@@ -599,6 +654,16 @@ class PlaylistDetailScreen extends StatelessWidget {
 
   final String playlistId;
   final Random? random;
+
+  @override
+  State<PlaylistDetailScreen> createState() => _PlaylistDetailScreenState();
+}
+
+class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
+  PlaylistSortOrder _sort = PlaylistSortOrder.manual;
+
+  String get playlistId => widget.playlistId;
+  Random? get random => widget.random;
 
   @override
   Widget build(BuildContext context) {
@@ -629,6 +694,8 @@ class PlaylistDetailScreen extends StatelessWidget {
       );
     }
 
+    final sortedVideos = sortPlaylistVideos(playlist.videos, _sort);
+    final manualOrder = _sort == PlaylistSortOrder.manual;
     return Scaffold(
       backgroundColor: c.canvas,
       body: Column(
@@ -636,12 +703,12 @@ class PlaylistDetailScreen extends StatelessWidget {
           SanctuaryHeader(
             title: playlist.name,
             onBack: () => Navigator.of(context).maybePop(),
-            trailing: playlist.videos.isNotEmpty
+            trailing: sortedVideos.isNotEmpty
                 ? TextButton.icon(
                     onPressed: () => openPlaybackScreen(
                       context,
-                      playlist.videos.first,
-                      playlist: playlist.videos,
+                      sortedVideos.first,
+                      playlist: sortedVideos,
                     ),
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: const Text('전체 재생'),
@@ -659,7 +726,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 860),
-                    child: playlist.videos.isEmpty
+                    child: sortedVideos.isEmpty
                         ? SanctuaryCard(
                             child: Text(
                               '담긴 영상이 없어요. 재생 화면이나 영상 카드에서 ‘재생목록에 추가’를 눌러 담아 보세요.',
@@ -683,10 +750,10 @@ class PlaylistDetailScreen extends StatelessWidget {
                                       key: const ValueKey('playlist-play-from-start'),
                                       onPressed: () => openPlaybackScreen(
                                         context,
-                                        playlist.videos.first,
+                                        sortedVideos.first,
                                         startAtMs: 0,
                                         ignoreResume: true,
-                                        playlist: playlist.videos,
+                                        playlist: sortedVideos,
                                       ),
                                       icon: const Icon(Icons.replay_rounded, size: 17),
                                       label: const Text('처음부터 재생'),
@@ -699,7 +766,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                                       key: const ValueKey('playlist-play-shuffle'),
                                       onPressed: () {
                                         final shuffled = shuffledPlaylistVideos(
-                                          playlist.videos,
+                                          sortedVideos,
                                           random,
                                         );
                                         openPlaybackScreen(
@@ -715,6 +782,55 @@ class PlaylistDetailScreen extends StatelessWidget {
                                         tapTargetSize: MaterialTapTargetSize.padded,
                                       ),
                                     ),
+                                    PopupMenuButton<PlaylistSortOrder>(
+                                      key: const ValueKey('playlist-sort-menu'),
+                                      tooltip: '정렬',
+                                      initialValue: _sort,
+                                      onSelected: (value) => setState(() => _sort = value),
+                                      itemBuilder: (_) => [
+                                        for (final option in PlaylistSortOrder.values)
+                                          PopupMenuItem<PlaylistSortOrder>(
+                                            key: ValueKey('playlist-sort-${option.name}'),
+                                            value: option,
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  option == _sort
+                                                      ? Icons.check_rounded
+                                                      : Icons.sort_rounded,
+                                                  size: 18,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(option.label),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                      child: Container(
+                                        constraints: const BoxConstraints(minHeight: 44),
+                                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(999),
+                                          border: Border.all(color: c.cardBorder),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.sort_rounded, size: 17, color: c.ink),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              _sort.label,
+                                              key: const ValueKey('playlist-sort-label'),
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: c.ink,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -723,15 +839,17 @@ class PlaylistDetailScreen extends StatelessWidget {
                                   shrinkWrap: true,
                                   physics: const NeverScrollableScrollPhysics(),
                                   buildDefaultDragHandles: false,
-                                  itemCount: playlist.videos.length,
-                                  onReorderItem: (oldIndex, newIndex) =>
-                                      state.reorderPlaylistVideos(
-                                    playlist.id,
-                                    oldIndex,
-                                    newIndex,
-                                  ),
+                                  itemCount: sortedVideos.length,
+                                  onReorderItem: (oldIndex, newIndex) {
+                                    if (!manualOrder) return;
+                                    state.reorderPlaylistVideos(
+                                      playlist.id,
+                                      oldIndex,
+                                      newIndex,
+                                    );
+                                  },
                                   itemBuilder: (context, i) {
-                                    final video = playlist.videos[i];
+                                    final video = sortedVideos[i];
                                     return Column(
                                       key: ValueKey('playlist-item-${video.resumeKey}'),
                                       mainAxisSize: MainAxisSize.min,
@@ -751,26 +869,27 @@ class PlaylistDetailScreen extends StatelessWidget {
                                             onTap: () => openPlaybackScreen(
                                               context,
                                               video,
-                                              playlist: playlist.videos,
+                                              playlist: sortedVideos,
                                             ),
                                             trailing: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                ReorderableDragStartListener(
-                                                  index: i,
-                                                  child: Padding(
-                                                    padding: const EdgeInsets.all(8),
-                                                    child: Icon(
-                                                      Icons.drag_handle_rounded,
-                                                      color: c.tertiary,
+                                                if (manualOrder)
+                                                  ReorderableDragStartListener(
+                                                    index: i,
+                                                    child: Padding(
+                                                      padding: const EdgeInsets.all(8),
+                                                      child: Icon(
+                                                        Icons.drag_handle_rounded,
+                                                        color: c.tertiary,
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
                                                 IconButton(
                                                   tooltip: '목록에서 빼기',
                                                   onPressed: () async {
                                                     final removed = video;
-                                                    final index = i;
+                                                    final index = playlist.videos.indexOf(video);
                                                     final messenger =
                                                         ScaffoldMessenger.of(context);
                                                     await state.removeVideoFromPlaylist(
@@ -805,7 +924,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                                             ),
                                           ),
                                         ),
-                                        if (i < playlist.videos.length - 1)
+                                        if (i < sortedVideos.length - 1)
                                           const SizedBox(height: 8),
                                       ],
                                     );

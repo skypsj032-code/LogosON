@@ -120,6 +120,16 @@ class InlineVideoPreviewManager extends ChangeNotifier {
         ..showSnackBar(const SnackBar(content: Text(blockedMessage)));
       return;
     }
+    // 5.26.201: the preview starts with sound and does not mix with others, so
+    // pause the main player first; otherwise its exclusive Android audio focus
+    // would silence (or be fought by) the inline preview.
+    final mainPlayback = state?.playback;
+    if (mainPlayback != null && mainPlayback.isPlaying) {
+      try {
+        await mainPlayback.controller?.pause();
+      } catch (_) {}
+      if (gen != _generation) return;
+    }
     _owner = owner;
     _source = source;
     _overlay = overlay;
@@ -146,6 +156,10 @@ class InlineVideoPreviewManager extends ChangeNotifier {
       await ctrl.setLooping(true);
       if (gen != _generation) return;
       await ctrl.play();
+      if (gen != _generation) return;
+      // Re-apply the current mute state after play (the user may have toggled
+      // sound while the preview was still loading).
+      await ctrl.setVolume(_muted ? 0.0 : 1.0);
       if (gen != _generation) return;
       _loading = false;
       notifyListeners();
@@ -177,7 +191,8 @@ class InlineVideoPreviewManager extends ChangeNotifier {
   }
 
   static VideoPlayerController _defaultFactory(PreviewSource source) {
-    final options = VideoPlayerOptions(mixWithOthers: true);
+    // 5.26.201: unmuted previews take audio focus like the main player.
+    final options = VideoPlayerOptions(mixWithOthers: instance._muted);
     final local = source.localUri;
     if (local != null) {
       if (local.scheme == 'content') {
@@ -466,7 +481,7 @@ class InlinePreviewSurface extends StatelessWidget {
           bottom: 4,
           child: Semantics(
             button: true,
-            label: manager.isMuted ? '소리 켜기' : '음소거',
+            label: manager.isMuted ? '소리 꺼짐, 탭하면 소리 켜기' : '소리 켜짐, 탭하면 음소거',
             child: GestureDetector(
               key: const ValueKey('inline-preview-sound'),
               behavior: HitTestBehavior.opaque,
@@ -488,7 +503,7 @@ class InlinePreviewSurface extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      manager.isMuted ? '소리 켜기' : '음소거',
+                      manager.isMuted ? '🔇 소리 꺼짐' : '🔊 소리 켜짐',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

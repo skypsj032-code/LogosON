@@ -132,7 +132,7 @@ void main() {
       _expectTabsVisible();
       expect(find.byType(MiniPlayerDock), findsOneWidget);
 
-      final chip = find.text('예배').first;
+      final chip = find.text('설교').first;
       await tester.ensureVisible(chip);
       await tester.tap(chip);
       await _settle(tester);

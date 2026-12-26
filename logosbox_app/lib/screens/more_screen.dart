@@ -181,7 +181,7 @@ class _MoreScreenState extends State<MoreScreen> {
                           ),
                           SanctuaryMenuRow(
                             icon: Icons.play_circle_outline_rounded,
-                            title: '예배 다시보기',
+                            title: '설교 다시보기',
                             onTap: () => _push(context, const SermonBrowserScreen()),
                           ),
                           SanctuaryMenuRow(
@@ -292,7 +292,7 @@ class _MoreScreenState extends State<MoreScreen> {
                           ),
                           SanctuaryMenuRow(
                             icon: Icons.delete_sweep_outlined,
-                            title: '이어보기 기록 지우기',
+                            title: '기록 지우기',
                             subtitle: '${state.sortedResumeList.length}개 저장됨',
                             onTap: () async {
                               final ok = await confirmDelete(
@@ -416,17 +416,17 @@ class _ArchiveCacheRowState extends State<_ArchiveCacheRow> {
     return SanctuaryMenuRow(
       key: const ValueKey('more-archive-cache'),
       icon: Icons.offline_pin_outlined,
-      title: '예배 목록 캐시',
+      title: '설교 목록 캐시',
       subtitle: cached
           ? '전체 목록 캐시됨 · ${CatalogCacheStats.formatCount(stats.count)}편 (${stats.megabytes} MB)'
-          : '예배 다시보기를 열면 전체 목록을 자동으로 저장해요',
+          : '설교 다시보기를 열면 전체 목록을 자동으로 저장해요',
       onTap: cached
           ? () async {
               await SermonArchiveDiskCache.clear();
               if (!context.mounted) return;
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
-                ..showSnackBar(const SnackBar(content: Text('저장한 예배 목록 캐시를 지웠어요.')));
+                ..showSnackBar(const SnackBar(content: Text('저장한 설교 목록 캐시를 지웠어요.')));
             }
           : null,
     );

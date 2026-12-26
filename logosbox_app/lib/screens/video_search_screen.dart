@@ -11,6 +11,7 @@ import '../widgets/modern_search_bar.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/confirm_dialog.dart';
 import 'playback_launcher.dart';
+import 'playlists_screen.dart';
 
 class VideoSearchScreen extends StatefulWidget {
   const VideoSearchScreen({super.key});
@@ -36,7 +37,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   static const _categories = [
     ('', '전체'),
     ('SERMON', '설교'),
-    ('B139', '예배'),
+    ('B139', '설교 다시보기'),
     ('B140', '찬양'),
     ('B141', '뉴스'),
     ('B142', '문화·행사'),
@@ -176,23 +177,21 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     }
   }
 
-  Future<void> _playYbs(YbsVideo item) async {
+  /// 5.26.201: resolve a YBSTV page to a playable [VideoItem] for card actions.
+  Future<void> _withYbsVideo(YbsVideo item, Future<void> Function(VideoItem) action) async {
     final state = AppStateScope.of(context);
     try {
       final stream = await state.api.resolveYbsStream(item.pageUrl);
       if (!mounted) return;
-      await openPlaybackScreen(
-        context,
-        VideoItem(
-          title: item.title,
-          date: item.date,
-          url: stream,
-          thumbnail: item.thumbnail,
-          seq: YbsCatalog.sequence(item.pageUrl),
-          detailUrl: item.pageUrl,
-          source: 'ybs',
-        ),
-      );
+      await action(VideoItem(
+        title: item.title,
+        date: item.date,
+        url: stream,
+        thumbnail: item.thumbnail,
+        seq: YbsCatalog.sequence(item.pageUrl),
+        detailUrl: item.pageUrl,
+        source: 'ybs',
+      ));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -200,6 +199,9 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
       );
     }
   }
+
+  Future<void> _playYbs(YbsVideo item, {bool audioOnly = false}) =>
+      _withYbsVideo(item, (video) => openPlaybackScreen(context, video, audioOnly: audioOnly));
 
   @override
   Widget build(BuildContext context) {
@@ -386,6 +388,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                   audioOnly: true,
                                   playlist: _results,
                                 ),
+                                onAddToPlaylist: () => showAddToPlaylistSheet(context, v),
                               ),
                             ),
                           ),
@@ -419,6 +422,11 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                     category: 'YBSTV',
                                   ),
                                   onPlay: () => _playYbs(item),
+                                  onListen: () => _playYbs(item, audioOnly: true),
+                                  onAddToPlaylist: () => _withYbsVideo(
+                                    item,
+                                    (video) => showAddToPlaylistSheet(context, video),
+                                  ),
                                 ),
                               ),
                             ),

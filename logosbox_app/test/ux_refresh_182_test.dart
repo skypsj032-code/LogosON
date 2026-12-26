@@ -413,8 +413,9 @@ void main() {
 
       final cards = find.byType(VideoPosterCard);
       expect(cards, findsWidgets);
-      expect(find.descendant(of: cards, matching: find.text('듣기 모드')), findsWidgets);
-      expect(find.descendant(of: cards, matching: find.text('저장')), findsWidgets);
+      expect(find.descendant(of: cards, matching: find.byTooltip('듣기 모드')), findsWidgets);
+      expect(find.descendant(of: cards, matching: find.byKey(const ValueKey('card-slim-actions'))), findsWidgets);
+      expect(find.descendant(of: cards, matching: find.byTooltip('저장')), findsWidgets);
       expect(find.text('영상 보기'), findsNothing);
       expect(find.text('영상 받기'), findsNothing);
       expect(find.text('음성 받기'), findsNothing);
@@ -427,7 +428,7 @@ void main() {
       expect(tester.getSize(progress).height, 3);
 
       // 저장 opens the video/audio choice sheet.
-      await tester.tap(find.descendant(of: cards, matching: find.text('저장')).first);
+      await tester.tap(find.descendant(of: cards, matching: find.byKey(const ValueKey('card-save-button'))).first);
       await _settle(tester);
       expect(find.byKey(const ValueKey('card-save-sheet')), findsOneWidget);
       expect(find.text('영상 받기'), findsOneWidget);
@@ -464,6 +465,8 @@ void main() {
       _size(tester, const Size(390, 900));
       final h = await _harness(prefs: {'logosbox.resume_map': jsonEncode(_resume(_v1))});
       await tester.pumpWidget(_app(h, const Scaffold(body: LibraryScreen())));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('library-filter-resume')));
       await _settle(tester);
       final progress = find.byKey(const ValueKey('library-resume-progress'));
       expect(progress, findsOneWidget);

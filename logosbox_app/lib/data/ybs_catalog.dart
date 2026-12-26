@@ -6,7 +6,7 @@ abstract final class YbsCatalog {
   static const List<YbsGroup> groups = [
     YbsGroup(
       key: 'B139',
-      title: '예배',
+      title: '설교',
       description: '주일·삼일·금요철야·특별예배',
       sections: [
         YbsSection('주일 1부 예배', 'BS100'),

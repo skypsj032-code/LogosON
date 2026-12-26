@@ -118,7 +118,7 @@ void main() {
     expect(find.byKey(const ValueKey('long-press-preview-overlay')), findsNothing);
     expect(find.byKey(const ValueKey('inline-preview-surface')), findsOneWidget);
     expect(find.text('3초 누르면 계속 재생'), findsOneWidget);
-    expect(find.text('음소거'), findsOneWidget);
+    expect(find.text('🔊 소리 켜짐'), findsOneWidget);
     expect(created, hasLength(1));
     expect(created.single.lastVolume, 1.0);
     expect(VideoPreviewOverlay.instance.isShowing, isTrue);

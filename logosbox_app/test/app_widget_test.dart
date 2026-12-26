@@ -346,7 +346,7 @@ void main() {
 
     await tester.tap(find.text('보관함'));
     await tester.pumpAndSettle();
-    expect(find.text('이어보기 (0)'), findsOneWidget);
+    expect(find.text('최근 본 설교 · 0편'), findsOneWidget);
     expect(reads, 1);
     await tester.tap(find.text('라이브'));
     await tester.pumpAndSettle();

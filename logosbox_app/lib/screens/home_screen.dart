@@ -341,6 +341,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 children: [
                   _buildTopBar(state, c),
                   const SizedBox(height: 12),
+                  // 5.26.201: prominent 1-tap entry cards for 설교 다시보기 and 성경대학.
+                  _buildFeaturedEntries(c),
+                  const SizedBox(height: 12),
                   for (final setting in visibleCards) ...[
                     _buildCardModule(context, state, c, setting.id),
                     const SizedBox(height: 12),
@@ -479,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _quickChip(
               c,
               Icons.play_circle_outline_rounded,
-              '예배',
+              '설교',
               () => _push(const SermonBrowserScreen()),
             ),
             _quickChip(
@@ -823,7 +826,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _quickChip(
                 c,
                 Icons.play_circle_outline_rounded,
-                '예배',
+                '설교',
                 () => _push(const SermonBrowserScreen()),
               ),
               _quickChip(
@@ -918,6 +921,96 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   color: c.ink,
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
+  Widget _buildFeaturedEntries(LogosColors c) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _featuredCard(
+              c,
+              key: const ValueKey('home-featured-sermons'),
+              icon: Icons.play_circle_fill_rounded,
+              title: '설교 다시보기',
+              subtitle: '주일·삼일·금요 설교',
+              onTap: () => _push(const SermonBrowserScreen()),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _featuredCard(
+              c,
+              key: const ValueKey('home-featured-bible-college'),
+              icon: Icons.menu_book_rounded,
+              title: '성경대학',
+              subtitle: '강좌별 말씀·필기',
+              onTap: () => _push(const BibleCollegeScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _featuredCard(
+    LogosColors c, {
+    required Key key,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      key: key,
+      color: c.softRed,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
+        side: BorderSide(color: c.accent.withValues(alpha: 0.35)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+          child: Row(
+            children: [
+              Icon(icon, size: 30, color: c.accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: c.secondary, height: 1.3),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 22, color: c.accent),
             ],
           ),
         ),
@@ -1353,7 +1446,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
             for (final section in _feed.sections) ...[
               SanctuarySectionHeader(
-                title: section.title,
+                // 5.26.201: the B139 `예배` section is shown as `설교`.
+                title: section.key == 'B139' && section.title.trim() == '예배'
+                    ? '설교'
+                    : section.title,
                 actionLabel: '더보기',
                 onAction: () {
                   if (section.key == 'B139') {

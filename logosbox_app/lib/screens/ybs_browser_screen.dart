@@ -6,6 +6,7 @@ import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
+import 'playlists_screen.dart';
 
 class YbsBrowserScreen extends StatefulWidget {
   const YbsBrowserScreen({super.key, this.initialGroupKey});
@@ -104,15 +105,13 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
     }
   }
 
-  Future<void> _playYbsVideo(YbsVideo item) async {
+  /// 5.26.201: resolve a YBSTV page to a playable [VideoItem] for card actions.
+  Future<void> _withYbsVideo(YbsVideo item, Future<void> Function(VideoItem) action) async {
     final state = AppStateScope.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('영상 주소를 불러오는 중입니다…')),
-    );
     try {
       final stream = await state.api.resolveYbsStream(item.pageUrl);
       if (!mounted) return;
-      final video = VideoItem(
+      await action(VideoItem(
         title: item.title,
         date: item.date,
         url: stream,
@@ -120,14 +119,23 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
         seq: YbsCatalog.sequence(item.pageUrl),
         detailUrl: item.pageUrl,
         source: 'ybs',
-      );
-      await openPlaybackScreen(context, video);
+      ));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('이 영상의 스트림 주소를 찾지 못했어요.')),
       );
     }
+  }
+
+  Future<void> _playYbsVideo(YbsVideo item, {bool audioOnly = false}) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('영상 주소를 불러오는 중입니다…')),
+    );
+    await _withYbsVideo(
+      item,
+      (video) => openPlaybackScreen(context, video, audioOnly: audioOnly),
+    );
   }
 
   bool _handleInnerBack() {
@@ -324,6 +332,11 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
               category: 'YBSTV',
             ),
             onPlay: () => _playYbsVideo(v),
+            onListen: () => _playYbsVideo(v, audioOnly: true),
+            onAddToPlaylist: () => _withYbsVideo(
+              v,
+              (video) => showAddToPlaylistSheet(context, video),
+            ),
           ),
         ),
       ),

@@ -310,13 +310,13 @@ void main() {
       expect(h.state.recentSearches, isEmpty);
       expect(find.text('최근 검색어를 모두 지웠어요.'), findsOneWidget);
 
-      await tester.tap(find.text('이어보기 기록 지우기'));
+      await tester.tap(find.text('기록 지우기'));
       await _settle(tester);
       expect(find.text('이어보기 기록을 모두 지울까요?'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, '취소'));
       await _settle(tester);
       expect(h.state.sortedResumeList, hasLength(1));
-      await tester.tap(find.text('이어보기 기록 지우기'));
+      await tester.tap(find.text('기록 지우기'));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('clear-resume-confirm')));
       await _settle(tester);

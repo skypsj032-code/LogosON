@@ -6,6 +6,7 @@ import '../data/church_api.dart';
 import '../services/catalog_cache_service.dart';
 import '../data/models.dart';
 import '../data/sermon_filters.dart';
+import '../data/sermon_series.dart';
 import '../data/sermon_topics.dart';
 import '../data/video_search_utils.dart';
 import '../services/app_state.dart';
@@ -14,6 +15,7 @@ import '../widgets/modern_search_bar.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
 import 'playlists_screen.dart';
+import 'sermon_series_screen.dart';
 
 class SermonBrowserScreen extends StatefulWidget {
   const SermonBrowserScreen({
@@ -29,6 +31,7 @@ class SermonBrowserScreen extends StatefulWidget {
 
 class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
   final TextEditingController _queryCtrl = TextEditingController();
+  final ScrollController _scrollCtrl = ScrollController();
   final List<VideoItem> _loaded = [];
   int _nextPage = 1;
   bool _loading = false;
@@ -46,10 +49,13 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
   // the list stays responsive.
   static const int _renderStep = 40;
   int _visibleLimit = _renderStep;
+
+  /// 5.26.201: `시리즈 모아보기` groups series / duplicate titles (default ON).
+  bool _groupSeries = true;
   CatalogCacheStats? _cacheStats;
 
   static const _serviceFilters = [
-    ('', '전체 예배'),
+    ('', '전체 설교'),
     ('주일1부', '주일 1부'),
     ('주일2부', '주일 2부'),
     ('주일3부', '주일 3부'),
@@ -59,8 +65,8 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     ('성회', '성회·세미나'),
     ('새벽', '새벽·특별'),
     // 5.26.199: dedicated categories for Chinese-speaking and Deaf members.
-    ('중국어', '중국어 예배'),
-    ('수어', '수어 예배'),
+    ('중국어', '중국어 설교'),
+    ('수어', '수어 설교'),
   ];
 
   static const _chineseService = '중국어';
@@ -72,12 +78,15 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     _selectedTopic = widget.initialTopic;
     SermonArchiveDiskCache.revision.addListener(_refreshCacheStats);
     unawaited(_refreshCacheStats());
+    _scrollCtrl.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitial());
   }
 
   @override
   void dispose() {
     SermonArchiveDiskCache.revision.removeListener(_refreshCacheStats);
+    _scrollCtrl.removeListener(_onScroll);
+    _scrollCtrl.dispose();
     _queryCtrl.dispose();
     super.dispose();
   }
@@ -318,7 +327,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '예배 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
+        _error = '설교 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.';
       });
     }
   }
@@ -391,7 +400,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('저장한 예배 목록 캐시를 지웠어요.')));
+      ..showSnackBar(const SnackBar(content: Text('저장한 설교 목록 캐시를 지웠어요.')));
   }
 
   Widget _buildCacheStatus(LogosColors c) {
@@ -411,7 +420,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '예배 목록 자동 캐싱 중… $count편 / 약 1~2 MB',
+              '설교 목록 자동 캐싱 중… $count편 / 약 1~2 MB',
               style: TextStyle(fontSize: 12.5, color: c.secondary),
             ),
           ),
@@ -452,23 +461,23 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
           key: const ValueKey('sermon-cache-start'),
           onPressed: _recacheArchive,
           icon: const Icon(Icons.download_for_offline_outlined, size: 18),
-          label: const Text('전체 예배 목록 한 번에 저장하기 (약 1~2 MB)'),
+          label: const Text('전체 설교 목록 한 번에 저장하기 (약 1~2 MB)'),
         ),
       );
     }
     return Padding(padding: const EdgeInsets.only(top: 8), child: content);
   }
 
-  /// Suggested new-playlist name from the active filters, e.g. `성령`, `2016 예배`.
+  /// Suggested new-playlist name from the active filters, e.g. `성령`, `2016 설교`.
   String get _playlistSuggestion {
     final parts = <String>[];
     if (_selectedTopic.isNotEmpty) parts.add(_selectedTopic);
     for (final f in _serviceFilters) {
       if (f.$1.isNotEmpty && f.$1 == _selectedService) parts.add(f.$2);
     }
-    if (_selectedYear != '전체') parts.add('$_selectedYear 예배');
+    if (_selectedYear != '전체') parts.add('$_selectedYear 설교');
     if (_filterQuery.isNotEmpty) parts.add(_filterQuery);
-    return parts.isEmpty ? '예배 다시보기' : parts.join(' ');
+    return parts.isEmpty ? '설교 다시보기' : parts.join(' ');
   }
 
   List<VideoItem> get _filtered {
@@ -502,22 +511,82 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
       ..sort(SermonFilters.compareNewestFirst);
   }
 
+  /// 5.26.201: automatic infinite scroll — within ~300px of the bottom, reveal
+  /// the next batch of already loaded sermons (and fetch the next page when
+  /// the archive is not fully loaded yet).
+  void _onScroll() {
+    if (!_scrollCtrl.hasClients) return;
+    final pos = _scrollCtrl.position;
+    if (pos.pixels < pos.maxScrollExtent - 300) return;
+    _loadMoreIfNeeded();
+  }
+
+  void _loadMoreIfNeeded() {
+    final entries = _entries(_filtered);
+    if (entries.length > _visibleLimit) {
+      setState(() => _visibleLimit += _renderStep);
+      return;
+    }
+    if (!_archiveComplete && !_archiveLoading) {
+      unawaited(_loadArchive());
+    } else if (_hasMore && !_loading && !_archiveLoading) {
+      unawaited(_loadNextPage());
+    }
+  }
+
+  List<SermonListEntry> _entries(List<VideoItem> items) {
+    if (!_groupSeries) {
+      return [for (final v in items) SermonListEntry.single(v)];
+    }
+    return groupSermonSeries(items);
+  }
+
+  int _entryVideoCount(SermonListEntry e) => e.group?.count ?? 1;
+
+  Widget _filterRowLabel(LogosColors c, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4, left: 2),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.secondary),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
     final state = AppStateScope.of(context);
     final items = _filtered;
+    final entries = _entries(items);
+    final visibleEntries = entries.take(_visibleLimit).toList(growable: false);
+    final shownVideos = visibleEntries.fold<int>(0, (n, e) => n + _entryVideoCount(e));
+    final remainingVideos = items.length - shownVideos;
+    final moreToLoad = !_archiveComplete || _hasMore;
+    final busy = _loading || _archiveLoading;
+    // If the list is shorter than the screen there is nothing to scroll, so
+    // reveal the next batch automatically.
+    if (entries.length > _visibleLimit) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollCtrl.hasClients) return;
+        if (_scrollCtrl.position.maxScrollExtent <= 0 && entries.length > _visibleLimit) {
+          setState(() => _visibleLimit += _renderStep);
+        }
+      });
+    }
 
     return Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
           SanctuaryHeader(
-            title: '예배 다시보기',
+            title: '설교 다시보기',
             onBack: () => Navigator.of(context).maybePop(),
           ),
           Expanded(
             child: ListView(
+              key: const ValueKey('sermon-browser-list'),
+              controller: _scrollCtrl,
               padding: const EdgeInsets.all(16),
               children: [
                 Center(
@@ -528,7 +597,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                       children: [
                         ModernSearchBar(
                           controller: _queryCtrl,
-                          hintText: '설교 제목으로 검색·거르기',
+                          hintText: '설교 제목·주제로 찾기',
                           enabled: !_loading,
                           onSubmit: _searchServer,
                           onChanged: (val) =>
@@ -536,6 +605,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                           onClear: () => setState(() => _filterQuery = ''),
                         ),
                         const SizedBox(height: 12),
+                        _filterRowLabel(c, '분류'),
                         SizedBox(
                           height: 48,
                           child: ListView(
@@ -554,7 +624,8 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                 .toList(growable: false),
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
+                        _filterRowLabel(c, '주제'),
                         SizedBox(
                           height: 48,
                           child: ListView(
@@ -586,7 +657,8 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                           ),
                         ),
                         if (_years.length > 1) ...[
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
+                          _filterRowLabel(c, '연도'),
                           SizedBox(
                             height: 48,
                             child: ListView(
@@ -619,7 +691,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                 suggestedName: _playlistSuggestion,
                               ),
                               icon: const Icon(Icons.playlist_add_rounded, size: 18),
-                              label: Text('이 목록 전체 재생목록에 추가 (${items.length}개)'),
+                              label: Text('재생목록에 모두 담기 (${items.length}개)'),
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(0, 40),
                                 visualDensity: VisualDensity.compact,
@@ -628,6 +700,28 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            SanctuaryFilterChip(
+                              key: const ValueKey('sermon-series-toggle'),
+                              label: '시리즈 모아보기',
+                              selected: _groupSeries,
+                              onTap: () => setState(() => _groupSeries = !_groupSeries),
+                            ),
+                            const Spacer(),
+                            if (items.isNotEmpty)
+                              Text(
+                                '총 ${items.length}편',
+                                key: const ValueKey('sermon-total-count'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.secondary,
+                                ),
+                              ),
+                          ],
+                        ),
                         const SizedBox(height: 14),
                         if (_error != null && _loaded.isEmpty)
                           SanctuaryCard(
@@ -654,7 +748,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                 const CircularProgressIndicator(),
                                 const SizedBox(height: 12),
                                 Text(
-                                  '이전 예배 영상을 불러오는 중…',
+                                  '이전 설교 영상을 불러오는 중…',
                                   style: TextStyle(color: c.secondary),
                                 ),
                               ],
@@ -665,58 +759,66 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                             child: Column(
                               children: [
                                 Text(
-                                  '선택한 조건에 맞는 예배 영상이 아직 없어요.',
+                                  '선택한 조건에 맞는 설교 영상이 아직 없어요.',
                                   style: TextStyle(color: c.secondary),
                                 ),
                                 if (_hasMore) ...[
                                   const SizedBox(height: 12),
                                   OutlinedButton(
                                     onPressed: _loadNextPage,
-                                    child: const Text('이전 예배 더 불러오기'),
+                                    child: const Text('이전 설교 더 불러오기'),
                                   ),
                                 ],
                               ],
                             ),
                           )
                         else
-                          ...items.take(_visibleLimit).map(
-                            (v) => Padding(
+                          ...visibleEntries.map(
+                            (e) => Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: VideoPosterCard(
-                                video: v,
-                                slimActions: true,
-                                onAddToPlaylist: () =>
-                                    showAddToPlaylistSheet(context, v),
-                                resume: state.resumeFor(v),
-                                onPlay: () => openPlaybackScreen(context, v, playlist: items),
-                                onListen: () => openPlaybackScreen(
-                                  context,
-                                  v,
-                                  audioOnly: true,
-                                  playlist: items,
-                                ),
-                              ),
+                              child: e.isSeries
+                                  ? SermonSeriesCard(
+                                      group: e.group!,
+                                      onOpen: () => Navigator.of(context).push<void>(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => SermonSeriesScreen(group: e.group!),
+                                        ),
+                                      ),
+                                    )
+                                  : VideoPosterCard(
+                                      video: e.video!,
+                                      slimActions: true,
+                                      onAddToPlaylist: () =>
+                                          showAddToPlaylistSheet(context, e.video!),
+                                      resume: state.resumeFor(e.video!),
+                                      onPlay: () => openPlaybackScreen(
+                                        context,
+                                        e.video!,
+                                        playlist: items,
+                                      ),
+                                      onListen: () => openPlaybackScreen(
+                                        context,
+                                        e.video!,
+                                        audioOnly: true,
+                                        playlist: items,
+                                      ),
+                                    ),
                             ),
                           ),
-                                                if (items.length > _visibleLimit)
-                          OutlinedButton(
-                            key: const ValueKey('sermon-show-more-loaded'),
-                            onPressed: () => setState(() => _visibleLimit += _renderStep),
-                            child: Text('예배 영상 더 보기 (${items.length - _visibleLimit}편 남음)'),
-                          )
-                        else if (_loading && items.isEmpty && _error == null)
-                          // 5.26.186: skeleton cards during the initial load.
-                          const SanctuaryVideoListSkeleton(count: 4)
-                        else if (_loading || _archiveLoading)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 18),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        else if (_hasMore && !(items.isEmpty && !_loading))
-                          OutlinedButton(
-                            onPressed: _loadNextPage,
-                            child: const Text('예배 영상 더 불러오기'),
+                        if (items.isNotEmpty &&
+                            entries.isNotEmpty &&
+                            !(_error != null && _loaded.isEmpty))
+                          _buildListFooter(
+                            c,
+                            total: items.length,
+                            remaining: remainingVideos < 0 ? 0 : remainingVideos,
+                            moreToLoad: moreToLoad,
+                            busy: busy,
+                            hasHiddenEntries: entries.length > _visibleLimit,
                           ),
+                        if (_loading && items.isEmpty && _error == null)
+                          // 5.26.186: skeleton cards during the initial load.
+                          const SanctuaryVideoListSkeleton(count: 4),
                       ],
                     ),
                   ),
@@ -726,6 +828,60 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
           ),
         ],
       ),
+    );
+  }
+
+
+  /// 5.26.201: thin footer instead of the old `더 보기` button.
+  Widget _buildListFooter(
+    LogosColors c, {
+    required int total,
+    required int remaining,
+    required bool moreToLoad,
+    required bool busy,
+    required bool hasHiddenEntries,
+  }) {
+    final pending = hasHiddenEntries || remaining > 0 || moreToLoad;
+    final Widget child;
+    if (pending) {
+      final label = remaining > 0 ? '$remaining편 더 있음' : '더 있음';
+      child = Row(
+        key: const ValueKey('sermon-more-indicator'),
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (busy) ...[
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Text(
+            busy ? '$label · 불러오는 중…' : label,
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.secondary),
+          ),
+        ],
+      );
+    } else if (busy) {
+      child = const Center(
+        child: SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    } else {
+      child = Text(
+        '총 $total편 모두 확인했어요',
+        key: const ValueKey('sermon-all-loaded'),
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.tertiary),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: child,
     );
   }
 }

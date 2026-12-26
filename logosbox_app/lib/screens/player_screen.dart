@@ -387,7 +387,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           builder: (_) => const SermonBrowserScreen(),
                         ),
                       ),
-                      child: const Text('예배 다시보기 열기'),
+                      child: const Text('설교 다시보기 열기'),
                     ),
                 ],
               ],

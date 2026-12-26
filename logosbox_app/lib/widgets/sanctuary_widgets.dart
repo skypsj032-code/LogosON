@@ -513,7 +513,7 @@ class VideoPosterCard extends StatelessWidget {
     this.onAddToPlaylist,
     this.resume,
     this.compact = false,
-    this.slimActions = false,
+    this.slimActions = true,
   });
 
   final VideoItem video;
@@ -778,20 +778,21 @@ class VideoPosterCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                if (onListen != null && slimActions) ...[
+                if (slimActions && (onListen != null || onAddToPlaylist != null)) ...[
                   const SizedBox(height: 8),
                   Row(
                     key: const ValueKey('card-slim-actions'),
                     children: [
-                      _slimIcon(
-                        c,
-                        key: const ValueKey('card-listen-button'),
-                        icon: Icons.headphones_rounded,
-                        tooltip: '듣기 모드',
-                        onPressed: onListen!,
-                      ),
+                      if (onListen != null)
+                        _slimIcon(
+                          c,
+                          key: const ValueKey('card-listen-button'),
+                          icon: Icons.headphones_rounded,
+                          tooltip: '듣기 모드',
+                          onPressed: onListen!,
+                        ),
                       if (onAddToPlaylist != null) ...[
-                        const SizedBox(width: 8),
+                        if (onListen != null) const SizedBox(width: 8),
                         _slimIcon(
                           c,
                           key: const ValueKey('card-playlist-button'),
@@ -810,7 +811,7 @@ class VideoPosterCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                ] else if (onListen != null) ...[
+                ] else if (!slimActions && onListen != null) ...[
                   // 5.26.182: tap card = play; bottom row is 듣기 모드 + 저장.
                   const SizedBox(height: 10),
                   Row(
