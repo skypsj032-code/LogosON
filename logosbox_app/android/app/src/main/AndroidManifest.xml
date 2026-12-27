@@ -292,6 +292,42 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- 5.26.213: 빠른 이어듣기/재생 home widget. -->
+        <receiver android:name=".QuickPlayWidgetProvider213"
+            android:exported="false"
+            android:label="로고스온 빠른 이어듣기">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.church.logosbox.logosbox_app.WIDGET213_TOGGLE" />
+                <action android:name="com.church.logosbox.logosbox_app.WIDGET213_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_play_213_info" />
+        </receiver>
+        <!-- 5.26.213: 오늘·다음 예배 안내 home widget. -->
+        <receiver android:name=".WorshipScheduleWidgetProvider213"
+            android:exported="false"
+            android:label="로고스온 오늘·다음 예배">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.church.logosbox.logosbox_app.WIDGET213_SCHEDULE_REFRESH" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_worship_schedule_213_info" />
+        </receiver>
+        <!-- 5.26.213: 예배 10분 전 알림 (re-armed after reboot / time change). -->
+        <receiver android:name=".WorshipReminderReceiver213" android:exported="false">
+            <intent-filter>
+                <action android:name="com.church.logosbox.logosbox_app.WORSHIP_REMINDER_213" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
     <queries>
         <!-- 5.26.208: lets the app see the built-in speech recognition service on Android 11+. -->

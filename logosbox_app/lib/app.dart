@@ -245,6 +245,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       unawaited(manageLiveAlarm(context));
     } else if (screen == 'player') {
       _openPlayerRoute();
+    } else if (screen == 'widgetResume' || screen == 'widgetToggle') {
+      // 5.26.213: 빠른 이어듣기 widget.
+      unawaited(_openWidgetResume213(toggle: screen == 'widgetToggle'));
     } else if (screen == 'playlistImport') {
       // 5.26.210: shared playlist deep link -> preview + import.
       final link = route['link']?.toString() ?? '';
@@ -275,6 +278,32 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       nav.push<void>(route);
     });
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// 5.26.213: widget tap -> current player if a session exists, otherwise the
+  /// latest resume record is opened (resumed at its saved position). The toggle
+  /// variant (app was not running) starts playback of that item.
+  Future<void> _openWidgetResume213({required bool toggle}) async {
+    final state = AppStateScope.of(context);
+    final playback = state.playback;
+    if (playback.hasSession) {
+      if (toggle && !playback.isPlaying) await playback.togglePlayPause();
+      if (!mounted) return;
+      _openPlayerRoute();
+      return;
+    }
+    final recent = state.sortedResumeList;
+    if (recent.isEmpty) {
+      setState(() => _tab = 0); CurrentScreenTracker.setTab(0);
+      return;
+    }
+    final record = recent.first;
+    await openPlaybackScreen(
+      context,
+      record.toVideoItem(),
+      audioOnly: record.audioOnly,
+      startAtMs: record.positionMs > 0 ? record.positionMs : null,
+    );
   }
 
   /// 5.26.195: open deep-linked sub-screens inside the active tab's navigator.

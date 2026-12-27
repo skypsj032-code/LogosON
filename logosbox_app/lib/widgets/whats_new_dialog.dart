@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.211';
+const String kCurrentReleaseVersion = '5.26.213';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.213': [
+    '휴대폰 홈 화면에 ’로고스온 빠른 이어듣기’ 위젯을 추가하면 최근 재생한 설교·찬양을 바로 이어서 듣고, 위젯에서 재생·일시정지를 누를 수 있어요.',
+    '홈 화면의 ’로고스온 오늘·다음 예배’ 위젯에서 오늘이나 다음 예배 이름·시간과 남은 시간을 보고, 누르면 라이브 화면이 열려요.',
+    '더보기 → 설정 → 알림의 ’예배 10분 전 알림’에서 주일예배 · 수요예배 · 금요철야/기도회 · 새벽예배마다 알림을 따로 켜고 끌 수 있어요.',
+  ],
   '5.26.211': [
     'Android Auto가 연결된 차량 화면에서 최근 재생 · 내 재생목록 · 저장한 파일을 골라 소리로 들을 수 있어요.',
     '플레이어 더보기의 ’TV로 보기(화면 전송)’를 누르면 기기의 화면 전송·스마트 뷰 설정이 열려 TV로 볼 수 있어요.',

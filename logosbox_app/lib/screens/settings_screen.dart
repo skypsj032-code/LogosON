@@ -9,6 +9,7 @@ import '../data/models.dart';
 import 'dart:async';
 
 import '../services/app_state.dart';
+import '../services/worship_reminder_213.dart';
 import '../services/audio_preferences_209.dart';
 import '../services/church_update_alerts.dart';
 import '../theme/logos_tokens.dart';
@@ -436,6 +437,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 onTap: _restoreData,
                               ),
                             ],
+                          ),
+                          const SizedBox(height: 12),
+                          // 5.26.213: 예배 10분 전 알림 (주일 · 수요 · 금요철야/기도회 · 새벽) 한 줄 타일 → 바텀시트.
+                          // Placed below 백업 · 복원 so existing settings rows keep their position.
+                          SanctuaryCard(
+                            child: WorshipReminderSettingsCard213(
+                              requestPermission: state.nativeBridge.requestNotificationPermission,
+                            ),
                           ),
                           const SanctuarySectionHeader(title: '진단 · 기본 설정', compact: true),
                           SanctuaryCard(

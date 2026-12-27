@@ -27,35 +27,35 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('5.26.211 version and update.json', () {
-    test('release is 5.26.211 (11069); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.211');
+    test('release is 5.26.213 (11070); wear unchanged', () {
+      expect(kCurrentReleaseVersion, '5.26.213');
       final notes = kWhatsNewNotes['5.26.211']!.join(' ');
       expect(notes, contains('Android Auto'));
       expect(notes, contains('TV로 보기(화면 전송)'));
       expect(notes, contains('타임스탬프 메모'));
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.211+11069'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.213+11070'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11069'));
-      expect(props, contains('versionName=5.26.211'));
+      expect(props, contains('versionCode=11070'));
+      expect(props, contains('versionName=5.26.213'));
       expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.210'), ['5.26.211']);
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.213']);
     });
 
-    test('update.json publishes QA-verified 5.26.210', () {
+    test('update.json publishes QA-verified 5.26.211', () {
       final raw = File('../docs/update.json').readAsStringSync();
       final m = UpdateManifest.parse(raw)!;
-      expect(m.versionName, '5.26.210');
-      expect(m.versionCode, 11068);
-      expect(m.driveFileId, '1aW8t78tWyzCQ_KnsrhQKY6SmBFXMIcGx');
-      expect(m.sha256, '450d1570ffb357d4a6db5313962c95c27da41cdc0e1350ae78fb0a97c14fde79');
+      expect(m.versionName, '5.26.211');
+      expect(m.versionCode, 11069);
+      expect(m.driveFileId, '12ryqauD_mWGkKi32o3ZY4DTvFHbZ1JIm');
+      expect(m.sha256, '6745bea1697d595592415dea5dd525c0819a7ef2167e22d6fbd55bb971c95deb');
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       expect(
         decoded['downloadUrl'],
-        'https://drive.google.com/uc?export=download&id=1aW8t78tWyzCQ_KnsrhQKY6SmBFXMIcGx',
+        'https://drive.google.com/uc?export=download&id=12ryqauD_mWGkKi32o3ZY4DTvFHbZ1JIm',
       );
       final changelog = decoded['changelog'] as List;
-      expect((changelog.first as Map)['version'], '5.26.210');
-      expect((changelog[1] as Map)['version'], '5.26.209');
+      expect((changelog.first as Map)['version'], '5.26.211');
+      expect((changelog[1] as Map)['version'], '5.26.210');
     });
   });
 

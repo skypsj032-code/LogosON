@@ -66,6 +66,9 @@ class MainActivity : FlutterActivity() {
             "library" -> { tab = "library"; screen = "" }
             "more" -> { tab = "more"; screen = "" }
             "player" -> { tab = ""; screen = "player" }
+            // 5.26.213: quick-play widget -> continue listening / player screen.
+            "widget_resume" -> { tab = ""; screen = "widgetResume" }
+            "widget_toggle" -> { tab = ""; screen = "widgetToggle" }
             "schedule", "schedules" -> { tab = "library"; screen = "schedules" }
             "notebook" -> { tab = "more"; screen = "notebook" }
         }
@@ -527,6 +530,9 @@ class MainActivity : FlutterActivity() {
         // 5.26.211: Android Auto browse/play bridge and TV cast settings.
         autoChannel211 = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AutoBridge211.CHANNEL)
             .also { AutoBridge211.attach(it) }
+        // 5.26.213: 예배 10분 전 알림 settings.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WorshipReminderScheduler213.CHANNEL)
+            .setMethodCallHandler { call, result -> WorshipReminderScheduler213.handle(applicationContext, call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CastBridge211.CHANNEL)
             .setMethodCallHandler { call, result -> CastBridge211.handle(this, call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AudioEffects209.CHANNEL)

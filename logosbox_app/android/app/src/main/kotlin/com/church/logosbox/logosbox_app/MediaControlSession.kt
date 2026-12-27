@@ -45,7 +45,10 @@ internal class MediaControlSession(
         }
     }
 
+    private val widgetToggle213: () -> Boolean = { toggleFromWidget213() }
+
     init {
+        WidgetPlayback213.register(widgetToggle213)
         runCatching {
             val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
             if (Build.VERSION.SDK_INT >= 33) {
@@ -157,6 +160,8 @@ internal class MediaControlSession(
             )
             // 5.26.211: mirror playback state to the Android Auto session when connected.
             AutoBridge211.publish(title, playing, live, clampedPos, dur, rate)
+            // 5.26.213: keep the 빠른 이어듣기 home widget in sync with playback.
+            QuickPlayState213.publish(context, title, playing, live, clampedPos, dur)
             if (Build.VERSION.SDK_INT >= 26) {
                 // Only (re)post the foreground notice when it is not showing yet or its
                 // content changed. Re-issuing startForegroundService on every position tick
@@ -205,14 +210,24 @@ internal class MediaControlSession(
             runCatching { LivePlaybackNotice.hide(context, old?.sessionToken) }
         }
         AutoBridge211.publishStopped()
+        // 5.26.213: playback ended -> widget falls back to the latest resume record.
+        QuickPlayState213.clear(context)
         runCatching {
             old?.isActive = false
             old?.release()
         }
     }
 
+    /** 5.26.213: widget play/pause button. True when a session handled it. */
+    private fun toggleFromWidget213(): Boolean {
+        if (currentOwner.isEmpty() || session == null) return false
+        dispatch(if (isPlaying) "pause" else "play", null)
+        return true
+    }
+
     fun dispose() {
-        if (noisyRegistered) {
+        WidgetPlayback213.unregister(widgetToggle213)
+         if (noisyRegistered) {
             noisyRegistered = false
             runCatching { context.unregisterReceiver(noisyReceiver) }
         }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 5.26.213: home widget colors (light). -->
+<resources>
+    <color name="widget213_surface">#F5F0E9</color>
+    <color name="widget213_divider">#CFC6B8</color>
+    <color name="widget213_text">#1C1917</color>
+    <color name="widget213_secondary">#57504A</color>
+    <color name="widget213_accent">#A61B34</color>
+    <color name="widget213_on_accent">#FFFFFF</color>
+    <color name="widget213_track">#E0D8CC</color>
+</resources>

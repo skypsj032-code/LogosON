@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 5.26.213: 오늘·다음 예배 안내 widget (2x2, resizable). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget213_sched_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:padding="14dp"
+    android:background="@drawable/widget213_bg">
+
+    <TextView
+        android:id="@+id/widget213_sched_header"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="다음 예배"
+        android:textSize="12sp"
+        android:textColor="@color/widget213_accent"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:includeFontPadding="false" />
+
+    <TextView
+        android:id="@+id/widget213_sched_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="예배"
+        android:textSize="17sp"
+        android:textColor="@color/widget213_text"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="2"
+        android:ellipsize="end" />
+
+    <TextView
+        android:id="@+id/widget213_sched_time"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text=""
+        android:textSize="14sp"
+        android:textColor="@color/widget213_text"
+        android:maxLines="1" />
+
+    <Chronometer
+        android:id="@+id/widget213_sched_countdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textSize="13sp"
+        android:textColor="@color/widget213_secondary"
+        android:maxLines="1" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="눌러서 라이브 열기"
+        android:textSize="12sp"
+        android:textColor="@color/widget213_secondary"
+        android:maxLines="1" />
+</LinearLayout>

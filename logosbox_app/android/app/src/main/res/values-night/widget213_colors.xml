@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 5.26.213: home widget colors (dark). -->
+<resources>
+    <color name="widget213_surface">#1F1B18</color>
+    <color name="widget213_divider">#3D3631</color>
+    <color name="widget213_text">#F5F0E9</color>
+    <color name="widget213_secondary">#CFC6B8</color>
+    <color name="widget213_accent">#F08A9B</color>
+    <color name="widget213_on_accent">#2A0A10</color>
+    <color name="widget213_track">#3D3631</color>
+</resources>
