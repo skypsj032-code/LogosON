@@ -503,7 +503,7 @@ class InlinePreviewSurface extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      manager.isMuted ? '🔇 소리 꺼짐' : '🔊 소리 켜짐',
+                      manager.isMuted ? '소리 꺼짐' : '소리 켜짐',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

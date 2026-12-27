@@ -1,5 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+abstract final class LogosButton {
+  static const double radius = 14;
+  static const double height = 48;
+  static const double compactHeight = 44;
+  static const double iconSize = 18;
+  static const double gap = 6;
+}
+
 abstract final class LogosGeometry {
   static const double cardRadius = 22;
   static const double buttonRadius = 16;

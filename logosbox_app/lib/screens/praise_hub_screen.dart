@@ -8,6 +8,7 @@ import '../data/ybs_catalog.dart';
 import '../services/app_state.dart';
 import '../services/audio_preferences_209.dart';
 import '../theme/logos_tokens.dart';
+import '../widgets/sanctuary_widgets.dart';
 import 'playback_launcher.dart';
 
 /// 5.26.209: 「찬양」 hub filters. Each filter maps to YBSTV section codes.
@@ -222,14 +223,13 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     return Scaffold(
       backgroundColor: c.canvas,
-      appBar: AppBar(
-        title: const Text('찬양'),
-        backgroundColor: c.canvas,
-        foregroundColor: c.ink,
-      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          SanctuaryHeader(
+            title: '찬양',
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -238,11 +238,11 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
                 for (final f in PraiseFilter.values)
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
+                    child: SanctuaryFilterChip(
                       key: ValueKey('praise-filter-${f.name}'),
-                      label: Text(f.label),
+                      label: f.label,
                       selected: _filter == f,
-                      onSelected: (_) {
+                      onTap: () {
                         if (_filter == f) return;
                         setState(() => _filter = f);
                         unawaited(_load());
@@ -308,12 +308,8 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
                             itemCount: items.length,
                             itemBuilder: (context, i) {
                               final item = items[i];
-                              return ListTile(
-                                minTileHeight: 56,
-                                leading: const Icon(Icons.music_note_rounded),
-                                title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                                subtitle: item.date.isEmpty ? null : Text(item.date),
-                                selected: wide && _paneSelected?.pageUrl == item.pageUrl,
+                              final isSel = wide && _paneSelected?.pageUrl == item.pageUrl;
+                              return InkWell(
                                 onTap: () {
                                   if (wide) {
                                     setState(() => _paneSelected = item);
@@ -321,10 +317,66 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
                                   }
                                   _play(item);
                                 },
-                                trailing: IconButton(
-                                  tooltip: '듣기 모드로 재생',
-                                  icon: const Icon(Icons.headphones_rounded),
-                                  onPressed: () => _play(item, audioOnly: true),
+                                child: Container(
+                                  color: isSel ? c.softRed : Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  child: Row(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: SizedBox(
+                                          width: 84,
+                                          height: 50,
+                                          child: item.thumbnail.isNotEmpty
+                                              ? Image.network(
+                                                  item.thumbnail,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, _, _) => ColoredBox(
+                                                    color: c.surfaceMuted,
+                                                    child: Icon(Icons.music_note_rounded, color: c.accent),
+                                                  ),
+                                                )
+                                              : ColoredBox(
+                                                  color: c.surfaceMuted,
+                                                  child: Icon(Icons.music_note_rounded, color: c.accent),
+                                                ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              item.title,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 14.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: c.ink,
+                                              ),
+                                            ),
+                                            if (item.date.isNotEmpty) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                item.date,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 12, color: c.secondary),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: '듣기 모드로 재생',
+                                        icon: Icon(Icons.headphones_rounded, color: c.secondary),
+                                        onPressed: () => _play(item, audioOnly: true),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               );
                             },

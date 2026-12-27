@@ -300,8 +300,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(old.title), findsOneWidget);
       expect(requests, [1], reason: 'only page 1 is refreshed in the background');
-      expect(find.byKey(const ValueKey('sermon-cache-done')), findsOneWidget);
-      expect(find.textContaining('전체 목록 캐시됨 · 2편'), findsOneWidget);
+      // 5.26.215 (P1-6): cache management moved to 앱 설정 > 고급 · 데이터 관리.
+      expect(find.byKey(const ValueKey('sermon-cache-done')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -321,7 +321,8 @@ void main() {
       expect(snap, isNotNull);
       expect(snap!.complete, isTrue);
       expect(snap.items.length, 2);
-      expect(find.byKey(const ValueKey('sermon-cache-done')), findsOneWidget);
+      // 5.26.215 (P1-6): cache management moved to 앱 설정 > 고급 · 데이터 관리.
+      expect(find.byKey(const ValueKey('sermon-cache-done')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
@@ -387,12 +388,12 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: s));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsOneWidget);
-      expect(find.textContaining('업데이트 안내 · 5.26.214'), findsOneWidget);
+      expect(find.textContaining('업데이트 안내 · 5.26.215'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('whats-new-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.214');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.215');
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -403,7 +404,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.214');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.215');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

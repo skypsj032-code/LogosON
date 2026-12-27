@@ -515,7 +515,7 @@ class _CompactPill extends StatelessWidget {
         color: c.surface,
         elevation: 3,
         shadowColor: Colors.black.withValues(alpha: 0.25),
-        shape: StadiumBorder(side: BorderSide(color: c.cardBorder)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(LogosButton.radius)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onExpand,

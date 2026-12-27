@@ -452,10 +452,8 @@ void main() {
       await h.playback.open(_v1);
       await tester.pumpWidget(_app(h.state, const PlayerScreen()));
       await _settle(tester);
-      expect(
-        find.byKey(const ValueKey('quality-overlay-button')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('quality-panel-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quality-overlay-button')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

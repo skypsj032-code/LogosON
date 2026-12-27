@@ -330,31 +330,20 @@ void main() {
         Navigator.of(tester.element(find.byKey(const ValueKey('save-video')))).pop();
         await _settle(tester);
 
-        // 재생 도구 → 재생목록에 추가 opens playlist sheet.
-        await _revealInBar(tester, find.byKey(const ValueKey('player-more-button')));
-        await tester.tap(find.byKey(const ValueKey('player-more-button')));
-        await _settle(tester);
-        expect(find.text('재생 도구'), findsWidgets);
-        await tester.tap(find.byKey(const ValueKey('player-playlist-button')));
-        await _settle(tester);
-        expect(find.byKey(const ValueKey('player-save-sheet')), findsNothing);
-        expect(find.byKey(const ValueKey('player-playlist-button')), findsNothing);
-        Navigator.of(tester.element(bar)).pop();
-        await _settle(tester);
-
-        // 더보기 opens tools sheet with 배속 · 구간 반복 · 취침 타이머 · 외부 열기.
+        // 5.26.215 (P1-2): 재생 도구 sheet is organized into 3 groups (기록 / 보내기 / 재생 설정).
         final more = find.byKey(const ValueKey('player-more-button'));
         await _revealInBar(tester, more);
         await tester.tap(more);
         await _settle(tester);
-        expect(find.text('배속'), findsOneWidget);
-        expect(find.byKey(const ValueKey('tools-speed-1.5')), findsOneWidget);
-        expect(find.text('반복 시작점 A 지정'), findsOneWidget);
+        expect(find.text('재생 도구'), findsWidgets);
+        expect(find.byKey(const ValueKey('tools-group-record')), findsOneWidget);
+        expect(find.byKey(const ValueKey('tools-group-send')), findsOneWidget);
+        expect(find.byKey(const ValueKey('tools-group-playback')), findsOneWidget);
+        expect(find.textContaining('구간 반복 A/B'), findsOneWidget);
         expect(find.textContaining('취침 타이머'), findsOneWidget);
         expect(find.byKey(const ValueKey('tools-open-external')), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('tools-speed-1.5')));
+        Navigator.of(tester.element(find.byKey(const ValueKey('tools-open-external')))).pop();
         await _settle(tester);
-        expect(h.playback.speed, 1.5);
 
         // 듣기 모드 toggles to 영상 보기 and hides 화질/목록 담기.
         await _revealInBar(tester, mode);

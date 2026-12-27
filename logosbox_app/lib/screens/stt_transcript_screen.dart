@@ -452,46 +452,62 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                             ),
                           ),
                         ] else ...[
-                          // Action bar for copy / export / note-app share
+                          // 5.26.215 (P1-8): Primary 설교 복습 노트 + Secondary 공유 + ⋯ export menu
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               FilledButton.icon(
-                                key: const ValueKey('stt-share-note-btn'),
-                                onPressed: _shareToNoteApp,
-                                icon: const Icon(Icons.share_rounded, size: 18),
-                                label: const Text('노트 앱으로 공유'),
-                              ),
-                              OutlinedButton.icon(
-                                key: const ValueKey('stt-copy-btn'),
-                                onPressed: _copyText,
-                                icon: const Icon(Icons.copy_rounded, size: 18),
-                                label: const Text('복사'),
-                              ),
-                              OutlinedButton.icon(
-                                key: const ValueKey('stt-export-md-btn'),
-                                onPressed: () => _exportFile(markdown: true),
-                                icon: const Icon(Icons.description_rounded, size: 18),
-                                label: const Text('.md 저장'),
-                              ),
-                              OutlinedButton.icon(
-                                key: const ValueKey('stt-export-txt-btn'),
-                                onPressed: () => _exportFile(markdown: false),
-                                icon: const Icon(Icons.text_snippet_rounded, size: 18),
-                                label: const Text('.txt 저장'),
-                              ),
-                              OutlinedButton.icon(
-                                key: const ValueKey('stt-share-file-btn'),
-                                onPressed: () => _shareAsFile(markdown: true),
-                                icon: const Icon(Icons.attach_file_rounded, size: 18),
-                                label: const Text('.md 파일 공유'),
-                              ),
-                              OutlinedButton.icon(
                                 key: const ValueKey('stt-review-note-btn'),
                                 onPressed: _openReviewNote,
                                 icon: const Icon(Icons.menu_book_rounded, size: 18),
                                 label: const Text('설교 복습 노트'),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('stt-share-note-btn'),
+                                onPressed: _shareToNoteApp,
+                                icon: const Icon(Icons.share_rounded, size: 18),
+                                label: const Text('공유'),
+                              ),
+                              PopupMenuButton<String>(
+                                key: const ValueKey('stt-more-export-menu'),
+                                tooltip: '복사 및 파일 저장',
+                                icon: const Icon(Icons.more_horiz_rounded),
+                                onSelected: (v) {
+                                  switch (v) {
+                                    case 'copy':
+                                      _copyText();
+                                    case 'md':
+                                      _exportFile(markdown: true);
+                                    case 'txt':
+                                      _exportFile(markdown: false);
+                                    case 'share_md':
+                                      _shareAsFile(markdown: true);
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    key: ValueKey('stt-copy-btn'),
+                                    value: 'copy',
+                                    child: Text('복사'),
+                                  ),
+                                  PopupMenuItem(
+                                    key: ValueKey('stt-export-md-btn'),
+                                    value: 'md',
+                                    child: Text('.md 저장'),
+                                  ),
+                                  PopupMenuItem(
+                                    key: ValueKey('stt-export-txt-btn'),
+                                    value: 'txt',
+                                    child: Text('.txt 저장'),
+                                  ),
+                                  PopupMenuItem(
+                                    key: ValueKey('stt-share-file-btn'),
+                                    value: 'share_md',
+                                    child: Text('.md 파일 공유'),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

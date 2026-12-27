@@ -245,20 +245,20 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
           child: Row(
             children: [
               Expanded(
-                child: ChoiceChip(
+                child: SanctuaryFilterChip(
                   key: const ValueKey('bible-tab-old'),
-                  label: const Center(child: Text('구약 39권')),
+                  label: '구약 39권',
                   selected: _oldTestament,
-                  onSelected: (_) => setState(() => _oldTestament = true),
+                  onTap: () => setState(() => _oldTestament = true),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: ChoiceChip(
+                child: SanctuaryFilterChip(
                   key: const ValueKey('bible-tab-new'),
-                  label: const Center(child: Text('신약 27권')),
+                  label: '신약 27권',
                   selected: !_oldTestament,
-                  onSelected: (_) => setState(() => _oldTestament = false),
+                  onTap: () => setState(() => _oldTestament = false),
                 ),
               ),
             ],
@@ -270,9 +270,9 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
               : GridView.builder(
                   key: const ValueKey('bible-book-grid'),
                   padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 150,
-                    mainAxisExtent: 60,
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 156,
+                    mainAxisExtent: (60 * (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.65)).ceilToDouble(),
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 8,
                   ),

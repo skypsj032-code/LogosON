@@ -616,6 +616,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // 5.26.215 (P0-5): MoreScreen groups STT under 설교 받아쓰기 · 요약 hub.
+      expect(find.byKey(const ValueKey('more-sermon-stt-hub')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('more-sermon-stt-hub')));
+      await tester.pumpAndSettle();
       expect(find.text('음성 받아쓰기 · 설교 요약'), findsOneWidget);
     });
 
@@ -743,12 +747,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls.any((c) => c.method == 'shareText'), isTrue);
 
+      await tester.tap(find.byKey(const ValueKey('stt-more-export-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('stt-export-md-btn')));
       await tester.pumpAndSettle();
       final mdCall = calls.firstWhere((c) => c.method == 'saveTextFile');
       expect(mdCall.arguments['mimeType'], 'text/markdown');
       expect(mdCall.arguments['name'], '금요철야 예배.md');
 
+      await tester.tap(find.byKey(const ValueKey('stt-more-export-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('stt-share-file-btn')));
       await tester.pumpAndSettle();
       expect(calls.any((c) => c.method == 'shareTextFile'), isTrue);

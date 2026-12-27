@@ -383,16 +383,21 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
       _worshipGroups.length - 1,
     )];
     return [
-      SizedBox(
-        height: 48,
-        child: ListView.separated(
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          itemCount: _worshipGroups.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (_, idx) => SanctuaryFilterChip(
-            label: _worshipGroups[idx].title,
-            selected: idx == _selectedWorshipGroup,
-            onTap: () => setState(() => _selectedWorshipGroup = idx),
+          child: Row(
+            children: [
+              for (var idx = 0; idx < _worshipGroups.length; idx++) ...[
+                if (idx > 0) const SizedBox(width: 8),
+                SanctuaryFilterChip(
+                  label: _worshipGroups[idx].title,
+                  selected: idx == _selectedWorshipGroup,
+                  onTap: () => setState(() => _selectedWorshipGroup = idx),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -497,17 +502,22 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
       (NewsTopic.birth, '출산'),
       (NewsTopic.other, '기타'),
     ];
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        key: const ValueKey('news-topic-filter'),
+    return ConstrainedBox(
+      key: const ValueKey('news-topic-filter'),
+      constraints: const BoxConstraints(minHeight: 44),
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        itemCount: options.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (_, idx) => SanctuaryFilterChip(
-          label: options[idx].$2,
-          selected: _newsTopicFilter == options[idx].$1,
-          onTap: () => setState(() => _newsTopicFilter = options[idx].$1),
+        child: Row(
+          children: [
+            for (var idx = 0; idx < options.length; idx++) ...[
+              if (idx > 0) const SizedBox(width: 8),
+              SanctuaryFilterChip(
+                label: options[idx].$2,
+                selected: _newsTopicFilter == options[idx].$1,
+                onTap: () => setState(() => _newsTopicFilter = options[idx].$1),
+              ),
+            ],
+          ],
         ),
       ),
     );

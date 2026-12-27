@@ -412,10 +412,14 @@ void main() {
 
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('더보기')));
       await _settle(tester);
-      final moreRow = find.text('성경대학');
-      await tester.scrollUntilVisible(moreRow.first, 200, scrollable: find.byType(Scrollable).last);
-      expect(find.text('성경 공부 · 강좌'), findsOneWidget);
-      await tester.tap(moreRow.first);
+      await tester.tap(find.byKey(const ValueKey('more-video-categories')));
+      await _settle(tester);
+      final moreRow = find.descendant(
+        of: find.byKey(const ValueKey('more-video-categories-sheet')),
+        matching: find.text('성경대학'),
+      );
+      expect(moreRow, findsOneWidget);
+      await tester.tap(moreRow);
       await _settle(tester);
       expect(find.byType(BibleCollegeScreen), findsOneWidget);
       _expectTabsVisible();

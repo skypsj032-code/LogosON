@@ -283,11 +283,11 @@ class _ApiKeyWizardScreenState extends State<ApiKeyWizardScreen> with WidgetsBin
                                 spacing: 8,
                                 children: [
                                   for (final p in [SttProviderId.gemini, SttProviderId.groq, SttProviderId.openai])
-                                    ChoiceChip(
+                                    SanctuaryFilterChip(
                                       key: ValueKey('wizard-provider-${p.wireId}'),
-                                      label: Text(SttProviderPresets.byId(p).shortName),
+                                      label: SttProviderPresets.byId(p).shortName,
                                       selected: _provider == p,
-                                      onSelected: (_) => setState(() {
+                                      onTap: () => setState(() {
                                         _provider = p;
                                         _testResult = null;
                                       }),

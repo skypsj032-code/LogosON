@@ -358,6 +358,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('교회 안내'), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('more-video-categories')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('영상 검색'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '은혜');

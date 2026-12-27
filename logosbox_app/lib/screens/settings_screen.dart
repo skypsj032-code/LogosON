@@ -12,6 +12,10 @@ import '../services/app_state.dart';
 import '../services/worship_reminder_213.dart';
 import '../services/drive_sync_settings_214.dart';
 import '../services/audio_preferences_209.dart';
+import '../services/catalog_cache_service.dart';
+import '../services/easy_mode.dart';
+import '../services/network_guard.dart';
+import '../widgets/confirm_dialog.dart';
 import '../services/church_update_alerts.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -27,6 +31,9 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String _iconStyle = 'record';
+  bool _showAdvanced = false;
+  bool _warnCellular = false;
+  CatalogCacheStats? _cacheStats;
 
   @override
   void initState() {
@@ -38,6 +45,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppStateScope.of(context);
     await state.refreshPlaybackSettings();
     final icon = await state.nativeBridge.getLauncherIcon();
+    final warn = await NetworkGuard.instance.warnOnCellular();
+    final cacheStats = await SermonArchiveDiskCache.stats();
+    if (mounted) {
+      setState(() {
+        _warnCellular = warn;
+        _cacheStats = cacheStats;
+      });
+    }
     if (mounted) setState(() => _iconStyle = icon);
   }
 
@@ -170,7 +185,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SanctuarySectionHeader(title: '화면', compact: true),
+                        const SanctuarySectionHeader(
+                          key: ValueKey('settings-section-display'),
+                          title: '화면 · 홈',
+                          compact: true,
+                        ),
                         SanctuaryCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,7 +206,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 selected: state.themeMode,
                                 onChanged: state.setThemeMode,
                               ),
-                              // 5.26.209: 검정 OLED 예배 모드
                               AnimatedBuilder(
                                 animation: AudioPreferences209.instance,
                                 builder: (context, _) => SwitchListTile(
@@ -199,8 +217,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onChanged: (v) => AudioPreferences209.instance.setOledWorship(v),
                                 ),
                               ),
+                              ValueListenableBuilder<bool>(
+                                valueListenable: EasyModeSettings.enabled,
+                                builder: (context, easyOn, _) => SwitchListTile.adaptive(
+                                  key: const ValueKey('settings-easy-mode'),
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('쉬운 화면 모드'),
+                                  subtitle: const Text('글자와 버튼을 크고 간결하게 보여 드려요'),
+                                  value: easyOn,
+                                  onChanged: (v) => unawaited(EasyModeSettings.set(v)),
+                                ),
+                              ),
+                              SwitchListTile.adaptive(
+                                key: const ValueKey('settings-warn-cellular'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('모바일 데이터 사용 전 확인'),
+                                subtitle: const Text('Wi-Fi가 아닐 때 재생·저장 전에 한 번 물어봐요'),
+                                value: _warnCellular,
+                                onChanged: (v) async {
+                                  setState(() => _warnCellular = v);
+                                  await NetworkGuard.instance.setWarnOnCellular(v);
+                                },
+                              ),
                               if (isAndroid) ...[
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 10),
                                 Text(
                                   '플레이어 기본 화면 방향',
                                   style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: c.ink),
@@ -216,7 +256,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onChanged: (v) => state.updatePlaybackSetting('orientation', v),
                                 ),
                               ],
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 8),
                               SwitchListTile.adaptive(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('영상 색으로 배경 바꾸기'),
@@ -227,7 +267,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         SanctuaryMenuGroup(
                           children: [
                             SanctuaryMenuRow(
@@ -238,9 +278,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         ),
                         if (isAndroid) ...[
-                          const SanctuarySectionHeader(title: '재생 · 작은 화면', compact: true),
+                          const SizedBox(height: 10),
                           SanctuaryCard(
                             child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '앱 아이콘',
+                                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: c.ink),
+                                ),
+                                const SizedBox(height: 8),
+                                SanctuarySegmentBar<String>(
+                                  options: const [
+                                    SanctuarySegmentOption(value: 'record', label: '녹화 표시 (기본)'),
+                                    SanctuarySegmentOption(value: 'original', label: '원본 스타일'),
+                                  ],
+                                  selected: _iconStyle,
+                                  onChanged: (next) async {
+                                    final ok = await state.nativeBridge.setLauncherIcon(next);
+                                    if (ok && mounted) {
+                                      setState(() => _iconStyle = next);
+                                      _toast('홈 화면 앱 아이콘을 변경했어요.');
+                                    } else {
+                                      _toast('아이콘을 변경하지 못했어요.');
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          // 알림 (기존 알림 + 예배 10분 전 알림 제자리 배치)
+                          const SanctuarySectionHeader(
+                            key: ValueKey('settings-section-notifications'),
+                            title: '알림',
+                            compact: true,
+                          ),
+                          _NotificationSettingsCard(state: state),
+                          const SizedBox(height: 10),
+                          SanctuaryCard(
+                            child: WorshipReminderSettingsCard213(
+                              requestPermission: state.nativeBridge.requestNotificationPermission,
+                            ),
+                          ),
+                          // 재생 (재생 · 작은 화면 + 라이브)
+                          const SanctuarySectionHeader(
+                            key: ValueKey('settings-section-playback'),
+                            title: '재생',
+                            compact: true,
+                          ),
+                          SanctuaryCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
@@ -274,14 +362,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   value: s.showControls,
                                   onChanged: (v) => state.updatePlaybackSetting('show_controls', v),
                                 ),
-                              ],
-                            ),
-                          ),
-                          const SanctuarySectionHeader(title: '라이브', compact: true),
-                          SanctuaryCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
+                                Divider(height: 16, color: c.separator),
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
                                   title: const Text('방송 대기 시 자동 확인'),
@@ -330,7 +411,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ],
                             ),
                           ),
-                          const SanctuarySectionHeader(title: '녹화 · 녹음 · 다운로드', compact: true),
+                          // 녹화 · 저장
+                          const SanctuarySectionHeader(
+                            key: ValueKey('settings-section-recording'),
+                            title: '녹화 · 저장',
+                            compact: true,
+                          ),
                           SanctuaryCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -398,29 +484,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ],
                             ),
                           ),
-                          const SanctuarySectionHeader(title: '알림', compact: true),
-                          _NotificationSettingsCard(state: state),
-                          const SizedBox(height: 12),
-                          const SanctuarySectionHeader(title: '앱 아이콘', compact: true),
-                          SanctuaryCard(
-                            child: SanctuarySegmentBar<String>(
-                              options: const [
-                                SanctuarySegmentOption(value: 'record', label: '녹화 표시 (기본)'),
-                                SanctuarySegmentOption(value: 'original', label: '원본 스타일'),
-                              ],
-                              selected: _iconStyle,
-                              onChanged: (next) async {
-                                final ok = await state.nativeBridge.setLauncherIcon(next);
-                                if (ok && mounted) {
-                                  setState(() => _iconStyle = next);
-                                  _toast('홈 화면 앱 아이콘을 변경했어요.');
-                                } else {
-                                  _toast('아이콘을 변경하지 못했어요.');
-                                }
-                              },
-                            ),
+                          // 백업 · 복원 (파일 백업/복원 + Google 드라이브 동기화)
+                          const SanctuarySectionHeader(
+                            key: ValueKey('settings-section-backup'),
+                            title: '백업 · 복원',
+                            compact: true,
                           ),
-                          const SanctuarySectionHeader(title: '백업 · 복원', compact: true),
                           SanctuaryMenuGroup(
                             children: [
                               SanctuaryMenuRow(
@@ -439,87 +508,153 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          // 5.26.213: 예배 10분 전 알림 (주일 · 수요 · 금요철야/기도회 · 새벽) 한 줄 타일 → 바텀시트.
-                          // Placed below 백업 · 복원 so existing settings rows keep their position.
-                          SanctuaryCard(
-                            child: WorshipReminderSettingsCard213(
-                              requestPermission: state.nativeBridge.requestNotificationPermission,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          // 5.26.214: Google 드라이브 동기화 한 줄 타일 → 바텀시트 (예배 10분 전 알림 아래).
-                          const SanctuaryCard(child: DriveSyncSettingsTile214()),
-                          const SanctuarySectionHeader(title: '진단 · 기본 설정', compact: true),
-                          SanctuaryCard(
-                            child: SwitchListTile.adaptive(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('익명 사용 통계 · 검색 순위 참여'),
-                              subtitle: const Text('개인정보 없이 검색 순위 집계와 일일 활성 수에 참여해요'),
-                              value: s.usageStatsSend,
-                              onChanged: (v) => state.updatePlaybackSetting('usage_stats_send', v),
-                            ),
-                          ),
                           const SizedBox(height: 10),
-                          SanctuaryMenuGroup(
+                          const SanctuaryCard(child: DriveSyncSettingsTile214()),
+                        ],
+                        // 고급 · 데이터 관리 (기본 접힘)
+                        const SizedBox(height: 14),
+                        SanctuaryCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               SanctuaryMenuRow(
-                                key: const ValueKey('settings-app-guide'),
-                                icon: Icons.menu_book_rounded,
-                                title: '앱 사용법 다시 보기',
-                                onTap: () => showAppGuide(context, state),
+                                key: const ValueKey('settings-advanced-toggle'),
+                                icon: Icons.tune_rounded,
+                                title: '고급 · 데이터 관리',
+                                subtitle: _showAdvanced
+                                    ? '접기'
+                                    : '캐시 · 기록 정리 · 오류 로그 · 설정 초기화',
+                                trailing: Icon(
+                                  _showAdvanced
+                                      ? Icons.expand_less_rounded
+                                      : Icons.expand_more_rounded,
+                                  color: c.tertiary,
+                                ),
+                                onTap: () => setState(() => _showAdvanced = !_showAdvanced),
                               ),
-                              SanctuaryMenuRow(
-                                icon: Icons.battery_saver_rounded,
-                                title: '기본 설정 안내 다시 보기 (배터리·알림)',
-                                onTap: () => state.nativeBridge.openSetupGuide(),
-                              ),
-                              SanctuaryMenuRow(
-                                icon: Icons.bug_report_outlined,
-                                title: '오류 로그 보내기',
-                                onTap: () async {
-                                  final ok = await state.nativeBridge.shareAppLog();
-                                  if (!ok) _toast('오류 로그를 공유하지 못했어요.');
-                                },
-                              ),
-                              SanctuaryMenuRow(
-                                icon: Icons.cleaning_services_outlined,
-                                title: '오류 로그 지우기',
-                                onTap: () async {
-                                  final ok = await state.nativeBridge.clearAppLog();
-                                  _toast(ok ? '오류 로그를 지웠어요.' : '오류 로그를 지우지 못했어요.');
-                                },
-                              ),
-                              SanctuaryMenuRow(
-                                icon: Icons.restart_alt_rounded,
-                                title: '모든 설정 초기화',
-                                onTap: () async {
-                                  final ok = await showDialog<bool>(
-                                    context: context,
-                                    builder: (d) => AlertDialog(
-                                      title: const Text('설정 초기화'),
-                                      content: const Text('앱 설정을 기본값으로 되돌릴까요? 저장한 영상·녹음은 지워지지 않아요.'),
-                                      actions: [
-                                        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
-                                        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('초기화')),
-                                      ],
+                              if (_showAdvanced) ...[
+                                Divider(height: 1, color: c.separator),
+                                if (isAndroid)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                                    child: SwitchListTile.adaptive(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: const Text('익명 사용 통계 · 검색 순위 참여'),
+                                      subtitle: const Text('개인정보 없이 검색 순위 집계와 일일 활성 수에 참여해요'),
+                                      value: s.usageStatsSend,
+                                      onChanged: (v) => state.updatePlaybackSetting('usage_stats_send', v),
                                     ),
-                                  );
-                                  if (ok != true || !mounted) return;
-                                  final resetOk = await state.nativeBridge.resetAppSettings();
-                                  if (resetOk) {
-                                    await state.refreshPlaybackSettings();
-                                    await state.resetHomeLayout();
-                                    await state.setAmbientPlayerBg(false);
-                                    _toast('설정을 기본값으로 되돌렸어요.');
-                                  } else {
-                                    _toast('설정을 초기화하지 못했어요.');
-                                  }
-                                },
-                              ),
+                                  ),
+                                SanctuaryMenuRow(
+                                  key: const ValueKey('settings-catalog-cache'),
+                                  icon: Icons.offline_pin_outlined,
+                                  title: '설교 목록 캐시',
+                                  subtitle: _cacheStats != null && _cacheStats!.count > 0
+                                      ? '${CatalogCacheStats.formatCount(_cacheStats!.count)}편 저장됨 (${_cacheStats!.megabytes} MB) · 탭해서 지우기'
+                                      : '저장된 목록 캐시 없음',
+                                  onTap: () async {
+                                    await SermonArchiveDiskCache.clear();
+                                    final next = await SermonArchiveDiskCache.stats();
+                                    if (mounted) {
+                                      setState(() => _cacheStats = next);
+                                      _toast('설교 목록 캐시를 지웠어요.');
+                                    }
+                                  },
+                                ),
+                                SanctuaryMenuRow(
+                                  icon: Icons.history_toggle_off_rounded,
+                                  title: '최근 검색어 지우기',
+                                  subtitle: '${state.recentSearches.length}개 저장됨',
+                                  onTap: () async {
+                                    final ok = await confirmDelete(
+                                      context,
+                                      title: '최근 검색어를 모두 지울까요?',
+                                      confirmLabel: '지우기',
+                                      confirmKey: const ValueKey('clear-searches-confirm'),
+                                    );
+                                    if (!ok || !mounted) return;
+                                    await state.clearSearches();
+                                    _toast('최근 검색어를 모두 지웠어요.');
+                                  },
+                                ),
+                                SanctuaryMenuRow(
+                                  icon: Icons.delete_sweep_outlined,
+                                  title: '기록 지우기',
+                                  subtitle: '${state.sortedResumeList.length}개 저장됨',
+                                  onTap: () async {
+                                    final ok = await confirmDelete(
+                                      context,
+                                      title: '이어보기 기록을 모두 지울까요?',
+                                      confirmLabel: '지우기',
+                                      confirmKey: const ValueKey('clear-resume-confirm'),
+                                    );
+                                    if (!ok || !mounted) return;
+                                    await state.clearResumeHistory();
+                                    _toast('이어보기 기록을 모두 지웠어요.');
+                                  },
+                                ),
+                                SanctuaryMenuRow(
+                                  key: const ValueKey('settings-app-guide'),
+                                  icon: Icons.menu_book_rounded,
+                                  title: '앱 사용법 다시 보기',
+                                  onTap: () => showAppGuide(context, state),
+                                ),
+                                if (isAndroid) ...[
+                                  SanctuaryMenuRow(
+                                    icon: Icons.battery_saver_rounded,
+                                    title: '기본 설정 안내 다시 보기',
+                                    subtitle: '배터리 · 알림 권한 안내',
+                                    onTap: () => state.nativeBridge.openSetupGuide(),
+                                  ),
+                                  SanctuaryMenuRow(
+                                    icon: Icons.bug_report_outlined,
+                                    title: '오류 로그 보내기',
+                                    onTap: () async {
+                                      final ok = await state.nativeBridge.shareAppLog();
+                                      if (!ok) _toast('오류 로그를 공유하지 못했어요.');
+                                    },
+                                  ),
+                                  SanctuaryMenuRow(
+                                    icon: Icons.cleaning_services_outlined,
+                                    title: '오류 로그 지우기',
+                                    onTap: () async {
+                                      final ok = await state.nativeBridge.clearAppLog();
+                                      _toast(ok ? '오류 로그를 지웠어요.' : '오류 로그를 지우지 못했어요.');
+                                    },
+                                  ),
+                                  SanctuaryMenuRow(
+                                    icon: Icons.restart_alt_rounded,
+                                    title: '모든 설정 초기화',
+                                    onTap: () async {
+                                      final ok = await showDialog<bool>(
+                                        context: context,
+                                        builder: (d) => AlertDialog(
+                                          title: const Text('설정 초기화'),
+                                          content: const Text('앱 설정을 기본값으로 되돌릴까요? 저장한 영상·녹음은 지워지지 않아요.'),
+                                          actions: [
+                                            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('취소')),
+                                            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('초기화')),
+                                          ],
+                                        ),
+                                      );
+                                      if (ok != true || !mounted) return;
+                                      final resetOk = await state.nativeBridge.resetAppSettings();
+                                      if (resetOk) {
+                                        await state.refreshPlaybackSettings();
+                                        await state.resetHomeLayout();
+                                        await state.setAmbientPlayerBg(false);
+                                        _toast('설정을 기본값으로 되돌렸어요.');
+                                      } else {
+                                        _toast('설정을 초기화하지 못했어요.');
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ],
                             ],
                           ),
-                        ],
+                        ),
                       ],
                     ),
                   ),

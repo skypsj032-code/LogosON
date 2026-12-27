@@ -305,14 +305,10 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getDouble('logosbox.playback_speed'), 1.25);
 
-      // 더보기 sheet reflects the same speed.
+      // 5.26.215 (P1-1): speed lives in the header in portrait; more sheet shows 3 groups.
       await _tapBar(tester, 'player-more-button');
-      final tools = tester.widget<Text>(
-        find.descendant(of: find.byKey(const ValueKey('tools-speed-1.25')), matching: find.byType(Text)),
-      );
-      expect(tools.style?.fontWeight, FontWeight.w800);
-      expect(find.byKey(const ValueKey('tools-speed-1.75')), findsOneWidget);
-      Navigator.of(tester.element(find.byKey(const ValueKey('tools-speed-1.25')))).pop();
+      expect(find.byKey(const ValueKey('tools-group-playback')), findsOneWidget);
+      Navigator.of(tester.element(find.byKey(const ValueKey('tools-group-playback')))).pop();
       await _settle(tester);
 
       expect(tester.takeException(), isNull);
@@ -574,11 +570,13 @@ void main() {
 
       final export = find.byKey(const ValueKey('backup-export-row'));
       await tester.scrollUntilVisible(export, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(export);
+      await _settle(tester);
       expect(find.text('백업 · 복원'), findsOneWidget);
       expect(find.text('데이터 백업하기'), findsOneWidget);
       expect(find.text('백업 파일 복원하기'), findsOneWidget);
       final iconY = tester.getTopLeft(find.text('앱 아이콘')).dy;
-      final diagY = tester.getTopLeft(find.text('진단 · 기본 설정')).dy;
+      final diagY = tester.getTopLeft(find.text('고급 · 데이터 관리')).dy;
       expect(tester.getTopLeft(find.text('백업 · 복원')).dy, greaterThan(iconY));
       expect(tester.getTopLeft(find.text('백업 · 복원')).dy, lessThan(diagY));
 

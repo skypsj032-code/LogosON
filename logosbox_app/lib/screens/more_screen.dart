@@ -1,43 +1,32 @@
-import 'capture_history.dart';
-import 'live_alarm.dart';
-import 'notebook_lm_screen.dart';
-import 'playlists_screen.dart';
-import '../services/catalog_cache_service.dart';
-import '../widgets/whats_new_dialog.dart';
-import 'settings_screen.dart';
-import 'api_key_wizard_screen.dart';
-import 'bible_college_quiz_screen.dart';
-import 'stt_settings_screen.dart';
-import 'transcript_search_screen.dart';
 import 'dart:async';
-
-import 'app_update_screen.dart';
-import 'bug_report_screen.dart';
-import 'local_short_stt_sheet.dart';
-import '../services/app_updater.dart';
-import '../services/easy_mode.dart';
-import '../services/network_guard.dart';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../services/tab_scroll_to_top.dart';
-
-import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/app_updater.dart';
 import '../services/church_update_alerts.dart';
-import '../widgets/church_update_badge.dart';
+import '../services/tab_scroll_to_top.dart';
 import '../theme/logos_tokens.dart';
+import '../widgets/church_update_badge.dart';
 import '../widgets/sanctuary_widgets.dart';
-import '../widgets/confirm_dialog.dart';
+import '../widgets/whats_new_dialog.dart';
+import 'app_update_screen.dart';
+import 'bible_college_quiz_screen.dart';
 import 'bible_college_screen.dart';
+import 'bible_sermon_finder_screen.dart';
+import 'bug_report_screen.dart';
 import 'category_browser_screen.dart';
 import 'church_guide_screen.dart';
-import 'home_screen.dart';
+import 'local_short_stt_sheet.dart';
+import 'notebook_lm_screen.dart';
+import 'praise_hub_screen.dart';
 import 'sermon_browser_screen.dart';
-import 'bible_sermon_finder_screen.dart';
+import 'settings_screen.dart';
+import 'stt_settings_screen.dart';
 import 'timestamp_notes_screen.dart';
+import 'transcript_search_screen.dart';
 import 'video_search_screen.dart';
 import 'ybs_browser_screen.dart';
 
@@ -80,6 +69,340 @@ class _MoreScreenState extends State<MoreScreen> {
     Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => page));
   }
 
+  void _showReviewHubSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('more-review-hub-sheet'),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const LogosSheetDragHandle(),
+              const SanctuarySectionHeader(title: '설교 받아쓰기 · 요약', compact: true),
+              SanctuaryMenuGroup(
+                children: [
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-stt-settings'),
+                    icon: Icons.record_voice_over_rounded,
+                    title: '음성 받아쓰기 · 설교 요약',
+                    subtitle: '한국어 받아쓰기 · API 키 설정',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const SttSettingsScreen());
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-local-short-stt'),
+                    icon: Icons.mic_none_rounded,
+                    title: '짧은 기도·메모 받아쓰기',
+                    subtitle: '무료 · 기기 내장 · API 키 없이 1~3분',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      showLocalShortSttSheet(context);
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-notebook-lm'),
+                    icon: Icons.auto_stories_rounded,
+                    title: 'NotebookLM으로 보내기',
+                    subtitle: '설교 원고를 학습 노트로 정리',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const NotebookLmScreen());
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSermonFindSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('more-find-hub-sheet'),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const LogosSheetDragHandle(),
+              const SanctuarySectionHeader(title: '설교 찾기', compact: true),
+              SanctuaryMenuGroup(
+                children: [
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-bible-66'),
+                    icon: Icons.auto_stories_rounded,
+                    title: '성경 66권 설교 찾기',
+                    subtitle: '구약 39권 · 신약 27권에서 책별로 찾기',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const BibleSermonFinderScreen());
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-transcript-search'),
+                    icon: Icons.manage_search_rounded,
+                    title: '설교 원고 통합 검색',
+                    subtitle: '저장된 받아쓰기 · 복습 노트 찾기',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const TranscriptSearchScreen());
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-timestamp-notes'),
+                    icon: Icons.add_location_alt_outlined,
+                    title: '타임스탬프 메모',
+                    subtitle: '재생 시점에 남긴 메모 모아 보기',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const TimestampNotesScreen());
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showVideoCategoriesSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('more-video-categories-sheet'),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const LogosSheetDragHandle(),
+              const SanctuarySectionHeader(title: '전체 영상 분류', compact: true),
+              SanctuaryMenuGroup(
+                children: [
+                  SanctuaryMenuRow(
+                    icon: Icons.search_rounded,
+                    title: '영상 검색',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const VideoSearchScreen());
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    icon: Icons.play_circle_outline_rounded,
+                    title: '설교 다시보기',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const SermonBrowserScreen());
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    icon: Icons.menu_book_rounded,
+                    title: '성경대학',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const BibleCollegeScreen());
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    icon: Icons.music_note_rounded,
+                    title: '찬양',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const PraiseHubScreen());
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    icon: Icons.headphones_rounded,
+                    title: '기도음악',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(
+                        context,
+                        const CategoryBrowserScreen(
+                          title: '기도음악',
+                          categoryKey: 'P000',
+                        ),
+                      );
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    icon: Icons.replay_rounded,
+                    title: '다시보기',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(
+                        context,
+                        const CategoryBrowserScreen(
+                          title: '다시보기',
+                          categoryKey: 'R000',
+                          isReplay: true,
+                        ),
+                      );
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    icon: Icons.video_library_rounded,
+                    title: 'YBSTV 세부 분류',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _push(context, const YbsBrowserScreen());
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAppInfoSheet(BuildContext context, AppState state) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          key: const ValueKey('more-app-info-sheet'),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const LogosSheetDragHandle(),
+              const SanctuarySectionHeader(title: '앱 정보', compact: true),
+              SanctuaryMenuGroup(
+                children: [
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-whats-new'),
+                    icon: Icons.new_releases_outlined,
+                    title: '업데이트 사항 보기',
+                    subtitle: '로고스온 $kCurrentReleaseVersion 변경 내용',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      showWhatsNewDialog(context);
+                    },
+                  ),
+                  SanctuaryMenuRow(
+                    key: const ValueKey('more-update-history'),
+                    icon: Icons.history_edu_outlined,
+                    title: '업데이트 기록',
+                    subtitle: '버전별 달라진 점을 다시 볼 수 있어요',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      showUpdateHistoryDialog(context);
+                    },
+                  ),
+                  const _UpdateCheckRow208(),
+                  SanctuaryMenuRow(
+                    icon: Icons.verified_outlined,
+                    title: '로고스온 통합 앱',
+                    subtitle: state.appVersion.isNotEmpty
+                        ? '버전 ${state.appVersion}'
+                        : '버전 $kCurrentReleaseVersion',
+                  ),
+                  const SanctuaryMenuRow(
+                    key: ValueKey('unofficial-app-notice'),
+                    icon: Icons.info_outline_rounded,
+                    title: '비공식 편의 앱 안내',
+                    subtitle:
+                        '본 앱은 개인이 제작한 비공식 편의 앱이며, 연세중앙교회 공식 앱이 아닙니다.',
+                  ),
+                  SanctuaryMenuRow(
+                    key: const ValueKey('privacy-policy-row'),
+                    icon: Icons.privacy_tip_outlined,
+                    title: '개인정보처리방침',
+                    subtitle: '앱이 다루는 정보와 권한 안내 보기',
+                    onTap: () async {
+                      final uri = Uri.parse(
+                        'https://skypsj032-code.github.io/LogosON/privacy.html',
+                      );
+                      final ok = await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context)
+                          ..clearSnackBars()
+                          ..showSnackBar(
+                            const SnackBar(
+                              content: Text('브라우저에서 개인정보처리방침을 열지 못했어요.'),
+                            ),
+                          );
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _churchTile(
+    BuildContext context,
+    LogosColors c, {
+    required IconData icon,
+    required String title,
+    required ChurchGuideSection section,
+    ChurchUpdateKind? badgeKind,
+  }) {
+    return Material(
+      color: c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LogosButton.radius),
+        side: BorderSide(color: c.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _push(context, ChurchGuideScreen(section: section)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                SanctuaryIconTile(icon: icon, size: 32),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: c.ink,
+                    ),
+                  ),
+                ),
+                if (badgeKind != null) ChurchUpdateMenuTrailing(kind: badgeKind),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
@@ -99,350 +422,150 @@ class _MoreScreenState extends State<MoreScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SanctuarySectionHeader(title: '재생 및 저장', compact: true),
-                      SanctuaryMenuGroup(children: [
-                        if (state.capabilities.sdkInt >= 24) ...[
+                      // Block 1: 교회 안내 (2x2 tiles)
+                      const SanctuarySectionHeader(
+                        key: ValueKey('more-block-church'),
+                        title: '교회 안내',
+                        compact: true,
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _churchTile(
+                              context,
+                              c,
+                              icon: Icons.menu_book_rounded,
+                              title: '교회 주보',
+                              section: ChurchGuideSection.bulletins,
+                              badgeKind: ChurchUpdateKind.bulletin,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _churchTile(
+                              context,
+                              c,
+                              icon: Icons.campaign_rounded,
+                              title: '교우소식',
+                              section: ChurchGuideSection.news,
+                              badgeKind: ChurchUpdateKind.news,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _churchTile(
+                              context,
+                              c,
+                              icon: Icons.schedule_rounded,
+                              title: '예배안내',
+                              section: ChurchGuideSection.worship,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _churchTile(
+                              context,
+                              c,
+                              icon: Icons.article_rounded,
+                              title: '연세뉴스',
+                              section: ChurchGuideSection.newspaper,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Block 2: 설교 복습
+                      const SanctuarySectionHeader(
+                        key: ValueKey('more-block-review'),
+                        title: '설교 복습',
+                        compact: true,
+                      ),
+                      SanctuaryMenuGroup(
+                        children: [
                           SanctuaryMenuRow(
+                            key: const ValueKey('more-sermon-stt-hub'),
+                            icon: Icons.record_voice_over_rounded,
+                            title: '설교 받아쓰기 · 요약',
+                            subtitle: '음성 받아쓰기 · 짧은 메모 · NotebookLM',
+                            onTap: () => _showReviewHubSheet(context),
+                          ),
+                          SanctuaryMenuRow(
+                            key: const ValueKey('more-sermon-find-hub'),
+                            icon: Icons.manage_search_rounded,
+                            title: '설교 찾기',
+                            subtitle: '성경 66권 · 원고 통합 검색 · 타임스탬프 메모',
+                            onTap: () => _showSermonFindSheet(context),
+                          ),
+                          SanctuaryMenuRow(
+                            key: const ValueKey('more-bible-quiz'),
+                            icon: Icons.quiz_rounded,
+                            title: '성경대학 요약 · 복습 퀴즈',
+                            subtitle: '강의 필기로 요약과 5문항 퀴즈',
+                            onTap: () => _push(
+                              context,
+                              const BibleCollegeQuizPickerScreen(),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Block 3: 영상
+                      const SanctuarySectionHeader(
+                        key: ValueKey('more-block-video'),
+                        title: '영상',
+                        compact: true,
+                      ),
+                      SanctuaryMenuGroup(
+                        children: [
+                          SanctuaryMenuRow(
+                            key: const ValueKey('more-video-categories'),
+                            icon: Icons.video_library_rounded,
+                            title: '전체 영상 분류',
+                            subtitle: '설교 다시보기 · 성경대학 · 찬양 · 기도음악 · YBSTV',
+                            onTap: () => _showVideoCategoriesSheet(context),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Block 4: 설정 · 안내
+                      const SanctuarySectionHeader(
+                        key: ValueKey('more-block-settings'),
+                        title: '설정 · 안내',
+                        compact: true,
+                      ),
+                      SanctuaryMenuGroup(
+                        children: [
+                          SanctuaryMenuRow(
+                            key: const ValueKey('more-app-settings'),
                             icon: Icons.settings_rounded,
-                            title: '플레이어·녹음·다운로드 설정',
+                            title: '앱 설정',
+                            subtitle: '화면 테마 · 알림 · 재생 · 녹화 · 백업 및 복원',
                             onTap: () => _push(context, const SettingsScreen()),
                           ),
                           SanctuaryMenuRow(
-                            icon: Icons.history_rounded,
-                            title: '녹음·녹화 기록',
-                            onTap: () => _push(context, const CaptureHistory()),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.alarm_rounded,
-                            title: '녹화·재생 예약 관리',
-                            onTap: () => _push(
-                              context,
-                              ScheduleList(live: state.capabilities.sdkInt >= 29),
-                            ),
-                          ),
-                        ],
-                        SanctuaryMenuRow(
-                          icon: Icons.playlist_play_rounded,
-                          title: '재생목록',
-                          subtitle: '${state.userPlaylists.length}개',
-                          onTap: () => _push(context, const PlaylistsScreen()),
-                        ),
-                        SanctuaryMenuRow(
-                          icon: Icons.record_voice_over_rounded,
-                          title: '음성 받아쓰기 · 설교 요약',
-                          subtitle: '한국어 받아쓰기 · 키 설정',
-                          onTap: () => _push(context, const SttSettingsScreen()),
-                        ),
-                        SanctuaryMenuRow(
-                          icon: Icons.auto_stories_rounded,
-                          title: 'NotebookLM으로 보내기',
-                          onTap: () => _push(context, const NotebookLmScreen()),
-                        ),
-                      ]),
-                      const SizedBox(height: 16),
-                      const SanctuarySectionHeader(title: '교회 안내', compact: true),
-                      SanctuaryMenuGroup(
-                        children: [
-                          SanctuaryMenuRow(
-                            icon: Icons.menu_book_rounded,
-                            title: '교회 주보',
-                            trailing: const ChurchUpdateMenuTrailing(
-                              kind: ChurchUpdateKind.bulletin,
-                            ),
-                            onTap: () => _push(
-                              context,
-                              const ChurchGuideScreen(
-                                section: ChurchGuideSection.bulletins,
-                              ),
-                            ),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.campaign_rounded,
-                            title: '교우소식',
-                            trailing: const ChurchUpdateMenuTrailing(
-                              kind: ChurchUpdateKind.news,
-                            ),
-                            onTap: () => _push(
-                              context,
-                              const ChurchGuideScreen(
-                                section: ChurchGuideSection.news,
-                              ),
-                            ),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.schedule_rounded,
-                            title: '예배안내',
-                            onTap: () => _push(
-                              context,
-                              const ChurchGuideScreen(
-                                section: ChurchGuideSection.worship,
-                              ),
-                            ),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.newspaper_rounded,
-                            title: '연세뉴스',
-                            onTap: () => _push(
-                              context,
-                              const ChurchGuideScreen(
-                                section: ChurchGuideSection.newspaper,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SanctuarySectionHeader(title: '영상', compact: true),
-                      SanctuaryMenuGroup(
-                        children: [
-                          SanctuaryMenuRow(
-                            icon: Icons.search_rounded,
-                            title: '영상 검색',
-                            onTap: () => _push(context, const VideoSearchScreen()),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.play_circle_outline_rounded,
-                            title: '설교 다시보기',
-                            onTap: () => _push(context, const SermonBrowserScreen()),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.menu_book_rounded,
-                            title: '성경대학',
-                            subtitle: '성경 공부 · 강좌',
-                            onTap: () => _push(context, const BibleCollegeScreen()),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.music_note_rounded,
-                            title: '찬양',
-                            onTap: () => _push(
-                              context,
-                              const CategoryBrowserScreen(
-                                title: '찬양',
-                                categoryKey: 'B140',
-                              ),
-                            ),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.headphones_rounded,
-                            title: '기도음악',
-                            onTap: () => _push(
-                              context,
-                              const CategoryBrowserScreen(
-                                title: '기도음악',
-                                categoryKey: 'P000',
-                              ),
-                            ),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.replay_rounded,
-                            title: '다시보기',
-                            onTap: () => _push(
-                              context,
-                              const CategoryBrowserScreen(
-                                title: '다시보기',
-                                categoryKey: 'R000',
-                                isReplay: true,
-                              ),
-                            ),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.video_library_rounded,
-                            title: 'YBSTV 세부 분류',
-                            onTap: () => _push(context, const YbsBrowserScreen()),
-                          ),
-                        ],
-                      ),
-                      const SanctuarySectionHeader(title: '화면 · 설정', compact: true),
-                      SanctuaryCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '화면 테마',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            SanctuarySegmentBar<AppThemePreference>(
-                              options: AppThemePreference.values
-                                  .map(
-                                    (m) => SanctuarySegmentOption(
-                                      value: m,
-                                      label: m.label,
-                                    ),
-                                  )
-                                  .toList(growable: false),
-                              selected: state.themeMode,
-                              onChanged: state.setThemeMode,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SanctuaryMenuGroup(
-                        children: [
-                          SanctuaryMenuRow(
-                            icon: Icons.tune_rounded,
-                            title: '홈 화면 카드 구성',
-                            onTap: () => showHomeLayoutEditor(context),
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.history_toggle_off_rounded,
-                            title: '최근 검색어 지우기',
-                            subtitle: '${state.recentSearches.length}개 저장됨',
-                            onTap: () async {
-                              final ok = await confirmDelete(
-                                context,
-                                title: '최근 검색어를 모두 지울까요?',
-                                confirmLabel: '지우기',
-                                confirmKey: const ValueKey('clear-searches-confirm'),
-                              );
-                              if (!ok || !context.mounted) return;
-                              await state.clearSearches();
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text('최근 검색어를 모두 지웠어요.'),
-                                  ),
-                                );
-                              }
-                            },
-                          ),
-                          SanctuaryMenuRow(
-                            icon: Icons.delete_sweep_outlined,
-                            title: '기록 지우기',
-                            subtitle: '${state.sortedResumeList.length}개 저장됨',
-                            onTap: () async {
-                              final ok = await confirmDelete(
-                                context,
-                                title: '이어보기 기록을 모두 지울까요?',
-                                confirmLabel: '지우기',
-                                confirmKey: const ValueKey('clear-resume-confirm'),
-                              );
-                              if (!ok || !context.mounted) return;
-                              await state.clearResumeHistory();
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text('이어보기 기록을 모두 지웠어요.'),
-                                  ),
-                                );
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      const SanctuarySectionHeader(title: '설교 복습 · AI', compact: true),
-                      SanctuaryMenuGroup(children: [
-                          SanctuaryMenuRow(
-                          key: const ValueKey('more-bible-66'),
-                          icon: Icons.auto_stories_rounded,
-                          title: '성경 66권 설교 찾기',
-                          subtitle: '구약 39권 · 신약 27권에서 책별로 찾기',
-                          onTap: () => _push(context, const BibleSermonFinderScreen()),
-                        ),
-                        SanctuaryMenuRow(
-                          key: const ValueKey('more-timestamp-notes'),
-                          icon: Icons.add_location_alt_outlined,
-                          title: '타임스탬프 메모',
-                          subtitle: '재생 시점에 남긴 메모 모아 보기',
-                          onTap: () => _push(context, const TimestampNotesScreen()),
-                        ),
-                        SanctuaryMenuRow(
-                          key: const ValueKey('more-transcript-search'),
-                          icon: Icons.manage_search_rounded,
-                          title: '설교 원고 통합 검색',
-                          subtitle: '저장된 받아쓰기 · 복습 노트 찾기',
-                          onTap: () => _push(context, const TranscriptSearchScreen()),
-                        ),
-                        SanctuaryMenuRow(
-                          key: const ValueKey('more-bible-quiz'),
-                          icon: Icons.quiz_rounded,
-                          title: '성경대학 요약 · 복습 퀴즈',
-                          subtitle: '강의 필기로 요약과 5문항 퀴즈',
-                          onTap: () => _push(context, const BibleCollegeQuizPickerScreen()),
-                        ),
-                        SanctuaryMenuRow(
-                          key: const ValueKey('more-api-key-wizard'),
-                          icon: Icons.key_rounded,
-                          title: '30초 API 키 연동',
-                          subtitle: '무료 키 받기 · 자동 감지 · 연결 테스트',
-                          onTap: () => _push(context, const ApiKeyWizardScreen()),
-                        ),
-                      ]),
-                      const SanctuarySectionHeader(title: '화면 · 편의', compact: true),
-                      const _ConvenienceSettings208(),
-                      const SizedBox(height: 16),
-                      const SanctuarySectionHeader(title: '앱 정보', compact: true),
-                      SanctuaryMenuGroup(
-                        children: [
-                          SanctuaryMenuRow(
-                          key: const ValueKey('more-whats-new'),
-                          icon: Icons.new_releases_outlined,
-                          title: '업데이트 사항 보기',
-                          subtitle: '로고스온 $kCurrentReleaseVersion 변경 내용',
-                          onTap: () => showWhatsNewDialog(context),
-                        ),
-                          SanctuaryMenuRow(
-                            key: const ValueKey('more-update-history'),
-                            icon: Icons.history_edu_outlined,
-                            title: '업데이트 기록(버전별 달라진 점)',
-                            subtitle: '버전마다 무엇이 달라졌는지 다시 볼 수 있어요',
-                            onTap: () => showUpdateHistoryDialog(context),
-                          ),
-                          const _ArchiveCacheRow(),
-                          const _UpdateCheckRow208(),
-                          SanctuaryMenuRow(
-                            icon: Icons.verified_outlined,
-                            title: '로고스온 통합 앱',
-                            subtitle: state.appVersion.isNotEmpty
-                                ? '버전 ${state.appVersion}'
-                                : '로고스온',
-                          ),
-                          const SanctuaryMenuRow(
-                            key: ValueKey('unofficial-app-notice'),
+                            key: const ValueKey('more-app-info'),
                             icon: Icons.info_outline_rounded,
-                            title: '비공식 편의 앱 안내',
-                            subtitle:
-                                '본 앱은 개인이 제작한 비공식 편의 앱이며, 연세중앙교회 공식 앱이 아닙니다.',
+                            title: '앱 정보',
+                            subtitle: '업데이트 사항 · 버전 $kCurrentReleaseVersion · 개인정보처리방침',
+                            onTap: () => _showAppInfoSheet(context, state),
                           ),
                           SanctuaryMenuRow(
-                            key: const ValueKey('privacy-policy-row'),
-                            icon: Icons.privacy_tip_outlined,
-                            title: '개인정보처리방침',
-                            subtitle: '앱이 다루는 정보와 권한 안내 보기',
-                            onTap: () async {
-                              final uri = Uri.parse(
-                                'https://skypsj032-code.github.io/LogosON/privacy-policy.html',
-                              );
-                              var opened = false;
-                              try {
-                                opened = await launchUrl(
-                                  uri,
-                                  mode: LaunchMode.externalApplication,
-                                );
-                              } on Exception {
-                                opened = false;
-                              }
-                              if (!opened && context.mounted) {
-                                ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text('개인정보처리방침 페이지를 열 수 없어요.'),
-                                  ),
-                                );
-                              }
-                            },
+                            key: const ValueKey('more-bug-report'),
+                            icon: Icons.feedback_outlined,
+                            title: '오류 제보',
+                            subtitle: '흔들어 제보 설정 · 익명 기기 정보만 담겨요',
+                            onTap: () => _push(context, const BugReportScreen()),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 24),
                     ],
                   ),
                 ),
@@ -452,126 +575,6 @@ class _MoreScreenState extends State<MoreScreen> {
         ),
       ],
     );
-  }
-}
-
-/// 5.26.199: 더보기 status for the automatically cached 예배 다시보기 archive.
-class _ArchiveCacheRow extends StatefulWidget {
-  const _ArchiveCacheRow();
-
-  @override
-  State<_ArchiveCacheRow> createState() => _ArchiveCacheRowState();
-}
-
-class _ArchiveCacheRowState extends State<_ArchiveCacheRow> {
-  CatalogCacheStats? _stats;
-
-  @override
-  void initState() {
-    super.initState();
-    SermonArchiveDiskCache.revision.addListener(_load);
-    _load();
-  }
-
-  @override
-  void dispose() {
-    SermonArchiveDiskCache.revision.removeListener(_load);
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final stats = await SermonArchiveDiskCache.stats();
-    if (mounted) setState(() => _stats = stats);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final stats = _stats;
-    final cached = stats != null && stats.count > 0;
-    return SanctuaryMenuRow(
-      key: const ValueKey('more-archive-cache'),
-      icon: Icons.offline_pin_outlined,
-      title: '설교 목록 캐시',
-      subtitle: cached
-          ? '전체 목록 캐시됨 · ${CatalogCacheStats.formatCount(stats.count)}편 (${stats.megabytes} MB)'
-          : '설교 다시보기를 열면 전체 목록을 자동으로 저장해요',
-      onTap: cached
-          ? () async {
-              await SermonArchiveDiskCache.clear();
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context)
-                ..clearSnackBars()
-                ..showSnackBar(const SnackBar(content: Text('저장한 설교 목록 캐시를 지웠어요.')));
-            }
-          : null,
-    );
-  }
-}
-
-
-/// 5.26.208: 쉬운 화면 모드 · 모바일 데이터 안내 · 짧은 받아쓰기 · 오류 제보.
-class _ConvenienceSettings208 extends StatefulWidget {
-  const _ConvenienceSettings208();
-
-  @override
-  State<_ConvenienceSettings208> createState() => _ConvenienceSettings208State();
-}
-
-class _ConvenienceSettings208State extends State<_ConvenienceSettings208> {
-  bool _warnCellular = true;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(NetworkGuard.instance.warnOnCellular().then((v) {
-      if (mounted) setState(() => _warnCellular = v);
-    }));
-  }
-
-  void _push(Widget page) {
-    Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => page));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SanctuaryMenuGroup(children: [
-      ValueListenableBuilder<bool>(
-        valueListenable: EasyModeSettings.enabled,
-        builder: (context, easy, _) => SwitchListTile.adaptive(
-          key: const ValueKey('more-easy-mode'),
-          secondary: const Icon(Icons.accessibility_new_rounded),
-          title: const Text('쉬운 화면 모드'),
-          subtitle: const Text('글자를 크게, 홈은 큰 버튼 4개로 보여 줘요.'),
-          value: easy,
-          onChanged: (v) => unawaited(EasyModeSettings.set(v)),
-        ),
-      ),
-      SwitchListTile.adaptive(
-        key: const ValueKey('more-warn-cellular'),
-        secondary: const Icon(Icons.signal_cellular_alt_rounded),
-        title: const Text('모바일 데이터 사용 전 확인'),
-        subtitle: const Text('Wi-Fi가 아닐 때 재생·저장 전에 한 번 물어봐요.'),
-        value: _warnCellular,
-        onChanged: (v) async {
-          setState(() => _warnCellular = v);
-          await NetworkGuard.instance.setWarnOnCellular(v);
-        },
-      ),
-      SanctuaryMenuRow(
-        key: const ValueKey('more-local-short-stt'),
-        icon: Icons.mic_none_rounded,
-        title: '짧은 기도·메모 받아쓰기 (무료·기기 내장)',
-        subtitle: 'API 키 없이 1~3분 받아쓰기',
-        onTap: () => showLocalShortSttSheet(context),
-      ),
-      SanctuaryMenuRow(
-        key: const ValueKey('more-bug-report'),
-        icon: Icons.feedback_outlined,
-        title: '오류 제보',
-        subtitle: '흔들어 제보 설정 · 익명 기기 정보만 담겨요',
-        onTap: () => _push(const BugReportScreen()),
-      ),
-    ]);
   }
 }
 

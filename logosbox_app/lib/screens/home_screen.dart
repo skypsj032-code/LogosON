@@ -567,7 +567,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       foregroundColor: c.accent,
                       minimumSize: const Size(48, 48),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      shape: const StadiumBorder(),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(LogosButton.radius),
+                      ),
                       textStyle: const TextStyle(
                         fontFamily: 'Pretendard',
                         fontSize: 13,
@@ -973,44 +975,65 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildFeaturedEntries(LogosColors c) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _featuredCard(
-              c,
-              key: const ValueKey('home-featured-sermons'),
-              icon: Icons.play_circle_fill_rounded,
-              title: '설교 다시보기',
-              subtitle: '주일·삼일·금요 설교',
-              onTap: () => _push(const SermonBrowserScreen()),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final twoPlusOne = scale >= 1.3 || constraints.maxWidth <= 300;
+        final sermons = _featuredCard(
+          c,
+          key: const ValueKey('home-featured-sermons'),
+          icon: Icons.play_circle_fill_rounded,
+          title: '설교 다시보기',
+          onTap: () => _push(const SermonBrowserScreen()),
+        );
+        final college = _featuredCard(
+          c,
+          key: const ValueKey('home-featured-bible-college'),
+          icon: Icons.menu_book_rounded,
+          title: '성경대학',
+          onTap: () => _push(const BibleCollegeScreen()),
+        );
+        final praise = _featuredCard(
+          c,
+          key: const ValueKey('home-featured-praise'),
+          icon: Icons.music_note_rounded,
+          title: '찬양',
+          onTap: () => _push(const PraiseHubScreen()),
+        );
+        if (twoPlusOne) {
+          return Column(
+            key: const ValueKey('home-featured-2plus1'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: sermons),
+                    const SizedBox(width: 8),
+                    Expanded(child: college),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              praise,
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          key: const ValueKey('home-featured-3col'),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: sermons),
+              const SizedBox(width: 8),
+              Expanded(child: college),
+              const SizedBox(width: 8),
+              Expanded(child: praise),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _featuredCard(
-              c,
-              key: const ValueKey('home-featured-bible-college'),
-              icon: Icons.menu_book_rounded,
-              title: '성경대학',
-              subtitle: '강좌별 말씀·필기',
-              onTap: () => _push(const BibleCollegeScreen()),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _featuredCard(
-              c,
-              key: const ValueKey('home-featured-praise'),
-              icon: Icons.music_note_rounded,
-              title: '찬양',
-              subtitle: '예배 찬양·찬양대·특송',
-              onTap: () => _push(const PraiseHubScreen()),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -1019,52 +1042,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required Key key,
     required IconData icon,
     required String title,
-    required String subtitle,
     required VoidCallback onTap,
   }) {
     return Material(
       key: key,
       color: c.softRed,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
-        side: BorderSide(color: c.accent.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(LogosButton.radius),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
-          child: Row(
-            children: [
-              Icon(icon, size: 26, color: c.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: c.ink,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.secondary, height: 1.3),
-                    ),
-                  ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 24, color: c.accent),
+                const SizedBox(height: 6),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                    letterSpacing: -0.3,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1085,7 +1098,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Expanded(
             child: Text(
               '설교 제목 · 찬양 · 키워드로 영상 찾기',
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 14.5, color: c.tertiary),
             ),
@@ -1412,18 +1425,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           actionLabel: '전체 보기',
           onAction: () => _push(const SermonBrowserScreen()),
         ),
-        SizedBox(
-          height: 48,
-          child: ListView.separated(
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            itemCount: previewTopics.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (_, idx) => SanctuaryFilterChip(
-              label: previewTopics[idx],
-              selected: false,
-              onTap: () => _push(
-                SermonBrowserScreen(initialTopic: previewTopics[idx]),
-              ),
+            child: Row(
+              children: [
+                for (var idx = 0; idx < previewTopics.length; idx++) ...[
+                  if (idx > 0) const SizedBox(width: 8),
+                  SanctuaryFilterChip(
+                    label: previewTopics[idx],
+                    selected: false,
+                    onTap: () => _push(
+                      SermonBrowserScreen(initialTopic: previewTopics[idx]),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
@@ -1548,11 +1566,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: section.videos.take(4).length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 1.05,
+                    mainAxisExtent: (((constraints.maxWidth - 12) / 2) * 9 / 16)
+                        .clamp(160.0, 320.0),
                   ),
                   itemBuilder: (_, i) {
                     final video = section.videos[i];

@@ -674,7 +674,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             style: FilledButton.styleFrom(
               minimumSize: const Size(48, 48),
               padding: pillPadding,
-              shape: const StadiumBorder(),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(LogosButton.radius),
+              ),
               textStyle: const TextStyle(
                 fontFamily: 'Pretendard',
                 fontSize: 13.5,
@@ -692,7 +694,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
               foregroundColor: active ? c.accent : c.ink,
               minimumSize: const Size(48, 48),
               padding: pillPadding,
-              shape: const StadiumBorder(),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(LogosButton.radius),
+              ),
               elevation: 0,
               textStyle: const TextStyle(
                 fontFamily: 'Pretendard',
@@ -1019,25 +1023,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   for (final sp in _speeds)
                     Builder(builder: (_) {
                       final selected = (sp - current).abs() < 0.05;
-                      return ChoiceChip(
+                      return SanctuaryFilterChip(
                         key: ValueKey('speed-option-$sp'),
+                        label: sp == 1.0 ? '1.0x(기본)' : _speedLabel(sp),
                         selected: selected,
-                        showCheckmark: true,
-                        checkmarkColor: c.accent,
-                        selectedColor: c.accent.withValues(alpha: 0.14),
-                        backgroundColor: c.surfaceMuted,
-                        side: BorderSide.none,
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                        label: Text(
-                          sp == 1.0 ? '1.0x(기본)' : _speedLabel(sp),
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                            color: selected ? c.accent : c.ink,
-                          ),
-                        ),
-                        onSelected: (_) => Navigator.pop(sheet, sp),
+                        onTap: () => Navigator.pop(sheet, sp),
                       );
                     }),
                 ],
@@ -1449,33 +1439,139 @@ class _PlayerScreenState extends State<PlayerScreen> {
       SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.all(18),child: Column(
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Text('재생 도구', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.logos.ink)),
           ),
           if (p.isLive && source != null && state.capabilities.sdkInt >= 29)
             LiveCaptureControl(source:source),
-          if (!p.isLive) ...[
-            const Text('배속'),
-            Wrap(children: [for (final sp in _speeds)
-              TextButton(
-                key: ValueKey('tools-speed-$sp'),
-                onPressed: () { Navigator.pop(sheet); unawaited(HapticFeedback.selectionClick()); unawaited(p.setSpeed(sp)); },
-                child: Text('${sp}x', style: TextStyle(fontWeight: (p.speed - sp).abs() < 0.05 ? FontWeight.w800 : FontWeight.w600)),
-              )]),
-          ],
-          if (!p.isLive && !p.audioOnly && p.currentVideo != null)
+          // Group 1: 기록
+          if (!p.isLive && p.currentVideo != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 2),
+              child: Text('기록', key: const ValueKey('tools-group-record'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.logos.secondary)),
+            ),
+            Builder(builder: (_) {
+              final count = state.bookmarksFor(p.currentVideo!).length;
+              return ListTile(
+                key: const ValueKey('player-bookmark-button'),
+                minTileHeight: 48,
+                leading: Icon(count > 0 ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
+                title: Text(count > 0 ? '북마크 · $count' : '북마크'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  unawaited(_showBookmarkSheet(state, p.currentVideo!));
+                },
+              );
+            }),
             ListTile(
-              key: const ValueKey('player-playlist-button'),
+              key: const ValueKey('tools-timestamp-note'),
               minTileHeight: 48,
-              leading: const Icon(Icons.playlist_add_rounded),
-              title: const Text('재생목록에 추가'),
+              leading: const Icon(Icons.add_location_alt_outlined),
+              title: const Text('타임스탬프 메모'),
+              subtitle: const Text('지금 재생 시점에 메모를 남겨요'),
               onTap: () {
                 Navigator.pop(sheet);
-                unawaited(showAddToPlaylistSheet(context, p.currentVideo!));
+                final v = p.currentVideo!;
+                unawaited(showTimestampNoteSheet(
+                  context,
+                  video: v,
+                  positionMs: () => p.position.inMilliseconds,
+                  audioOnly: p.audioOnly,
+                ));
               },
             ),
+            ListTile(
+              key: const ValueKey('tools-ai-note'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.auto_awesome_rounded),
+              title: const Text('AI 노트'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final v = p.currentVideo!;
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SermonReviewScreen(recordingUri: v.url, recordingTitle: v.title, dateText: v.date),
+                ));
+              },
+            ),
+            ListTile(
+              key: const ValueKey('tools-transcript'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.article_outlined),
+              title: const Text('원고'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final v = p.currentVideo!;
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SttTranscriptScreen(
+                    recordingUri: v.url,
+                    recordingTitle: v.title,
+                    recordedAtSeconds: 0,
+                  ),
+                ));
+              },
+            ),
+            Divider(height: 12, color: context.logos.separator),
+          ],
+          // Group 2: 보내기
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 2),
+            child: Text('보내기', key: const ValueKey('tools-group-send'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.logos.secondary)),
+          ),
+          if (p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-share'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.share_rounded),
+              title: const Text('공유'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final v = p.currentVideo!;
+                final link = v.detailUrl.isNotEmpty ? v.detailUrl : v.url;
+                unawaited(state.nativeBridge.shareText(subject: v.title, text: '${v.title}\n$link'));
+              },
+            ),
+          if (!p.audioOnly && p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-tv-cast-211'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.cast_rounded),
+              title: const Text('TV로 보기(화면 전송)'),
+              subtitle: const Text('스마트 뷰(화면 미러링) 열기 · 영상 링크 공유'),
+              onTap: () {
+                Navigator.pop(sheet);
+                unawaited(_openTvCast211(state, p.currentVideo!));
+              },
+            ),
+          ListTile(
+            key: const ValueKey('tools-open-external'),
+            minTileHeight: 48,
+            leading: const Icon(Icons.open_in_new_rounded),
+            title: const Text('외부 열기'),
+            onTap: () {
+              Navigator.pop(sheet);
+              final v = p.currentVideo;
+              if (v != null) unawaited(_openExternally(v.url));
+            },
+          ),
+          Divider(height: 12, color: context.logos.separator),
+          // Group 3: 재생 설정
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 2),
+            child: Text('재생 설정', key: const ValueKey('tools-group-playback'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.logos.secondary)),
+          ),
+          ListTile(
+            key: const ValueKey('tools-audio-settings'),
+            minTileHeight: 48,
+            leading: const Icon(Icons.graphic_eq_rounded),
+            title: const Text('소리 설정'),
+            subtitle: const Text('소리 안정화 · 크로스페이드 · 보컬 강조'),
+            onTap: () {
+              Navigator.pop(sheet);
+              unawaited(_showAudioSettingsSheet());
+            },
+          ),
           if (!p.isLive && p.duration > Duration.zero)
-            ListTile(leading:const Icon(Icons.repeat), title:Text(p.repeatStart==null?'반복 시작점 A 지정':p.repeatEnd==null?'반복 끝점 B 지정':'구간 반복 해제'),
+            ListTile(leading:const Icon(Icons.repeat), title:Text(p.repeatStart==null?'구간 반복 A/B · 시작점 지정':p.repeatEnd==null?'구간 반복 A/B · 끝점 지정':'구간 반복 해제'),
               onTap: () {Navigator.pop(sheet);_notice(p.markRepeat());}),
           if (_fullscreen && !p.audioOnly)
             ListTile(
@@ -1496,117 +1592,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           if (_zoom > 1)
             ListTile(title: const Text('원래 크기로'), onTap:(){Navigator.pop(sheet);setState(()=>_zoom=1);}),
-          if (!p.isLive && p.currentVideo != null)
-            Builder(builder: (_) {
-              final count = state.bookmarksFor(p.currentVideo!).length;
-              return ListTile(
-                key: const ValueKey('player-bookmark-button'),
-                minTileHeight: 48,
-                leading: Icon(count > 0 ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
-                title: Text(count > 0 ? '북마크 · $count' : '북마크'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  unawaited(_showBookmarkSheet(state, p.currentVideo!));
-                },
-              );
-            }),
-          if (!p.isLive && p.currentVideo != null)
-            ListTile(
-              key: const ValueKey('tools-timestamp-note'),
-              minTileHeight: 48,
-              leading: const Icon(Icons.add_location_alt_outlined),
-              title: const Text('타임스탬프 메모'),
-              subtitle: const Text('지금 재생 시점에 메모를 남겨요'),
-              onTap: () {
+          if (!p.isLive && (_fullscreen || p.audioOnly)) ...[
+            const SizedBox(height: 4),
+            const Text('배속'),
+            Wrap(children: [for (final sp in _speeds)
+              TextButton(
+                key: ValueKey('tools-speed-$sp'),
+                onPressed: () { Navigator.pop(sheet); unawaited(HapticFeedback.selectionClick()); unawaited(p.setSpeed(sp)); },
+                child: Text('${sp}x', style: TextStyle(fontWeight: (p.speed - sp).abs() < 0.05 ? FontWeight.w800 : FontWeight.w600)),
+              )]),
+          ],
+          if (!p.audioOnly && ctrl != null && _fullscreen) ...[
+            const SizedBox(height: 4),
+            const Text('화질 상한 · 방송에서 제공하는 화질에 따라 달라져요'),
+            Wrap(children:[for(final height in [0,360,480,720,1080])
+              TextButton(child:Text(height==0?'자동':'${height}p'),onPressed:() async {
                 Navigator.pop(sheet);
-                final v = p.currentVideo!;
-                unawaited(showTimestampNoteSheet(
-                  context,
-                  video: v,
-                  positionMs: () => p.position.inMilliseconds,
-                  audioOnly: p.audioOnly,
-                ));
-              },
-            ),
-          if (!p.audioOnly && p.currentVideo != null)
-            ListTile(
-              key: const ValueKey('tools-tv-cast-211'),
-              minTileHeight: 48,
-              leading: const Icon(Icons.cast_rounded),
-              title: const Text('TV로 보기(화면 전송)'),
-              subtitle: const Text('스마트 뷰(화면 미러링) 열기 · 영상 링크 공유'),
-              onTap: () {
-                Navigator.pop(sheet);
-                unawaited(_openTvCast211(state, p.currentVideo!));
-              },
-            ),
-          if (p.currentVideo != null)
-            ListTile(
-              key: const ValueKey('tools-share'),
-              minTileHeight: 48,
-              leading: const Icon(Icons.share_rounded),
-              title: const Text('공유'),
-              onTap: () {
-                Navigator.pop(sheet);
-                final v = p.currentVideo!;
-                final link = v.detailUrl.isNotEmpty ? v.detailUrl : v.url;
-                unawaited(state.nativeBridge.shareText(subject: v.title, text: '${v.title}\n$link'));
-              },
-            ),
-          if (!p.isLive && p.currentVideo != null)
-            ListTile(
-              key: const ValueKey('tools-ai-note'),
-              minTileHeight: 48,
-              leading: const Icon(Icons.auto_awesome_rounded),
-              title: const Text('AI 노트'),
-              onTap: () {
-                Navigator.pop(sheet);
-                final v = p.currentVideo!;
-                Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => SermonReviewScreen(recordingUri: v.url, recordingTitle: v.title, dateText: v.date),
-                ));
-              },
-            ),
-          if (!p.isLive && p.currentVideo != null)
-            ListTile(
-              key: const ValueKey('tools-transcript'),
-              minTileHeight: 48,
-              leading: const Icon(Icons.article_outlined),
-              title: const Text('원고'),
-              onTap: () {
-                Navigator.pop(sheet);
-                final v = p.currentVideo!;
-                Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => SttTranscriptScreen(
-                    recordingUri: v.url,
-                    recordingTitle: v.title,
-                    recordedAtSeconds: 0,
-                  ),
-                ));
-              },
-            ),
-          ListTile(
-            key: const ValueKey('tools-audio-settings'),
-            minTileHeight: 48,
-            leading: const Icon(Icons.graphic_eq_rounded),
-            title: const Text('소리 설정'),
-            subtitle: const Text('소리 안정화 · 크로스페이드 · 보컬 강조'),
-            onTap: () {
-              Navigator.pop(sheet);
-              unawaited(_showAudioSettingsSheet());
-            },
-          ),
-          ListTile(
-            key: const ValueKey('tools-open-external'),
-            minTileHeight: 48,
-            leading: const Icon(Icons.open_in_new_rounded),
-            title: const Text('외부 열기'),
-            onTap: () {
-              Navigator.pop(sheet);
-              final v = p.currentVideo;
-              if (v != null) unawaited(_openExternally(v.url));
-            },
-          ),
+                await _applyQuality(height);
+              })]),
+          ],
+          const SizedBox(height: 4),
           const Text('취침 타이머 · 마지막 5초 동안 소리가 작아져요'),
           _SleepDirectInput(
             active: p.sleepAt != null,
@@ -1635,14 +1640,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 _notice('이번 설교가 끝나면 재생을 종료해요.');
               },
             ),
-          if (!p.audioOnly && ctrl != null) ...[
-            const Text('화질 상한 · 방송에서 제공하는 화질에 따라 달라져요'),
-            Wrap(children:[for(final height in [0,360,480,720,1080])
-              TextButton(child:Text(height==0?'자동':'${height}p'),onPressed:() async {
-                Navigator.pop(sheet);
-                await _applyQuality(height);
-              })]),
-          ],
         ]))));
     if(mounted) _resetTimer();
   }
@@ -2035,13 +2032,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               ),
-            // 5.26.191: on live portrait the action bar already shows 화질, so the
-            // overlay pill is kept only in fullscreen (and always on VOD).
+            // 5.26.215 (P1-1): portrait shows 화질 in the player header (1 place);
+            // keep the video overlay pill only in fullscreen where the header is hidden.
             if (_showOverlay &&
                 !_locked &&
                 !playback.audioOnly &&
                 ready &&
-                (_fullscreen || !playback.isLive))
+                _fullscreen)
               Positioned(
                 top: 6,
                 right: _fullscreen ? 120 : 8,
@@ -2214,8 +2211,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       behavior: HitTestBehavior.opaque,
       onVerticalDragUpdate: _onHeaderDragUpdate,
       onVerticalDragEnd: _onHeaderDragEnd,
-      child: SizedBox(
-      height: 52,
+      child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
       child: Row(children: [
         // 5.26.202: the ⌄ close button is removed; swipe down to close.
         const SizedBox(width: 16),

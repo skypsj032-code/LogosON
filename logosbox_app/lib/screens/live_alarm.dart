@@ -87,15 +87,22 @@ Future<void> manageLiveAlarm(BuildContext context, {Map<String, dynamic> saved =
             if (last.isNotEmpty) Text('최근 결과 · $last'),
             const SizedBox(height: 16),
             if (!play) ...[
-            Wrap(spacing: 8, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
               for (final id in ['church', 'cts'])
-                ChoiceChip(label: Text(id == 'church' ? '연세중앙교회' : 'CTS'),
-                  selected: source == id, onSelected: (_) => update(() => source = id)),
+                SanctuaryFilterChip(
+                  label: id == 'church' ? '연세중앙교회' : 'CTS',
+                  selected: source == id,
+                  onTap: () => update(() => source = id),
+                ),
             ]),
-            Wrap(spacing: 8, children: [
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
               for (final mode in ['audio', 'video'])
-                ChoiceChip(label: Text(mode == 'audio' ? '녹음' : '녹화'),
-                  selected: kind == mode, onSelected: (_) => update(() => kind = mode)),
+                SanctuaryFilterChip(
+                  label: mode == 'audio' ? '녹음' : '녹화',
+                  selected: kind == mode,
+                  onTap: () => update(() => kind = mode),
+                ),
             ]),
             const SizedBox(height: 8),
             TextField(

@@ -374,7 +374,6 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _Badge(text: '$number강 / ${_videos.length}강', color: c.accent, bg: c.surfaceMuted),
-                        _Badge(text: '유튜브 공식 플레이어', color: c.tertiary, bg: c.surfaceMuted),
                       ],
                     ),
                     const SizedBox(height: 8),

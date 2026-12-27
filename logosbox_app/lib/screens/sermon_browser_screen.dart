@@ -56,6 +56,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
 
   /// 5.26.204: `시리즈` list sort (`최신순` default / `편수 많은 순`).
   SermonSeriesSort _seriesSort = SermonSeriesSort.latest;
+  // ignore: unused_field
   CatalogCacheStats? _cacheStats;
 
   static const _serviceFilters = [
@@ -421,6 +422,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     setState(() => _cacheStats = stats);
   }
 
+  // ignore: unused_element
   Future<void> _recacheArchive() async {
     final api = AppStateScope.of(context).api;
     _archiveToken++;
@@ -432,6 +434,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     await _loadArchive();
   }
 
+  // ignore: unused_element
   Future<void> _clearArchiveCache() async {
     await SermonArchiveDiskCache.clear();
     if (!mounted) return;
@@ -441,12 +444,11 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
   }
 
   Widget _buildCacheStatus(LogosColors c) {
-    final stats = _cacheStats;
-    final cached = stats != null && stats.complete && stats.count > 0;
+    if (!_archiveLoading) return const SizedBox.shrink();
     final count = CatalogCacheStats.formatCount(_loaded.length);
-    final Widget content;
-    if (_archiveLoading) {
-      content = Row(
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
         key: const ValueKey('sermon-cache-progress'),
         children: [
           const SizedBox(
@@ -457,50 +459,13 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '설교 목록 자동 캐싱 중… $count편 / 약 1~2 MB',
-              style: TextStyle(fontSize: 12.5, color: c.secondary),
+              '설교 목록 자동 캐싱 중… $count편',
+              style: TextStyle(fontSize: 12, color: c.tertiary),
             ),
           ),
         ],
-      );
-    } else if (cached) {
-      content = Row(
-        key: const ValueKey('sermon-cache-done'),
-        children: [
-          Icon(Icons.offline_pin_rounded, size: 16, color: c.accent),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              '전체 목록 캐시됨 · ${CatalogCacheStats.formatCount(stats.count)}편 (${stats.megabytes} MB)',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.secondary),
-            ),
-          ),
-          IconButton(
-            key: const ValueKey('sermon-cache-refresh'),
-            tooltip: '전체 목록 새로 받기',
-            onPressed: _recacheArchive,
-            icon: Icon(Icons.refresh_rounded, size: 18, color: c.tertiary),
-          ),
-          IconButton(
-            key: const ValueKey('sermon-cache-clear'),
-            tooltip: '캐시 지우기',
-            onPressed: _clearArchiveCache,
-            icon: Icon(Icons.delete_outline_rounded, size: 18, color: c.tertiary),
-          ),
-        ],
-      );
-    } else {
-      content = Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: const ValueKey('sermon-cache-start'),
-          onPressed: _recacheArchive,
-          icon: const Icon(Icons.download_for_offline_outlined, size: 18),
-          label: const Text('전체 설교 목록 한 번에 저장하기 (약 1~2 MB)'),
-        ),
-      );
-    }
-    return Padding(padding: const EdgeInsets.only(top: 8), child: content);
+      ),
+    );
   }
 
   /// Suggested new-playlist name from the active filters, e.g. `성령`, `2016 설교`.
@@ -659,11 +624,12 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                         ),
                         const SizedBox(height: 12),
                         _filterRowLabel(c, '분류'),
-                        SizedBox(
-                          height: 48,
-                          child: ListView(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
-                            children: _serviceFilters
+                            child: Row(
+                              children: _serviceFilters
                                 .map(
                                   (item) => Padding(
                                     padding: const EdgeInsets.only(right: 6),
@@ -675,15 +641,17 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                   ),
                                 )
                                 .toList(growable: false),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 10),
                         _filterRowLabel(c, '주제'),
-                        SizedBox(
-                          height: 48,
-                          child: ListView(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
-                            children: [
+                            child: Row(
+                              children: [
                               Padding(
                                 padding: const EdgeInsets.only(right: 6),
                                 child: SanctuaryFilterChip(
@@ -719,16 +687,18 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                 ),
                               ),
                             ],
+                            ),
                           ),
                         ),
                         if (_years.length > 1) ...[
                           const SizedBox(height: 10),
                           _filterRowLabel(c, '연도'),
-                          SizedBox(
-                            height: 48,
-                            child: ListView(
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            child: SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
-                              children: _years
+                              child: Row(
+                                children: _years
                                   .map(
                                     (year) => Padding(
                                       padding: const EdgeInsets.only(right: 6),
@@ -740,6 +710,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                                     ),
                                   )
                                   .toList(growable: false),
+                              ),
                             ),
                           ),
                         ],

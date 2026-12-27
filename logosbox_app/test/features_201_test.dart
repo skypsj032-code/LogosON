@@ -423,8 +423,8 @@ void main() {
       expect(find.byKey(const ValueKey('home-featured-sermons')), findsOneWidget);
       expect(find.byKey(const ValueKey('home-featured-bible-college')), findsOneWidget);
       expect(find.text('설교 다시보기'), findsWidgets);
-      expect(find.text('주일·삼일·금요 설교'), findsOneWidget);
-      expect(find.text('강좌별 말씀·필기'), findsOneWidget);
+      expect(find.text('설교 다시보기'), findsOneWidget);
+      expect(find.text('성경대학'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('home-featured-sermons')));
       await tester.pumpAndSettle();
       expect(find.byType(SermonBrowserScreen), findsOneWidget);
@@ -432,7 +432,7 @@ void main() {
     });
 
     test('release notes mention series, rename, home entry and notes', () {
-      expect(kCurrentReleaseVersion, '5.26.214');
+      expect(kCurrentReleaseVersion, '5.26.215');
       final notes = kWhatsNewNotes['5.26.201']!.join(' ');
       expect(notes, contains('시리즈'));
       expect(notes, contains('설교 다시보기'));

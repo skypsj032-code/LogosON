@@ -162,16 +162,15 @@ void main() {
       addTearDown(h.state.dispose);
       await _openLibrary(tester, h.state);
 
-      final refresh = find.byKey(const ValueKey('library-saved-refresh'));
       final import = find.byKey(const ValueKey('library-saved-import'));
-      expect(refresh, findsOneWidget);
       expect(import, findsOneWidget);
-      expect(find.descendant(of: refresh, matching: find.text('새로고침')), findsOneWidget);
       expect(find.descendant(of: import, matching: find.text('불러오기')), findsOneWidget);
-      expect(find.descendant(of: refresh, matching: find.byIcon(Icons.refresh_rounded)), findsOneWidget);
 
       final before = h.bridge.listCalls;
-      await tester.ensureVisible(refresh);
+      await tester.tap(find.byKey(const ValueKey('library-more-menu')));
+      await tester.pumpAndSettle();
+      final refresh = find.byKey(const ValueKey('library-saved-refresh'));
+      expect(refresh, findsOneWidget);
       await tester.tap(refresh);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -259,7 +258,7 @@ void main() {
 
   group('5.26.200 업데이트 안내', () {
     test('release notes entry present', () {
-      expect(kCurrentReleaseVersion, '5.26.214');
+      expect(kCurrentReleaseVersion, '5.26.215');
       final notes = kWhatsNewNotes['5.26.200'];
       expect(notes, isNotNull);
       expect(notes!.join(' '), contains('보관함'));
@@ -284,11 +283,11 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: s));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsOneWidget);
-      expect(find.textContaining('업데이트 안내 · 5.26.214'), findsOneWidget);
+      expect(find.textContaining('업데이트 안내 · 5.26.215'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('whats-new-close')));
       await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.214');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.215');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

@@ -24,6 +24,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   bool _loading = true;
   bool _visible = true;
   bool _showCtsCapture = false;
+  bool _showDeviceStatus = false;
   bool _wasWaiting = false;
   String? _autoEnteredUrl;
   LiveStatus? _status;
@@ -153,7 +154,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
     return Column(
       children: [
-        const SanctuaryHeader(title: '라이브'),
+        const SanctuaryHeader(
+          title: '라이브',
+          trailing: AddToCalendarButton(
+            key: ValueKey('live-add-calendar'),
+            title: '연세중앙교회 예배',
+            description: '로고스온 라이브',
+            compact: true,
+          ),
+        ),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
@@ -169,30 +178,16 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 5.26.210: 1-tap add worship to the device calendar.
-                        const AddToCalendarButton(
-                          key: ValueKey('live-add-calendar'),
-                          title: '연세중앙교회 예배',
-                          description: '로고스온 라이브',
-                        ),
-                        const SizedBox(height: 12),
-                        if (canCapture) ...[
-                          OutlinedButton.icon(
-                            onPressed: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => const ScheduleList(live: true),
-                              ),
-                            ),
-                            icon: const Icon(Icons.alarm),
-                            label: const Text('라이브 녹음·녹화 예약'),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
                         SanctuaryCard(
+                          key: const ValueKey('live-status-card'),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: [
                                   SanctuaryStatusBadge(
                                     label: _loading
@@ -202,13 +197,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                     showDot: true,
                                     dotColor: open ? c.liveDot : c.tertiary,
                                   ),
-                                  const Spacer(),
                                   OutlinedButton.icon(
                                     onPressed: _checkLive,
                                     icon: const Icon(Icons.refresh_rounded, size: 17),
                                     label: const Text('지금 방송 확인'),
                                     style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 48),
+                                      minimumSize: const Size(0, 44),
                                     ),
                                   ),
                                 ],
@@ -312,6 +306,22 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                   ),
                                 ],
                               ],
+                              if (canCapture) ...[
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    key: const ValueKey('live-schedule-link'),
+                                    onPressed: () => Navigator.of(context).push<void>(
+                                      MaterialPageRoute(
+                                        builder: (_) => const ScheduleList(live: true),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.alarm_rounded, size: 17),
+                                    label: const Text('라이브 녹음·녹화 예약'),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -358,35 +368,82 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         ],
-                        const SanctuarySectionHeader(
-                          title: '실시간 녹화 · 연동 상태',
-                          compact: true,
-                        ),
-                        SanctuaryCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SanctuaryStatusBadge(
-                                label:
-                                    '${state.nativeBridge.platformLabel} · ${canCapture ? "녹음·녹화·워치 연동" : "기본 재생"}',
-                                highlighted: canCapture,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                canCapture
-                                    ? '동시 녹음·녹화, 중단 구간 복구, 잠금화면·블루투스 재생 제어, Wear OS 워치 연동을 지원해요.\n라이브 자동 확인: ${settings.liveWait ? "${settings.liveIntervalSec}초" : "꺼짐"} · 입장 시 자동 저장: $autoRecordLabel'
-                                    : 'Android 10 이상에서 실시간 동시 녹음·녹화, 중단 복구, Wear OS 워치 연동을 지원해요.',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  height: 1.45,
-                                  color: c.secondary,
+                        const SizedBox(height: 14),
+                        if (_watchStatus != null && _watchStatus!.connected) ...[
+                          SanctuaryCard(
+                            key: const ValueKey('live-watch-connected-banner'),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            child: Row(
+                              children: [
+                                Icon(Icons.watch_rounded, size: 18, color: c.accent),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '워치 연결됨 · ${_watchStatus!.nodeName.isNotEmpty ? _watchStatus!.nodeName : "${_watchStatus!.nodeCount}대"}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.ink,
+                                    ),
+                                  ),
                                 ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        SanctuaryCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SanctuaryMenuRow(
+                                key: const ValueKey('live-device-status-toggle'),
+                                icon: Icons.devices_other_rounded,
+                                title: '기기 연동 상태',
+                                subtitle: _showDeviceStatus ? '접기' : '실시간 녹화 · 워치 연동 정보 보기',
+                                trailing: Icon(
+                                  _showDeviceStatus
+                                      ? Icons.expand_less_rounded
+                                      : Icons.expand_more_rounded,
+                                  color: c.tertiary,
+                                ),
+                                onTap: () => setState(() => _showDeviceStatus = !_showDeviceStatus),
                               ),
+                              if (_showDeviceStatus) ...[
+                                Divider(height: 1, color: c.separator),
+                                Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      SanctuaryStatusBadge(
+                                        label:
+                                            '${state.nativeBridge.platformLabel} · ${canCapture ? "녹음·녹화·워치 연동" : "기본 재생"}',
+                                        highlighted: canCapture,
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        canCapture
+                                            ? '동시 녹음·녹화, 중단 구간 복구, 잠금화면·블루투스 재생 제어, Wear OS 워치 연동을 지원해요.\n라이브 자동 확인: ${settings.liveWait ? "${settings.liveIntervalSec}초" : "꺼짐"} · 입장 시 자동 저장: $autoRecordLabel'
+                                            : 'Android 10 이상에서 실시간 동시 녹음·녹화, 중단 복구, Wear OS 워치 연동을 지원해요.',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          height: 1.45,
+                                          color: c.secondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      _watchStatusCard(c),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        _watchStatusCard(c),
                       ],
                     ),
                   ),

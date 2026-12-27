@@ -179,7 +179,7 @@ void main() {
 
   group('5.26.202 version', () {
     test('release is 5.26.202 and notes mention all features', () {
-      expect(kCurrentReleaseVersion, '5.26.214');
+      expect(kCurrentReleaseVersion, '5.26.215');
       final notes = kWhatsNewNotes['5.26.202']!.join(' ');
       expect(notes, contains('교우소식'));
       expect(notes, contains('교회 주보'));
@@ -375,7 +375,15 @@ void main() {
       await s.initCapabilities();
       await tester.pumpWidget(_app(s, const SettingsScreen()));
       await tester.pumpAndSettle();
+      final adv = find.byKey(const ValueKey('settings-advanced-toggle'));
+      await tester.scrollUntilVisible(adv, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(adv);
+      await tester.pumpAndSettle();
+      await tester.tap(adv);
+      await tester.pumpAndSettle();
       final row = find.byKey(const ValueKey('settings-app-guide'));
+      await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(row);
       await tester.scrollUntilVisible(row, 300);
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();

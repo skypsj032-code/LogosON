@@ -133,16 +133,19 @@ class _ModernSearchBarState extends State<ModernSearchBar> {
           ),
         ),
         const SizedBox(width: 8),
-        SizedBox(
-          height: 48,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: LogosButton.height),
           child: FilledButton(
             onPressed: widget.enabled ? widget.onSubmit : null,
             style: FilledButton.styleFrom(
               backgroundColor: c.primaryFill,
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              shape: const StadiumBorder(),
-              textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(LogosButton.radius),
+              ),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
             child: const Text('검색'),
           ),

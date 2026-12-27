@@ -369,6 +369,11 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
+      // 5.26.215 (P1-5): watch status is inside collapsible 기기 연동 상태.
+      final toggle = find.byKey(const ValueKey('live-device-status-toggle'));
+      await tester.scrollUntilVisible(toggle, 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('live-watch-status-card')), findsOneWidget);
       expect(find.text('워치 상태 · 확인 안 됨'), findsOneWidget);
 
@@ -388,6 +393,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
+      final t2 = find.byKey(const ValueKey('live-device-status-toggle'));
+      await tester.scrollUntilVisible(t2, 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(t2);
+      await tester.pumpAndSettle();
       expect(find.text('워치 연결 안 됨'), findsOneWidget);
 
       // 3) Connected with last watch recording
@@ -414,7 +423,11 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('워치 연결됨 · Galaxy Watch6'), findsOneWidget);
+      expect(find.text('워치 연결됨 · Galaxy Watch6'), findsWidgets);
+      final t3 = find.byKey(const ValueKey('live-device-status-toggle'));
+      await tester.scrollUntilVisible(t3, 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(t3);
+      await tester.pumpAndSettle();
       expect(find.textContaining('최근 워치 녹음: 교회 라이브 녹음 요청'), findsOneWidget);
     });
   });

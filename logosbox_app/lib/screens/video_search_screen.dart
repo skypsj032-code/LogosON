@@ -241,11 +241,12 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                           }),
                         ),
                         const SizedBox(height: 12),
-                        SizedBox(
-                          height: 48,
-                          child: ListView(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
-                            children: _categories
+                            child: Row(
+                              children: _categories
                                 .map(
                                   (cat) => Padding(
                                     padding: const EdgeInsets.only(right: 6),
@@ -263,6 +264,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                   ),
                                 )
                                 .toList(growable: false),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -300,8 +302,10 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                         color: c.ink,
                                       ),
                                       backgroundColor: c.surfaceMuted,
-                                      side: BorderSide(color: c.cardBorder),
-                                      shape: const StadiumBorder(),
+                                      side: BorderSide.none,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
                                       deleteIcon: Icon(
                                         Icons.close_rounded,
                                         size: 16,

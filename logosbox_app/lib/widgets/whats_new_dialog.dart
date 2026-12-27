@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.214';
+const String kCurrentReleaseVersion = '5.26.215';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.215': [
+    '홈 3열 바로가기를 세로 배치로 바꾸고 큰 글씨(1.3x 이상)에서는 2+1로 자동 전환해 글자 잘림을 없앴어요.',
+    '영상 카드 제목을 아이콘 위로 분리해 좁은 화면에서도 제목이 넓게 보이고, 보관함·라이브·더보기·설정·플레이어 메뉴를 깔끔하게 정리했어요.',
+    '버튼 스타일을 Primary / Secondary / Ghost 3단계로 통일하고, 소형폰·태블릿과 1.0~1.5배 글자 배율에 맞춰 반응형으로 다듬었어요.',
+  ],
   '5.26.214': [
     '더보기 → 설정의 ’Google 드라이브 동기화’에서 설정·재생목록·북마크를 내 Google 드라이브에 백업하고 다른 기기에서 복원할 수 있어요(Google 연결 설정 후 사용 가능). API 키는 기기에만 보관돼요.',
     '앱 업데이트 안내에 5.26.213의 홈 화면 위젯과 예배 10분 전 알림 소식이 반영됐어요.',

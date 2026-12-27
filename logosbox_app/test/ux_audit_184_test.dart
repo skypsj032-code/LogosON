@@ -11,7 +11,6 @@ import 'package:logosbox_app/data/church_guide_api.dart';
 import 'package:logosbox_app/data/models.dart';
 import 'package:logosbox_app/screens/home_screen.dart';
 import 'package:logosbox_app/screens/library_screen.dart';
-import 'package:logosbox_app/screens/more_screen.dart';
 import 'package:logosbox_app/screens/player_screen.dart';
 import 'package:logosbox_app/screens/playlists_screen.dart';
 import 'package:logosbox_app/screens/settings_screen.dart';
@@ -275,7 +274,11 @@ void main() {
           },
         }),
       });
-      await tester.pumpWidget(_app(h, const Scaffold(body: MoreScreen())));
+      await tester.pumpWidget(_app(h, const SettingsScreen()));
+      await _settle(tester);
+      final adv = find.byKey(const ValueKey('settings-advanced-toggle'));
+      await tester.scrollUntilVisible(adv, 200, scrollable: find.byType(Scrollable).first);
+      await tester.tap(adv);
       await _settle(tester);
       expect(h.state.recentSearches, hasLength(2));
       expect(h.state.sortedResumeList, hasLength(1));
@@ -364,7 +367,7 @@ void main() {
       final bar = find.byKey(const ValueKey('player-action-bar'));
       // 5.26.209: fixed 5-column bar 듣기 · 반복 · 담기 · 저장 · 더보기, no horizontal scroll.
       expect(find.descendant(of: bar, matching: find.text('목록 담기')), findsNothing);
-      expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('player-playlist-button'))),
+      expect(find.descendant(of: bar, matching: find.byKey(const ValueKey('tools-group-record'))),
           findsNothing);
       expect(find.descendant(of: bar, matching: find.byType(Scrollable)), findsNothing);
       final keys = [
@@ -391,9 +394,9 @@ void main() {
       expect(find.descendant(of: more, matching: find.text('더보기')), findsOneWidget);
       await tester.tap(more);
       await _settle(tester);
-      final add = find.byKey(const ValueKey('player-playlist-button'));
-      expect(add, findsOneWidget);
-      expect(find.descendant(of: add, matching: find.text('재생목록에 추가')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tools-group-record')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tools-group-send')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tools-group-playback')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       h.state.dispose();
@@ -458,13 +461,16 @@ void main() {
       await h.state.initCapabilities();
       await tester.pumpWidget(_app(h, const Scaffold(body: LibraryScreen())));
       await _settle(tester);
-      final button = find.byKey(const ValueKey('library-legacy-recovery'));
-      expect(button, findsOneWidget);
+      final moreBtn = find.byKey(const ValueKey('library-more-menu'));
+      expect(moreBtn, findsOneWidget);
+      expect(tester.getRect(moreBtn).right, lessThanOrEqualTo(width));
+      await tester.tap(moreBtn);
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('library-legacy-recovery')), findsOneWidget);
       expect(find.text('예전 녹화 복구'), findsOneWidget);
       expect(find.text('파일 관리'), findsNothing);
-      expect(tester.getRect(button).right, lessThanOrEqualTo(width));
       expect(tester.takeException(), isNull);
-      await tester.tap(button);
+      await tester.tap(find.byKey(const ValueKey('library-legacy-recovery')));
       await _settle(tester);
       final call = _nativeCalls.lastWhere((c) => c.method == 'phonePage');
       expect((call.arguments as Map)['page'], 'library');

@@ -28,17 +28,17 @@ void main() {
 
   group('5.26.211 version and update.json', () {
     test('release is 5.26.213 (11070); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.214');
+      expect(kCurrentReleaseVersion, '5.26.215');
       final notes = kWhatsNewNotes['5.26.211']!.join(' ');
       expect(notes, contains('Android Auto'));
       expect(notes, contains('TV로 보기(화면 전송)'));
       expect(notes, contains('타임스탬프 메모'));
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.214+11071'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.215+11072'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11071'));
-      expect(props, contains('versionName=5.26.214'));
+      expect(props, contains('versionCode=11072'));
+      expect(props, contains('versionName=5.26.215'));
       expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.211'), ['5.26.214', '5.26.213']);
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.215', '5.26.214', '5.26.213']);
     });
 
     test('update.json publishes QA-verified 5.26.211', () {
@@ -253,9 +253,7 @@ void main() {
       bool selected(int i) {
         final tile = tester.widget<InkWell>(find.byKey(ValueKey('timestamp-sync-cue-$i')));
         final container = tile.child! as Container;
-        final deco = container.decoration! as BoxDecoration;
-        return deco.border!.top.width > 0 &&
-            (container.child! as Row).children.length == 3;
+        return (container.child! as Row).children.length == 3;
       }
 
       expect(selected(0), isTrue);

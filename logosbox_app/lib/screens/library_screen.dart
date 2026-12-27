@@ -439,7 +439,88 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
 
     final column = Column(
       children: [
-        const SanctuaryHeader(title: '보관함'),
+        SanctuaryHeader(
+          title: '보관함',
+          trailing: Row(
+            key: const ValueKey('library-top-actions'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton.icon(
+                key: const ValueKey('library-schedule-button'),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => ScheduleList(live: state.capabilities.sdkInt >= 29),
+                  ),
+                ),
+                icon: const Icon(Icons.alarm_rounded, size: 18),
+                label: const Text('예약 관리'),
+              ),
+              PopupMenuButton<String>(
+                key: const ValueKey('library-more-menu'),
+                tooltip: '보관함 도구 더보기',
+                icon: Icon(Icons.more_vert_rounded, color: c.ink),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'timestamp':
+                      openTimestampNotesScreen(context);
+                    case 'bible66':
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute(builder: (_) => const BibleSermonFinderScreen()),
+                      );
+                    case 'legacy':
+                      phonePage(context, 'library');
+                    case 'refresh':
+                      _reload();
+                      _refreshSaved();
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem<String>(
+                    key: ValueKey('library-timestamp-notes'),
+                    value: 'timestamp',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.add_location_alt_outlined, size: 20),
+                      title: Text('타임스탬프 메모'),
+                    ),
+                  ),
+                  const PopupMenuItem<String>(
+                    key: ValueKey('library-bible-66'),
+                    value: 'bible66',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.auto_stories_rounded, size: 20),
+                      title: Text('성경 66권 설교 찾기'),
+                    ),
+                  ),
+                  if (state.capabilities.sdkInt >= 26)
+                    const PopupMenuItem<String>(
+                      key: ValueKey('library-legacy-recovery'),
+                      value: 'legacy',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.history_rounded, size: 20),
+                        title: Text('예전 녹화 복구'),
+                      ),
+                    ),
+                  const PopupMenuItem<String>(
+                    key: ValueKey('library-saved-refresh'),
+                    value: 'refresh',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.refresh_rounded, size: 20),
+                      title: Text('새로고침'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         Expanded(
           child: RefreshIndicator(
             key: const ValueKey('library-pull-to-refresh'),
@@ -455,52 +536,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // 5.26.210: timestamp memos and Bible-book sermon finder.
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                            TextButton.icon(
-                              key: const ValueKey('library-timestamp-notes'),
-                              onPressed: () => openTimestampNotesScreen(context),
-                              icon: const Icon(Icons.add_location_alt_outlined),
-                              label: const Text('타임스탬프 메모'),
-                            ),
-                            TextButton.icon(
-                              key: const ValueKey('library-bible-66'),
-                              onPressed: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute(builder: (_) => const BibleSermonFinderScreen()),
-                              ),
-                              icon: const Icon(Icons.auto_stories_rounded),
-                              label: const Text('성경 66권 설교 찾기'),
-                            ),
-                        ],
-                      ),
-                      if (state.capabilities.sdkInt >= 26)
-                        // 5.26.184 (M6): wraps on narrow screens instead of overflowing.
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            TextButton.icon(
-                              onPressed: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute(
-                                  builder: (_) => ScheduleList(live: state.capabilities.sdkInt >= 29),
-                                ),
-                              ),
-                              icon: const Icon(Icons.alarm),
-                              label: const Text('예약 관리'),
-                            ),
-                            TextButton(
-                              key: const ValueKey('library-legacy-recovery'),
-                              onPressed: () => phonePage(context, 'library'),
-                              child: const Text('예전 녹화 복구'),
-                            ),
-                            IconButton(
-                              tooltip: '저장 파일 새로고침',
-                              icon: const Icon(Icons.refresh),
-                              onPressed: _reload,
-                            ),
-                          ],
-                        ),
                       if (_recoverable.isNotEmpty) ...[
                         SanctuaryCard(
                           child: Column(
@@ -675,12 +710,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                       // 5.26.183: 5 filters (incl. 북마크) scroll horizontally on narrow screens.
                       Container(
                         key: const ValueKey('library-filter-bar'),
-                        height: 54,
+                        constraints: const BoxConstraints(minHeight: 50),
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
                           color: c.surfaceMuted,
-                          borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
-                          border: Border.all(color: c.cardBorder, width: 1),
+                          borderRadius: BorderRadius.circular(LogosButton.radius),
                         ),
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
@@ -704,8 +738,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         padding: const EdgeInsets.symmetric(horizontal: 12),
                                         decoration: BoxDecoration(
                                           color: _filter == f ? c.surface : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius - 3),
-                                          border: _filter == f ? Border.all(color: c.cardBorder, width: 0.8) : null,
+                                          borderRadius: BorderRadius.circular(LogosButton.radius - 3),
                                         ),
                                         child: Text(
                                           f.label,
@@ -732,10 +765,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             for (final origin in _OriginFilter.values)
-                              ChoiceChip(
-                                label: Text(origin.label),
+                              SanctuaryFilterChip(
+                                label: origin.label,
                                 selected: _origin == origin,
-                                onSelected: (_) => setState(() => _origin = origin),
+                                onTap: () => setState(() => _origin = origin),
                               ),
                           ],
                         ),
@@ -797,7 +830,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 decoration: BoxDecoration(
                                   color: c.surfaceMuted,
                                   borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
-                                  border: Border.all(color: c.cardBorder),
+                                  
                                 ),
                                 child: Text(
                                   _sort.label,
@@ -867,7 +900,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       decoration: BoxDecoration(
                                         color: c.surfaceMuted,
                                         borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: c.cardBorder),
+                                        
                                       ),
                                       clipBehavior: Clip.antiAlias,
                                       child: Stack(
@@ -1152,15 +1185,6 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       runSpacing: 4,
                                       alignment: WrapAlignment.end,
                                       children: [
-                                        TextButton.icon(
-                                          key: const ValueKey('library-saved-refresh'),
-                                          onPressed: _refreshSaved,
-                                          style: TextButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          ),
-                                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                                          label: const Text('새로고침'),
-                                        ),
                                         TextButton.icon(
                                           key: const ValueKey('library-saved-import'),
                                           onPressed: () => _importSaved(),

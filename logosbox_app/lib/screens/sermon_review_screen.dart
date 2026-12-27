@@ -497,26 +497,59 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
                                       label: const Text('복습 노트 요청문 복사'),
                                     ),
                                     const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: [
-                                        OutlinedButton(
-                                          key: const ValueKey('zero-key-open-gemini'),
-                                          onPressed: () => openExternalUrl(ZeroKeyPromptBuilder.geminiUrl),
-                                          child: const Text('Gemini 열기'),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: PopupMenuButton<String>(
+                                        key: const ValueKey('zero-key-open-ai-menu'),
+                                        onSelected: (v) {
+                                          switch (v) {
+                                            case 'gemini':
+                                              openExternalUrl(ZeroKeyPromptBuilder.geminiUrl);
+                                            case 'chatgpt':
+                                              openExternalUrl(ZeroKeyPromptBuilder.chatGptUrl);
+                                            case 'notebooklm':
+                                              openExternalUrl(ZeroKeyPromptBuilder.notebookLmUrl);
+                                          }
+                                        },
+                                        itemBuilder: (_) => const [
+                                          PopupMenuItem(
+                                            key: ValueKey('zero-key-open-gemini'),
+                                            value: 'gemini',
+                                            child: Text('Gemini 열기'),
+                                          ),
+                                          PopupMenuItem(
+                                            key: ValueKey('zero-key-open-chatgpt'),
+                                            value: 'chatgpt',
+                                            child: Text('ChatGPT 열기'),
+                                          ),
+                                          PopupMenuItem(
+                                            key: ValueKey('zero-key-open-notebooklm'),
+                                            value: 'notebooklm',
+                                            child: Text('NotebookLM 열기'),
+                                          ),
+                                        ],
+                                        child: Container(
+                                          constraints: const BoxConstraints(minHeight: 44),
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: c.surfaceMuted,
+                                            borderRadius: BorderRadius.circular(14),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.open_in_new_rounded, size: 17, color: c.ink),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'AI 앱 열기',
+                                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Icon(Icons.arrow_drop_down_rounded, size: 20, color: c.secondary),
+                                            ],
+                                          ),
                                         ),
-                                        OutlinedButton(
-                                          key: const ValueKey('zero-key-open-chatgpt'),
-                                          onPressed: () => openExternalUrl(ZeroKeyPromptBuilder.chatGptUrl),
-                                          child: const Text('ChatGPT 열기'),
-                                        ),
-                                        OutlinedButton(
-                                          key: const ValueKey('zero-key-open-notebooklm'),
-                                          onPressed: () => openExternalUrl(ZeroKeyPromptBuilder.notebookLmUrl),
-                                          child: const Text('NotebookLM 열기'),
-                                        ),
-                                      ],
+                                      ),
                                     ),
                                     const SizedBox(height: 12),
                                     TextField(
@@ -534,15 +567,15 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
                                       spacing: 8,
                                       runSpacing: 8,
                                       children: [
-                                        FilledButton.tonal(
+                                        FilledButton(
                                           key: const ValueKey('review-apply-paste-btn'),
                                           onPressed: () => _applyPasted(),
                                           child: const Text('4단 노트로 정리'),
                                         ),
-                                        OutlinedButton(
+                                        TextButton(
                                           key: const ValueKey('review-paste-clipboard-btn'),
                                           onPressed: _pasteFromClipboard,
-                                          child: const Text('클립보드에서 붙여넣어 정리'),
+                                          child: const Text('클립보드에서 붙여넣기'),
                                         ),
                                       ],
                                     ),

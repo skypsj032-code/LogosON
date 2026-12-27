@@ -80,10 +80,12 @@ abstract final class LogosTheme {
         style: FilledButton.styleFrom(
           backgroundColor: colors.primaryFill,
           foregroundColor: Colors.white,
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          minimumSize: const Size(0, LogosButton.height),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+            borderRadius: BorderRadius.circular(LogosButton.radius),
           ),
           textStyle: const TextStyle(
             fontFamily: 'Pretendard',
@@ -93,15 +95,34 @@ abstract final class LogosTheme {
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        // 5.26.182 modern refresh: tone-on-tone filled pills instead of heavy outlines.
+        // 5.26.215: Secondary (Tonal) button — borderless, elevation 0, 14dp radius.
         style: OutlinedButton.styleFrom(
           backgroundColor: colors.surfaceMuted,
           foregroundColor: colors.ink,
-          minimumSize: const Size(0, 48),
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          minimumSize: const Size(0, LogosButton.height),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           side: BorderSide.none,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+            borderRadius: BorderRadius.circular(LogosButton.radius),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Pretendard',
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: colors.accent,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          minimumSize: const Size(LogosButton.compactHeight, LogosButton.compactHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LogosButton.radius),
           ),
           textStyle: const TextStyle(
             fontFamily: 'Pretendard',
@@ -110,18 +131,24 @@ abstract final class LogosTheme {
           ),
         ),
       ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: colors.accent,
-          minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
-          ),
-          textStyle: const TextStyle(
-            fontFamily: 'Pretendard',
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+      chipTheme: ChipThemeData(
+        backgroundColor: colors.surfaceMuted,
+        selectedColor: colors.softRed,
+        side: BorderSide.none,
+        elevation: 0,
+        pressElevation: 0,
+        shape: const StadiumBorder(),
+        labelStyle: TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: colors.ink,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: colors.accent,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

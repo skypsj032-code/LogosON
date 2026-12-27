@@ -172,6 +172,7 @@ class _TimestampSyncPanel211State extends State<TimestampSyncPanel211> {
   List<SyncedCue> _cues = const [];
   String _loadedKey = '';
   int _seenRevision = -1;
+  bool _expanded = false;
 
   @override
   void initState() {
@@ -213,23 +214,45 @@ class _TimestampSyncPanel211State extends State<TimestampSyncPanel211> {
     setState(() => _cues = cues);
   }
 
+  List<int> _visibleIndices(int active) {
+    if (_expanded || _cues.length <= 3) {
+      return List<int>.generate(_cues.length, (i) => i);
+    }
+    final center = active < 0 ? 0 : active;
+    final start = (center - 1).clamp(0, _cues.length - 3);
+    return <int>[start, start + 1, start + 2];
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_cues.isEmpty) return const SizedBox.shrink();
     final c = context.logos;
     final active = TranscriptSyncService.activeIndex(_cues, widget.positionMs);
+    final indices = _visibleIndices(active);
     return Padding(
       key: const ValueKey('timestamp-sync-panel'),
       padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '타임스탬프 메모 · 자막',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.ink),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '타임스탬프 메모 · 자막',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.ink),
+                ),
+              ),
+              if (_cues.length > 3)
+                TextButton(
+                  key: const ValueKey('timestamp-sync-toggle'),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  child: Text(_expanded ? '접기' : '전체 보기 (${_cues.length})'),
+                ),
+            ],
           ),
           const SizedBox(height: 6),
-          for (var i = 0; i < _cues.length; i++)
+          for (final i in indices)
             _CueTile(
               cue: _cues[i],
               index: i,
@@ -275,20 +298,23 @@ class _CueTile extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
+                color: active ? c.softRed : c.surfaceMuted.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(LogosGeometry.subCardRadius),
-                border: Border.all(color: active ? c.accent : c.separator),
               ),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 64,
-                    child: Text(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 64),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(
                       TranscriptSyncService.formatCueTime(cue.startMs),
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                         color: active ? c.accent : c.secondary,
                       ),
+                    ),
                     ),
                   ),
                   Expanded(

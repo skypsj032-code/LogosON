@@ -452,6 +452,8 @@ void main() {
 
       final tile = find.widgetWithText(SwitchListTile, '관련 영상 자동 재생');
       await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(tile);
+      await _settle(tester);
       expect(tile, findsOneWidget);
       expect(tester.widget<SwitchListTile>(tile).value, isTrue);
 
@@ -494,8 +496,8 @@ void main() {
       await _settle(tester);
 
       expect(find.text('화질 설정'), findsNothing);
-      expect(find.text('화질 · 자동'), findsWidgets);
-      expect(find.byKey(const ValueKey('quality-overlay-button')), findsOneWidget);
+      // 5.26.215 (P1-1): portrait VOD shows quality in header 1 place (overlay pill hidden).
+      expect(find.byKey(const ValueKey('quality-overlay-button')), findsNothing);
       final panel = find.byKey(const ValueKey('quality-panel-button'));
       // 5.26.209: 화질 is fixed on the top app bar.
       await tester.ensureVisible(panel);
@@ -515,8 +517,7 @@ void main() {
       await _settle(tester);
       expect(find.text('화질 설정'), findsNothing);
       expect(h.playback.qualityHeight, 720);
-      expect(find.text('화질 · 720p'), findsWidgets);
-      expect(find.text('화질 · 자동'), findsNothing);
+      expect(find.descendant(of: panel, matching: find.text('720p')), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       h.state.dispose();
@@ -528,7 +529,7 @@ void main() {
           await h.playback.open(_v1, playlist: const [_v1, _v2]);
       await tester.pumpWidget(_app(h, const PlayerScreen()));
       await _settle(tester);
-      await tester.tap(find.byKey(const ValueKey('quality-overlay-button')));
+      await tester.tap(find.byKey(const ValueKey('quality-panel-button')));
       await _settle(tester);
       expect(find.text('화질 설정'), findsOneWidget);
       expect(find.text('자동(권장)'), findsOneWidget);

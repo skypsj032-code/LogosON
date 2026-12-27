@@ -764,20 +764,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                     icon: const Icon(Icons.share_rounded),
                     onPressed: () => showPlaylistShareSheet(context, playlist),
                   ),
-                if (sortedVideos.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: () => openPlaybackScreen(
-                      context,
-                      sortedVideos.first,
-                      playlist: sortedVideos,
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                    label: const Text('전체 재생'),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                  ),
+
               ],
             ),
           ),
@@ -808,7 +795,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                   spacing: 8,
                                   runSpacing: 8,
                                   children: [
-                                    OutlinedButton.icon(
+                                    FilledButton.icon(
                                       key: const ValueKey('playlist-play-from-start'),
                                       onPressed: () => openPlaybackScreen(
                                         context,
@@ -817,9 +804,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                         ignoreResume: true,
                                         playlist: sortedVideos,
                                       ),
-                                      icon: const Icon(Icons.replay_rounded, size: 17),
-                                      label: const Text('처음부터 재생'),
-                                      style: OutlinedButton.styleFrom(
+                                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                                      label: const Text('재생'),
+                                      style: FilledButton.styleFrom(
                                         minimumSize: const Size(0, 44),
                                         tapTargetSize: MaterialTapTargetSize.padded,
                                       ),
@@ -872,8 +859,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                         constraints: const BoxConstraints(minHeight: 44),
                                         padding: const EdgeInsets.symmetric(horizontal: 14),
                                         decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(999),
-                                          border: Border.all(color: c.cardBorder),
+                                          color: c.surfaceMuted,
+                                          borderRadius: BorderRadius.circular(14),
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,

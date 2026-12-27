@@ -335,8 +335,8 @@ void main() {
       await tester.pumpWidget(_app(state, const Scaffold(body: LibraryScreen())));
       await _settle(tester);
       expect(find.byKey(const ValueKey('library-two-pane')), findsNothing);
-      expect(find.byKey(const ValueKey('library-timestamp-notes')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-bible-66')), findsOneWidget);
+      // 5.26.215 (P0-3): timestamp notes & bible 66 live in the top ⋮ menu.
+      expect(find.byKey(const ValueKey('library-more-menu')), findsOneWidget);
 
       _size(tester, const Size(1100, 800));
       state = await _state();
@@ -363,7 +363,7 @@ void main() {
       await tester.pumpWidget(_app(state, PraiseHubScreen(loader: loader)));
       await _settle(tester);
       expect(find.byKey(const ValueKey('praise-two-pane')), findsOneWidget);
-      await tester.tap(find.descendant(of: find.byKey(const ValueKey('praise-list')), matching: find.byType(ListTile)).first);
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('praise-list')), matching: find.byType(InkWell)).first);
       await _settle(tester);
       expect(find.byKey(const ValueKey('praise-detail-pane')), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -373,16 +373,16 @@ void main() {
 
   group('5.26.210 version', () {
     test('release is 5.26.210 (11068) with notes; wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.214');
+      expect(kCurrentReleaseVersion, '5.26.215');
       expect(kWhatsNewNotes['5.26.210'], isNotEmpty);
       expect(kWhatsNewNotes['5.26.210']!.join(' '), contains('타임스탬프 메모'));
       expect(kWhatsNewNotes['5.26.210']!.join(' '), contains('성경 66권'));
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.214+11071'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.215+11072'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11071'));
-      expect(props, contains('versionName=5.26.214'));
+      expect(props, contains('versionCode=11072'));
+      expect(props, contains('versionName=5.26.215'));
       expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.209'), ['5.26.214', '5.26.213', '5.26.211', '5.26.210']);
+      expect(whatsNewVersionsSince('5.26.209'), ['5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210']);
     });
   });
 }

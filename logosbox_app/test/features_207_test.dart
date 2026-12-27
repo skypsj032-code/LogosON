@@ -67,7 +67,7 @@ void main() {
 
   group('5.26.207 version', () {
     test('release version is 5.26.208 with notes', () {
-      expect(kCurrentReleaseVersion, '5.26.214');
+      expect(kCurrentReleaseVersion, '5.26.215');
       expect(kWhatsNewNotes['5.26.207'], isNotEmpty);
       expect(kWhatsNewNotes['5.26.206'], isNotEmpty);
     });
@@ -411,6 +411,10 @@ void main() {
       expect(find.byKey(const ValueKey('review-section-chapters')), findsOneWidget);
       expect(find.byKey(const ValueKey('grace-card')), findsOneWidget);
       expect(find.byKey(const ValueKey('zero-key-copy-prompt-btn')), findsOneWidget);
+      // 5.26.215 (P1-8): Gemini/ChatGPT/NotebookLM grouped under AI 앱 열기 menu.
+      expect(find.byKey(const ValueKey('zero-key-open-ai-menu')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('zero-key-open-ai-menu')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('zero-key-open-gemini')), findsOneWidget);
       expect(find.byKey(const ValueKey('review-share-text-btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('review-share-card-btn')), findsOneWidget);

@@ -96,9 +96,11 @@ class SanctuaryHeader extends StatelessWidget {
       ),
       child: SafeArea(
         bottom: false,
-        child: SizedBox(
-          height: 54,
-          child: Row(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
             children: [
               if (onBack != null)
                 IconButton(
@@ -127,6 +129,7 @@ class SanctuaryHeader extends StatelessWidget {
               ] else
                 const SizedBox(width: 16),
             ],
+          ),
           ),
         ),
       ),
@@ -226,12 +229,11 @@ class SanctuarySegmentBar<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     return Container(
-      height: 48,
+      constraints: const BoxConstraints(minHeight: LogosButton.height),
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.surfaceMuted,
-        borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
-        border: Border.all(color: c.cardBorder, width: 1),
+        borderRadius: BorderRadius.circular(LogosButton.radius),
       ),
       child: Row(
         children: options.map((opt) {
@@ -247,8 +249,7 @@ class SanctuarySegmentBar<T> extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
                   color: isSelected ? c.surface : Colors.transparent,
-                  borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius - 3),
-                  border: isSelected ? Border.all(color: c.cardBorder, width: 0.8) : null,
+                  borderRadius: BorderRadius.circular(LogosButton.radius - 3),
                 ),
                 child: Text(
                   opt.label,
@@ -338,7 +339,7 @@ class SanctuaryMenuRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14.5,
@@ -350,7 +351,7 @@ class SanctuaryMenuRow extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         subtitle!,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
@@ -431,10 +432,6 @@ class SanctuaryStatusBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: highlighted ? c.softRed : c.surfaceMuted,
         borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
-        border: Border.all(
-          color: highlighted ? c.softAccentBorder : c.cardBorder,
-          width: 1,
-        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -482,19 +479,20 @@ class SanctuaryFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     return Material(
-      color: selected ? c.softRed : c.surface,
+      color: selected ? c.softRed : c.surfaceMuted,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
-        side: BorderSide(
-          color: selected ? c.accent.withValues(alpha: 0.45) : c.cardBorder,
-        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-          child: Text(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -503,6 +501,8 @@ class SanctuaryFilterChip extends StatelessWidget {
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? c.accent : c.ink,
             ),
+          ),
+          ),
           ),
         ),
       ),
@@ -582,7 +582,9 @@ class VideoPosterCard extends StatelessWidget {
         minimumSize: const Size(0, 48),
         tapTargetSize: MaterialTapTargetSize.padded,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LogosButton.radius),
+        ),
         elevation: 0,
         textStyle: const TextStyle(
           fontFamily: 'Pretendard',
@@ -787,33 +789,30 @@ class VideoPosterCard extends StatelessWidget {
                     right: 12,
                     bottom: resumePos != null && resumePos.durationMs > 0 ? 10 : 8,
                     child: Column(
+                      key: const ValueKey('video-card-stacked-overlay'),
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text(
+                          video.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: compact ? 14 : 15,
+                            fontWeight: FontWeight.w700,
+                            height: 1.3,
+                            color: Colors.white,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    video.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: compact ? 14 : 15,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.3,
-                                      color: Colors.white,
-                                      letterSpacing: -0.2,
-                                    ),
-                                  ),
-                                  if (video.date.isNotEmpty ||
-                                      video.category.isNotEmpty) ...[
-                                    const SizedBox(height: 3),
-                                    Text(
+                              child: (video.date.isNotEmpty ||
+                                      video.category.isNotEmpty)
+                                  ? Text(
                                       [
                                         if (video.date.isNotEmpty) video.date,
                                         if (video.category.isNotEmpty)
@@ -827,10 +826,8 @@ class VideoPosterCard extends StatelessWidget {
                                         color: Colors.white
                                             .withValues(alpha: 0.85),
                                       ),
-                                    ),
-                                  ],
-                                ],
-                              ),
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
                             if (slimActions &&
                                 (onListen != null ||

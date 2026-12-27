@@ -40,15 +40,15 @@ void main() {
 
   group('5.26.214 version and update.json', () {
     test('release is 5.26.214 (11071); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.214');
+      expect(kCurrentReleaseVersion, '5.26.215');
       expect(kWhatsNewNotes['5.26.214'], isNotNull);
       expect(kWhatsNewNotes['5.26.214']!.join(' '), contains('Google 드라이브'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.214+11071'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.215+11072'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11071'));
-      expect(props, contains('versionName=5.26.214'));
+      expect(props, contains('versionCode=11072'));
+      expect(props, contains('versionName=5.26.215'));
       expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.213'), ['5.26.214']);
+      expect(whatsNewVersionsSince('5.26.213'), ['5.26.215', '5.26.214']);
     });
 
     test('update.json publishes QA-verified 5.26.213', () {
@@ -279,15 +279,15 @@ void main() {
         child: const MaterialApp(home: SettingsScreen()),
       ));
       await tester.pumpAndSettle();
+      final worshipTile = find.byKey(const ValueKey('worship-reminder-213-tile'));
+      await tester.scrollUntilVisible(worshipTile, 200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(worshipTile, findsOneWidget);
       final tile = find.byKey(const ValueKey('drive-sync-214-tile'));
       await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(find.text('Google 드라이브 동기화'), findsOneWidget);
       expect(find.text('설정 후 사용 가능'), findsOneWidget);
-      expect(
-        tester.getTopLeft(tile).dy,
-        greaterThan(tester.getTopLeft(find.byKey(const ValueKey('worship-reminder-213-tile'))).dy),
-      );
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(find.byType(DriveSyncSheet214), findsOneWidget);
@@ -308,7 +308,7 @@ void main() {
       final src = _read('lib/screens/settings_screen.dart');
       final reminder = src.indexOf('WorshipReminderSettingsCard213(');
       final drive = src.indexOf('DriveSyncSettingsTile214()');
-      final diag = src.indexOf("'진단 · 기본 설정'");
+      final diag = src.indexOf("'고급 · 데이터 관리'");
       expect(reminder, greaterThan(0));
       expect(drive, greaterThan(reminder));
       expect(diag, greaterThan(drive));

@@ -220,36 +220,32 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
+                  ConstrainedBox(
                     key: const ValueKey('bible-college-chips'),
-                    height: 48,
-                    child: ListView.separated(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: SingleChildScrollView(
                       controller: _chipScroll,
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: _playlists.length + 1,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (_, i) {
-                        if (i == 0) {
-                          return Center(
-                            child: SanctuaryFilterChip(
-                              key: const ValueKey('bible-college-chip-all'),
-                              label: '전체',
-                              selected: _selectedId == null,
-                              onTap: () => _select(null),
-                            ),
-                          );
-                        }
-                        final p = _playlists[i - 1];
-                        return Center(
-                          child: SanctuaryFilterChip(
-                            key: ValueKey('bible-college-chip-${p.id}'),
-                            label: p.title,
-                            selected: _selectedId == p.id,
-                            onTap: () => _select(p.id),
+                      child: Row(
+                        children: [
+                          SanctuaryFilterChip(
+                            key: const ValueKey('bible-college-chip-all'),
+                            label: '전체',
+                            selected: _selectedId == null,
+                            onTap: () => _select(null),
                           ),
-                        );
-                      },
+                          for (final p in _playlists) ...[
+                            const SizedBox(width: 8),
+                            SanctuaryFilterChip(
+                              key: ValueKey('bible-college-chip-${p.id}'),
+                              label: p.title,
+                              selected: _selectedId == p.id,
+                              onTap: () => _select(p.id),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                   if (_loadingPlaylists)
