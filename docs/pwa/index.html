@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LogosON</title>
+  <meta name="description" content="LogosON — 연세중앙교회 예배 생방송 · 설교 다시보기 · 찬양 · 성경대학">
+  <meta name="theme-color" content="#A61B34">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="LogosON">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <img class="topbar-icon" src="./icon-192.png" alt="" width="28" height="28">
+    <h1 class="topbar-title" id="screen-title">홈</h1>
+  </header>
+
+  <main id="main" class="main" tabindex="-1">
+    <!-- 홈 -->
+    <section class="screen" id="screen-home" data-screen="home" aria-labelledby="screen-title">
+      <div class="hero card">
+        <p class="eyebrow">연세중앙교회</p>
+        <h2 class="hero-title">말씀과 찬양을<br>언제 어디서나</h2>
+        <button type="button" class="btn primary big" data-action="open-live">실시간 예배 보기</button>
+      </div>
+
+      <h3 class="section-title">바로가기</h3>
+      <div class="shortcuts">
+        <button type="button" class="shortcut" data-action="open-live"><span class="shortcut-ico" aria-hidden="true">●</span><span>예배 생방송</span></button>
+        <button type="button" class="shortcut" data-action="open-sermons"><span class="shortcut-ico" aria-hidden="true">▶</span><span>설교 다시보기</span></button>
+        <button type="button" class="shortcut" data-action="open-praise"><span class="shortcut-ico" aria-hidden="true">♪</span><span>찬양</span></button>
+        <button type="button" class="shortcut" data-action="open-bible"><span class="shortcut-ico" aria-hidden="true">✝</span><span>성경대학</span></button>
+      </div>
+
+      <div id="home-continue"></div>
+
+      <h3 class="section-title">최근 설교</h3>
+      <div id="home-sermons" class="list"><p class="muted">불러오는 중…</p></div>
+    </section>
+
+    <!-- 라이브 -->
+    <section class="screen" id="screen-live" data-screen="live" hidden>
+      <div class="player-wrap">
+        <video id="player" controls playsinline webkit-playsinline preload="metadata"></video>
+      </div>
+      <div class="now card" id="now-playing" hidden>
+        <p class="eyebrow" id="now-kind"></p>
+        <p class="now-title" id="now-title"></p>
+        <p class="muted small" id="now-sub"></p>
+        <div class="row wrap" id="now-actions"></div>
+      </div>
+      <p class="status" id="player-status" role="status"></p>
+
+      <div class="card" id="live-card">
+        <div class="row between">
+          <h3 class="section-title tight">예배 생방송</h3>
+          <button type="button" class="btn small" data-action="refresh-live">새로고침</button>
+        </div>
+        <p id="live-state" class="muted">생방송 상태를 확인하고 있어요…</p>
+        <div class="row wrap">
+          <button type="button" class="btn primary" id="live-play" data-action="play-live" hidden>생방송 재생</button>
+          <a class="btn" href="https://www.ybstv.com/page/live_web.html" target="_blank" rel="noopener">YBS 생방송 페이지 열기</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <h3 class="section-title tight">설교 다시보기</h3>
+          <button type="button" class="btn small" data-action="refresh-sermons">새로고침</button>
+        </div>
+        <div id="sermon-list" class="list"><p class="muted">불러오는 중…</p></div>
+      </div>
+    </section>
+
+    <!-- 찬양 -->
+    <section class="screen" id="screen-praise" data-screen="praise" hidden>
+      <div class="player-wrap praise-player">
+        <video id="player-slot-praise" class="player-slot" playsinline></video>
+      </div>
+      <div class="card">
+        <div class="row between">
+          <h3 class="section-title tight">찬양</h3>
+          <div class="row">
+            <button type="button" class="btn small" data-action="praise-continuous" id="praise-continuous" aria-pressed="true">연속 재생 켜짐</button>
+            <button type="button" class="btn small" data-action="refresh-praise">새로고침</button>
+          </div>
+        </div>
+        <p class="muted small">주일 5부·금요찬양·찬양대·예배찬양·특송 영상을 이어서 들어요.</p>
+        <div id="praise-list" class="list"><p class="muted">불러오는 중…</p></div>
+      </div>
+    </section>
+
+    <!-- 더보기 -->
+    <section class="screen" id="screen-more" data-screen="more" hidden>
+      <div class="card" id="bible-card">
+        <h3 class="section-title tight">성경대학</h3>
+        <p class="muted small">NOKEAD 성경대학 강의는 YouTube 재생목록으로 열려요. 목록에서 강의를 고르면 이 화면 안에서 재생돼요.</p>
+        <div class="row wrap">
+          <a class="btn" href="https://www.youtube.com/@jeesfather/playlists" target="_blank" rel="noopener">YouTube 재생목록 전체 보기</a>
+        </div>
+        <ul class="plain-list" id="bible-list"></ul>
+      </div>
+
+      <div class="card" id="bible-player-card" hidden>
+        <div class="row between">
+          <h3 class="section-title tight" id="bible-player-title">성경대학</h3>
+          <button type="button" class="btn small" data-action="close-bible">닫기</button>
+        </div>
+        <div class="embed-wrap"><iframe id="bible-frame" title="성경대학 재생목록" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+        <a class="btn" id="bible-open" href="https://www.youtube.com/@jeesfather/playlists" target="_blank" rel="noopener">YouTube에서 열기</a>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title tight">내 재생목록</h3>
+        <div class="row wrap">
+          <button type="button" class="btn primary small" data-action="play-playlist">처음부터 연속 재생</button>
+          <button type="button" class="btn small" data-action="clear-playlist">전체 삭제</button>
+        </div>
+        <ul class="plain-list" id="playlist-list"></ul>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title tight">내 북마크</h3>
+        <ul class="plain-list" id="bookmark-list"></ul>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <h3 class="section-title tight">최근 본 항목</h3>
+          <button type="button" class="btn small" data-action="clear-recent">전체 삭제</button>
+        </div>
+        <ul class="plain-list" id="recent-list"></ul>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title tight">취침 타이머</h3>
+        <p class="muted small" id="sleep-state">타이머가 꺼져 있어요.</p>
+        <form class="row wrap" id="sleep-form" autocomplete="off">
+          <label class="sr-only" for="sleep-minutes">취침 타이머 시간(분)</label>
+          <input class="input" id="sleep-minutes" name="minutes" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="600" step="1" placeholder="분 단위로 직접 입력">
+          <button type="submit" class="btn primary">시작</button>
+          <button type="button" class="btn" data-action="sleep-cancel">취소</button>
+        </form>
+        <p class="muted small">원하는 시간을 분 단위로 직접 입력해 주세요. 시간이 되면 재생을 멈춰요.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title tight">화면 설정</h3>
+        <div class="setting">
+          <span>화면 모드</span>
+          <div class="segment" role="group" aria-label="화면 모드">
+            <button type="button" data-theme-choice="system">자동</button>
+            <button type="button" data-theme-choice="light">라이트</button>
+            <button type="button" data-theme-choice="dark">OLED 다크</button>
+          </div>
+        </div>
+        <div class="setting">
+          <span>글자 크기</span>
+          <div class="segment" role="group" aria-label="글자 크기">
+            <button type="button" data-font-choice="normal">보통</button>
+            <button type="button" data-font-choice="large">크게</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title tight">홈 화면에 추가</h3>
+        <p class="muted small">하단 공유(↑) → '홈 화면에 추가'를 누르면 앱처럼 바로 열려요.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title tight">안내</h3>
+        <p class="muted small">아이폰 웹에서는 백그라운드 녹음·워치 연동을 지원하지 않아 생방송, 설교 다시보기, 찬양 연속 재생, 성경대학에 집중했어요.</p>
+        <p class="muted small">북마크·최근 본 항목·재생목록·설정은 이 기기의 브라우저에만 저장되고 어디로도 전송되지 않아요.</p>
+        <div class="row wrap">
+          <a class="btn" href="https://www.ybstv.com/main/main.html" target="_blank" rel="noopener">YBS 홈페이지</a>
+          <a class="btn" href="../privacy-policy.html">개인정보처리방침</a>
+        </div>
+        <p class="muted small">LogosON 아이폰 웹앱 5.26.212</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="install-banner" id="install-banner" role="note" hidden>
+    <p>하단 공유(↑) → '홈 화면에 추가'를 누르면 앱처럼 바로 열려요.</p>
+    <button type="button" class="btn small" data-action="dismiss-install">닫기</button>
+  </div>
+
+  <nav class="tabbar" aria-label="주요 메뉴">
+    <button type="button" class="tab" data-tab="home" aria-current="page"><span class="tab-ico" aria-hidden="true">⌂</span><span>홈</span></button>
+    <button type="button" class="tab" data-tab="live"><span class="tab-ico live-ico" aria-hidden="true">●</span><span>라이브</span></button>
+    <button type="button" class="tab" data-tab="praise"><span class="tab-ico" aria-hidden="true">♪</span><span>찬양</span></button>
+    <button type="button" class="tab" data-tab="more"><span class="tab-ico" aria-hidden="true">☰</span><span>더보기</span></button>
+  </nav>
+
+  <noscript><p class="card">이 웹앱은 JavaScript가 켜져 있어야 동작해요. <a href="https://www.ybstv.com/main/main.html">YBS 홈페이지</a>에서 바로 보실 수 있어요.</p></noscript>
+  <script src="./app.js" defer></script>
+</body>
+</html>
