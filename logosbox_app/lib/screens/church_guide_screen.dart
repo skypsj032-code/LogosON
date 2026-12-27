@@ -1,3 +1,4 @@
+import '../services/calendar_bridge_210.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -438,6 +439,22 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                           ),
                         ],
                       ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: AddToCalendarButton(
+                        key: ValueKey('worship-add-calendar-$i'),
+                        title: active.events[i].name.isEmpty
+                            ? active.title
+                            : active.events[i].name,
+                        beginMs: CalendarBridge210.nextOccurrence(
+                          active.events[i].time,
+                          weekday: CalendarBridge210.weekdayFromGroup(active.title),
+                        )?.millisecondsSinceEpoch,
+                        location: active.events[i].place,
+                        description: active.events[i].time,
+                      ),
+                    ),
                     if (active.events[i].place.isNotEmpty) ...[
                       const SizedBox(height: 3),
                       Row(

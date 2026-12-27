@@ -1,3 +1,4 @@
+import '../services/calendar_bridge_210.dart';
 import 'dart:async';
 
 import 'live_alarm.dart';
@@ -168,6 +169,13 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // 5.26.210: 1-tap add worship to the device calendar.
+                        const AddToCalendarButton(
+                          key: ValueKey('live-add-calendar'),
+                          title: '연세중앙교회 예배',
+                          description: '로고스온 라이브',
+                        ),
+                        const SizedBox(height: 12),
                         if (canCapture) ...[
                           OutlinedButton.icon(
                             onPressed: () => Navigator.of(context).push<void>(

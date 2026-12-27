@@ -1,3 +1,5 @@
+import 'screens/playlist_share_sheet.dart';
+import 'services/auto_download_service.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -121,6 +123,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     NetworkGuard.instance.changes.listen(_onNetworkChanged208);
     FeatureEvents.onShake = _onShake208;
     unawaited(EasyModeSettings.load());
+    // 5.26.210: Wi-Fi auto download (no-op in widget tests via FLUTTER_TEST guard).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final st = AppStateScope.of(context);
+      unawaited(AutoDownloadService.instance.runIfDue(api: st.api, bridge: st.nativeBridge));
+    });
     unawaited(BugReportService.shakeEnabled().then(BugReportService.applyShakeSetting));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -230,6 +238,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       unawaited(manageLiveAlarm(context));
     } else if (screen == 'player') {
       _openPlayerRoute();
+    } else if (screen == 'playlistImport') {
+      // 5.26.210: shared playlist deep link -> preview + import.
+      final link = route['link']?.toString() ?? '';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = logosonNavigatorKey.currentContext;
+        if (ctx != null && link.isNotEmpty) unawaited(showPlaylistLinkPreview(ctx, link));
+      });
     } else if (screen == 'notebook') {
       setState(() => _tab = 3); CurrentScreenTracker.setTab(3);
       _pushInActiveTab(

@@ -1,3 +1,4 @@
+import 'playlist_share_sheet.dart';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -416,7 +417,17 @@ class PlaylistsScreen extends StatelessWidget {
           SanctuaryHeader(
             title: '재생목록',
             onBack: () => Navigator.of(context).maybePop(),
-            trailing: TextButton.icon(
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton.icon(
+                  key: const ValueKey('playlist-import-button'),
+                  onPressed: () => showPlaylistImportDialog(context),
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: const Text('가져오기'),
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+                ),
+                TextButton.icon(
               onPressed: () async {
                 final name = await _promptPlaylistName(
                   context,
@@ -431,6 +442,8 @@ class PlaylistsScreen extends StatelessWidget {
                 minimumSize: const Size(0, 48),
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -741,8 +754,18 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           SanctuaryHeader(
             title: playlist.name,
             onBack: () => Navigator.of(context).maybePop(),
-            trailing: sortedVideos.isNotEmpty
-                ? TextButton.icon(
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (playlist.videos.isNotEmpty)
+                  IconButton(
+                    key: const ValueKey('playlist-share-button'),
+                    tooltip: '재생목록 공유',
+                    icon: const Icon(Icons.share_rounded),
+                    onPressed: () => showPlaylistShareSheet(context, playlist),
+                  ),
+                if (sortedVideos.isNotEmpty)
+                  TextButton.icon(
                     onPressed: () => openPlaybackScreen(
                       context,
                       sortedVideos.first,
@@ -754,8 +777,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                       minimumSize: const Size(0, 48),
                       tapTargetSize: MaterialTapTargetSize.padded,
                     ),
-                  )
-                : null,
+                  ),
+              ],
+            ),
           ),
           Expanded(
             child: ListView(

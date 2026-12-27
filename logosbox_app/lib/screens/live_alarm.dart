@@ -1,3 +1,4 @@
+import '../services/calendar_bridge_210.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../theme/logos_tokens.dart';
@@ -275,6 +276,12 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
         leading: Icon(audio ? Icons.mic_none : Icons.videocam_outlined),
         title: Text("이전 버전 ${audio ? '녹음' : '녹화'} 예약 · ${row['minutes']}분"),
         subtitle: Text('$whenText · $repeat'),
+        trailing: AddToCalendarButton(
+          compact: true,
+          title: "이전 버전 ${audio ? '녹음' : '녹화'} 예약",
+          beginMs: at,
+          endMs: at == null ? null : at + ((row['minutes'] as num?)?.toInt() ?? 60) * 60000,
+        ),
         onTap: () => edit(row),
       );
     }
@@ -289,6 +296,16 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
       title: Text(play ? row['title'].toString() :
         "${row['source']=='cts' ? 'CTS':'연세중앙교회'} ${row['kind']=='audio'?'녹음':'녹화'} · ${row['minutes']}분"),
       subtitle: Text('$status · $repeat'),
+      trailing: AddToCalendarButton(
+        compact: true,
+        title: play
+            ? row['title'].toString()
+            : "${row['source'] == 'cts' ? 'CTS' : '연세중앙교회'} ${row['kind'] == 'audio' ? '녹음' : '녹화'} 예약",
+        beginMs: at,
+        endMs: at == null
+            ? null
+            : at + (play ? 60 : ((row['minutes'] as num?)?.toInt() ?? 60)) * 60000,
+      ),
       onTap: () => edit(row),
     );
   }

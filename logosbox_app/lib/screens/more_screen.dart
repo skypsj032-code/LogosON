@@ -36,6 +36,8 @@ import 'category_browser_screen.dart';
 import 'church_guide_screen.dart';
 import 'home_screen.dart';
 import 'sermon_browser_screen.dart';
+import 'bible_sermon_finder_screen.dart';
+import 'timestamp_notes_screen.dart';
 import 'video_search_screen.dart';
 import 'ybs_browser_screen.dart';
 
@@ -338,6 +340,20 @@ class _MoreScreenState extends State<MoreScreen> {
                       ),
                       const SanctuarySectionHeader(title: '설교 복습 · AI', compact: true),
                       SanctuaryMenuGroup(children: [
+                          SanctuaryMenuRow(
+                          key: const ValueKey('more-bible-66'),
+                          icon: Icons.auto_stories_rounded,
+                          title: '성경 66권 설교 찾기',
+                          subtitle: '구약 39권 · 신약 27권에서 책별로 찾기',
+                          onTap: () => _push(context, const BibleSermonFinderScreen()),
+                        ),
+                        SanctuaryMenuRow(
+                          key: const ValueKey('more-timestamp-notes'),
+                          icon: Icons.add_location_alt_outlined,
+                          title: '타임스탬프 메모',
+                          subtitle: '재생 시점에 남긴 메모 모아 보기',
+                          onTap: () => _push(context, const TimestampNotesScreen()),
+                        ),
                         SanctuaryMenuRow(
                           key: const ValueKey('more-transcript-search'),
                           icon: Icons.manage_search_rounded,

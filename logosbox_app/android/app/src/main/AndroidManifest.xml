@@ -80,6 +80,13 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
+            <!-- 5.26.210: shared playlist links (logoson://playlist?d=...). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="logoson" android:host="playlist" />
+            </intent-filter>
 
         </activity>
         <meta-data

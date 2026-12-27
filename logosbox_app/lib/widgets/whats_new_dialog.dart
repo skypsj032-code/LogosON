@@ -6,10 +6,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.209';
+const String kCurrentReleaseVersion = '5.26.210';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.210': [
+    '플레이어 더보기에서 ’타임스탬프 메모’로 지금 재생 시점에 메모를 남기고, 보관함·더보기의 메모 목록에서 누르면 그 장면으로 바로 이동해요.',
+    '더보기와 보관함의 ’성경 66권 설교 찾기’에서 구약·신약 책을 고르거나 책 이름을 검색해 관련 설교를 찾아 바로 들을 수 있어요.',
+    '재생목록 화면에서 내 재생목록을 링크·QR 코드로 공유하고, ’가져오기’에 공유받은 링크를 붙여넣어 내 재생목록으로 담을 수 있어요.',
+    '설정의 ’Wi-Fi 전용 자동 다운로드’를 켜면 Wi-Fi일 때 아직 저장하지 않은 최신 설교를 자동으로 받고, 최대 보관 편수는 직접 입력해요.',
+    '라이브 화면과 예배안내·예약 관리에서 ’캘린더 추가’를 누르면 기기 캘린더 앱에 예배 일정이 채워진 채로 열려요.',
+    '폴더블·태블릿처럼 넓은 화면에서는 보관함·찬양·성경 66권 화면이 목록과 상세를 나란히 보여 줘요.',
+  ],
   '5.26.209': [
     '영상 아래 버튼을 스크롤 없이 한눈에 보이는 5칸(듣기 · 반복 · 담기 · 저장 · 더보기)으로 정리했고, 화질은 위쪽 막대에서 바로 고를 수 있어요.',
     '반복 버튼으로 반복 끔 · 한곡 반복 · 전체 반복을 바꿀 수 있고, 담기에서 지금 재생 중인 재생목록에 바로 추가하거나 다음 곡으로 예약할 수 있어요.',

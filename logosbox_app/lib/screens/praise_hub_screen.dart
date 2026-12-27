@@ -165,10 +165,61 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
     }());
   }
 
+  // 5.26.210: selection for the wide (>= 900dp) detail pane.
+  YbsVideo? _paneSelected;
+
+  Widget _paneDetail(LogosColors c) {
+    final item = _paneSelected;
+    if (item == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text('찬양을 고르면 여기에 자세히 보여요.',
+              style: TextStyle(fontSize: 14, color: c.secondary)),
+        ),
+      );
+    }
+    return ListView(
+      key: const ValueKey('praise-detail-pane'),
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (item.thumbnail.isNotEmpty)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(item.thumbnail, height: 180, fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          ),
+        const SizedBox(height: 12),
+        Text(item.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: c.ink)),
+        if (item.date.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(item.date, style: TextStyle(fontSize: 13, color: c.secondary)),
+        ],
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          key: const ValueKey('praise-detail-play'),
+          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: () => _play(item),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('영상으로 보기'),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          key: const ValueKey('praise-detail-listen'),
+          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: () => _play(item, audioOnly: true),
+          icon: const Icon(Icons.headphones_rounded),
+          label: const Text('듣기 모드로 재생'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
     final items = _items;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     return Scaffold(
       backgroundColor: c.canvas,
       appBar: AppBar(
@@ -228,7 +279,25 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
             ),
           ),
           Expanded(
-            child: _loading && items.isEmpty
+            child: wide
+                ? Row(
+                    key: const ValueKey('praise-two-pane'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 11, child: _praiseList(c, items, wide: true)),
+                      const VerticalDivider(width: 1),
+                      Expanded(flex: 9, child: _paneDetail(c)),
+                    ],
+                  )
+                : _praiseList(c, items, wide: false),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _praiseList(LogosColors c, List<YbsVideo> items, {required bool wide}) {
+    return _loading && items.isEmpty
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null && items.isEmpty
                     ? Center(child: Text(_error!))
@@ -244,7 +313,14 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
                                 leading: const Icon(Icons.music_note_rounded),
                                 title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                                 subtitle: item.date.isEmpty ? null : Text(item.date),
-                                onTap: () => _play(item),
+                                selected: wide && _paneSelected?.pageUrl == item.pageUrl,
+                                onTap: () {
+                                  if (wide) {
+                                    setState(() => _paneSelected = item);
+                                    return;
+                                  }
+                                  _play(item);
+                                },
                                 trailing: IconButton(
                                   tooltip: '듣기 모드로 재생',
                                   icon: const Icon(Icons.headphones_rounded),
@@ -252,10 +328,6 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
                                 ),
                               );
                             },
-                          ),
-          ),
-        ],
-      ),
-    );
+                          );
   }
 }

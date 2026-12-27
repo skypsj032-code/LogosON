@@ -50,6 +50,12 @@ class MainActivity : FlutterActivity() {
 
     private fun extractRoute(intent: Intent?): Map<String, String>? {
         if (intent == null) return null
+        // 5.26.210: logoson://playlist?d=... opens the shared-playlist preview.
+        val data = intent.data
+        if (data != null && data.scheme == "logoson" && data.host == "playlist") {
+            intent.data = null
+            return mapOf("tab" to "more", "screen" to "playlistImport", "link" to data.toString())
+        }
         var tab = intent.getStringExtra("open_tab")?.trim().orEmpty()
         var screen = intent.getStringExtra("open_screen")?.trim().orEmpty()
         // Clean notification route (live / library / player / schedule) wins over legacy extras.
@@ -514,6 +520,9 @@ class MainActivity : FlutterActivity() {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/features208"),
         )
         // 5.26.209: volume stabilization, vocal boost, storage check.
+        // 5.26.210: 1-tap worship schedule -> device calendar (ACTION_INSERT, no permission).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CalendarBridge210.CHANNEL)
+            .setMethodCallHandler { call, result -> CalendarBridge210.handle(this, call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AudioEffects209.CHANNEL)
             .setMethodCallHandler { call, result -> AudioEffects209.handle(applicationContext, call, result) }
         MethodChannel(

@@ -95,6 +95,42 @@ jobs:
           python3 tool/restore_playstore_icons.py
           flutter build appbundle --release --flavor playstore
           test -s build/app/outputs/bundle/playstoreRelease/app-playstore-release.aab
+      - name: Build and sign Wear OS APK (same single release key)
+        if: steps.signing.outputs.signed == 'true'
+        shell: bash
+        env:
+          LOGOSBOX_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          LOGOSBOX_KEYSTORE_PASSWORD: ${{ secrets.LOGOSBOX_KEYSTORE_PASSWORD }}
+          LOGOSBOX_KEY_ALIAS: ${{ secrets.LOGOSBOX_KEY_ALIAS }}
+          LOGOSBOX_KEY_PASSWORD: ${{ secrets.LOGOSBOX_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Gradle 8.14.3 via the wear wrapper (AGENTS.md: do not use Gradle 9.x).
+          (cd church-tv-mod/wear && bash ./gradlew --no-daemon assembleRelease)
+          unsigned="$(find church-tv-mod/wear/build/outputs/apk/release -name '*.apk' | head -1)"
+          test -s "$unsigned"
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          bin="${BUILD_TOOLS:-$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)}"
+          mkdir -p wear-signed
+          "$bin/apksigner" sign             --ks "$LOGOSBOX_KEYSTORE_PATH"             --ks-pass env:LOGOSBOX_KEYSTORE_PASSWORD             --ks-key-alias "$LOGOSBOX_KEY_ALIAS"             --key-pass env:LOGOSBOX_KEY_PASSWORD             --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true             --out wear-signed/logoson-wear-release-signed.apk             "$unsigned"
+          report="$("$bin/apksigner" verify --verbose --print-certs wear-signed/logoson-wear-release-signed.apk)"
+          if grep -Fq "Signer #2" <<<"$report"; then
+            echo "ERROR: multiple signers detected" >&2
+            exit 1
+          fi
+          if grep -Fiq "proof-of-rotation" <<<"$report"; then
+            echo "ERROR: v3 signing rotation/lineage detected" >&2
+            exit 1
+          fi
+          echo "Wear single-signer verification passed (no Signer #2, no v3 rotation)."
+      - name: Upload signed Wear OS APK
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: logoson-wear-signed-apk
+          path: wear-signed/logoson-wear-release-signed.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Clean up temporary keystore
         if: always()
         shell: bash

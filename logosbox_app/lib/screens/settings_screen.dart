@@ -1,3 +1,4 @@
+import '../services/auto_download_service.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -362,6 +363,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   value: s.downloadWifiOnly,
                                   onChanged: (v) => state.updatePlaybackSetting('download_wifi_only', v),
                                 ),
+                                const AutoDownloadSettings210(),
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
                                   title: const Text('예약 녹음·녹화 전체 사용'),
@@ -721,6 +723,99 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
           ),
         );
       },
+    );
+  }
+}
+
+/// 5.26.210: Wi-Fi auto download toggle (default OFF) + max keep count (typed).
+class AutoDownloadSettings210 extends StatefulWidget {
+  const AutoDownloadSettings210({super.key});
+
+  @override
+  State<AutoDownloadSettings210> createState() => _AutoDownloadSettings210State();
+}
+
+class _AutoDownloadSettings210State extends State<AutoDownloadSettings210> {
+  final AutoDownloadService _svc = AutoDownloadService.instance;
+  final TextEditingController _maxCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_svc.load().then((_) {
+      if (!mounted) return;
+      _maxCtrl.text = _svc.maxKeep.toString();
+      setState(() {});
+    }));
+  }
+
+  @override
+  void dispose() {
+    _maxCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveMax() async {
+    final ok = await _svc.setMaxKeep(_maxCtrl.text);
+    if (!mounted) return;
+    setState(() => _error = ok ? null : '1~999 사이 숫자를 입력해 주세요.');
+    if (ok) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('최대 ${_svc.maxKeep}편까지 자동으로 보관해요.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _svc,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile.adaptive(
+            key: const ValueKey('auto-download-wifi-toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Wi-Fi 전용 자동 다운로드'),
+            subtitle: const Text('Wi-Fi일 때 아직 저장하지 않은 최신 설교를 자동으로 받아요.'),
+            value: _svc.enabled,
+            onChanged: (v) async {
+              await _svc.setEnabled(v);
+              if (!v || !context.mounted) return;
+              final state = AppStateScope.of(context);
+              unawaited(_svc.runIfDue(api: state.api, bridge: state.nativeBridge));
+            },
+          ),
+          if (_svc.enabled)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('auto-download-max-keep'),
+                    controller: _maxCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: '최대 보관 편수 (직접 입력)',
+                      errorText: _error,
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => unawaited(_saveMax()),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  key: const ValueKey('auto-download-max-save'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => unawaited(_saveMax()),
+                  child: const Text('저장'),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

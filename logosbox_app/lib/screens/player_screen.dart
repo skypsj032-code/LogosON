@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'phone_features.dart';
 import 'playlists_screen.dart';
+import 'timestamp_notes_screen.dart';
 import 'media_tools.dart';
 import 'scheduled_audio.dart';
 import 'sermon_browser_screen.dart';
@@ -1491,6 +1492,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 },
               );
             }),
+          if (!p.isLive && p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-timestamp-note'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.add_location_alt_outlined),
+              title: const Text('타임스탬프 메모'),
+              subtitle: const Text('지금 재생 시점에 메모를 남겨요'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final v = p.currentVideo!;
+                unawaited(showTimestampNoteSheet(
+                  context,
+                  video: v,
+                  positionMs: () => p.position.inMilliseconds,
+                  audioOnly: p.audioOnly,
+                ));
+              },
+            ),
           if (p.currentVideo != null)
             ListTile(
               key: const ValueKey('tools-share'),

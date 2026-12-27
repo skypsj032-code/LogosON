@@ -18,6 +18,8 @@ import 'phone_features.dart';
 import 'bible_college_player_screen.dart';
 import 'playback_launcher.dart';
 import 'playlists_screen.dart';
+import 'timestamp_notes_screen.dart';
+import 'bible_sermon_finder_screen.dart';
 import '../services/stt_transcript_store.dart';
 import 'rename_recording_dialog.dart';
 import 'stt_transcript_screen.dart';
@@ -65,6 +67,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   static const _bridge = MethodChannel('com.church.logosbox/native_engine');
 
   bool _visible = false;
+  // 5.26.210: detail shown in the right pane on wide (>= 900dp) screens.
+  (String, String, VoidCallback)? _paneDetail;
+
+  bool get _widePane => MediaQuery.sizeOf(context).width >= 900;
+
+  /// Returns true when the tap was consumed by the detail pane.
+  bool _selectForPane(String title, String subtitle, VoidCallback open) {
+    if (!_widePane) return false;
+    setState(() => _paneDetail = (title, subtitle, open));
+    return true;
+  }
   _LibraryFilter _filter = _LibraryFilter.all;
   _OriginFilter _origin = _OriginFilter.all;
   _LibrarySort _sort = _LibrarySort.newest;
@@ -424,7 +437,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     final showOffline =
         _filter != _LibraryFilter.resume && _filter != _LibraryFilter.bookmarks;
 
-    return Column(
+    final column = Column(
       children: [
         const SanctuaryHeader(title: '보관함'),
         Expanded(
@@ -442,6 +455,26 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // 5.26.210: timestamp memos and Bible-book sermon finder.
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                            TextButton.icon(
+                              key: const ValueKey('library-timestamp-notes'),
+                              onPressed: () => openTimestampNotesScreen(context),
+                              icon: const Icon(Icons.add_location_alt_outlined),
+                              label: const Text('타임스탬프 메모'),
+                            ),
+                            TextButton.icon(
+                              key: const ValueKey('library-bible-66'),
+                              onPressed: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(builder: (_) => const BibleSermonFinderScreen()),
+                              ),
+                              icon: const Icon(Icons.auto_stories_rounded),
+                              label: const Text('성경 66권 설교 찾기'),
+                            ),
+                        ],
+                      ),
                       if (state.capabilities.sdkInt >= 26)
                         // 5.26.184 (M6): wraps on narrow screens instead of overflowing.
                         Wrap(
@@ -816,12 +849,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         thumbnail: record.thumbnail,
                                       ),
                                 child: SanctuaryCard(
-                                onTap: () => openPlaybackScreen(
-                                  context,
-                                  record.toVideoItem(),
-                                  audioOnly: record.audioOnly,
-                                  startAtMs: record.positionMs,
-                                ),
+                                onTap: () {
+                                  void open() => openPlaybackScreen(
+                                    context,
+                                    record.toVideoItem(),
+                                    audioOnly: record.audioOnly,
+                                    startAtMs: record.positionMs,
+                                  );
+                                  if (_selectForPane(record.toVideoItem().title, '이어보기 기록', open)) return;
+                                  open();
+                                },
                                 child: Row(
                                   children: [
                                     Container(
@@ -951,6 +988,20 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 child: SanctuaryCard(
                                 key: ValueKey('library-bookmark-${mark.id}'),
                                 onTap: () {
+                                  if (_widePane &&
+                                      _selectForPane(
+                                        mark.video.title,
+                                        mark.memo.isEmpty ? '구간 북마크' : mark.memo,
+                                        () => openPlaybackScreen(
+                                          context,
+                                          mark.video,
+                                          audioOnly: mark.audioOnly,
+                                          startAtMs: mark.positionMs,
+                                        ),
+                                      ) &&
+                                      !AppState.isBibleCollegeNote(mark)) {
+                                    return;
+                                  }
                                   // 5.26.201: 성경대학 필기 opens the lecture player.
                                   if (AppState.isBibleCollegeNote(mark)) {
                                     final lecture = BibleCollegeVideo(
@@ -1264,6 +1315,30 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       ],
                                     ),
                                     onTap: () async {
+                                      if (_widePane) {
+                                        final name = row['name']?.toString() ?? '저장 파일';
+                                        setState(() => _paneDetail = (
+                                          name,
+                                          row['kind'] == 'video' ? '저장 영상' : '저장 음성',
+                                          () async {
+                                            final uri = Uri.tryParse(row['uri']?.toString() ?? '');
+                                            if (uri == null) return;
+                                            await state.playback.stop();
+                                            if (!context.mounted) return;
+                                            await Navigator.of(context, rootNavigator: true).push<void>(
+                                              LogosSheetRoute<void>(
+                                                builder: (_) => LocalSavedMedia(
+                                                  uri: uri,
+                                                  title: name,
+                                                  video: row['kind'] == 'video',
+                                                ),
+                                              ),
+                                            );
+                                            if (mounted) _reload();
+                                          },
+                                        ));
+                                        return;
+                                      }
                                       final uri = Uri.tryParse(row['uri']?.toString() ?? '');
                                       if (uri == null ||
                                           uri.scheme != 'content' ||
@@ -1300,6 +1375,52 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
           ),
         ),
       ],
+    );
+    // 5.26.210: foldables / tablets (>= 900dp) show the list beside a detail pane.
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 900) return column;
+        final detail = _paneDetail;
+        return Row(
+          key: const ValueKey('library-two-pane'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 11, child: column),
+            const VerticalDivider(width: 1),
+            Expanded(
+              flex: 9,
+              child: detail == null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          '항목을 누르면 여기에 자세히 보여요.',
+                          style: TextStyle(fontSize: 14, color: c.secondary),
+                        ),
+                      ),
+                    )
+                  : ListView(
+                      key: const ValueKey('library-detail-pane'),
+                      padding: const EdgeInsets.all(20),
+                      children: [
+                        Text(detail.$1,
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: c.ink)),
+                        const SizedBox(height: 8),
+                        Text(detail.$2, style: TextStyle(fontSize: 14, height: 1.45, color: c.secondary)),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          key: const ValueKey('library-detail-open'),
+                          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                          onPressed: detail.$3,
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: const Text('열기'),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
