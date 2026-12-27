@@ -174,27 +174,25 @@ String mergeBackupJson(String localJson, String remoteJson) {
 class DriveBackupSync214 {
   DriveBackupSync214({
     http.Client? client,
-    DriveTokenProvider? tokenProvider,
-    Future<bool> Function()? configuredCheck,
-  })  : _client = client ?? http.Client(),
-        _tokenProvider = tokenProvider,
-        _configuredCheck = configuredCheck;
+    this.tokenProvider,
+    this.configuredCheck,
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
-  final DriveTokenProvider? _tokenProvider;
-  final Future<bool> Function()? _configuredCheck;
+  final DriveTokenProvider? tokenProvider;
+  final Future<bool> Function()? configuredCheck;
   final DriveOAuthBridge214 _bridge = DriveOAuthBridge214();
 
   /// Whether a Google OAuth client is registered for this app.
   Future<bool> isConfigured() async {
-    if (_configuredCheck != null) return _configuredCheck();
-    if (_tokenProvider != null) return true;
+    if (configuredCheck != null) return configuredCheck();
+    if (tokenProvider != null) return true;
     return _bridge.isConfigured();
   }
 
   Future<String?> _token() async {
     if (!await isConfigured()) return null;
-    final t = _tokenProvider != null ? await _tokenProvider() : await _bridge.accessToken();
+    final t = tokenProvider != null ? await tokenProvider() : await _bridge.accessToken();
     return (t == null || t.trim().isEmpty) ? null : t.trim();
   }
 
