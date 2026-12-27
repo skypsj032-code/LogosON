@@ -6,10 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.213';
+const String kCurrentReleaseVersion = '5.26.214';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.214': [
+    '더보기 → 설정의 ’Google 드라이브 동기화’에서 설정·재생목록·북마크를 내 Google 드라이브에 백업하고 다른 기기에서 복원할 수 있어요(Google 연결 설정 후 사용 가능). API 키는 기기에만 보관돼요.',
+    '앱 업데이트 안내에 5.26.213의 홈 화면 위젯과 예배 10분 전 알림 소식이 반영됐어요.',
+  ],
   '5.26.213': [
     '휴대폰 홈 화면에 ’로고스온 빠른 이어듣기’ 위젯을 추가하면 최근 재생한 설교·찬양을 바로 이어서 듣고, 위젯에서 재생·일시정지를 누를 수 있어요.',
     '홈 화면의 ’로고스온 오늘·다음 예배’ 위젯에서 오늘이나 다음 예배 이름·시간과 남은 시간을 보고, 누르면 라이브 화면이 열려요.',

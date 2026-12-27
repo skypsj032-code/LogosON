@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'worker_config_214.dart';
+
 /// 5.26.208: emergency 1-line notice banner on Home.
 const String kNoticeUrl = 'https://skypsj032-code.github.io/LogosON/notice.json';
 const String kNoticeDismissedPrefKey = 'logosbox.notice_dismissed_id';
@@ -55,6 +57,17 @@ class NoticeBannerService {
 
   /// Non-blocking fetch; offline or errors mean "no banner".
   Future<NoticeBanner> fetch({String url = kNoticeUrl}) async {
+    // 5.26.214: when WORKER_BASE_URL is set, ask the Worker first and fall back
+    // to the GitHub Pages notice on any failure or inactive notice.
+    final worker = url == kNoticeUrl ? workerEndpoint('/api/notice') : null;
+    if (worker != null) {
+      final fromWorker = await _fetchOne(worker.toString());
+      if (fromWorker.active && fromWorker.text.isNotEmpty) return fromWorker;
+    }
+    return _fetchOne(url);
+  }
+
+  Future<NoticeBanner> _fetchOne(String url) async {
     try {
       final res = await _client
           .get(Uri.parse(url), headers: const {'Cache-Control': 'no-cache'})

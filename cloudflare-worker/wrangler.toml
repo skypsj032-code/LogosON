@@ -1,0 +1,24 @@
+name = "logoson-services"
+main = "src/index.js"
+compatibility_date = "2026-11-20"
+workers_dev = true
+
+# Secrets (never commit values):
+#   npx wrangler secret put GITHUB_TOKEN      # fine-grained token: Issues write on the bug-report repo only
+#   npx wrangler secret put DASHBOARD_TOKEN   # protects /api/stats/weekly and /dashboard
+#
+# KV namespaces (create, then fill ids):
+#   npx wrangler kv namespace create STATS_KV
+#   npx wrangler kv namespace create NOTICE_KV
+
+[[kv_namespaces]]
+binding = "STATS_KV"
+id = "REPLACE_WITH_STATS_KV_ID"
+
+[[kv_namespaces]]
+binding = "NOTICE_KV"
+id = "REPLACE_WITH_NOTICE_KV_ID"
+
+[vars]
+# Comma-separated browser origins allowed to call the API (optional).
+ALLOWED_ORIGINS = ""

@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'worker_config_214.dart';
+
 /// 5.26.208: anonymous in-app bug report / shake-to-report.
 /// No personal email address is collected, stored, or sent anywhere.
 const String kBugReportIssuesUrl =
@@ -127,7 +129,11 @@ class BugReportService {
 
   /// POSTs to the configured Cloudflare Worker. Returns false when not configured or failed.
   Future<bool> submit(Map<String, dynamic> report) async {
-    final url = await endpoint();
+    var url = await endpoint();
+    if (url.isEmpty) {
+      // 5.26.214: optional Worker (WORKER_BASE_URL). Empty -> unchanged behavior.
+      url = workerEndpoint('/api/bug-report')?.toString() ?? '';
+    }
     if (url.isEmpty || !url.startsWith('https://')) return false;
     try {
       final res = await _client

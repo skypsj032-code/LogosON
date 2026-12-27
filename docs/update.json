@@ -1,15 +1,23 @@
 {
-  "versionName": "5.26.211",
-  "versionCode": 11069,
-  "driveFileId": "12ryqauD_mWGkKi32o3ZY4DTvFHbZ1JIm",
-  "downloadUrl": "https://drive.google.com/uc?export=download&id=12ryqauD_mWGkKi32o3ZY4DTvFHbZ1JIm",
-  "sha256": "6745bea1697d595592415dea5dd525c0819a7ef2167e22d6fbd55bb971c95deb",
+  "versionName": "5.26.213",
+  "versionCode": 11070,
+  "driveFileId": "1Am5VN4Nt9QIovFFasPziph9UAn5uIW1E",
+  "downloadUrl": "https://drive.google.com/uc?export=download&id=1Am5VN4Nt9QIovFFasPziph9UAn5uIW1E",
+  "sha256": "ff64ffff9d9a0818ba496db2e91c46959d576f958be0e68046430373733107ef",
   "notes": [
-    "Android Auto가 연결된 차량 화면에서 최근 재생 · 내 재생목록 · 저장한 파일을 골라 소리로 들을 수 있어요.",
-    "플레이어 더보기의 ’TV로 보기(화면 전송)’를 누르면 기기의 화면 전송·스마트 뷰 설정이 열려 TV로 볼 수 있어요.",
-    "재생 화면에서 타임스탬프 메모나 AI 설교 노트의 시간 표시 줄이 있으면, 지금 재생 중인 구간이 자동으로 강조되고 누르면 그 장면으로 바로 이동해요."
+    "휴대폰 홈 화면에 ’로고스온 빠른 이어듣기’ 위젯을 추가하면 최근 재생한 설교·찬양을 바로 이어서 듣고, 위젯에서 재생·일시정지를 누를 수 있어요.",
+    "홈 화면의 ’로고스온 오늘·다음 예배’ 위젯에서 오늘이나 다음 예배 이름·시간과 남은 시간을 보고, 누르면 라이브 화면이 열려요.",
+    "더보기 → 설정의 ’예배 10분 전 알림’에서 주일예배 · 수요예배 · 금요철야/기도회 · 새벽예배마다 알림을 따로 켜고 끌 수 있어요."
   ],
   "changelog": [
+    {
+      "version": "5.26.213",
+      "changes": [
+        "휴대폰 홈 화면에 ’로고스온 빠른 이어듣기’ 위젯을 추가하면 최근 재생한 설교·찬양을 바로 이어서 듣고, 위젯에서 재생·일시정지를 누를 수 있어요.",
+        "홈 화면의 ’로고스온 오늘·다음 예배’ 위젯에서 오늘이나 다음 예배 이름·시간과 남은 시간을 보고, 누르면 라이브 화면이 열려요.",
+        "더보기 → 설정의 ’예배 10분 전 알림’에서 주일예배 · 수요예배 · 금요철야/기도회 · 새벽예배마다 알림을 따로 켜고 끌 수 있어요."
+      ]
+    },
     {
       "version": "5.26.211",
       "changes": [

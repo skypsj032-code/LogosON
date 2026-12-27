@@ -10,6 +10,7 @@ import 'dart:async';
 
 import '../services/app_state.dart';
 import '../services/worship_reminder_213.dart';
+import '../services/drive_sync_settings_214.dart';
 import '../services/audio_preferences_209.dart';
 import '../services/church_update_alerts.dart';
 import '../theme/logos_tokens.dart';
@@ -446,6 +447,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               requestPermission: state.nativeBridge.requestNotificationPermission,
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          // 5.26.214: Google 드라이브 동기화 한 줄 타일 → 바텀시트 (예배 10분 전 알림 아래).
+                          const SanctuaryCard(child: DriveSyncSettingsTile214()),
                           const SanctuarySectionHeader(title: '진단 · 기본 설정', compact: true),
                           SanctuaryCard(
                             child: SwitchListTile.adaptive(

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/church_api.dart';
 import '../data/church_guide_api.dart';
 import '../data/models.dart';
+import 'anonymous_stats_214.dart';
 import 'local_store.dart';
 import 'church_update_alerts.dart';
 import 'native_bridge.dart';
@@ -403,6 +404,10 @@ class AppState extends ChangeNotifier {
     playback.setBackgroundAudioEnabled(_playbackSettings.backgroundAudio);
     if (_capabilities.sdkInt >= 24 && _playbackSettings.usageStatsSend) {
       unawaited(_maybeSendHeartbeat());
+    }
+    // 5.26.214: anonymous app-open counter to the optional Worker (no-op unless WORKER_BASE_URL is set).
+    if (_playbackSettings.usageStatsSend) {
+      unawaited(AnonymousStats214().send(event: 'app_open'));
     }
     if (_capabilities.supportsPip) {
       _pip.setMethodCallHandler((call) async {
