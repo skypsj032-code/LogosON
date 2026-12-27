@@ -185,14 +185,16 @@ class DriveBackupSync214 {
 
   /// Whether a Google OAuth client is registered for this app.
   Future<bool> isConfigured() async {
-    if (configuredCheck != null) return configuredCheck();
+    final check = configuredCheck;
+    if (check != null) return check();
     if (tokenProvider != null) return true;
     return _bridge.isConfigured();
   }
 
   Future<String?> _token() async {
     if (!await isConfigured()) return null;
-    final t = tokenProvider != null ? await tokenProvider() : await _bridge.accessToken();
+    final provider = tokenProvider;
+    final t = provider != null ? await provider() : await _bridge.accessToken();
     return (t == null || t.trim().isEmpty) ? null : t.trim();
   }
 
