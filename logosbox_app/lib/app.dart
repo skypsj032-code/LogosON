@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'services/live_engine.dart';
 
 import 'services/app_state.dart';
+import 'services/auto_cast_bridge_211.dart';
 import 'services/audio_preferences_209.dart';
 import 'screens/bug_report_screen.dart';
 import 'services/bug_report_service.dart';
@@ -123,6 +124,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     NetworkGuard.instance.changes.listen(_onNetworkChanged208);
     FeatureEvents.onShake = _onShake208;
     unawaited(EasyModeSettings.load());
+    // 5.26.211: Android Auto play requests -> real playback controller.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final st = AppStateScope.maybeOf(context);
+      if (st != null) unawaited(AutoCarBridge211.attach(st.playback));
+    });
     // 5.26.210: Wi-Fi auto download (no-op in widget tests via FLUTTER_TEST guard).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

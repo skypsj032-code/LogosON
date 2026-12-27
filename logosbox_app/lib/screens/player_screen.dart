@@ -22,6 +22,8 @@ import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/video_preview_overlay.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/timestamp_sync_211.dart';
+import '../services/auto_cast_bridge_211.dart';
 import '../widgets/live_capture_control.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -1422,6 +1424,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted) _resetTimer();
   }
 
+  /// 5.26.211: opens system cast / Smart View settings; falls back to sharing.
+  Future<void> _openTvCast211(AppState state, VideoItem video) async {
+    final result = await CastBridge211.openCastSettings();
+    if (!mounted) return;
+    if (result == 'cast' || result == 'wifiDisplay' || result == 'settings') {
+      _notice(CastBridge211.resultMessage(result));
+      return;
+    }
+    final link = video.detailUrl.isNotEmpty ? video.detailUrl : video.url;
+    final shared = await CastBridge211.shareVideo(title: video.title, link: link);
+    if (!mounted) return;
+    if (!shared) {
+      await state.nativeBridge.shareText(subject: video.title, text: '${video.title}\n$link');
+    }
+  }
+
   Future<void> _tools(AppState state) async {
     final p = state.playback;
     final ctrl = p.controller;
@@ -1508,6 +1526,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   positionMs: () => p.position.inMilliseconds,
                   audioOnly: p.audioOnly,
                 ));
+              },
+            ),
+          if (!p.audioOnly && p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-tv-cast-211'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.cast_rounded),
+              title: const Text('TV로 보기(화면 전송)'),
+              subtitle: const Text('스마트 뷰(화면 미러링) 열기 · 영상 링크 공유'),
+              onTap: () {
+                Navigator.pop(sheet);
+                unawaited(_openTvCast211(state, p.currentVideo!));
               },
             ),
           if (p.currentVideo != null)
@@ -2313,6 +2343,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ],
             const SizedBox(height: 14),
             _buildActionBar(state, playback, video, ready),
+            // 5.26.211: timestamp memos / AI note timestamp lines follow playback.
+            if (!playback.isLive)
+              TimestampSyncPanel211(
+                video: video,
+                positionMs: playback.position.inMilliseconds,
+                onSeek: (ms) => playback.seekTo(Duration(milliseconds: ms)),
+              ),
             const SizedBox(height: 12),
             // 5.26.209: the big 다음 영상 / 지금 재생 box duplicated 관련 영상; it is
             // now a slim bar shown only while the autoplay countdown runs.

@@ -627,9 +627,11 @@ class PlaybackController extends ChangeNotifier {
     bool fromAutoplay = false,
     bool keepPrevious = false,
     bool startMuted = false,
+    bool fromAuto = false,
   }) async {
     // 5.26.208: ask before streaming on mobile data (muted home preview excluded).
-    if (!startMuted && !fromAutoplay) {
+    // 5.26.211: Android Auto selections are explicit driver actions; no phone dialog.
+    if (!startMuted && !fromAutoplay && !fromAuto) {
       final allowed = await NetworkGuard.instance.confirmIfCellular(action: '재생');
       if (!allowed || _disposed) return;
     }
@@ -688,14 +690,19 @@ class PlaybackController extends ChangeNotifier {
     }
 
     try {
-      VideoPlayerController standard() => VideoPlayerController.networkUrl(
-        Uri.parse(video.url),
-        videoPlayerOptions: VideoPlayerOptions(
+      VideoPlayerController standard() {
+        final options = VideoPlayerOptions(
           allowBackgroundPlayback: !kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android,
           mixWithOthers: false,
-        ),
-      );
+        );
+        final local = Uri.parse(video.url);
+        // 5.26.211: Android Auto "저장한 파일" plays the saved content URI.
+        if (local.scheme == 'content' && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          return VideoPlayerController.contentUri(local, videoPlayerOptions: options);
+        }
+        return VideoPlayerController.networkUrl(local, videoPlayerOptions: options);
+      }
       final uri = Uri.parse(video.url);
       final native = controllerBuilder == null &&
           isLive &&

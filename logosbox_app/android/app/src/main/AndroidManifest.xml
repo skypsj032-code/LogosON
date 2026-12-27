@@ -89,6 +89,18 @@
             </intent-filter>
 
         </activity>
+        <!-- 5.26.211: Android Auto media app declaration. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- 5.26.211: Android Auto / media browser clients browse 최근 재생 · 내 재생목록 · 저장한 파일. -->
+        <service
+            android:name=".AutoBrowseService211"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

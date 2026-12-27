@@ -21,6 +21,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private var liveEngine: LiveEngine? = null
     private var mediaControl: MediaControlSession? = null
+    private var autoChannel211: MethodChannel? = null
     private var pipBridge: MethodChannel? = null
     private var deepLinkChannel: MethodChannel? = null
     private var pendingRoute: Map<String, String>? = null
@@ -523,6 +524,11 @@ class MainActivity : FlutterActivity() {
         // 5.26.210: 1-tap worship schedule -> device calendar (ACTION_INSERT, no permission).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CalendarBridge210.CHANNEL)
             .setMethodCallHandler { call, result -> CalendarBridge210.handle(this, call, result) }
+        // 5.26.211: Android Auto browse/play bridge and TV cast settings.
+        autoChannel211 = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AutoBridge211.CHANNEL)
+            .also { AutoBridge211.attach(it) }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CastBridge211.CHANNEL)
+            .setMethodCallHandler { call, result -> CastBridge211.handle(this, call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AudioEffects209.CHANNEL)
             .setMethodCallHandler { call, result -> AudioEffects209.handle(applicationContext, call, result) }
         MethodChannel(
@@ -1335,6 +1341,8 @@ class MainActivity : FlutterActivity() {
             PhoneFeatures.setDownloadQueueListener(null)
         }
         WatchLink.channel = null
+        autoChannel211?.let { AutoBridge211.detach(it) }
+        autoChannel211 = null
         features208?.dispose()
         features208 = null
         super.cleanUpFlutterEngine(flutterEngine)

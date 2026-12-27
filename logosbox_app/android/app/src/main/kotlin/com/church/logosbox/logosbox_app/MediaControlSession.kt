@@ -155,6 +155,8 @@ internal class MediaControlSession(
                     )
                     .build(),
             )
+            // 5.26.211: mirror playback state to the Android Auto session when connected.
+            AutoBridge211.publish(title, playing, live, clampedPos, dur, rate)
             if (Build.VERSION.SDK_INT >= 26) {
                 // Only (re)post the foreground notice when it is not showing yet or its
                 // content changed. Re-issuing startForegroundService on every position tick
@@ -202,6 +204,7 @@ internal class MediaControlSession(
             foreground = false
             runCatching { LivePlaybackNotice.hide(context, old?.sessionToken) }
         }
+        AutoBridge211.publishStopped()
         runCatching {
             old?.isActive = false
             old?.release()

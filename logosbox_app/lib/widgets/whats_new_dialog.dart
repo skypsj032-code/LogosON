@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.210';
+const String kCurrentReleaseVersion = '5.26.211';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.211': [
+    'Android Auto가 연결된 차량 화면에서 최근 재생 · 내 재생목록 · 저장한 파일을 골라 소리로 들을 수 있어요.',
+    '플레이어 더보기의 ’TV로 보기(화면 전송)’를 누르면 기기의 화면 전송·스마트 뷰 설정이 열려 TV로 볼 수 있어요.',
+    '재생 화면에서 타임스탬프 메모나 AI 설교 노트의 시간 표시 줄이 있으면, 지금 재생 중인 구간이 자동으로 강조되고 누르면 그 장면으로 바로 이동해요.',
+  ],
   '5.26.210': [
     '플레이어 더보기에서 ’타임스탬프 메모’로 지금 재생 시점에 메모를 남기고, 보관함·더보기의 메모 목록에서 누르면 그 장면으로 바로 이동해요.',
     '더보기와 보관함의 ’성경 66권 설교 찾기’에서 구약·신약 책을 고르거나 책 이름을 검색해 관련 설교를 찾아 바로 들을 수 있어요.',
