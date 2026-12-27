@@ -134,7 +134,7 @@ void main() {
           File('android/app/src/main/kotlin/com/church/logosbox/logosbox_app/CastBridge211.kt')
               .readAsStringSync();
       final cast = kt.indexOf('Settings.ACTION_CAST_SETTINGS');
-      final wifi = kt.indexOf('Settings.ACTION_WIFI_DISPLAY_SETTINGS');
+      final wifi = kt.indexOf('android.settings.WIFI_DISPLAY_SETTINGS');
       final general = kt.indexOf('Settings.ACTION_SETTINGS');
       expect(cast, greaterThan(0));
       expect(wifi, greaterThan(cast));
