@@ -707,7 +707,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ),
                       ),
                       const SizedBox(height: 12),
-                      // 5.26.183: 5 filters (incl. 북마크) scroll horizontally on narrow screens.
+                      // 5.26.183: fit all 5 filters proportionally on standard phones (360dp+),
+                      // and fall back to horizontal scrolling on very narrow or scaled screens.
                       Container(
                         key: const ValueKey('library-filter-bar'),
                         constraints: const BoxConstraints(minHeight: 50),
@@ -716,45 +717,90 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           color: c.surfaceMuted,
                           borderRadius: BorderRadius.circular(LogosButton.radius),
                         ),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final f in _LibraryFilter.values)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                                  child: Semantics(
-                                    button: true,
-                                    selected: _filter == f,
-                                    child: GestureDetector(
-                                      key: ValueKey('library-filter-${f.name}'),
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => setState(() => _filter = f),
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 160),
-                                        curve: Curves.easeOutCubic,
-                                        constraints: const BoxConstraints(minWidth: 72, minHeight: 48),
-                                        alignment: Alignment.center,
-                                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                                        decoration: BoxDecoration(
-                                          color: _filter == f ? c.surface : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(LogosButton.radius - 3),
-                                        ),
-                                        child: Text(
-                                          f.label,
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: _filter == f ? FontWeight.w700 : FontWeight.w500,
-                                            color: _filter == f ? c.ink : c.secondary,
-                                          ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final scale = MediaQuery.textScalerOf(context).scale(12.5) / 12.5;
+                            final fitAll = constraints.maxWidth >= 320 * scale;
+
+                            Widget buildChip(
+                              _LibraryFilter f, {
+                              required EdgeInsets outerPadding,
+                              required EdgeInsets innerPadding,
+                              BoxConstraints chipConstraints =
+                                  const BoxConstraints(minHeight: 48),
+                            }) {
+                              return Padding(
+                                padding: outerPadding,
+                                child: Semantics(
+                                  button: true,
+                                  selected: _filter == f,
+                                  child: GestureDetector(
+                                    key: ValueKey('library-filter-${f.name}'),
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => setState(() => _filter = f),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 160),
+                                      curve: Curves.easeOutCubic,
+                                      constraints: chipConstraints,
+                                      alignment: Alignment.center,
+                                      padding: innerPadding,
+                                      decoration: BoxDecoration(
+                                        color: _filter == f ? c.surface : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(LogosButton.radius - 3),
+                                      ),
+                                      child: Text(
+                                        f.label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: _filter == f ? FontWeight.w700 : FontWeight.w500,
+                                          color: _filter == f ? c.ink : c.secondary,
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
+                              );
+                            }
+
+                            if (fitAll) {
+                              return Row(
+                                children: [
+                                  for (final f in _LibraryFilter.values)
+                                    Expanded(
+                                      flex: switch (f) {
+                                        _LibraryFilter.all || _LibraryFilter.resume => 10,
+                                        _LibraryFilter.video || _LibraryFilter.audio => 15,
+                                        _LibraryFilter.bookmarks => 12,
+                                      },
+                                      child: buildChip(
+                                        f,
+                                        outerPadding: const EdgeInsets.symmetric(horizontal: 1),
+                                        innerPadding: const EdgeInsets.symmetric(horizontal: 4),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            }
+
+                            return SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  for (final f in _LibraryFilter.values)
+                                    buildChip(
+                                      f,
+                                      outerPadding: const EdgeInsets.symmetric(horizontal: 2),
+                                      innerPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                      chipConstraints:
+                                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: 10),

@@ -1,11 +1,59 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
 import 'sermon_topics.dart';
 import 'video_search_utils.dart';
 import 'ybs_catalog.dart';
+
+class _ParsedVideoPage {
+  const _ParsedVideoPage(this.rawCount, this.items);
+
+  final int rawCount;
+  final List<VideoItem> items;
+}
+
+bool _isValidHttpUrl(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    return false;
+  }
+  final scheme = uri.scheme.toLowerCase();
+  return scheme == 'https' || scheme == 'http';
+}
+
+VideoItem? _parseVideoItemMap(Object? raw, {String fallbackCategory = ''}) {
+  if (raw is! Map<String, dynamic>) return null;
+  final title = (raw['title'] as String? ?? '').trim();
+  final url = (raw['url'] as String? ?? '').trim();
+  if (title.isEmpty || !_isValidHttpUrl(url)) return null;
+  final rawSeq = raw['seq'];
+  final seq = rawSeq == null ? '' : '$rawSeq'.trim();
+  return VideoItem(
+    title: title,
+    date: (raw['date'] as String? ?? '').trim(),
+    url: url,
+    thumbnail: PosterUrls.absolute(raw['thumbnail'] as String?),
+    seq: seq,
+    category: (raw['category'] as String? ?? fallbackCategory).trim(),
+  );
+}
+
+_ParsedVideoPage _decodeVideoPage(String text) {
+  final decoded = jsonDecode(text);
+  if (decoded is! List) return const _ParsedVideoPage(0, []);
+  final seen = <String>{};
+  final videos = <VideoItem>[];
+  for (final item in decoded) {
+    final parsed = _parseVideoItemMap(item);
+    if (parsed != null && seen.add(parsed.url)) {
+      videos.add(parsed);
+    }
+  }
+  return _ParsedVideoPage(decoded.length, videos);
+}
 
 class ChurchApi {
   ChurchApi({http.Client? client}) : _client = client ?? http.Client();
@@ -179,21 +227,139 @@ class ChurchApi {
   /// to 2000-10-01), so page 1 uses 5000 and only follows another page (max 3)
   /// when a page comes back nearly full (>= 4500). Later pages return nothing.
   static const int searchPageSize = 5000;
+  static const int quickSearchPageSize = 100;
+  static const int _quickHasMoreThreshold = 80;
+  static const int _anchorSearchPageSize = 200;
+  static const int _anchorFallbackThreshold = 15;
+  static const int _isolateParseThreshold = 100000;
   static const int _searchFullPage = 4500;
   static const int _searchMaxPages = 3;
+
+  Future<_ParsedVideoPage> _parseVideoPageAsync(String text) async {
+    if (text.length >= _isolateParseThreshold) {
+      return compute(_decodeVideoPage, text);
+    }
+    return _decodeVideoPage(text);
+  }
+
+  Future<_ParsedVideoPage> _searchSinglePage(
+    String key,
+    String sw, {
+    required int size,
+    int page = 1,
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
+    final endpoint =
+        'tv_list.php?mt=&pg=$page&key=${Uri.encodeQueryComponent(key)}'
+        '&sw=${Uri.encodeQueryComponent(sw)}&list_qty=$size';
+    final text = await _getApi(endpoint, timeout: timeout);
+    return _parseVideoPageAsync(text);
+  }
 
   Future<List<VideoItem>> _searchAllPages(String key, String sw) async {
     final all = <VideoItem>[];
     for (var page = 1; page <= _searchMaxPages; page++) {
-      final endpoint =
-          'tv_list.php?mt=&pg=$page&key=${Uri.encodeQueryComponent(key)}'
-          '&sw=${Uri.encodeQueryComponent(sw)}&list_qty=$searchPageSize';
-      final decoded = jsonDecode(await _getApi(endpoint));
-      final rawCount = decoded is List ? decoded.length : 0;
-      if (decoded is List) all.addAll(_parseVideoList(decoded));
-      if (rawCount < _searchFullPage) break;
+      final parsed = await _searchSinglePage(
+        key,
+        sw,
+        size: searchPageSize,
+        page: page,
+        timeout: const Duration(seconds: 25),
+      );
+      all.addAll(parsed.items);
+      if (parsed.rawCount < _searchFullPage) break;
     }
     return all;
+  }
+
+  bool _matchesSearchCategory(
+    VideoItem v, {
+    required bool isSermon,
+    required bool isWorship,
+    required bool isPraiseCat,
+  }) {
+    if (isSermon || isWorship) return isSermonCandidate(v);
+    if (isPraiseCat) return SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url);
+    return true;
+  }
+
+  /// Fast first-stage search (`list_qty=100`) so initial results appear in ~1s
+  /// even when the full archive holds hundreds or thousands of matches.
+  Future<({List<VideoItem> items, bool hasMoreArchive})> searchVideosQuick(
+    String query, {
+    String categoryKey = '',
+  }) async {
+    final cleaned = VideoSearchUtils.clean(query);
+    if (cleaned.isEmpty) {
+      return (items: const <VideoItem>[], hasMoreArchive: false);
+    }
+
+    final isSermon = categoryKey == 'SERMON';
+    final isWorship = categoryKey == 'B139';
+    final isPraiseCat = categoryKey == 'B140';
+    final useGlobalSearch = categoryKey.isEmpty || isSermon || isWorship || isPraiseCat;
+
+    final results = <VideoItem>[];
+    var hasMoreArchive = false;
+
+    if (useGlobalSearch) {
+      final globalPage = await _searchSinglePage(
+        'S000',
+        cleaned,
+        size: quickSearchPageSize,
+        timeout: const Duration(seconds: 10),
+      );
+      hasMoreArchive = globalPage.rawCount >= _quickHasMoreThreshold;
+      results.addAll(
+        globalPage.items.where(
+          (v) => _matchesSearchCategory(
+            v,
+            isSermon: isSermon,
+            isWorship: isWorship,
+            isPraiseCat: isPraiseCat,
+          ),
+        ),
+      );
+    } else {
+      final catPage = await _searchSinglePage(
+        categoryKey,
+        cleaned,
+        size: quickSearchPageSize,
+        timeout: const Duration(seconds: 10),
+      );
+      hasMoreArchive = catPage.rawCount >= _quickHasMoreThreshold;
+      results.addAll(
+        catPage.items.where((v) => VideoSearchUtils.matches(v.title, cleaned)),
+      );
+    }
+
+    if (results.isEmpty && !hasMoreArchive) {
+      final anchor = VideoSearchUtils.anchor(cleaned);
+      if (anchor.isNotEmpty && anchor != cleaned) {
+        try {
+          final anchorKey = useGlobalSearch ? 'S000' : categoryKey;
+          final anchorPage = await _searchSinglePage(
+            anchorKey,
+            anchor,
+            size: _anchorSearchPageSize,
+            timeout: const Duration(seconds: 8),
+          );
+          results.addAll(anchorPage.items.where((v) {
+            if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
+            return _matchesSearchCategory(
+              v,
+              isSermon: isSermon,
+              isWorship: isWorship,
+              isPraiseCat: isPraiseCat,
+            );
+          }));
+        } catch (_) {
+          // Anchor lookup is best-effort.
+        }
+      }
+    }
+
+    return (items: _dedupeSearchResults(results), hasMoreArchive: hasMoreArchive);
   }
 
   Future<List<VideoItem>> searchVideos(
@@ -214,24 +380,19 @@ class ChurchApi {
     final isPraiseCat = categoryKey == 'B140';
     final useGlobalSearch = categoryKey.isEmpty || isSermon || isWorship || isPraiseCat;
 
-    bool keep(VideoItem v) {
-      if (isSermon || isWorship) return isSermonCandidate(v);
-      if (isPraiseCat) return SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url);
-      return true;
-    }
-
     final results = <VideoItem>[];
     if (useGlobalSearch) {
       final rawGlobal = await _searchAllPages('S000', cleaned);
-      if (isSermon || isWorship) {
-        results.addAll(rawGlobal.where(isSermonCandidate));
-      } else if (isPraiseCat) {
-        results.addAll(
-          rawGlobal.where((v) => SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url)),
-        );
-      } else {
-        results.addAll(rawGlobal);
-      }
+      results.addAll(
+        rawGlobal.where(
+          (v) => _matchesSearchCategory(
+            v,
+            isSermon: isSermon,
+            isWorship: isWorship,
+            isPraiseCat: isPraiseCat,
+          ),
+        ),
+      );
     }
 
     if (categoryKey.isNotEmpty && !isSermon) {
@@ -250,13 +411,25 @@ class ChurchApi {
     }
 
     final anchor = VideoSearchUtils.anchor(cleaned);
-    if (anchor.isNotEmpty && anchor != cleaned) {
+    if (results.length < _anchorFallbackThreshold &&
+        anchor.isNotEmpty &&
+        anchor != cleaned) {
       try {
         final anchorKey = useGlobalSearch ? 'S000' : categoryKey;
-        final rawAnchor = await _searchAllPages(anchorKey, anchor);
-        results.addAll(rawAnchor.where((v) {
+        final anchorPage = await _searchSinglePage(
+          anchorKey,
+          anchor,
+          size: _anchorSearchPageSize,
+          timeout: const Duration(seconds: 8),
+        );
+        results.addAll(anchorPage.items.where((v) {
           if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
-          return keep(v);
+          return _matchesSearchCategory(
+            v,
+            isSermon: isSermon,
+            isWorship: isWorship,
+            isPraiseCat: isPraiseCat,
+          );
         }));
       } catch (_) {
         // Anchor lookup is best-effort.
@@ -421,36 +594,15 @@ class ChurchApi {
     return _dedupeVideos(videos);
   }
 
-  VideoItem? _parseVideoMap(Object? raw, {String fallbackCategory = ''}) {
-    if (raw is! Map<String, dynamic>) return null;
-    final title = (raw['title'] as String? ?? '').trim();
-    final url = (raw['url'] as String? ?? '').trim();
-    if (title.isEmpty || !_isHttpUrl(url)) return null;
-    final rawSeq = raw['seq'];
-    final seq = rawSeq == null ? '' : '$rawSeq'.trim();
-    return VideoItem(
-      title: title,
-      date: (raw['date'] as String? ?? '').trim(),
-      url: url,
-      thumbnail: PosterUrls.absolute(raw['thumbnail'] as String?),
-      seq: seq,
-      category: (raw['category'] as String? ?? fallbackCategory).trim(),
-    );
-  }
+  VideoItem? _parseVideoMap(Object? raw, {String fallbackCategory = ''}) =>
+      _parseVideoItemMap(raw, fallbackCategory: fallbackCategory);
 
   List<VideoItem> _dedupeVideos(List<VideoItem> items) {
     final seen = <String>{};
     return items.where((item) => seen.add(item.url)).toList(growable: false);
   }
 
-  bool _isHttpUrl(String value) {
-    final uri = Uri.tryParse(value);
-    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
-      return false;
-    }
-    final scheme = uri.scheme.toLowerCase();
-    return scheme == 'https' || scheme == 'http';
-  }
+  bool _isHttpUrl(String value) => _isValidHttpUrl(value);
 
   Future<String> _getApi(
     String pathAndQuery, {

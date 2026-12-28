@@ -26,11 +26,10 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   List<VideoItem> _results = const [];
   List<YbsVideo> _ybsResults = const [];
   List<String> _trends = const [];
-  int _page = 1;
   int _searchSeq = 0;
-  bool _hasMore = false;
-  bool _loadingMore = false;
   bool _searching = false;
+  bool _expandingArchive = false;
+  bool _archiveExpandFailed = false;
   bool _searchingYbs = false;
   bool _hasSearched = false;
   String? _error;
@@ -79,6 +78,79 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     } catch (_) {}
   }
 
+  Future<void> _maybeVoteTrend(
+    AppState state,
+    bool fromTrend,
+    String query,
+    List<VideoItem> items,
+  ) async {
+    if (fromTrend || !state.playbackSettings.usageStatsSend || items.isEmpty) {
+      return;
+    }
+    final matched = items
+        .map((item) => ChurchApi.publicTrendTerm(item.title, query))
+        .firstWhere((t) => t.isNotEmpty, orElse: () => '');
+    if (matched.isEmpty) return;
+    try {
+      final clientId = await state.store.trendClientId();
+      unawaited(state.api.voteSearchTrend(matched, clientId));
+    } catch (_) {
+      // Best-effort anonymous aggregation.
+    }
+  }
+
+  Future<void> _expandFullArchive(
+    String query,
+    String categoryKey,
+    int seq, {
+    bool showInitialSpinner = false,
+    bool fromTrend = false,
+  }) async {
+    final state = AppStateScope.of(context);
+    try {
+      final fullItems = await state.api.searchVideos(
+        query,
+        categoryKey: categoryKey,
+        page: 1,
+      );
+      if (!mounted || seq != _searchSeq) return;
+      setState(() {
+        if (fullItems.isNotEmpty || _results.isEmpty) {
+          _results = fullItems;
+        }
+        _searching = false;
+        _expandingArchive = false;
+        _archiveExpandFailed = false;
+      });
+      if (showInitialSpinner) {
+        unawaited(_maybeVoteTrend(state, fromTrend, query, fullItems));
+      }
+    } catch (_) {
+      if (!mounted || seq != _searchSeq) return;
+      setState(() {
+        _searching = false;
+        _expandingArchive = false;
+        if (_results.isEmpty) {
+          _error = '검색 결과를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+        } else {
+          _archiveExpandFailed = true;
+        }
+      });
+    }
+  }
+
+  void _retryExpandArchive() {
+    final query = _ctrl.text.trim();
+    if (query.isEmpty || _expandingArchive) return;
+    final seq = _searchSeq;
+    final categoryKey = _categoryKey;
+    setState(() {
+      _expandingArchive = true;
+      _archiveExpandFailed = false;
+    });
+    unawaited(_expandFullArchive(query, categoryKey, seq));
+  }
+
   Future<void> _submit([String? overrideQuery, bool fromTrend = false]) async {
     final query = (overrideQuery ?? _ctrl.text).trim();
     if (overrideQuery != null) {
@@ -94,10 +166,10 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     final categoryKey = _categoryKey;
     setState(() {
       _searching = true;
+      _expandingArchive = false;
+      _archiveExpandFailed = false;
       _searchingYbs = true;
       _hasSearched = true;
-      _page = 1;
-      _hasMore = false;
       _results = const [];
       _ybsResults = const [];
       _error = null;
@@ -121,60 +193,49 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
           }),
     );
     try {
-      final items = await state.api.searchVideos(
+      final quick = await state.api.searchVideosQuick(
         query,
         categoryKey: categoryKey,
-        page: 1,
       );
       if (!mounted || seq != _searchSeq) return;
-      setState(() {
-        _results = items;
-        // 5.26.195: searchVideos returns the full match set on page 1.
-        _hasMore = false;
-        _searching = false;
-      });
-      if (!fromTrend && state.playbackSettings.usageStatsSend && items.isNotEmpty) {
-        final matched = items
-            .map((item) => ChurchApi.publicTrendTerm(item.title, query))
-            .firstWhere((t) => t.isNotEmpty, orElse: () => '');
-        if (matched.isNotEmpty) {
-          final clientId = await state.store.trendClientId();
-          unawaited(state.api.voteSearchTrend(matched, clientId));
-        }
+      if (!quick.hasMoreArchive) {
+        setState(() {
+          _results = quick.items;
+          _searching = false;
+          _expandingArchive = false;
+        });
+        unawaited(_maybeVoteTrend(state, fromTrend, query, quick.items));
+        return;
       }
+      if (quick.items.isNotEmpty) {
+        setState(() {
+          _results = quick.items;
+          _searching = false;
+          _expandingArchive = true;
+          _archiveExpandFailed = false;
+        });
+        unawaited(_maybeVoteTrend(state, fromTrend, query, quick.items));
+        unawaited(_expandFullArchive(query, categoryKey, seq));
+        return;
+      }
+      setState(() {
+        _expandingArchive = true;
+        _archiveExpandFailed = false;
+      });
+      await _expandFullArchive(
+        query,
+        categoryKey,
+        seq,
+        showInitialSpinner: true,
+        fromTrend: fromTrend,
+      );
     } catch (_) {
       if (!mounted || seq != _searchSeq) return;
       setState(() {
         _searching = false;
+        _expandingArchive = false;
         _error = '검색 결과를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
       });
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loadingMore || !_hasMore) return;
-    final query = _ctrl.text.trim();
-    if (query.isEmpty) return;
-    final state = AppStateScope.of(context);
-    setState(() => _loadingMore = true);
-    try {
-      final nextPage = _page + 1;
-      final extra = await state.api.searchVideos(
-        query,
-        categoryKey: _categoryKey,
-        page: nextPage,
-      );
-      if (!mounted) return;
-      final seen = _results.map((e) => e.url).toSet();
-      final fresh = extra.where((e) => seen.add(e.url)).toList();
-      setState(() {
-        _results = [..._results, ...fresh];
-        _page = nextPage;
-        _hasMore = extra.length >= 25 && fresh.isNotEmpty;
-        _loadingMore = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -182,16 +243,22 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     final query = _ctrl.text.trim();
     if (query.isEmpty || _searchingYbs) return;
     final state = AppStateScope.of(context);
+    final seq = _searchSeq;
+    final categoryKey = _categoryKey;
     setState(() => _searchingYbs = true);
     try {
-      final found = _filterYbsByCategory(await state.api.searchYbs(query));
-      if (!mounted) return;
+      final found = _filterYbsByCategory(
+        await state.api.searchYbs(query),
+        categoryKey: categoryKey,
+      );
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _ybsResults = found;
         _searchingYbs = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _searchingYbs = false);
+      if (!mounted || seq != _searchSeq) return;
+      setState(() => _searchingYbs = false);
     }
   }
 
@@ -223,10 +290,19 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   Future<void> _playYbs(YbsVideo item, {bool audioOnly = false}) =>
       _withYbsVideo(item, (video) => openPlaybackScreen(context, video, audioOnly: audioOnly));
 
+  Widget _centered(Widget child) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final c = context.logos;
+    final showResultLists =
+        _hasSearched && !_searching && _error == null && (_results.isNotEmpty || _ybsResults.isNotEmpty);
 
     return Scaffold(
       backgroundColor: c.canvas,
@@ -237,229 +313,346 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
             onBack: () => Navigator.of(context).maybePop(),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 880),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ModernSearchBar(
-                          controller: _ctrl,
-                          hintText: '설교 제목 · 찬양 · 키워드 입력',
-                          onSubmit: () => _submit(),
-                          onClear: () => setState(() {
-                            _hasSearched = false;
-                            _results = const [];
-                            _ybsResults = const [];
-                            _error = null;
-                          }),
-                        ),
-                        const SizedBox(height: 12),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: _categories
-                                .map(
-                                  (cat) => Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: SanctuaryFilterChip(
-                                      label: cat.$2,
-                                      selected: _categoryKey == cat.$1,
-                                      onTap: () {
-                                        setState(() => _categoryKey = cat.$1);
-                                        if (_hasSearched &&
-                                            _ctrl.text.trim().isNotEmpty) {
-                                          _submit();
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                )
-                                .toList(growable: false),
-                            ),
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: _centered(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ModernSearchBar(
+                            controller: _ctrl,
+                            hintText: '설교 제목 · 찬양 · 키워드 입력',
+                            onSubmit: () => _submit(),
+                            onClear: () => setState(() {
+                              _searchSeq++;
+                              _searching = false;
+                              _expandingArchive = false;
+                              _archiveExpandFailed = false;
+                              _searchingYbs = false;
+                              _hasSearched = false;
+                              _results = const [];
+                              _ybsResults = const [];
+                              _error = null;
+                            }),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        if (!_hasSearched) ...[
-                          if (state.recentSearches.isNotEmpty) ...[
-                            SanctuarySectionHeader(
-                              title: '최근 검색어',
-                              compact: true,
-                              actionLabel: '모두 지우기',
-                              onAction: () async {
-                                final ok = await confirmDelete(
-                                  context,
-                                  title: '최근 검색어를 모두 지울까요?',
-                                  confirmLabel: '지우기',
-                                  confirmKey: const ValueKey('clear-searches-confirm'),
-                                );
-                                if (ok) await state.clearSearches();
-                              },
-                            ),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: state.recentSearches
-                                  .map(
-                                    (term) => InputChip(
-                                      avatar: Icon(
-                                        Icons.history_rounded,
-                                        size: 17,
-                                        color: c.tertiary,
-                                      ),
-                                      label: Text(term),
-                                      labelStyle: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: c.ink,
-                                      ),
-                                      backgroundColor: c.surfaceMuted,
-                                      side: BorderSide.none,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      deleteIcon: Icon(
-                                        Icons.close_rounded,
-                                        size: 16,
-                                        color: c.tertiary,
-                                      ),
-                                      deleteButtonTooltipMessage: '이 검색어 지우기',
-                                      onDeleted: () => state.removeSearch(term),
-                                      onPressed: () => _submit(term, true),
-                                    ),
-                                  )
-                                  .toList(growable: false),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          if (_trends.isNotEmpty) ...[
-                            const SanctuarySectionHeader(
-                              title: '실시간 인기 검색어',
-                              compact: true,
-                            ),
-                            SanctuaryCard(
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: _trends
+                          const SizedBox(height: 12),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: _categories
                                     .map(
-                                      (term) => SanctuaryFilterChip(
-                                        label: term,
-                                        selected: false,
-                                        onTap: () => _submit(term, true),
+                                      (cat) => Padding(
+                                        padding: const EdgeInsets.only(right: 6),
+                                        child: SanctuaryFilterChip(
+                                          label: cat.$2,
+                                          selected: _categoryKey == cat.$1,
+                                          onTap: () {
+                                            setState(() => _categoryKey = cat.$1);
+                                            if (_hasSearched &&
+                                                _ctrl.text.trim().isNotEmpty) {
+                                              _submit();
+                                            }
+                                          },
+                                        ),
                                       ),
                                     )
                                     .toList(growable: false),
                               ),
                             ),
-                          ],
-                        ] else if (_searching)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 32),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        else if (_error != null)
-                          SanctuaryCard(
-                            child: Column(
-                              children: [
-                                Text(
-                                  _error!,
+                          ),
+                          const SizedBox(height: 14),
+                          if (!_hasSearched) ...[
+                            if (state.recentSearches.isNotEmpty) ...[
+                              SanctuarySectionHeader(
+                                title: '최근 검색어',
+                                compact: true,
+                                actionLabel: '모두 지우기',
+                                onAction: () async {
+                                  final ok = await confirmDelete(
+                                    context,
+                                    title: '최근 검색어를 모두 지울까요?',
+                                    confirmLabel: '지우기',
+                                    confirmKey: const ValueKey('clear-searches-confirm'),
+                                  );
+                                  if (ok) await state.clearSearches();
+                                },
+                              ),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: state.recentSearches
+                                    .map(
+                                      (term) => InputChip(
+                                        avatar: Icon(
+                                          Icons.history_rounded,
+                                          size: 17,
+                                          color: c.tertiary,
+                                        ),
+                                        label: Text(term),
+                                        labelStyle: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: c.ink,
+                                        ),
+                                        backgroundColor: c.surfaceMuted,
+                                        side: BorderSide.none,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                        deleteIcon: Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                          color: c.tertiary,
+                                        ),
+                                        deleteButtonTooltipMessage: '이 검색어 지우기',
+                                        onDeleted: () => state.removeSearch(term),
+                                        onPressed: () => _submit(term, true),
+                                      ),
+                                    )
+                                    .toList(growable: false),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            if (_trends.isNotEmpty) ...[
+                              const SanctuarySectionHeader(
+                                title: '실시간 인기 검색어',
+                                compact: true,
+                              ),
+                              SanctuaryCard(
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: _trends
+                                      .map(
+                                        (term) => SanctuaryFilterChip(
+                                          label: term,
+                                          selected: false,
+                                          onTap: () => _submit(term, true),
+                                        ),
+                                      )
+                                      .toList(growable: false),
+                                ),
+                              ),
+                            ],
+                          ] else if (_searching)
+                            Padding(
+                              key: const ValueKey('search-loading-indicator'),
+                              padding: const EdgeInsets.symmetric(vertical: 32),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const CircularProgressIndicator(),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _expandingArchive ? '전체 설교 기록을 찾는 중…' : '검색 결과를 불러오는 중…',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: c.secondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (_error != null)
+                            SanctuaryCard(
+                              child: Column(
+                                children: [
+                                  Text(
+                                    _error!,
+                                    style: TextStyle(color: c.secondary),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  FilledButton(
+                                    onPressed: () => _submit(),
+                                    child: const Text('다시 검색'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (_results.isEmpty && _ybsResults.isEmpty)
+                            if (_searchingYbs)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 32),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const CircularProgressIndicator(),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'YBSTV 아카이브를 확인하는 중…',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        color: c.secondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else
+                              SanctuaryCard(
+                                child: Text(
+                                  '‘${_ctrl.text.trim()}’ 검색 결과가 없어요.',
                                   style: TextStyle(color: c.secondary),
                                 ),
-                                const SizedBox(height: 12),
-                                FilledButton(
-                                  onPressed: () => _submit(),
-                                  child: const Text('다시 검색'),
-                                ),
-                              ],
-                            ),
-                          )
-                        else if (_results.isEmpty && _ybsResults.isEmpty)
-                          SanctuaryCard(
-                            child: Text(
-                              '‘${_ctrl.text.trim()}’ 검색 결과가 없어요.',
-                              style: TextStyle(color: c.secondary),
-                            ),
-                          )
-                        else ...[
-                          Padding(
-                            key: const ValueKey('search-result-count'),
-                            padding: const EdgeInsets.only(bottom: 10, left: 2),
-                            child: Text(
-                              '검색 결과 ${_results.length + _ybsResults.length}건',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.secondary,
-                              ),
-                            ),
-                          ),
-                          ..._results.map(
-                            (v) => Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: VideoPosterCard(
-                                video: v,
-                                resume: state.resumeFor(v),
-                                onPlay: () => openPlaybackScreen(context, v, playlist: _results),
-                                onListen: () => openPlaybackScreen(
-                                  context,
-                                  v,
-                                  audioOnly: true,
-                                  playlist: _results,
-                                ),
-                                onAddToPlaylist: () => showAddToPlaylistSheet(context, v),
-                              ),
-                            ),
-                          ),
-                          if (_loadingMore)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 12),
-                              child: Center(child: CircularProgressIndicator()),
-                            )
-                          else if (_hasMore)
-                            OutlinedButton(
-                              onPressed: _loadMore,
-                              child: const Text('검색 결과 더 불러오기'),
-                            ),
-                          const SizedBox(height: 8),
-                          OutlinedButton.icon(
-                            onPressed: _searchingYbs ? null : _searchYbs,
-                            icon: const Icon(Icons.video_library_rounded, size: 18),
-                            label: Text(_searchingYbs ? 'YBSTV 검색 중…' : 'YBSTV 아카이브에서 더 찾기'),
-                          ),
-                          if (_ybsResults.isNotEmpty) ...[
-                            const SanctuarySectionHeader(title: 'YBSTV 검색 결과', compact: true),
-                            ..._ybsResults.map(
-                              (item) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: VideoPosterCard(
-                                  video: VideoItem(
-                                    title: item.title,
-                                    date: item.date,
-                                    url: item.pageUrl,
-                                    thumbnail: item.thumbnail,
-                                    category: 'YBSTV',
-                                  ),
-                                  onPlay: () => _playYbs(item),
-                                  onListen: () => _playYbs(item, audioOnly: true),
-                                  onAddToPlaylist: () => _withYbsVideo(
-                                    item,
-                                    (video) => showAddToPlaylistSheet(context, video),
-                                  ),
+                              )
+                          else ...[
+                            Padding(
+                              key: const ValueKey('search-result-count'),
+                              padding: const EdgeInsets.only(bottom: 10, left: 2),
+                              child: Text(
+                                '검색 결과 ${_results.length + _ybsResults.length}건',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.secondary,
                                 ),
                               ),
                             ),
+                            if (_expandingArchive)
+                              Padding(
+                                key: const ValueKey('search-archive-expanding'),
+                                padding: const EdgeInsets.only(bottom: 10, left: 2),
+                                child: Row(
+                                  children: [
+                                    const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '전체 설교 기록을 찾는 중…',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: c.tertiary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (_archiveExpandFailed)
+                              Padding(
+                                key: const ValueKey('search-archive-retry'),
+                                padding: const EdgeInsets.only(bottom: 8, left: 2),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '예전 설교 기록을 다 불러오지 못했어요.',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: c.tertiary,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: _retryExpandArchive,
+                                      child: const Text('전체 다시 찾기'),
+                                    ),
+                                  ],
+                                ),
+                              ),
                           ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
+                if (showResultLists && _results.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverList.builder(
+                      itemCount: _results.length,
+                      itemBuilder: (context, index) {
+                        final v = _results[index];
+                        return _centered(
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: VideoPosterCard(
+                              video: v,
+                              resume: state.resumeFor(v),
+                              onPlay: () => openPlaybackScreen(
+                                context,
+                                v,
+                                playlist: _results,
+                              ),
+                              onListen: () => openPlaybackScreen(
+                                context,
+                                v,
+                                audioOnly: true,
+                                playlist: _results,
+                              ),
+                              onAddToPlaylist: () => showAddToPlaylistSheet(context, v),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                if (showResultLists)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverToBoxAdapter(
+                      child: _centered(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: _searchingYbs ? null : _searchYbs,
+                              icon: const Icon(Icons.video_library_rounded, size: 18),
+                              label: Text(
+                                _searchingYbs ? 'YBSTV 검색 중…' : 'YBSTV 아카이브에서 더 찾기',
+                              ),
+                            ),
+                            if (_ybsResults.isNotEmpty)
+                              const SanctuarySectionHeader(
+                                title: 'YBSTV 검색 결과',
+                                compact: true,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (showResultLists && _ybsResults.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverList.builder(
+                      itemCount: _ybsResults.length,
+                      itemBuilder: (context, index) {
+                        final item = _ybsResults[index];
+                        return _centered(
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: VideoPosterCard(
+                              video: VideoItem(
+                                title: item.title,
+                                date: item.date,
+                                url: item.pageUrl,
+                                thumbnail: item.thumbnail,
+                                category: 'YBSTV',
+                              ),
+                              onPlay: () => _playYbs(item),
+                              onListen: () => _playYbs(item, audioOnly: true),
+                              onAddToPlaylist: () => _withYbsVideo(
+                                item,
+                                (video) => showAddToPlaylistSheet(context, video),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 16)),
               ],
             ),
           ),
