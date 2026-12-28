@@ -297,12 +297,49 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
         ),
       );
 
+  Widget _buildResultCard(BuildContext context, AppState state, VideoItem v) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: VideoPosterCard(
+          video: v,
+          resume: state.resumeFor(v),
+          onPlay: () => openPlaybackScreen(context, v, playlist: _results),
+          onListen: () => openPlaybackScreen(
+            context,
+            v,
+            audioOnly: true,
+            playlist: _results,
+          ),
+          onAddToPlaylist: () => showAddToPlaylistSheet(context, v),
+        ),
+      );
+
+  Widget _buildYbsCard(YbsVideo item) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: VideoPosterCard(
+          video: VideoItem(
+            title: item.title,
+            date: item.date,
+            url: item.pageUrl,
+            thumbnail: item.thumbnail,
+            category: 'YBSTV',
+          ),
+          onPlay: () => _playYbs(item),
+          onListen: () => _playYbs(item, audioOnly: true),
+          onAddToPlaylist: () => _withYbsVideo(
+            item,
+            (video) => showAddToPlaylistSheet(context, video),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final c = context.logos;
     final showResultLists =
         _hasSearched && !_searching && _error == null && (_results.isNotEmpty || _ybsResults.isNotEmpty);
+    final useLazyLists = _results.length + _ybsResults.length > 20;
 
     return Scaffold(
       backgroundColor: c.canvas,
@@ -314,7 +351,6 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
           ),
           Expanded(
             child: CustomScrollView(
-              cacheExtent: 1000,
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -560,44 +596,41 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                   ],
                                 ),
                               ),
+                            if (!useLazyLists) ...[
+                              for (final v in _results)
+                                _buildResultCard(context, state, v),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                onPressed: _searchingYbs ? null : _searchYbs,
+                                icon: const Icon(Icons.video_library_rounded, size: 18),
+                                label: Text(
+                                  _searchingYbs ? 'YBSTV 검색 중…' : 'YBSTV 아카이브에서 더 찾기',
+                                ),
+                              ),
+                              if (_ybsResults.isNotEmpty) ...[
+                                const SanctuarySectionHeader(
+                                  title: 'YBSTV 검색 결과',
+                                  compact: true,
+                                ),
+                                for (final item in _ybsResults) _buildYbsCard(item),
+                              ],
+                            ],
                           ],
                         ],
                       ),
                     ),
                   ),
                 ),
-                if (showResultLists && _results.isNotEmpty)
+                if (showResultLists && useLazyLists && _results.isNotEmpty)
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     sliver: SliverList.builder(
                       itemCount: _results.length,
-                      itemBuilder: (context, index) {
-                        final v = _results[index];
-                        return _centered(
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: VideoPosterCard(
-                              video: v,
-                              resume: state.resumeFor(v),
-                              onPlay: () => openPlaybackScreen(
-                                context,
-                                v,
-                                playlist: _results,
-                              ),
-                              onListen: () => openPlaybackScreen(
-                                context,
-                                v,
-                                audioOnly: true,
-                                playlist: _results,
-                              ),
-                              onAddToPlaylist: () => showAddToPlaylistSheet(context, v),
-                            ),
-                          ),
-                        );
-                      },
+                      itemBuilder: (context, index) =>
+                          _centered(_buildResultCard(context, state, _results[index])),
                     ),
                   ),
-                if (showResultLists)
+                if (showResultLists && useLazyLists)
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     sliver: SliverToBoxAdapter(
@@ -623,34 +656,13 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                       ),
                     ),
                   ),
-                if (showResultLists && _ybsResults.isNotEmpty)
+                if (showResultLists && useLazyLists && _ybsResults.isNotEmpty)
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     sliver: SliverList.builder(
                       itemCount: _ybsResults.length,
-                      itemBuilder: (context, index) {
-                        final item = _ybsResults[index];
-                        return _centered(
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: VideoPosterCard(
-                              video: VideoItem(
-                                title: item.title,
-                                date: item.date,
-                                url: item.pageUrl,
-                                thumbnail: item.thumbnail,
-                                category: 'YBSTV',
-                              ),
-                              onPlay: () => _playYbs(item),
-                              onListen: () => _playYbs(item, audioOnly: true),
-                              onAddToPlaylist: () => _withYbsVideo(
-                                item,
-                                (video) => showAddToPlaylistSheet(context, video),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                      itemBuilder: (context, index) =>
+                          _centered(_buildYbsCard(_ybsResults[index])),
                     ),
                   ),
                 const SliverToBoxAdapter(child: SizedBox(height: 16)),
