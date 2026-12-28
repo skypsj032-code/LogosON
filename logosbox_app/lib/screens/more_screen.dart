@@ -394,7 +394,10 @@ class _MoreScreenState extends State<MoreScreen> {
                     ),
                   ),
                 ),
-                if (badgeKind != null) ChurchUpdateMenuTrailing(kind: badgeKind),
+                if (badgeKind != null)
+                  ChurchUpdateMenuTrailing(kind: badgeKind)
+                else
+                  Icon(Icons.chevron_right_rounded, size: 18, color: c.tertiary),
               ],
             ),
           ),

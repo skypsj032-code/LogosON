@@ -244,12 +244,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final seenUrls = <String>{if (current.url.isNotEmpty) current.url};
     final result = <VideoItem>[];
 
-    // 5.26.202: keep Chinese / sign-language sermons out of `관련 영상`,
-    // unless the current video is itself one of those.
-    final currentSpecial = SermonFilters.isSpecialAudienceSermon(current);
+    // Separate Chinese and sign-language audiences so a sign-language sermon
+    // never mixes Chinese sermons into `관련 영상` (and autoplay).
+    final currentChinese = SermonFilters.isChineseSermon(current);
+    final currentSign = SermonFilters.isSignLanguageSermon(current);
     void addIfNew(VideoItem item) {
       if (item.url.isEmpty) return;
-      if (!currentSpecial && SermonFilters.isSpecialAudienceSermon(item)) return;
+      if (!currentChinese && SermonFilters.isChineseSermon(item)) return;
+      if (!currentSign && SermonFilters.isSignLanguageSermon(item)) return;
       if (seenKeys.contains(item.resumeKey) || seenUrls.contains(item.url)) return;
       seenKeys.add(item.resumeKey);
       seenUrls.add(item.url);
@@ -1941,9 +1943,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             if (_showOverlay)
               Positioned(
-                left: 10,
-                right: 10,
-                bottom: 4,
+                left: 6,
+                right: 6,
+                bottom: 0,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,

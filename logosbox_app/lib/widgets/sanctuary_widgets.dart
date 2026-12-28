@@ -553,7 +553,7 @@ class VideoPosterCard extends StatelessWidget {
       style: IconButton.styleFrom(
         foregroundColor: onDark ? Colors.white : c.ink,
         backgroundColor: onDark
-            ? Colors.black.withValues(alpha: 0.52)
+            ? Colors.black.withValues(alpha: 0.68)
             : c.surfaceMuted,
         minimumSize: const Size(44, 44),
         fixedSize: const Size(44, 44),
@@ -668,7 +668,7 @@ class VideoPosterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     final hasThumb = video.thumbnail.isNotEmpty;
-    final resumePos = resume != null && resume!.positionMs > 1000 ? resume : null;
+    final resumePos = resume != null && resume!.positionMs >= 10000 ? resume : null;
 
     // 5.26.206: overlay title, metadata, resume badge and action icons directly
     // on the 16:9 thumbnail (or fallback gradient) so there is zero whitespace

@@ -421,7 +421,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _scheduleAutoPreview();
     final visibleCards = state.homeLayout.where((e) => e.visible).toList();
 
-    return RefreshIndicator(
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        RefreshIndicator(
       onRefresh: _loadAll,
       color: c.accent,
       child: ListView(
@@ -463,6 +466,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ],
       ),
+        ),
+        if (topInset > 0)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: topInset,
+            child: IgnorePointer(
+              child: ColoredBox(color: c.canvas.withValues(alpha: 0.94)),
+            ),
+          ),
+      ],
     );
   }
 
@@ -543,11 +558,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      '방송 대기 · $hint',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: c.ink),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        '방송 대기 · $hint',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13.5, height: 1.3, fontWeight: FontWeight.w700, color: c.ink),
+                      ),
                     ),
                   ),
                   IconButton(
@@ -1268,17 +1286,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       initialEntry: extra,
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      SanctuaryStatusBadge(
-                        label: switch (ChurchGuideApi.newsTopic(extra.title, '')) {
-                          NewsTopic.condolence => '조의',
-                          NewsTopic.wedding => '결혼',
-                          NewsTopic.birth => '출산',
-                          NewsTopic.business => '개업',
-                          NewsTopic.other => '소식',
-                        },
-                      ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(
+                      children: [
+                        SanctuaryStatusBadge(
+                          label: switch (ChurchGuideApi.newsListTopic(extra.title)) {
+                            NewsTopic.condolence => '조의',
+                            NewsTopic.wedding => '결혼',
+                            NewsTopic.birth => '출산',
+                            NewsTopic.business => '개업',
+                            NewsTopic.other => '소식',
+                          },
+                        ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -1292,8 +1312,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, size: 18, color: c.tertiary),
-                    ],
+                        Icon(Icons.chevron_right_rounded, size: 18, color: c.tertiary),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1504,13 +1525,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(LogosGeometry.cardRadius),
                       ),
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: Image.network(
-                          _feed.bannerImageUrl,
-                          cacheWidth: 960,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => ColoredBox(color: c.surfaceMuted),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 150, maxHeight: 260),
+                        child: ColoredBox(
+                          color: c.surfaceMuted,
+                          child: Image.network(
+                            _feed.bannerImageUrl,
+                            width: double.infinity,
+                            cacheWidth: 960,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => ColoredBox(color: c.surfaceMuted),
+                          ),
                         ),
                       ),
                     ),

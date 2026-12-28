@@ -841,21 +841,25 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                       Row(
                         children: [
                           Expanded(
-                            child: TextField(textInputAction: TextInputAction.done, 
-                              controller: _search,
-                              onChanged: (_) => setState(() {}),
-                              decoration: InputDecoration(
-                                hintText: '보관함 검색',
-                                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                                suffixIcon: query.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        tooltip: '검색어 지우기',
-                                        icon: const Icon(Icons.close_rounded, size: 18),
-                                        onPressed: () => setState(_search.clear),
-                                      ),
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: Semantics(
+                              label: '보관함 검색',
+                              textField: true,
+                              child: TextField(textInputAction: TextInputAction.done, 
+                                controller: _search,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(
+                                  hintText: '보관함 검색',
+                                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                                  suffixIcon: query.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: '검색어 지우기',
+                                          icon: const Icon(Icons.close_rounded, size: 18),
+                                          onPressed: () => setState(_search.clear),
+                                        ),
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                ),
                               ),
                             ),
                           ),
@@ -1212,38 +1216,38 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                     ((b['bytes'] as int?) ?? 0).compareTo((a['bytes'] as int?) ?? 0));
                             }
                             final totalBytes = rows.fold<int>(0, (sum, r) => sum + ((r['bytes'] as int?) ?? 0));
+                            final totalLabel = totalBytes >= 1073741824
+                                ? '${(totalBytes / 1073741824).toStringAsFixed(1)} GB'
+                                : '${(totalBytes / 1048576).toStringAsFixed(1)} MB';
                             final headerTitle = rows.isEmpty
                                 ? '저장된 파일'
-                                : '저장된 파일 (${rows.length} · ${(totalBytes / 1048576).toStringAsFixed(1)} MB)';
+                                : '저장된 파일 (${rows.length} · $totalLabel)';
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                SanctuarySectionHeader(
-                                  title: headerTitle,
-                                  compact: true,
-                                ),
-                                if (state.capabilities.sdkInt >= 29)
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
-                                      alignment: WrapAlignment.end,
-                                      children: [
-                                        TextButton.icon(
-                                          key: const ValueKey('library-saved-import'),
-                                          onPressed: () => _importSaved(),
-                                          onLongPress: () => _importSaved(folder: true),
-                                          style: TextButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          ),
-                                          icon: const Icon(Icons.add_rounded, size: 18),
-                                          label: const Text('불러오기'),
-                                        ),
-                                      ],
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SanctuarySectionHeader(
+                                        title: headerTitle,
+                                        compact: true,
+                                      ),
                                     ),
-                                  ),
+                                    if (state.capabilities.sdkInt >= 29)
+                                      TextButton.icon(
+                                        key: const ValueKey('library-saved-import'),
+                                        onPressed: () => _importSaved(),
+                                        onLongPress: () => _importSaved(folder: true),
+                                        style: TextButton.styleFrom(
+                                          minimumSize: const Size(48, 48),
+                                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                                        ),
+                                        icon: const Icon(Icons.add_rounded, size: 18),
+                                        label: const Text('불러오기'),
+                                      ),
+                                  ],
+                                ),
                                 if (state.capabilities.sdkInt >= 29 && _legacyPermission == false)
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 8),
@@ -1315,7 +1319,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       children: [
                                         IconButton(
                                           key: ValueKey('library-stt-${row['uri'] ?? row['name']}'),
-                                          visualDensity: VisualDensity.compact,
+                                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                           tooltip: _cachedSttUris.contains(row['uri']?.toString() ?? '')
                                               ? '받아쓰기 보기'
                                               : 'AI 텍스트 변환',

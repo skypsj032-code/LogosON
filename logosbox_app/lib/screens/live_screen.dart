@@ -223,7 +223,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                 open
                                     ? '영상 시청 또는 듣기 모드로 실시간 예배에 참여할 수 있어요.'
                                     : (settings.liveWait
-                                        ? '${settings.liveIntervalSec}초마다 자동으로 확인하며 방송이 시작되면 바로 입장해요.'
+                                        ? '${settings.liveIntervalSec}초마다 자동 확인해 방송이 시작되면 바로 입장해요.'
                                         : '방송이 시작되면 ‘지금 방송 확인’을 눌러 바로 입장할 수 있어요.'),
                                 style: TextStyle(
                                   fontSize: 13.5,

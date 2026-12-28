@@ -92,7 +92,7 @@ class LogosColors extends ThemeExtension<LogosColors> {
     liveDot: Color(0xFFD92643),
     green: Color(0xFF1E7A46),
     control: Color(0xFFD9D0C3),
-    controlBorder: Color(0xFFD4CDC4),
+    controlBorder: Color(0xFF948B82),
     iconTileBg: Color(0xFFF8E8EC),
     iconTileInk: Color(0xFF9E1B32),
     switchOffTrack: Color(0xFFB8AEA0),

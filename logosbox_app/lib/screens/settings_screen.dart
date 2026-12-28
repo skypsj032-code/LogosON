@@ -340,7 +340,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
                                   title: const Text('백그라운드 오디오 재생'),
-                                  subtitle: const Text('화면이 꺼져도 소리 계속 듣기'),
+                                  subtitle: const Text('화면이 꺼져도 소리를 계속 재생해요'),
                                   value: s.backgroundAudio,
                                   onChanged: (v) => state.updatePlaybackSetting('background_audio', v),
                                 ),

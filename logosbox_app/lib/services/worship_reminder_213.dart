@@ -178,7 +178,7 @@ class _WorshipReminderSettingsCard213State extends State<WorshipReminderSettings
 
   String get _summary {
     final on = WorshipReminderCategory213.values.where((c) => _enabled[c] == true).toList();
-    if (on.isEmpty) return '꺼짐 · 눌러서 예배별로 켜기';
+    if (on.isEmpty) return '꺼짐 · 예배별 설정';
     return '켜짐 ${on.length}개 · ${on.map((c) => c.label).join(' · ')}';
   }
 
