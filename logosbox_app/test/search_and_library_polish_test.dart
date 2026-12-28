@@ -305,6 +305,107 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    testWidgets('renders <= 20 results eagerly without SliverList', (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(384, 832);
+      addTearDown(tester.view.reset);
+
+      final client = MockClient((req) async {
+        if (req.url.host == 'www.ybstv.com') {
+          return http.Response('<html></html>', 200);
+        }
+        if (req.url.toString().contains('v1/trends')) {
+          return _jsonOk({'terms': <String>[]});
+        }
+        if (req.url.path.endsWith('tv_list.php')) {
+          return _jsonOk(_items(20));
+        }
+        return _jsonOk([]);
+      });
+      final state = await _makeState(client);
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(_wrap(state, const VideoSearchScreen()));
+      await _settle(tester);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ModernSearchBar),
+          matching: find.byType(TextField),
+        ),
+        '영혼',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ModernSearchBar),
+          matching: find.text('검색'),
+        ),
+      );
+      await _settle(tester);
+
+      expect(find.byKey(const ValueKey('search-result-count')), findsOneWidget);
+      expect(find.text('검색 결과 20건'), findsOneWidget);
+      expect(find.byType(SliverList), findsNothing);
+      expect(find.text('영혼 설교 1'), findsOneWidget);
+      expect(find.text('영혼 설교 20'), findsOneWidget);
+      expect(find.text('YBSTV 아카이브에서 더 찾기'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('uses SliverList.builder when total results exceed 20', (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(384, 832);
+      addTearDown(tester.view.reset);
+
+      final client = MockClient((req) async {
+        if (req.url.host == 'www.ybstv.com') {
+          return http.Response('<html></html>', 200);
+        }
+        if (req.url.toString().contains('v1/trends')) {
+          return _jsonOk({'terms': <String>[]});
+        }
+        if (req.url.path.endsWith('tv_list.php')) {
+          return _jsonOk(_items(21));
+        }
+        return _jsonOk([]);
+      });
+      final state = await _makeState(client);
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(_wrap(state, const VideoSearchScreen()));
+      await _settle(tester);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ModernSearchBar),
+          matching: find.byType(TextField),
+        ),
+        '영혼',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ModernSearchBar),
+          matching: find.text('검색'),
+        ),
+      );
+      await _settle(tester);
+
+      expect(find.byKey(const ValueKey('search-result-count')), findsOneWidget);
+      expect(find.text('검색 결과 21건'), findsOneWidget);
+      final sliverListFinder = find.byType(SliverList);
+      expect(sliverListFinder, findsOneWidget);
+      final sliverList = tester.widget<SliverList>(sliverListFinder);
+      expect(sliverList.delegate, isA<SliverChildBuilderDelegate>());
+      expect(sliverList.delegate.estimatedChildCount, 21);
+      expect(find.text('영혼 설교 1'), findsOneWidget);
+      expect(find.text('영혼 설교 21'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   group('LibraryScreen segmented filter bar fit', () {
