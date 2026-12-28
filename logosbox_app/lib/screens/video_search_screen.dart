@@ -314,6 +314,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
           ),
           Expanded(
             child: CustomScrollView(
+              cacheExtent: 1000,
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
