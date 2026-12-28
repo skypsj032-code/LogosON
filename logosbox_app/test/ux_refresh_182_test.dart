@@ -240,7 +240,7 @@ void main() {
       expect(LogosColors.light.surfaceMuted.toARGB32(), 0xFFF1EDE8);
       expect(LogosColors.light.cardBorder.toARGB32(), 0xFFEAE5DF);
       expect(LogosColors.light.separator.toARGB32(), 0xFFECE7E1);
-      expect(LogosColors.light.controlBorder.toARGB32(), 0xFFD4CDC4);
+      expect(LogosColors.light.controlBorder.toARGB32(), 0xFF948B82);
       expect(LogosColors.dark.canvas.toARGB32(), 0xFF0F0E0D);
       expect(LogosColors.dark.surface.toARGB32(), 0xFF1C1A18);
       expect(LogosColors.dark.surfaceMuted.toARGB32(), 0xFF2A2724);

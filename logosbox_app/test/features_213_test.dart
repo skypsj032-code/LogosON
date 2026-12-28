@@ -235,7 +235,7 @@ void main() {
       await tester.pumpAndSettle();
       // Compact one-line tile; switches live in the bottom sheet.
       expect(find.text('예배 10분 전 알림'), findsOneWidget);
-      expect(find.text('꺼짐 · 눌러서 예배별로 켜기'), findsOneWidget);
+      expect(find.text('꺼짐 · 예배별 설정'), findsOneWidget);
       expect(find.byType(SwitchListTile), findsNothing);
       await tester.tap(find.byKey(const ValueKey('worship-reminder-213-tile')));
       await tester.pumpAndSettle();
