@@ -400,8 +400,10 @@ void main() {
       final sliverList = tester.widget<SliverList>(sliverListFinder);
       expect(sliverList.delegate, isA<SliverChildBuilderDelegate>());
       expect(sliverList.delegate.estimatedChildCount, 21);
-      expect(find.text('영혼 설교 1'), findsOneWidget);
-      expect(find.text('영혼 설교 21'), findsNothing);
+      // Search results are sorted newest first (date descending): 21 (12-22) is
+      // at the top and 1 (12-02) is off-screen so the lazy builder skips it.
+      expect(find.text('영혼 설교 21'), findsOneWidget);
+      expect(find.text('영혼 설교 1'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
