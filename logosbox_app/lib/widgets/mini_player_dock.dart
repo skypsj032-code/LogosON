@@ -460,7 +460,7 @@ class _ExpandedDock extends StatelessWidget {
                   ),
                   IconButton(
                     onPressed: playback.stop,
-                    tooltip: '닫기 (아래로 밀어도 닫혀요)',
+                    tooltip: '닫기',
                     icon: Icon(Icons.close_rounded, size: 20, color: c.tertiary),
                   ),
                 ],
@@ -548,7 +548,7 @@ class _CompactPill extends StatelessWidget {
                 ),
                 IconButton(
                   onPressed: playback.stop,
-                  tooltip: '닫기 (아래로 밀어도 닫혀요)',
+                  tooltip: '닫기',
                   icon: Icon(Icons.close_rounded, size: 18, color: c.tertiary),
                 ),
               ],

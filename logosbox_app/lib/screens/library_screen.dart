@@ -1243,8 +1243,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                           )
                                         : const PreviewSource.audio(),
                                     child: ListTile(
+                                    contentPadding: const EdgeInsets.only(left: 14, right: 4),
+                                    horizontalTitleGap: 10,
                                     leading: Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
-                                    title: Text(row['name']?.toString() ?? '저장 파일'),
+                                    title: Text(
+                                      row['name']?.toString() ?? '저장 파일',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                     subtitle: Text(
                                       [
                                         _originLabel(row),
@@ -1263,6 +1269,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       children: [
                                         IconButton(
                                           key: ValueKey('library-stt-${row['uri'] ?? row['name']}'),
+                                          visualDensity: VisualDensity.compact,
                                           tooltip: _cachedSttUris.contains(row['uri']?.toString() ?? '')
                                               ? '받아쓰기 보기'
                                               : 'AI 텍스트 변환',
@@ -1477,11 +1484,11 @@ class _LibraryQuickCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
           child: Row(
             children: [
-              Icon(icon, size: 26, color: c.accent),
-              const SizedBox(width: 10),
+              Icon(icon, size: 24, color: c.accent),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1494,7 +1501,7 @@ class _LibraryQuickCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: c.secondary),
                     ),

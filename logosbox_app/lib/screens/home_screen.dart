@@ -720,7 +720,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           right: 10,
                           top: 10,
                           child: Material(
-                            color: Colors.black.withValues(alpha: 0.55),
+                            color: Colors.black.withValues(alpha: 0.72),
                             borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
@@ -1638,8 +1638,9 @@ class _PreviewSoundButton extends StatelessWidget {
       label: label,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         child: Material(
-          color: Colors.black.withValues(alpha: 0.65),
+          color: Colors.black.withValues(alpha: 0.72),
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -1658,12 +1659,14 @@ class _PreviewSoundButton extends StatelessWidget {
                       color: Colors.white,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                    ExcludeSemantics(
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],

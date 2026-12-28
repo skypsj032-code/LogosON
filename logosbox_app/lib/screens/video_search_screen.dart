@@ -27,6 +27,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   List<YbsVideo> _ybsResults = const [];
   List<String> _trends = const [];
   int _page = 1;
+  int _searchSeq = 0;
   bool _hasMore = false;
   bool _loadingMore = false;
   bool _searching = false;
@@ -45,9 +46,10 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     ('B144', '어린이'),
   ];
 
-  List<YbsVideo> _filterYbsByCategory(List<YbsVideo> items) {
-    if (_categoryKey.isEmpty) return items;
-    final groupKey = _categoryKey == 'SERMON' ? 'B139' : _categoryKey;
+  List<YbsVideo> _filterYbsByCategory(List<YbsVideo> items, {String? categoryKey}) {
+    final key = categoryKey ?? _categoryKey;
+    if (key.isEmpty) return items;
+    final groupKey = key == 'SERMON' ? 'B139' : key;
     final group = YbsCatalog.group(groupKey);
     if (group == null) return items;
     final codes = group.sections.map((s) => s.code).toSet();
@@ -88,30 +90,45 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     final state = AppStateScope.of(context);
     await state.rememberSearch(query);
     if (!mounted) return;
+    final seq = ++_searchSeq;
+    final categoryKey = _categoryKey;
     setState(() {
       _searching = true;
+      _searchingYbs = true;
       _hasSearched = true;
       _page = 1;
       _hasMore = false;
+      _results = const [];
       _ybsResults = const [];
       _error = null;
     });
+    // Render YBSTV results independently so a slow archive response (up to 12s)
+    // never blocks LogosON search results from showing immediately.
+    unawaited(
+      state.api
+          .searchYbs(query, page: 1)
+          .then((list) => _filterYbsByCategory(list, categoryKey: categoryKey))
+          .then((ybsItems) {
+            if (!mounted || seq != _searchSeq) return;
+            setState(() {
+              _ybsResults = ybsItems;
+              _searchingYbs = false;
+            });
+          })
+          .catchError((Object _) {
+            if (!mounted || seq != _searchSeq) return;
+            setState(() => _searchingYbs = false);
+          }),
+    );
     try {
-      final logosFuture = state.api.searchVideos(
+      final items = await state.api.searchVideos(
         query,
-        categoryKey: _categoryKey,
+        categoryKey: categoryKey,
         page: 1,
       );
-      final ybsFuture = state.api
-          .searchYbs(query, page: 1)
-          .then(_filterYbsByCategory)
-          .catchError((Object _) => const <YbsVideo>[]);
-      final items = await logosFuture;
-      final ybsItems = await ybsFuture;
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _results = items;
-        _ybsResults = ybsItems;
         // 5.26.195: searchVideos returns the full match set on page 1.
         _hasMore = false;
         _searching = false;
@@ -126,7 +143,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
         }
       }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _searching = false;
         _error = '검색 결과를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';

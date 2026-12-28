@@ -235,6 +235,100 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
     _cancelToken?.cancel();
   }
 
+  Future<bool> _persistEditsSilently() async {
+    final current = _currentTranscript();
+    if (current == null || !_edited) return true;
+    await _store?.saveTranscript(current);
+    if (!mounted) return false;
+    setState(() {
+      _transcript = current;
+      _edited = false;
+    });
+    return true;
+  }
+
+  Future<void> _confirmAndPop() async {
+    if (_transcribing) {
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('음성 변환이 진행 중이에요'),
+          content: const Text('이 화면을 벗어나면 진행 중인 변환이 취소돼요. 나갈까요?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('계속 변환'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('나가기'),
+            ),
+          ],
+        ),
+      );
+      if (leave != true || !mounted) return;
+      _cancelToken?.cancel();
+      Navigator.of(context).pop();
+      return;
+    }
+
+    if (_edited) {
+      final action = await showDialog<String>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('저장하지 않은 수정 내용이 있어요'),
+          content: const Text('저장하지 않고 나가면 수정한 받아쓰기 내용이 사라져요.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, 'stay'),
+              child: const Text('계속 편집'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, 'discard'),
+              child: const Text('버리고 나가기'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, 'save'),
+              child: const Text('저장하고 나가기'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || action == null || action == 'stay') return;
+      if (action == 'save') {
+        await _persistEditsSilently();
+        if (!mounted) return;
+      }
+      Navigator.of(context).pop();
+      return;
+    }
+
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _confirmRetranscribe() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('다시 변환할까요?'),
+        content: const Text('현재 받아쓰기와 수정한 내용이 새 변환 결과로 바뀌어요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('다시 변환'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _startTranscription();
+    }
+  }
+
   SttTranscript? _currentTranscript() {
     final base = _transcript;
     if (base == null) return null;
@@ -262,6 +356,8 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
   }
 
   Future<void> _exportFile({required bool markdown}) async {
+    await _persistEditsSilently();
+    if (!mounted) return;
     final current = _currentTranscript();
     if (current == null) return;
     final bridge = AppStateScope.of(context).nativeBridge;
@@ -279,6 +375,8 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
   }
 
   Future<void> _shareToNoteApp() async {
+    await _persistEditsSilently();
+    if (!mounted) return;
     final current = _currentTranscript();
     if (current == null) return;
     final bridge = AppStateScope.of(context).nativeBridge;
@@ -290,6 +388,8 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
   }
 
   Future<void> _shareAsFile({required bool markdown}) async {
+    await _persistEditsSilently();
+    if (!mounted) return;
     final current = _currentTranscript();
     if (current == null) return;
     final bridge = AppStateScope.of(context).nativeBridge;
@@ -303,6 +403,8 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
   }
 
   Future<void> _openReviewNote() async {
+    await _persistEditsSilently();
+    if (!mounted) return;
     final current = _currentTranscript();
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -329,7 +431,14 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
     final c = context.logos;
     final current = _currentTranscript();
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_transcribing && !_edited,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          unawaited(_confirmAndPop());
+        }
+      },
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -403,6 +512,11 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                                 ),
                                 const SizedBox(height: 10),
                                 LinearProgressIndicator(value: _progress?.fraction),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '이 화면을 벗어나면 변환이 취소돼요.',
+                                  style: TextStyle(fontSize: 12.5, color: c.secondary),
+                                ),
                                 const SizedBox(height: 10),
                                 Align(
                                   alignment: Alignment.centerRight,
@@ -548,7 +662,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                                       ),
                                     TextButton(
                                       key: const ValueKey('stt-retranscribe-btn'),
-                                      onPressed: _hasApiKey ? _startTranscription : _openSettings,
+                                      onPressed: _hasApiKey ? _confirmRetranscribe : _openSettings,
                                       child: const Text('다시 변환'),
                                     ),
                                   ],
@@ -587,6 +701,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
