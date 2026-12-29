@@ -83,19 +83,33 @@ final RegExp _secretValueRe = RegExp(
   caseSensitive: false,
 );
 
-Object? _scrub(Object? v) {
+const Set<String> _userContentSections = {
+  'timestampNotes',
+  'transcripts',
+  'reviewNotes',
+};
+
+Object? _scrub(Object? v, {bool inUserContent = false}) {
   if (v is Map) {
     final out = <String, dynamic>{};
     v.forEach((k, val) {
       final key = k.toString();
-      if (_secretKeyRe.hasMatch(key) || key.toLowerCase().contains('logoson_stt_secrets')) return;
-      out[key] = _scrub(val);
+      if (!inUserContent &&
+          (_secretKeyRe.hasMatch(key) || key.toLowerCase().contains('logoson_stt_secrets'))) {
+        return;
+      }
+      if (inUserContent && key.toLowerCase().contains('logoson_stt_secrets')) return;
+      final childUserContent = inUserContent || _userContentSections.contains(key);
+      out[key] = _scrub(val, inUserContent: childUserContent);
     });
     return out;
   }
-  if (v is List) return v.map(_scrub).toList();
+  if (v is List) return v.map((item) => _scrub(item, inUserContent: inUserContent)).toList();
   if (v is String) {
-    if (_emailRe.hasMatch(v) || _secretValueRe.hasMatch(v)) return '';
+    if (_secretValueRe.hasMatch(v)) {
+      return inUserContent ? v.replaceAll(_secretValueRe, '[REDACTED]') : '';
+    }
+    if (!inUserContent && _emailRe.hasMatch(v)) return '';
     return v;
   }
   return v;

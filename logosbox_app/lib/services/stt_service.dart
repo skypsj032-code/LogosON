@@ -43,6 +43,8 @@ class SttService {
     SttChunkBytesLoader? readChunkBytes,
     this.assemblyPollInterval = const Duration(seconds: 2),
     this.assemblyMaxPolls = 180,
+    this.chunkMaxRetries = 2,
+    this.chunkRetryDelay = const Duration(seconds: 1),
   })  : _client = client ?? http.Client(),
         _ownsClient = client == null,
         _readChunkBytes = readChunkBytes ?? _defaultReadBytes;
@@ -53,6 +55,24 @@ class SttService {
   final SttChunkBytesLoader _readChunkBytes;
   final Duration assemblyPollInterval;
   final int assemblyMaxPolls;
+  final int chunkMaxRetries;
+  final Duration chunkRetryDelay;
+
+  static bool isTransientError(Object error) {
+    if (error is SttCancelledException) return false;
+    if (error is TimeoutException || error is SocketException || error is http.ClientException) {
+      return true;
+    }
+    if (error is SttException) {
+      final msg = error.message;
+      if (RegExp(r'\b(401|403|400|404)\b').hasMatch(msg) || msg.contains('API 키')) return false;
+      return RegExp(r'\b(429|5\d\d)\b').hasMatch(msg) ||
+          msg.contains('시간이 초과') ||
+          msg.contains('연결') ||
+          msg.contains('네트워크');
+    }
+    return false;
+  }
 
   static Future<Uint8List> _defaultReadBytes(String path) => File(path).readAsBytes();
 
@@ -179,24 +199,59 @@ class SttService {
         ));
         final bytes = await _readChunkBytes(chunk.path);
         _checkCancelled(cancelToken);
-        final partText = await transcribeChunkBytes(
-          bytes: bytes,
-          fileName: _fileNameForChunk(chunk.path, chunk.mime, i),
-          mimeType: chunk.mime,
-          settings: settings,
-          apiKey: apiKey,
-          cancelToken: cancelToken,
-          onPoll: (attempt) {
+        String? partText;
+        Object? lastError;
+        for (var attempt = 0; attempt <= chunkMaxRetries; attempt++) {
+          _checkCancelled(cancelToken);
+          try {
+            partText = await transcribeChunkBytes(
+              bytes: bytes,
+              fileName: _fileNameForChunk(chunk.path, chunk.mime, i),
+              mimeType: chunk.mime,
+              settings: settings,
+              apiKey: apiKey,
+              cancelToken: cancelToken,
+              onPoll: (pollAttempt) {
+                onProgress?.call(SttProgress(
+                  stage: SttStage.polling,
+                  currentChunk: i,
+                  totalChunks: chunks.length,
+                  message: chunks.length > 1
+                      ? '구간 ${i + 1}/${chunks.length} 변환 결과 대기 중… ($pollAttempt)'
+                      : '변환 결과를 기다리는 중… ($pollAttempt)',
+                ));
+              },
+            );
+            break;
+          } catch (e) {
+            if (e is SttCancelledException) rethrow;
+            lastError = e;
+            final canRetry = attempt < chunkMaxRetries && isTransientError(e);
+            if (!canRetry) break;
             onProgress?.call(SttProgress(
-              stage: SttStage.polling,
+              stage: SttStage.transcribing,
               currentChunk: i,
               totalChunks: chunks.length,
               message: chunks.length > 1
-                  ? '구간 ${i + 1}/${chunks.length} 변환 결과 대기 중… ($attempt)'
-                  : '변환 결과를 기다리는 중… ($attempt)',
+                  ? '구간 ${i + 1}/${chunks.length} 일시 오류로 재시도 중… (${attempt + 1}/$chunkMaxRetries)'
+                  : '일시 오류로 재시도 중… (${attempt + 1}/$chunkMaxRetries)',
             ));
-          },
-        );
+            if (chunkRetryDelay > Duration.zero) {
+              await Future<void>.delayed(chunkRetryDelay * (attempt + 1));
+            }
+          }
+        }
+        if (partText == null) {
+          final savedCount = progress?.completed.length ?? 0;
+          final base = lastError is SttException
+              ? lastError.message
+              : sanitizeError('$lastError', apiKey);
+          if (savedCount > 0 && chunks.length > 1) {
+            throw SttException('$base (구간 $savedCount/${chunks.length}개 저장됨 · 다시 누르면 이어서 진행돼요)');
+          }
+          if (lastError is SttException) throw lastError;
+          throw SttException(base);
+        }
         parts.add(partText);
         if (progress != null && chunkProgressStore != null) {
           progress = progress.withChunk(i, partText);

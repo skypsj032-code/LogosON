@@ -20,13 +20,20 @@ class CatalogCacheService {
   /// Test hook: force a directory (null = default).
   static Directory? debugDirectory;
 
+  /// Optional persistent app-private directory so OS cache pruning won't wipe catalogs.
+  static Directory? persistentDirectory;
+
+  static void setPersistentDirectory(Directory dir) {
+    persistentDirectory = dir;
+  }
+
   static bool get _inTest =>
       Platform.environment.containsKey('FLUTTER_TEST') && debugDirectory == null;
 
   static String prefsKey(String name) => 'logoson.catalog_cache.$name';
 
   File _file(String name) =>
-      File('${(debugDirectory ?? Directory.systemTemp).path}/$name.json');
+      File('${(debugDirectory ?? persistentDirectory ?? Directory.systemTemp).path}/$name.json');
 
   Future<String?> readRaw(String name) async {
     try {
@@ -42,19 +49,21 @@ class CatalogCacheService {
     }
   }
 
-  Future<void> writeRaw(String name, String raw) async {
+  Future<bool> writeRaw(String name, String raw) async {
     try {
       if (_inTest) {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(prefsKey(name), raw);
-        return;
+        return await prefs.setString(prefsKey(name), raw);
       }
       final file = _file(name);
+      await file.parent.create(recursive: true);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsString(raw, flush: true);
       await tmp.rename(file.path);
-    } catch (_) {
-      // Best effort.
+      return true;
+    } catch (e) {
+      debugPrint('CatalogCacheService.writeRaw($name) failed: $e');
+      return false;
     }
   }
 

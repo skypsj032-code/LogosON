@@ -11,6 +11,7 @@ import 'easy_mode.dart';
 import 'sermon_ai.dart';
 import 'stt_transcript_store.dart';
 import 'timestamp_note_service.dart';
+import 'universal_preferences.dart';
 import 'worship_reminder_213.dart';
 
 bool get _inFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -52,6 +53,7 @@ Future<String> buildBackupJson(AppState state) async {
   final autoDl = AutoDownloadService.instance;
   await autoDl.load();
   await EasyModeSettings.load();
+  await UniversalPreferences.load();
 
   Map<String, bool>? worshipReminders;
   final rawWorship = await _safeGetWorshipSettings();
@@ -66,6 +68,10 @@ Future<String> buildBackupJson(AppState state) async {
   final settings = <String, dynamic>{
     ...state.store.exportLocalSettings(),
     'easyMode': EasyModeSettings.enabled.value,
+    'dataSaver': UniversalPreferences.dataSaver.value,
+    'highContrast': UniversalPreferences.highContrast.value,
+    'reduceMotion': UniversalPreferences.reduceMotion.value,
+    'languageCode': UniversalPreferences.languageCode.value,
     'oledWorship': audioPrefs.oledWorship,
     'audioStabilize': audioPrefs.stabilize,
     'audioVocalBoost': audioPrefs.vocalBoost,
@@ -116,16 +122,18 @@ Future<void> _applyNativeSettings(AppState state, Map<String, dynamic> native) a
     if (key == 'launcherIcon') {
       if (v is String) await bridge.setLauncherIcon(v);
     } else if (_nativeSettingKeys.containsKey(key)) {
-      await bridge.setPlaybackSetting(_nativeSettingKeys[key]!, v as Object);
+      if (v is bool) await bridge.setPlaybackSetting(_nativeSettingKeys[key]!, v);
     } else if (key == 'liveIntervalSec') {
-      await bridge.setPlaybackSetting('live_interval', '$v');
+      if (v is int || v is String) await bridge.setPlaybackSetting('live_interval', '$v');
     } else if (key == 'videoFormat' || key == 'liveAutoRecord' || key == 'orientation') {
-      final nativeKey = switch (key) {
-        'videoFormat' => 'video_format',
-        'liveAutoRecord' => 'live_auto_record',
-        _ => 'orientation',
-      };
-      await bridge.setPlaybackSetting(nativeKey, v as Object);
+      if (v is String) {
+        final nativeKey = switch (key) {
+          'videoFormat' => 'video_format',
+          'liveAutoRecord' => 'live_auto_record',
+          _ => 'orientation',
+        };
+        await bridge.setPlaybackSetting(nativeKey, v);
+      }
     }
   }
 }
@@ -133,6 +141,16 @@ Future<void> _applyNativeSettings(AppState state, Map<String, dynamic> native) a
 Future<void> _applyExtendedSettings(Map<String, dynamic> settings) async {
   final easy = settings['easyMode'];
   if (easy is bool) await EasyModeSettings.set(easy);
+  final saver = settings['dataSaver'];
+  if (saver is bool) await UniversalPreferences.setDataSaver(saver);
+  final hc = settings['highContrast'];
+  if (hc is bool) await UniversalPreferences.setHighContrast(hc);
+  final rm = settings['reduceMotion'];
+  if (rm is bool) await UniversalPreferences.setReduceMotion(rm);
+  final lang = settings['languageCode'];
+  if (lang is String && (lang == 'ko' || lang == 'en')) {
+    await UniversalPreferences.setLanguageCode(lang);
+  }
 
   final audioPrefs = AudioPreferences209.instance;
   final oled = settings['oledWorship'];
@@ -193,6 +211,10 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
   final reviewsBefore = reviewStore.loadAll();
   final extBefore = <String, dynamic>{
     'easyMode': EasyModeSettings.enabled.value,
+    'dataSaver': UniversalPreferences.dataSaver.value,
+    'highContrast': UniversalPreferences.highContrast.value,
+    'reduceMotion': UniversalPreferences.reduceMotion.value,
+    'languageCode': UniversalPreferences.languageCode.value,
     'oledWorship': audioPrefs.oledWorship,
     'audioStabilize': audioPrefs.stabilize,
     'audioVocalBoost': audioPrefs.vocalBoost,

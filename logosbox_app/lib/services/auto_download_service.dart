@@ -110,6 +110,28 @@ class AutoDownloadService extends ChangeNotifier {
     return true;
   }
 
+  /// Builds a stable tracking token for an auto-downloaded sermon.
+  /// Uses `seq:<id>` when available so similar titles never collide.
+  static String trackedTokenFor(VideoItem v) {
+    final seq = v.seq.trim().toLowerCase();
+    if (seq.isNotEmpty) return 'seq:$seq';
+    return v.title.trim().toLowerCase();
+  }
+
+  /// Checks whether a tracked token matches a saved filename (or optional seq).
+  static bool matchesTracked(String tracked, String savedNameLower, {String savedSeq = ''}) {
+    final t = tracked.trim().toLowerCase();
+    if (t.isEmpty) return false;
+    if (t.startsWith('seq:')) {
+      final seq = t.substring(4).trim();
+      if (seq.isEmpty) return false;
+      final itemSeq = savedSeq.trim().toLowerCase();
+      if (itemSeq.isNotEmpty) return itemSeq == seq;
+      return savedNameLower.contains(seq);
+    }
+    return savedNameLower.contains(t);
+  }
+
   /// Selects tracked auto-downloaded URIs to delete so [remaining + incomingCount <= maxKeep].
   /// Completed items are pruned first (oldest first), then remaining oldest tracked items.
   /// Manual recordings not present in [trackedOrder] are never returned.
@@ -119,6 +141,7 @@ class AutoDownloadService extends ChangeNotifier {
     required Set<String> completedNames,
     required int maxKeep,
     required int incomingCount,
+    Map<String, String> savedUriToSeq = const {},
   }) {
     final matched = <({String tracked, String savedName, String uri, bool completed})>[];
     final seenUris = <String>{};
@@ -127,7 +150,8 @@ class AutoDownloadService extends ChangeNotifier {
       if (t.isEmpty) continue;
       for (final entry in savedNameToUri.entries) {
         final name = entry.key.toLowerCase();
-        if (!name.contains(t) || !seenUris.add(entry.value)) continue;
+        final seq = savedUriToSeq[entry.value] ?? '';
+        if (!matchesTracked(t, name, savedSeq: seq) || !seenUris.add(entry.value)) continue;
         final done = completedNames.any((c) => name.contains(c.toLowerCase()));
         matched.add((tracked: t, savedName: name, uri: entry.value, completed: done));
         break;
@@ -148,6 +172,8 @@ class AutoDownloadService extends ChangeNotifier {
     required Set<String> queuedTitles,
     required int alreadyAutoDownloaded,
     required int maxKeep,
+    Set<String> savedSeqs = const {},
+    Set<String> queuedSeqs = const {},
   }) {
     final room = maxKeep - alreadyAutoDownloaded;
     if (room <= 0) return const [];
@@ -156,9 +182,12 @@ class AutoDownloadService extends ChangeNotifier {
       if (out.length >= room) break;
       if (!ChurchApi.isSermonCandidate(v)) continue;
       final title = v.title.trim().toLowerCase();
+      final seq = v.seq.trim().toLowerCase();
       if (title.isEmpty) continue;
-      final saved = savedNames.any((n) => n.contains(title));
-      if (saved || queuedTitles.contains(title)) continue;
+      final savedBySeq = seq.isNotEmpty && savedSeqs.contains(seq);
+      final savedByName = savedNames.any((n) => n.contains(title));
+      final queuedBySeq = seq.isNotEmpty && queuedSeqs.contains(seq);
+      if (savedBySeq || savedByName || queuedBySeq || queuedTitles.contains(title)) continue;
       out.add(v);
     }
     return out;
@@ -186,13 +215,20 @@ class AutoDownloadService extends ChangeNotifier {
       final tracked = (prefs.getStringList(trackedKey) ?? <String>[]).toList();
       final savedNames = <String>{};
       final savedNameToUri = <String, String>{};
+      final savedSeqs = <String>{};
+      final savedUriToSeq = <String, String>{};
       try {
         final rows = await bridge.listRecordings() ?? const <Map<Object?, Object?>>[];
         for (final r in rows) {
           final name = r['name']?.toString().toLowerCase() ?? '';
           final uri = r['uri']?.toString() ?? '';
+          final seq = r['seq']?.toString().trim().toLowerCase() ?? '';
           final imported = r['origin']?.toString() == 'imported';
           final legacy = r['legacy'] == true || (r['external'] == true && !imported);
+          if (seq.isNotEmpty) {
+            savedSeqs.add(seq);
+            if (uri.isNotEmpty) savedUriToSeq[uri] = seq;
+          }
           if (name.isNotEmpty) {
             savedNames.add(name);
             if (uri.isNotEmpty && !legacy) savedNameToUri[name] = uri;
@@ -203,62 +239,39 @@ class AutoDownloadService extends ChangeNotifier {
         return 0;
       }
       final queued = <String>{};
+      final queuedSeqs = <String>{};
       try {
         final rows = await _bridge.invokeListMethod<Map<Object?, Object?>>('listDownloadQueue') ??
             const <Map<Object?, Object?>>[];
         for (final r in rows) {
           final t = r['title']?.toString().trim().toLowerCase() ?? '';
+          final seq = r['seq']?.toString().trim().toLowerCase() ?? '';
           if (t.isNotEmpty) queued.add(t);
+          if (seq.isNotEmpty) queuedSeqs.add(seq);
         }
       } catch (_) {
         lastResult = '다운로드 대기열을 확인하지 못해 자동 다운로드를 건너뛰었어요.';
         return 0;
       }
       // Count tracked auto-downloads that still exist in 보관함.
-      final stillThere = tracked.where((t) => savedNames.any((n) => n.contains(t))).toList();
+      final stillThere = tracked
+          .where((t) => savedNameToUri.entries
+              .any((e) => matchesTracked(t, e.key, savedSeq: savedUriToSeq[e.value] ?? '')))
+          .toList();
       final latest = await api.fetchCategoryPage('B139', page: 1, size: 30);
-      if (_autoClean && stillThere.isNotEmpty) {
-        final potentialNew = pickCandidates(
-          latest: latest,
-          savedNames: savedNames,
-          queuedTitles: queued,
-          alreadyAutoDownloaded: 0,
-          maxKeep: _maxKeep,
-        );
-        if (potentialNew.isNotEmpty) {
-          final pruneUris = pickPruneTargets(
-            trackedOrder: stillThere,
-            savedNameToUri: savedNameToUri,
-            completedNames: completedNames,
-            maxKeep: _maxKeep,
-            incomingCount: potentialNew.length,
-          );
-          final deletedNames = <String>{};
-          for (final uri in pruneUris) {
-            final ok = await bridge.deleteRecording(uri);
-            if (ok) {
-              for (final entry in savedNameToUri.entries) {
-                if (entry.value == uri) {
-                  deletedNames.add(entry.key);
-                  savedNames.remove(entry.key);
-                }
-              }
-            }
-          }
-          if (deletedNames.isNotEmpty) {
-            stillThere.removeWhere((t) => deletedNames.any((n) => n.contains(t)));
-          }
-        }
-      }
       final picks = pickCandidates(
         latest: latest,
         savedNames: savedNames,
         queuedTitles: queued,
-        alreadyAutoDownloaded: stillThere.length,
+        savedSeqs: savedSeqs,
+        queuedSeqs: queuedSeqs,
+        alreadyAutoDownloaded: _autoClean ? 0 : stillThere.length,
         maxKeep: _maxKeep,
       );
+      // Queue new downloads BEFORE pruning old files so a failed request never deletes existing sermons.
       var started = 0;
       var failed = 0;
+      final addedTokens = <String>[];
       for (final v in picks) {
         try {
           await _bridge.invokeMethod<String>('queueDownload', {
@@ -270,12 +283,44 @@ class AutoDownloadService extends ChangeNotifier {
             'thumbnail': v.thumbnail,
             'audio': _audioOnly,
           });
-          stillThere.add(v.title.trim().toLowerCase());
+          addedTokens.add(trackedTokenFor(v));
           started++;
         } catch (_) {
           failed++;
         }
       }
+      // Prune only after new downloads are safely queued, matching the actual started count.
+      if (_autoClean && started > 0 && stillThere.isNotEmpty) {
+        final pruneUris = pickPruneTargets(
+          trackedOrder: stillThere,
+          savedNameToUri: savedNameToUri,
+          savedUriToSeq: savedUriToSeq,
+          completedNames: completedNames,
+          maxKeep: _maxKeep,
+          incomingCount: started,
+        );
+        final deletedNames = <String>{};
+        final deletedSeqs = <String>{};
+        for (final uri in pruneUris) {
+          final ok = await bridge.deleteRecording(uri);
+          if (ok) {
+            final seq = savedUriToSeq[uri];
+            if (seq != null && seq.isNotEmpty) deletedSeqs.add(seq);
+            for (final entry in savedNameToUri.entries) {
+              if (entry.value == uri) {
+                deletedNames.add(entry.key);
+                savedNames.remove(entry.key);
+              }
+            }
+          }
+        }
+        if (deletedNames.isNotEmpty || deletedSeqs.isNotEmpty) {
+          stillThere.removeWhere((t) =>
+              deletedNames.any((n) => matchesTracked(t, n)) ||
+              (t.startsWith('seq:') && deletedSeqs.contains(t.substring(4).trim())));
+        }
+      }
+      stillThere.addAll(addedTokens);
       await prefs.setStringList(trackedKey, stillThere);
       if (failed > 0 && started == 0) {
         lastResult = '새 설교 다운로드를 시작하지 못했어요. ($failed편 실패)';

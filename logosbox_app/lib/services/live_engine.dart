@@ -9,8 +9,14 @@ Widget playbackSurface(VideoPlayerController ctrl) => ctrl is AndroidLiveControl
 
 /// Live-only adapter. The standard plugin remains responsible for VOD and fallback.
 class AndroidLiveController extends VideoPlayerController {
-  AndroidLiveController(this.url, this.source, this.title, this.listen)
-      : super.networkUrl(url);
+  AndroidLiveController(
+    this.url,
+    this.source,
+    this.title,
+    this.listen, {
+    this.maxReconnectAttempts = 3,
+    this.reconnectBaseDelay = const Duration(seconds: 2),
+  }) : super.networkUrl(url);
 
   static const _channel = MethodChannel('logoson/live-engine');
   static int _serial = 0;
@@ -20,8 +26,36 @@ class AndroidLiveController extends VideoPlayerController {
   final String source;
   final String title;
   final bool listen;
+  final int maxReconnectAttempts;
+  final Duration reconnectBaseDelay;
   int surfaceId = -1;
   bool _closed = false;
+  int _reconnectAttempts = 0;
+  Timer? _reconnectTimer;
+
+  void _scheduleReconnect() {
+    if (_closed || _reconnectTimer != null) return;
+    if (_reconnectAttempts >= maxReconnectAttempts) {
+      value = value.copyWith(errorDescription: '라이브 연결 오류 (자동 재연결 실패)');
+      return;
+    }
+    _reconnectAttempts++;
+    final attempt = _reconnectAttempts;
+    final delay = reconnectBaseDelay * (1 << (attempt - 1));
+    value = value.copyWith(
+      isBuffering: true,
+      errorDescription: '연결이 끊어져 다시 연결 중… ($attempt/$maxReconnectAttempts)',
+    );
+    _reconnectTimer = Timer(delay, () async {
+      _reconnectTimer = null;
+      if (_closed) return;
+      try {
+        await _send('play');
+      } catch (_) {
+        if (!_closed) _scheduleReconnect();
+      }
+    });
+  }
 
   @override
   Future<void> initialize() async {
@@ -31,11 +65,27 @@ class AndroidLiveController extends VideoPlayerController {
       if (call.method != 'state' || event['id'] != _id || _closed) return;
       final w = (event['width'] as num).toDouble();
       final h = (event['height'] as num).toDouble();
+      final playing = event['playing'] == true;
+      final failed = event['failed'] == true;
+      if (playing && !failed) {
+        _reconnectAttempts = 0;
+        _reconnectTimer?.cancel();
+        _reconnectTimer = null;
+      }
+      if (failed) {
+        value = value.copyWith(
+          isPlaying: false,
+          isBuffering: event['buffering'] == true,
+          size: w > 0 && h > 0 ? Size(w, h) : value.size,
+        );
+        _scheduleReconnect();
+        return;
+      }
       value = value.copyWith(
-        isPlaying: event['playing'] == true,
+        isPlaying: playing,
         isBuffering: event['buffering'] == true,
         size: w > 0 && h > 0 ? Size(w, h) : value.size,
-        errorDescription: event['failed'] == true ? '라이브 연결 오류' : null,
+        errorDescription: null,
       );
     });
     final state = WidgetsBinding.instance.lifecycleState;
@@ -78,6 +128,8 @@ class AndroidLiveController extends VideoPlayerController {
   Future<void> dispose() async {
     if (_closed) return;
     _closed = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     if (_current == this) {
       _current = null;
       _channel.setMethodCallHandler(null);
