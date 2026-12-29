@@ -221,5 +221,46 @@ void main() {
         '빈소 연세장례식장 2호실\n발인 12월 19일 오전 8시',
       );
     });
+
+    test('creates B140 section instead of dropping moved praise when B140 is absent', () async {
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('/tv_home.php')) {
+          return jsonOk([
+            {
+              'key': 'B139',
+              'category': '예배',
+              'items': [
+                {
+                  'videos': [
+                    {
+                      'seq': 801,
+                      'title': '주일 2부 예배 설교',
+                      'date': '2026-12-21',
+                      'url': 'https://cdn.yonsei.or.kr/v801.mp4',
+                    },
+                    {
+                      'seq': 802,
+                      'title': '[주일 2부 예배 찬양] 할렐루야',
+                      'date': '2026-12-21',
+                      'url': 'https://cdn.yonsei.or.kr/v802.mp4',
+                    },
+                  ],
+                },
+              ],
+            },
+          ]);
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final api = ChurchApi(client: client);
+      final feed = await api.fetchHomeFeed();
+      final b139 = feed.sections.singleWhere((s) => s.key == 'B139');
+      final b140 = feed.sections.singleWhere((s) => s.key == 'B140');
+
+      expect(b139.videos.map((v) => v.title), ['주일 2부 예배 설교']);
+      expect(b140.title, '찬양');
+      expect(b140.videos.map((v) => v.title), ['[주일 2부 예배 찬양] 할렐루야']);
+    });
   });
 }

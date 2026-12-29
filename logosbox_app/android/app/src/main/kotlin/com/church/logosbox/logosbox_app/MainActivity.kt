@@ -1291,8 +1291,11 @@ class MainActivity : FlutterActivity() {
                                 .setType(mimeType)
                                 .putExtra(Intent.EXTRA_STREAM, uri)
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            send.clipData = android.content.ClipData.newRawUri(safeName, uri)
                             if (subject.isNotBlank()) send.putExtra(Intent.EXTRA_SUBJECT, subject)
-                            startActivity(Intent.createChooser(send, "파일로 공유"))
+                            val chooser = Intent.createChooser(send, "파일로 공유")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            startActivity(chooser)
                             true
                         } catch (_: Exception) { false })
                     }
@@ -1327,8 +1330,11 @@ class MainActivity : FlutterActivity() {
                                 .setType(mimeType)
                                 .putExtra(Intent.EXTRA_STREAM, uri)
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            send.clipData = android.content.ClipData.newRawUri(safeName, uri)
                             if (subject.isNotBlank()) send.putExtra(Intent.EXTRA_SUBJECT, subject)
-                            startActivity(Intent.createChooser(send, "이미지로 공유"))
+                            val chooser = Intent.createChooser(send, "이미지로 공유")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            startActivity(chooser)
                             true
                         } catch (_: Exception) { false })
                     }

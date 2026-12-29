@@ -48,6 +48,10 @@ android {
             isDefault = true
             applicationId = "yonsei_church.yonsei.tv.mod"
             resValue("string", "app_name", "로고스온")
+            // Keep direct ARM64 APK free of stray x86_64/armeabi-v7a dependency .so libs.
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
         }
         // Google Play listing. Separate package so it can sit beside the direct install.
         create("playstore") {

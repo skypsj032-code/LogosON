@@ -176,6 +176,14 @@ class ChurchApi {
             title: b140.title,
             videos: _dedupeVideos([...b140.videos, ...movedPraise]),
           );
+        } else {
+          sections.add(
+            HomeSection(
+              key: 'B140',
+              title: '찬양',
+              videos: _dedupeVideos(movedPraise),
+            ),
+          );
         }
       }
     }
