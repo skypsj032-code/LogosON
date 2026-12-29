@@ -218,13 +218,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _feedError;
   HomeFeedData _feed = const HomeFeedData(sections: []);
   LiveStatus? _liveStatus;
+  bool _liveLoading = true;
   bool _liveError = false;
   Timer? _livePoll;
   GuideEntry? _latestBulletin;
+  bool _bulletinError = false;
   List<GuideEntry> _recentNews = const [];
   String _newsExcerpt = '';
+  bool _newsError = false;
   List<GuideEntry> _recentNewspaper = const [];
   String _newspaperExcerpt = '';
+  bool _newspaperError = false;
   // 5.26.208: emergency 1-line notice banner (non-blocking fetch).
   NoticeBanner _notice = NoticeBanner.inactive;
   String? _noticeDismissedId;
@@ -293,7 +297,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
     final live = _liveStatus;
-    if (live == null || !live.open || live.url.isEmpty) return;
+    if (_liveError || live == null || !live.open || live.url.isEmpty) return;
     if (_autoPreviewDismissed || _autoPreviewOwned) return;
     // Another playback (sermon, listening mode, full live) is active.
     if (playback.hasSession) return;
@@ -387,17 +391,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadLive(AppState state) async {
+    if (mounted) {
+      setState(() => _liveLoading = true);
+    }
     try {
       final status = await state.api.fetchLiveStatus();
       if (!mounted) return;
       setState(() {
         _liveStatus = status;
         _liveError = false;
+        _liveLoading = false;
       });
       if (!status.open) _scheduleLivePoll();
     } catch (_) {
       if (!mounted) return;
-      setState(() => _liveError = true);
+      setState(() {
+        _liveError = true;
+        _liveLoading = false;
+      });
       _scheduleLivePoll();
     }
   }
@@ -420,33 +431,88 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadGuides(AppState state) async {
+    await Future.wait([
+      _loadBulletins(state),
+      _loadNews(state),
+      _loadNewspaper(state),
+    ]);
+  }
+
+  Future<void> _loadBulletins(AppState state) async {
     try {
       final bulletins = await state.guideApi.bulletins(1);
-      if (mounted && bulletins.entries.isNotEmpty) {
-        setState(() => _latestBulletin = bulletins.entries.first);
-      }
-    } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _latestBulletin = bulletins.entries.isNotEmpty ? bulletins.entries.first : null;
+        _bulletinError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _bulletinError = true);
+    }
+  }
 
+  Future<void> _loadNews(AppState state) async {
     try {
       final news = await state.guideApi.news(1);
-      if (mounted && news.entries.isNotEmpty) {
-        setState(() => _recentNews = news.entries.take(3).toList());
-        final first = news.entries.first;
+      if (!mounted) return;
+      if (news.entries.isEmpty) {
+        setState(() {
+          _recentNews = const [];
+          _newsExcerpt = '';
+          _newsError = false;
+        });
+        return;
+      }
+      final first = news.entries.first;
+      var excerpt = '';
+      try {
         final body = await state.guideApi.newsBody(first.id);
         final topic = ChurchGuideApi.newsTopic(first.title, body);
-        final excerpt = ChurchGuideApi.homeNewsExcerpt(first.title, body, topic);
-        if (mounted) setState(() => _newsExcerpt = excerpt);
+        excerpt = ChurchGuideApi.homeNewsExcerpt(first.title, body, topic);
+      } catch (_) {
+        excerpt = '';
       }
-    } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _recentNews = news.entries.take(3).toList();
+        _newsExcerpt = excerpt;
+        _newsError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _newsError = true);
+    }
+  }
 
+  Future<void> _loadNewspaper(AppState state) async {
     try {
       final papers = await state.guideApi.recentNewspaper(2);
-      if (mounted && papers.isNotEmpty) {
-        setState(() => _recentNewspaper = papers);
-        final excerpt = await state.guideApi.newspaperExcerpt(papers.first);
-        if (mounted) setState(() => _newspaperExcerpt = excerpt);
+      if (!mounted) return;
+      if (papers.isEmpty) {
+        setState(() {
+          _recentNewspaper = const [];
+          _newspaperExcerpt = '';
+          _newspaperError = false;
+        });
+        return;
       }
-    } catch (_) {}
+      var excerpt = '';
+      try {
+        excerpt = await state.guideApi.newspaperExcerpt(papers.first);
+      } catch (_) {
+        excerpt = '';
+      }
+      if (!mounted) return;
+      setState(() {
+        _recentNewspaper = papers;
+        _newspaperExcerpt = excerpt;
+        _newspaperError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _newspaperError = true);
+    }
   }
 
   void _push(Widget page) {
@@ -705,11 +771,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       case HomeCardId.search:
         return _buildSearchCard(c);
       case HomeCardId.guide:
-        return _buildGuideRow(c);
+        return _buildGuideRow(state, c);
       case HomeCardId.news:
-        return _buildNewsCard(c);
+        return _buildNewsCard(state, c);
       case HomeCardId.newspaper:
-        return _buildNewspaperCard(c);
+        return _buildNewspaperCard(state, c);
       case HomeCardId.topics:
         return _buildTopicsBlock(c);
       case HomeCardId.feed:
@@ -718,77 +784,122 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildLiveCard(BuildContext context, AppState state, LogosColors c) {
-    final open = _liveStatus?.open ?? false;
-    final statusMsg = _liveStatus?.message ?? '실시간 방송 상태 확인 중';
+    final isChecking = _liveLoading && _liveStatus == null && !_liveError;
+    final open = !_liveError && (_liveStatus?.open ?? false);
+    final statusMsg = _liveStatus?.message ?? '';
 
     if (!open) {
-      // Compact 1-line waiting status bar with core broadcast time first.
+      // Full-width waiting/checking/error card so schedules wrap cleanly without ellipsis.
       final hint = formatLiveWaitingSummary(statusMsg);
+      final primaryText = isChecking
+          ? '방송 상태 확인 중 · 잠시만 기다려 주세요'
+          : (_liveError
+              ? '방송 확인 실패 · 연결을 확인해 주세요'
+              : '방송 대기 · $hint');
+      final staleHint = _liveError && _liveStatus != null
+          ? '직전 확인 상태: ${_liveStatus!.open ? "방송 중" : "방송 대기"}${_liveStatus!.open ? "" : " · $hint"}'
+          : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SanctuaryCard(
             key: const ValueKey('home-live-waiting-bar'),
-            padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: _liveError ? c.accent : c.tertiary,
-                      shape: BoxShape.circle,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: _liveError ? c.accent : c.tertiary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                    const SizedBox(width: 8),
+                    Expanded(
                       child: Text(
-                        _liveError && _liveStatus == null
-                            ? '방송 확인 실패 · 연결을 확인해 주세요'
-                            : '방송 대기 · $hint',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        primaryText,
                         style: TextStyle(
                           fontSize: 13.5,
-                          height: 1.3,
+                          height: 1.35,
                           fontWeight: FontWeight.w700,
                           color: c.ink,
                         ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: () => _loadLive(state),
-                    tooltip: '방송 상태 새로고침',
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                    padding: EdgeInsets.zero,
-                    icon: Icon(Icons.refresh_rounded, size: 20, color: c.secondary),
-                  ),
-                  FilledButton.tonal(
-                    key: const ValueKey('home-live-tab-button'),
-                    onPressed: () => _push(const LiveScreen()),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c.surfaceMuted,
-                      foregroundColor: c.ink,
-                      minimumSize: const Size(48, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(LogosButton.radius),
-                      ),
-                      textStyle: const TextStyle(
-                        fontFamily: 'Pretendard',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                  ],
+                ),
+                if (staleHint != null) ...[
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: Text(
+                      staleHint,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                        color: c.accent,
                       ),
                     ),
-                    child: const Text('방송 확인'),
                   ),
                 ],
-              ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Tooltip(
+                      message: '방송 상태 새로고침',
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('home-live-refresh-button'),
+                        onPressed: _liveLoading ? null : () => _loadLive(state),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('새로고침'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(LogosButton.radius),
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Pretendard',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      key: const ValueKey('home-live-tab-button'),
+                      onPressed: () => _push(const LiveScreen()),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: c.surfaceMuted,
+                        foregroundColor: c.ink,
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(LogosButton.radius),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'Pretendard',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child: const Text('방송 확인'),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -1367,10 +1478,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildGuideRow(LogosColors c) {
-    final bulletinSubtitle = _latestBulletin == null
-        ? '최근 주보 보기'
-        : ChurchGuideApi.bulletinHeading(_latestBulletin!.title);
+  Widget _buildGuideRow(AppState state, LogosColors c) {
+    final bulletinSubtitle = _bulletinError
+        ? '갱신 실패 · 다시 시도해 주세요'
+        : (_latestBulletin == null
+            ? '최근 주보 보기'
+            : ChurchGuideApi.bulletinHeading(_latestBulletin!.title));
     return Row(
       children: [
         Expanded(
@@ -1403,10 +1516,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 const SizedBox(height: 3),
                 Text(
                   bulletinSubtitle,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: c.secondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _bulletinError ? c.accent : c.secondary,
+                    fontWeight: _bulletinError ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
+                if (_bulletinError) ...[
+                  const SizedBox(height: 4),
+                  TextButton(
+                    key: const ValueKey('home-bulletin-retry'),
+                    onPressed: () => unawaited(_loadBulletins(state)),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(48, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      alignment: Alignment.centerLeft,
+                    ),
+                    child: const Text('다시 시도'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1445,7 +1576,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildNewsCard(LogosColors c) {
+  Widget _buildNewsCard(AppState state, LogosColors c) {
     final first = _recentNews.isEmpty ? null : _recentNews.first;
     return SanctuaryCard(
       onTap: () => _push(
@@ -1488,6 +1619,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
+          if (_newsError) ...[
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '교우소식 갱신 실패 · 다시 시도해 주세요',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: c.accent,
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('home-news-retry'),
+                  onPressed: () => unawaited(_loadNews(state)),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('다시 시도'),
+                ),
+              ],
+            ),
+          ],
           if (first != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -1572,7 +1730,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildNewspaperCard(LogosColors c) {
+  Widget _buildNewspaperCard(AppState state, LogosColors c) {
     final first = _recentNewspaper.isEmpty ? null : _recentNewspaper.first;
     final second = _recentNewspaper.length > 1 ? _recentNewspaper[1] : null;
     return SanctuaryCard(
@@ -1609,6 +1767,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
+          if (_newspaperError) ...[
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '연세뉴스 갱신 실패 · 다시 시도해 주세요',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: c.accent,
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('home-newspaper-retry'),
+                  onPressed: () => unawaited(_loadNewspaper(state)),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('다시 시도'),
+                ),
+              ],
+            ),
+          ],
           if (first != null) ...[
             const SizedBox(height: 6),
             Text(
@@ -1744,6 +1929,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_feedError != null) ...[
+              SanctuaryCard(
+                key: const ValueKey('home-feed-stale-error'),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      _feedError!,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.accent),
+                    ),
+                    TextButton(
+                      onPressed: () => _loadFeed(state),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('다시 불러오기'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (_feed.bannerImageUrl.isNotEmpty) ...[
               SanctuaryCard(
                 padding: EdgeInsets.zero,

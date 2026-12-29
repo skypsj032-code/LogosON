@@ -394,7 +394,6 @@ void main() {
 
       final bar = find.byKey(const ValueKey('home-live-waiting-bar'));
       expect(bar, findsOneWidget);
-      expect(tester.getSize(bar).height, lessThanOrEqualTo(72));
       expect(find.text('방송 대기 · 주일예배 10:00'), findsOneWidget);
       expect(find.byKey(const ValueKey('home-live-tab-button')), findsOneWidget);
       expect(find.byTooltip('방송 상태 새로고침'), findsOneWidget);

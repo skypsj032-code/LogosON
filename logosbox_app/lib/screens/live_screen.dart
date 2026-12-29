@@ -143,7 +143,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final c = context.logos;
-    final open = _status?.open ?? false;
+    final hasError = _error != null;
+    final open = !hasError && (_status?.open ?? false);
+    final isChecking = _loading && _status == null && !hasError;
     final settings = state.playbackSettings;
     final canCapture = state.capabilities.sdkInt >= 29;
     final autoRecordLabel = switch (settings.liveAutoRecord) {
@@ -215,13 +217,27 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                               Text(
                                 open
                                     ? '연세중앙교회 생방송 송출 중'
-                                    : (_error ?? _status?.message ?? '현재 정규 생방송 시간이 아닙니다'),
+                                    : (_error ??
+                                        (isChecking
+                                            ? '실시간 방송 상태를 확인하고 있어요.'
+                                            : (_status?.message ?? '현재 정규 생방송 시간이 아닙니다'))),
                                 style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w800,
                                   color: c.ink,
                                 ),
                               ),
+                              if (hasError && _status != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  '직전 확인 상태: ${_status!.open ? "방송 중" : "방송 대기"} · 현재 상태는 확인되지 않았어요.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.accent,
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 6),
                               Text(
                                 open

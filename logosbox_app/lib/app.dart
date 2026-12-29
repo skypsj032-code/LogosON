@@ -687,11 +687,9 @@ class _SlidingTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     final count = tabs.length;
-    return SizedBox(
-      height: height,
-      child: Theme(
-        data: Theme.of(context).copyWith(splashFactory: NoSplash.splashFactory),
-        child: NavigationBar(
+    return Theme(
+      data: Theme.of(context).copyWith(splashFactory: NoSplash.splashFactory),
+      child: NavigationBar(
         key: const ValueKey('tab-sliding-pill'),
         height: height,
         backgroundColor: Colors.transparent,
@@ -720,7 +718,6 @@ class _SlidingTabBar extends StatelessWidget {
             ),
         ],
       ),
-        ),
     );
   }
 }
