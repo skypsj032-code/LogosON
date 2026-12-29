@@ -44,18 +44,18 @@ void main() {
     test('update.json publishes QA-verified 5.26.211', () {
       final raw = File('../docs/update.json').readAsStringSync();
       final m = UpdateManifest.parse(raw)!;
-      expect(m.versionName, '5.26.213');
-      expect(m.versionCode, 11070);
-      expect(m.driveFileId, '1Am5VN4Nt9QIovFFasPziph9UAn5uIW1E');
-      expect(m.sha256, 'ff64ffff9d9a0818ba496db2e91c46959d576f958be0e68046430373733107ef');
+      expect(m.versionName, '5.26.216');
+      expect(m.versionCode, 11073);
+      expect(m.driveFileId, '1hgV6OsWnB4CeoxEXEt2EuSnV6coc0GKC');
+      expect(m.sha256, 'bb574172e8099147ce6b250d57477ef254e0d0f9e151486a35825f2e71ad950d');
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       expect(
         decoded['downloadUrl'],
-        'https://drive.google.com/uc?export=download&id=1Am5VN4Nt9QIovFFasPziph9UAn5uIW1E',
+        'https://drive.google.com/uc?export=download&id=1hgV6OsWnB4CeoxEXEt2EuSnV6coc0GKC',
       );
       final changelog = decoded['changelog'] as List;
-      expect((changelog.first as Map)['version'], '5.26.213');
-      expect((changelog[1] as Map)['version'], '5.26.211');
+      expect((changelog.first as Map)['version'], '5.26.216');
+      expect((changelog[1] as Map)['version'], '5.26.213');
     });
   });
 
