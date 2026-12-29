@@ -424,7 +424,7 @@ void main() {
     await h.state.initCapabilities();
     await tester.pumpWidget(_app(h, const SettingsScreen()));
     await _settle(tester);
-    expect(find.text('설정·재생목록·예약·북마크를 백업 파일로 저장'), findsOneWidget);
+    expect(find.text('설정·재생목록·예약·북마크·메모·설교 노트를 백업 파일로 저장'), findsOneWidget);
     expect(find.text('저장해 둔 백업 파일에서 불러오기'), findsOneWidget);
     expect(find.textContaining('JSON'), findsNothing);
     expect(tester.takeException(), isNull);

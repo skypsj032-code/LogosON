@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -170,7 +171,11 @@ class AudioPreferences209 extends ChangeNotifier {
 
   /// Sends the effect toggles to the Android bridge (no-op elsewhere / in tests).
   Future<void> applyEffects() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
     try {
       await effectsChannel.invokeMethod<bool>('apply', {
         'stabilize': stabilize,

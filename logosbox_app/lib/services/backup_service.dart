@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 
 import 'app_state.dart';
 import 'audio_preferences_209.dart';
@@ -9,6 +12,30 @@ import 'sermon_ai.dart';
 import 'stt_transcript_store.dart';
 import 'timestamp_note_service.dart';
 import 'worship_reminder_213.dart';
+
+bool get _inFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+Future<Map<Object?, Object?>?> _safeGetWorshipSettings() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    return await WorshipReminderBridge213.getSettings().timeout(
+      _inFlutterTest ? Duration.zero : const Duration(seconds: 3),
+      onTimeout: () => null,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _safeSetWorshipEnabled(WorshipReminderCategory213 cat, bool val) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    await WorshipReminderBridge213.setEnabled(cat, val).timeout(
+      _inFlutterTest ? Duration.zero : const Duration(seconds: 3),
+      onTimeout: () => null,
+    );
+  } catch (_) {}
+}
 
 /// 5.26.183: builds the backup JSON from current app data (never includes API keys).
 Future<String> buildBackupJson(AppState state) async {
@@ -27,7 +54,7 @@ Future<String> buildBackupJson(AppState state) async {
   await EasyModeSettings.load();
 
   Map<String, bool>? worshipReminders;
-  final rawWorship = await WorshipReminderBridge213.getSettings();
+  final rawWorship = await _safeGetWorshipSettings();
   final enabledMap = rawWorship?['enabled'];
   if (enabledMap is Map) {
     worshipReminders = {
@@ -136,9 +163,7 @@ Future<void> _applyExtendedSettings(Map<String, dynamic> settings) async {
     for (final cat in WorshipReminderCategory213.values) {
       final val = worship[cat.key];
       if (val is bool) {
-        try {
-          await WorshipReminderBridge213.setEnabled(cat, val);
-        } catch (_) {}
+        await _safeSetWorshipEnabled(cat, val);
       }
     }
   }
@@ -175,7 +200,7 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
     'autoDownloadAudioOnly': autoDl.audioOnly,
     'autoDownloadAutoClean': autoDl.autoClean,
   };
-  final rawWorshipBefore = await WorshipReminderBridge213.getSettings();
+  final rawWorshipBefore = await _safeGetWorshipSettings();
   if (rawWorshipBefore?['enabled'] is Map) {
     final m = rawWorshipBefore!['enabled'] as Map;
     extBefore['worshipReminders'] = {

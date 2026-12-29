@@ -74,13 +74,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     TimestampNoteService.instance.resetForTest();
     AudioPreferences209.instance.resetForTest();
-  });
-
-  tearDown(() {
-    debugDefaultTargetPlatformOverride = null;
   });
 
   group('5.26.215 P0 privacy link & doc alignment', () {
@@ -102,6 +97,8 @@ void main() {
 
   group('5.26.215 P0 expanded backup, restore & Drive merge', () {
     test('backup encode/parse/restore roundtrips notes, transcripts, reviews and extended settings', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final state = await _makeState();
       addTearDown(state.dispose);
       final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -264,32 +261,38 @@ void main() {
     });
 
     testWidgets('Settings shows audio-only and auto-clean toggles when Wi-Fi auto download is enabled', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(412, 1200);
-      addTearDown(tester.view.reset);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(412, 1200);
+        addTearDown(tester.view.reset);
 
-      final state = await _makeState();
-      addTearDown(state.dispose);
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('com.church.logosbox/native_engine'),
-        (call) async {
-          if (call.method == 'getCapabilities') return {'platform': 'android', 'sdkInt': 34};
-          if (call.method == 'playbackSettings') return <String, Object?>{};
-          if (call.method == 'getLauncherIcon') return 'record';
-          return null;
-        },
-      );
-      await state.initCapabilities();
-      await AutoDownloadService.instance.load();
-      await AutoDownloadService.instance.setEnabled(true);
+        final state = await _makeState();
+        addTearDown(state.dispose);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('com.church.logosbox/native_engine'),
+          (call) async {
+            if (call.method == 'getCapabilities') return {'platform': 'android', 'sdkInt': 34};
+            if (call.method == 'playbackSettings') return <String, Object?>{};
+            if (call.method == 'getLauncherIcon') return 'record';
+            return null;
+          },
+        );
+        await state.initCapabilities();
+        await AutoDownloadService.instance.load();
+        await AutoDownloadService.instance.setEnabled(true);
 
-      await tester.pumpWidget(_wrap(state, const SettingsScreen()));
-      await tester.pumpAndSettle();
-      final audioToggle = find.byKey(const ValueKey('auto-download-audio-only-toggle'));
-      await tester.scrollUntilVisible(audioToggle, 200, scrollable: find.byType(Scrollable).first);
-      expect(audioToggle, findsOneWidget);
-      expect(find.byKey(const ValueKey('auto-download-auto-clean-toggle')), findsOneWidget);
-      await AutoDownloadService.instance.setEnabled(false);
+        await tester.pumpWidget(_wrap(state, const SettingsScreen()));
+        await tester.pumpAndSettle();
+        final audioToggle = find.byKey(const ValueKey('auto-download-audio-only-toggle'));
+        await tester.scrollUntilVisible(audioToggle, 200, scrollable: find.byType(Scrollable).first);
+        expect(audioToggle, findsOneWidget);
+        expect(find.byKey(const ValueKey('auto-download-auto-clean-toggle')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await AutoDownloadService.instance.setEnabled(false);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 
@@ -320,51 +323,57 @@ void main() {
     });
 
     testWidgets('Library selection mode toggles batch bar and deletes selected rows after confirm', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(412, 900);
-      addTearDown(tester.view.reset);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(412, 900);
+        addTearDown(tester.view.reset);
 
-      final deleted = <String>[];
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        const MethodChannel('com.church.logosbox/native_engine'),
-        (call) async {
-          if (call.method == 'getCapabilities') return {'platform': 'android', 'sdkInt': 34};
-          if (call.method == 'playbackSettings') return <String, Object?>{};
-          if (call.method == 'listRecordings') {
-            return <Map<String, Object?>>[
-              {'uri': 'content://media/1', 'name': '주일 설교 1.m4a', 'kind': 'audio', 'origin': 'download', 'bytes': 1048576, 'dateSeconds': 100},
-              {'uri': 'content://media/2', 'name': '수요 설교 2.m4a', 'kind': 'audio', 'origin': 'recording', 'bytes': 2097152, 'dateSeconds': 200},
-            ].where((r) => !deleted.contains(r['uri'])).toList();
-          }
-          if (call.method == 'deleteRecording') {
-            deleted.add((call.arguments as Map)['uri'] as String);
-            return true;
-          }
-          return null;
-        },
-      );
-      final state = await _makeState();
-      await state.initCapabilities();
-      addTearDown(state.dispose);
+        final deleted = <String>[];
+        final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          const MethodChannel('com.church.logosbox/native_engine'),
+          (call) async {
+            if (call.method == 'getCapabilities') return {'platform': 'android', 'sdkInt': 34};
+            if (call.method == 'playbackSettings') return <String, Object?>{};
+            if (call.method == 'listRecordings') {
+              return <Map<String, Object?>>[
+                {'uri': 'content://media/1', 'name': '주일 설교 1.m4a', 'kind': 'audio', 'origin': 'download', 'bytes': 1048576, 'dateSeconds': 100},
+                {'uri': 'content://media/2', 'name': '수요 설교 2.m4a', 'kind': 'audio', 'origin': 'recording', 'bytes': 2097152, 'dateSeconds': 200},
+              ].where((r) => !deleted.contains(r['uri'])).toList();
+            }
+            if (call.method == 'deleteRecording') {
+              deleted.add((call.arguments as Map)['uri'] as String);
+              return true;
+            }
+            return null;
+          },
+        );
+        final state = await _makeState();
+        await state.initCapabilities();
+        addTearDown(state.dispose);
 
-      await tester.pumpWidget(_wrap(state, const Scaffold(body: LibraryScreen())));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(_wrap(state, const Scaffold(body: LibraryScreen())));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('library-select-mode-toggle')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-batch-bar')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('library-select-mode-toggle')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('library-batch-bar')), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('library-batch-select-all')));
-      await tester.pumpAndSettle();
-      expect(find.text('선택 삭제 (2)'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('library-batch-select-all')));
+        await tester.pumpAndSettle();
+        expect(find.text('선택 삭제 (2)'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('library-batch-delete-btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('library-batch-delete-confirm')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('library-batch-delete-btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('library-batch-delete-confirm')));
+        await tester.pumpAndSettle();
 
-      expect(deleted, containsAll(['content://media/1', 'content://media/2']));
+        expect(deleted, containsAll(['content://media/1', 'content://media/2']));
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 
@@ -402,6 +411,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('review-start-stt-btn')), findsOneWidget);
       expect(find.text('음성 받아쓰기 시작 → 복습 노트 만들기'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   });
 
