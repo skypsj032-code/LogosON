@@ -200,6 +200,7 @@ Map<String, Object?>? _pickReply;
 String _saveReply = 'saved';
 String? _savedContent;
 bool _restoreSchedulesOk = true;
+bool _malformedScheduleReply = false;
 
 Future<void> _android({Map<String, Object?>? pick}) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -226,6 +227,7 @@ Future<void> _android({Map<String, Object?>? pick}) async {
               camel == 'liveInterval' ? int.parse(args['value'] as String) : args['value'];
           return true;
         case 'backupSchedules':
+          if (_malformedScheduleReply) return 'invalid';
           return _nativeSchedules;
         case 'restoreSchedules':
           if (!_restoreSchedulesOk) return false;
@@ -611,6 +613,15 @@ void main() {
       expect(h.state.userPlaylists.single.name, '목록');
       expect(h.state.bookmarks, isEmpty);
       expect(h.state.themeMode, AppThemePreference.dark);
+
+      _malformedScheduleReply = true;
+      _pickReply = {'status': 'picked', 'content': backupJson};
+      await tester.tap(find.byKey(const ValueKey('backup-import-row')));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('backup-restore-confirm')));
+      await _settle(tester);
+      expect(find.text('복원 중 오류가 발생했어요. 데이터를 확인한 후 다시 시도해 주세요.'), findsOneWidget);
+      _malformedScheduleReply = false;
 
       _pickReply = {'status': 'error'};
       await tester.tap(find.byKey(const ValueKey('backup-import-row')));

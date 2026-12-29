@@ -19,17 +19,17 @@ void main() {
 
   group('5.26.213 version and update.json', () {
     test('release is 5.26.213 (11070); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.215');
+      expect(kCurrentReleaseVersion, '5.26.216');
       final notes = kWhatsNewNotes['5.26.213']!.join(' ');
       expect(notes, contains('빠른 이어듣기'));
       expect(notes, contains('오늘·다음 예배'));
       expect(notes, contains('예배 10분 전 알림'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.215+11072'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.216+11073'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11072'));
-      expect(props, contains('versionName=5.26.215'));
+      expect(props, contains('versionCode=11073'));
+      expect(props, contains('versionName=5.26.216'));
       expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.211'), ['5.26.215', '5.26.214', '5.26.213']);
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.216', '5.26.215', '5.26.214', '5.26.213']);
     });
 
     test('update.json publishes QA-verified 5.26.211 with unchanged keys', () {

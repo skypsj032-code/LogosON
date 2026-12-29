@@ -451,7 +451,7 @@ void main() {
   });
 
   test('5.26.205 release version', () {
-    expect(kCurrentReleaseVersion, '5.26.215');
+    expect(kCurrentReleaseVersion, '5.26.216');
     expect(kWhatsNewNotes['5.26.205']!.join(' '), contains('15분'));
   });
 

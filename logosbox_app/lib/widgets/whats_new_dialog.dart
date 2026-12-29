@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.215';
+const String kCurrentReleaseVersion = '5.26.216';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.216': [
+    '홈 화면에서 미리보기를 끄면 영상 영역이 접혀 주보·예배안내가 바로 보이고, 방송 중 상태와 내 재생 상태(재생 중/일시정지)를 구분해 표시해요.',
+    '작은 화면과 큰 글씨(2배)에서 상단 로고가 넘치던 문제를 고치고, 방송 조작 버튼과 일정 표시를 다듬었어요.',
+    '백업 복원 실패 시 각 단계가 따로 되돌아가도록 안전성을 보강하고, 파일·드라이브 복원 중 예기치 않은 오류 안내를 통일했어요.',
+  ],
   '5.26.215': [
     '홈 3열 바로가기를 세로 배치로 바꾸고 큰 글씨(1.3x 이상)에서는 2+1로 자동 전환해 글자 잘림을 없앴어요.',
     '영상 카드 제목을 아이콘 위로 분리해 좁은 화면에서도 제목이 넓게 보이고, 보관함·라이브·더보기·설정·플레이어 메뉴를 깔끔하게 정리했어요.',

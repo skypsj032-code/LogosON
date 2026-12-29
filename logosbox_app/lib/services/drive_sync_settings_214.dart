@@ -194,7 +194,15 @@ class _DriveSyncSheet214State extends State<DriveSyncSheet214> {
       ),
     );
     if (ok != true || !mounted) return;
-    final restored = await restoreBackup(widget.state, data);
+    bool restored;
+    try {
+      restored = await restoreBackup(widget.state, data);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _status = '복원 중 오류가 발생했어요. 데이터를 확인한 후 다시 시도해 주세요.');
+      }
+      return;
+    }
     if (mounted) setState(() => _status = restored ? '드라이브 백업을 복원했어요.' : '드라이브 백업을 복원하지 못했어요.');
   }
 
