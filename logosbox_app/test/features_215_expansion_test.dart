@@ -428,7 +428,7 @@ void main() {
       expect(js, contains('BIBLE_BOOKS'));
       expect(js, contains('exportPwaBackup'));
       expect(js, contains('renderNextWorship'));
-      expect(sw, contains('logoson-pwa-5.26.215-v2'));
+      expect(sw, contains('logoson-pwa-5.26.215-v3'));
     });
 
     test('Wear OS and native Kotlin sources include speed/volume, worship tile, VOD STT, Drive stub', () {
