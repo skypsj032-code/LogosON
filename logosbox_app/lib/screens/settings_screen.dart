@@ -117,6 +117,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppStateScope.of(context);
     final picked = await state.nativeBridge.pickBackupFile();
     if (picked.status == 'cancelled') return;
+    if (picked.status == 'error') {
+      _toast('백업 파일을 읽지 못했어요. 파일을 다시 선택해 주세요.');
+      return;
+    }
     String? text = picked.content;
     if (picked.status != 'picked') {
       text = await _pasteBackupText();

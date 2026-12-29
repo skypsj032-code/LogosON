@@ -64,7 +64,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
   String _statusLine(PlaybackController playback) {
     final time = formatDurationMs(playback.position.inMilliseconds);
     if (playback.isLive) {
-      return playback.isPlaying ? '실시간 방송 · 재생 중' : '실시간 방송 · 일시정지';
+      return playback.isPlaying ? '내 재생 · 재생 중' : '내 재생 · 일시정지';
     }
     final label = !playback.isPlaying
         ? '일시정지'

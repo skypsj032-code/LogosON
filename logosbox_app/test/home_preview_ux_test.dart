@@ -208,17 +208,22 @@ void main() {
     expect(state.playback.isMuted, isTrue);
     expect(controllers.last.lastVolume, 0.0);
 
-    // Toggle preview off and back on.
+    // Toggle preview off collapses the 16:9 video box and keeps schedule/actions visible.
     await tester.tap(previewBtn);
     await tester.pumpAndSettle();
     expect(state.playback.hasSession, isFalse);
     expect(find.text('미리보기'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-live-badge-text')), findsNothing);
+    expect(find.textContaining('매일 오전기도모임'), findsOneWidget);
+    expect(find.text('생방송 보기'), findsOneWidget);
+    expect(find.text('듣기 모드'), findsOneWidget);
 
     await tester.tap(find.text('미리보기'));
     await tester.pumpAndSettle();
     expect(state.playback.hasSession, isTrue);
     expect(state.playback.isMuted, isTrue);
     expect(find.text('미리보기 끄기'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-live-badge-text')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

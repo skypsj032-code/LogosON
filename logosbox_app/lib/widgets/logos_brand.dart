@@ -119,30 +119,36 @@ class LogosWordmark extends StatelessWidget {
       children: [
         const LogosBrandMark(size: 38),
         const SizedBox(width: 11),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: c.guideOnCanvas,
-                letterSpacing: -0.1,
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.guideOnCanvas,
+                  letterSpacing: -0.1,
+                ),
               ),
-            ),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 19,
-                height: 1.15,
-                fontWeight: FontWeight.w800,
-                color: c.ink,
-                letterSpacing: -0.4,
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 19,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                  letterSpacing: -0.4,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );

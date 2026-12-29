@@ -612,6 +612,12 @@ void main() {
       expect(h.state.bookmarks, isEmpty);
       expect(h.state.themeMode, AppThemePreference.dark);
 
+      _pickReply = {'status': 'error'};
+      await tester.tap(find.byKey(const ValueKey('backup-import-row')));
+      await _settle(tester);
+      expect(find.text('백업 파일을 읽지 못했어요. 파일을 다시 선택해 주세요.'), findsOneWidget);
+      expect(find.text('백업 내용 붙여넣기'), findsNothing);
+
       _pickReply = {'status': 'picked', 'content': '{"hello":"world"}'};
       await tester.tap(find.byKey(const ValueKey('backup-import-row')));
       await _settle(tester);
