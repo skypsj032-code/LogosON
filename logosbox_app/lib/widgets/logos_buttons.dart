@@ -127,7 +127,7 @@ class LogosGhostButton extends StatelessWidget {
     final c = context.logos;
     final h = compact ? LogosButton.compactHeight : LogosButton.height;
     final style = TextButton.styleFrom(
-      foregroundColor: c.accent,
+      foregroundColor: c.secondary,
       elevation: 0,
       shadowColor: Colors.transparent,
       minimumSize: Size(0, h),

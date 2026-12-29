@@ -401,7 +401,13 @@ void main() {
       expect(find.text('미리보기'), findsNothing);
       expect(find.text('CTS 기독교TV 실시간 보기'), findsNothing);
       // 5.26.206: featured entry & topbar search are shown without duplicate quick chips.
-      expect(find.text('설교 다시보기'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('home-featured-sermons')),
+          matching: find.text('설교 다시보기'),
+        ),
+        findsOneWidget,
+      );
 
       final cards = find.byType(VideoPosterCard);
       expect(cards, findsWidgets);
@@ -458,7 +464,7 @@ void main() {
       final h = await _harness(prefs: {'logosbox.resume_map': jsonEncode(_resume(_v1))});
       await tester.pumpWidget(_app(h, const Scaffold(body: LibraryScreen())));
       await _settle(tester);
-      await tester.tap(find.byKey(const ValueKey('library-filter-resume')));
+      await tester.tap(find.byKey(const ValueKey('library-quick-history')));
       await _settle(tester);
       final progress = find.byKey(const ValueKey('library-resume-progress'));
       expect(progress, findsOneWidget);

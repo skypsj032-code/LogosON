@@ -41,9 +41,9 @@ final class ThemePalette {
     static ThemePalette forDark(boolean dark) {
         return dark ? new ThemePalette(
             0xff0b0a09, 0xff221f1c, 0xff2d2925, 0xff46403a,
-            0xfff6f3ee, 0xffbeb6ac, 0xff9b9389, 0xff3b3630,
+            0xfff6f3ee, 0xffcfc8bf, 0xffb2aaa0, 0xff3b3630,
             0xfff2748b, 0xffc82846, 0xff381b22, 0xffff5a75,
-            0xff34c769, 0xffc6beb4, 0xff35302b, 0xff837a70,
+            0xff34c769, 0xffd6cfc6, 0xff35302b, 0xff837a70,
             0xff341d23, 0xfff48a9d, 0xff524c45
         ) : new ThemePalette(
             0xffebe4da, 0xffffffff, 0xfff5f0e9, 0xffcfc6b8,

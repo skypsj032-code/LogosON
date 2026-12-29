@@ -34,6 +34,38 @@ import 'playlists_screen.dart';
 import 'sermon_browser_screen.dart';
 import 'video_search_screen.dart';
 
+/// Compacts verbose server broadcast schedules (e.g.
+/// "월,화,수,목,금,토 (09:00 ~ 13:30) 매일 오전기도모임 (오전 10시~낮 12시)")
+/// into a concise single-line summary with the core time first.
+String formatLiveWaitingSummary(String raw) {
+  var text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty || text == '방송 대기' || text == '방송 시작 대기') {
+    return '다음 예배 안내';
+  }
+  text = text
+      .replaceAll('월,화,수,목,금,토,일', '매일')
+      .replaceAll('월,화,수,목,금,토', '월~토')
+      .replaceAll('월,화,수,목,금', '월~금');
+  final pattern = RegExp(
+    r'^(매일|월~토|월~금|[월화수목금토일,~]+)\s*\(?\s*(\d{1,2}:\d{2})\s*~\s*(\d{1,2}:\d{2})\s*\)?\s*(.+)$',
+  );
+  final match = pattern.firstMatch(text);
+  if (match != null) {
+    final days = match.group(1)!.trim();
+    final time = '${match.group(2)!}~${match.group(3)!}';
+    var name = match.group(4)!.trim();
+    name = name
+        .replaceFirst(RegExp(r'\s*\((?:오전|오후|낮|밤)?\s*\d{1,2}시[^)]*~[^)]*\)\s*$'), '')
+        .trim();
+    if (name.isEmpty) return '$time ($days)';
+    return '$time $name ($days)';
+  }
+  return text.replaceAllMapped(
+    RegExp(r'\(\s*(\d{1,2}:\d{2})\s*~\s*(\d{1,2}:\d{2})\s*\)'),
+    (m) => '${m.group(1)}~${m.group(2)}',
+  );
+}
+
 Future<void> showHomeLayoutEditor(BuildContext context) async {
   final state = AppStateScope.of(context);
   var draft = List<HomeCardSetting>.from(state.homeLayout);
@@ -421,91 +453,97 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _scheduleAutoPreview();
     final visibleCards = state.homeLayout.where((e) => e.visible).toList();
 
-    final topInset = MediaQuery.paddingOf(context).top;
-    return Stack(
+    return Column(
       children: [
-        RefreshIndicator(
-      onRefresh: _loadAll,
-      color: c.accent,
-      child: ListView(
-        controller: _tabScrollController,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 960),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        _buildTopBar(state, c),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: RefreshIndicator(
+              onRefresh: _loadAll,
+              color: c.accent,
+              child: ListView(
+                controller: _tabScrollController,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                 children: [
-                  _buildTopBar(state, c),
-                  if (_notice.visibleWith(_noticeDismissedId)) ...[
-                    const SizedBox(height: 8),
-                    _buildNoticeBanner(c),
-                  ],
-                  const SizedBox(height: 12),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: EasyModeSettings.enabled,
-                    builder: (context, easy, _) => easy
-                        ? _buildEasyHome(c)
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // 5.26.201: prominent 1-tap entry cards for 설교 다시보기 and 성경대학.
-                              _buildFeaturedEntries(c),
-                              const SizedBox(height: 12),
-                              for (final setting in visibleCards) ...[
-                                _buildCardModule(context, state, c, setting.id),
-                                const SizedBox(height: 12),
-                              ],
-                            ],
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 960),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_notice.visibleWith(_noticeDismissedId)) ...[
+                            _buildNoticeBanner(c),
+                            const SizedBox(height: 12),
+                          ],
+                          ValueListenableBuilder<bool>(
+                            valueListenable: EasyModeSettings.enabled,
+                            builder: (context, easy, _) => easy
+                                ? _buildEasyHome(c)
+                                : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      // 5.26.201: prominent 1-tap entry cards for 설교 다시보기 and 성경대학.
+                                      _buildFeaturedEntries(c),
+                                      const SizedBox(height: 12),
+                                      for (final setting in visibleCards) ...[
+                                        _buildCardModule(context, state, c, setting.id),
+                                        const SizedBox(height: 12),
+                                      ],
+                                    ],
+                                  ),
                           ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
           ),
-        ],
-      ),
         ),
-        if (topInset > 0)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: topInset,
-            child: IgnorePointer(
-              child: ColoredBox(color: c.canvas.withValues(alpha: 0.94)),
-            ),
-          ),
       ],
     );
   }
 
   Widget _buildTopBar(AppState state, LogosColors c) {
-    return SafeArea(
-      bottom: false,
-      child: Row(
-        children: [
-          const Expanded(child: LogosWordmark()),
-          IconButton(
-            onPressed: state.cycleThemeMode,
-            tooltip: '테마 전환 (${state.themeMode.label})',
-            icon: Icon(
-              switch (state.themeMode) {
-                AppThemePreference.system => Icons.brightness_auto_rounded,
-                AppThemePreference.light => Icons.light_mode_rounded,
-                AppThemePreference.dark => Icons.dark_mode_rounded,
-              },
-              color: c.ink,
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(bottom: BorderSide(color: c.separator, width: 1)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Row(
+              children: [
+                const Expanded(child: LogosWordmark()),
+                IconButton(
+                  onPressed: state.cycleThemeMode,
+                  tooltip: '테마 전환 (${state.themeMode.label})',
+                  icon: Icon(
+                    switch (state.themeMode) {
+                      AppThemePreference.system => Icons.brightness_auto_rounded,
+                      AppThemePreference.light => Icons.light_mode_rounded,
+                      AppThemePreference.dark => Icons.dark_mode_rounded,
+                    },
+                    color: c.ink,
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('home-topbar-search'),
+                  onPressed: () => _push(const VideoSearchScreen()),
+                  tooltip: '영상 검색',
+                  icon: Icon(Icons.search_rounded, color: c.ink),
+                ),
+              ],
             ),
           ),
-          IconButton(
-            key: const ValueKey('home-topbar-search'),
-            onPressed: () => _push(const VideoSearchScreen()),
-            tooltip: '영상 검색',
-            icon: Icon(Icons.search_rounded, color: c.ink),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -539,14 +577,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final statusMsg = _liveStatus?.message ?? '실시간 방송 상태 확인 중';
 
     if (!open) {
-      // 5.26.182: waiting live collapses to a compact 1-line status bar.
-      final hint = statusMsg.trim().isEmpty ? '다음 예배 안내' : statusMsg.trim();
+      // Compact 1-line waiting status bar with core broadcast time first.
+      final hint = formatLiveWaitingSummary(statusMsg);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SanctuaryCard(
             key: const ValueKey('home-live-waiting-bar'),
-            padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+            padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Row(
@@ -562,28 +600,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Text(
                         '방송 대기 · $hint',
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13.5, height: 1.3, fontWeight: FontWeight.w700, color: c.ink),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.3,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                        ),
                       ),
                     ),
                   ),
                   IconButton(
                     onPressed: () => _loadLive(state),
                     tooltip: '방송 상태 새로고침',
-                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                     padding: EdgeInsets.zero,
                     icon: Icon(Icons.refresh_rounded, size: 20, color: c.secondary),
                   ),
-                  FilledButton.tonalIcon(
+                  FilledButton.tonal(
                     key: const ValueKey('home-live-tab-button'),
                     onPressed: () => _push(const LiveScreen()),
-                    icon: const Icon(Icons.sensors_rounded, size: 16),
-                    label: const Text('라이브'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: c.softRed,
-                      foregroundColor: c.accent,
-                      minimumSize: const Size(48, 48),
+                      backgroundColor: c.surfaceMuted,
+                      foregroundColor: c.ink,
+                      minimumSize: const Size(48, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(LogosButton.radius),
@@ -594,6 +635,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    child: const Text('방송 확인'),
                   ),
                 ],
               ),
@@ -804,7 +846,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           bottom: 10,
                           child: Text(
                             _liveStatus!.message.isNotEmpty
-                                ? _liveStatus!.message
+                                ? formatLiveWaitingSummary(_liveStatus!.message)
                                 : '탭하여 실시간 예배 시청',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1064,9 +1106,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }) {
     return Material(
       key: key,
-      color: c.softRed,
+      color: c.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LogosButton.radius),
+        side: BorderSide(color: c.cardBorder),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1080,7 +1123,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 24, color: c.accent),
+                Icon(icon, size: 24, color: c.ink),
                 const SizedBox(height: 6),
                 Text(
                   title,
@@ -1111,7 +1154,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onTap: () => _push(const VideoSearchScreen()),
       child: Row(
         children: [
-          Icon(Icons.search_rounded, color: c.primaryFill, size: 21),
+          Icon(Icons.search_rounded, color: c.secondary, size: 21),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -1560,9 +1603,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
             for (final section in _feed.sections) ...[
               SanctuarySectionHeader(
-                // 5.26.201: the B139 `예배` section is shown as `설교`.
+                // Keep terminology unified with featured card & browser header.
                 title: section.key == 'B139' && section.title.trim() == '예배'
-                    ? '설교'
+                    ? '설교 다시보기'
                     : section.title,
                 actionLabel: '더보기',
                 onAction: () {
@@ -1595,8 +1638,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     crossAxisCount: 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    mainAxisExtent: (((constraints.maxWidth - 12) / 2) * 9 / 16)
-                        .clamp(160.0, 320.0),
+                    mainAxisExtent: () {
+                      final textScale =
+                          (MediaQuery.textScalerOf(ctx).scale(14) / 14).clamp(1.0, 1.6);
+                      final cardWidth = (constraints.maxWidth - 12) / 2;
+                      final infoHeight = (80 + 48 * textScale).ceilToDouble();
+                      return (cardWidth * 9 / 16 + infoHeight).clamp(276.0, 540.0);
+                    }(),
                   ),
                   itemBuilder: (_, i) {
                     final video = section.videos[i];

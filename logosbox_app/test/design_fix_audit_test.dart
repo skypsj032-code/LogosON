@@ -1,0 +1,343 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:logosbox_app/data/church_api.dart';
+import 'package:logosbox_app/data/church_guide_api.dart';
+import 'package:logosbox_app/data/models.dart';
+import 'package:logosbox_app/screens/home_screen.dart';
+import 'package:logosbox_app/screens/library_screen.dart';
+import 'package:logosbox_app/screens/player_screen.dart';
+import 'package:logosbox_app/services/app_state.dart';
+import 'package:logosbox_app/services/local_store.dart';
+import 'package:logosbox_app/services/playback_controller.dart';
+import 'package:logosbox_app/theme/logos_theme.dart';
+import 'package:logosbox_app/theme/logos_tokens.dart';
+import 'package:logosbox_app/widgets/logos_brand.dart';
+import 'package:logosbox_app/widgets/sanctuary_widgets.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart';
+
+class _FakeVideoController extends VideoPlayerController {
+  _FakeVideoController(String url, {this.isLive = false})
+      : super.networkUrl(Uri.parse(url));
+  final bool isLive;
+
+  @override
+  Future<void> initialize() async {
+    value = VideoPlayerValue(
+      duration: isLive ? Duration.zero : const Duration(minutes: 45),
+      size: const Size(1280, 720),
+      isInitialized: true,
+    );
+  }
+
+  @override
+  Future<void> play() async => value = value.copyWith(isPlaying: true);
+  @override
+  Future<void> pause() async => value = value.copyWith(isPlaying: false);
+  @override
+  Future<void> seekTo(Duration position) async =>
+      value = value.copyWith(position: position);
+  @override
+  Future<void> setPlaybackSpeed(double speed) async =>
+      value = value.copyWith(playbackSpeed: speed);
+  @override
+  Future<void> setVolume(double volume) async =>
+      value = value.copyWith(volume: volume.clamp(0.0, 1.0));
+  @override
+  bool isVideoTrackSupportAvailable() => true;
+  @override
+  Future<List<VideoTrack>> getVideoTracks() async => const [];
+  @override
+  Future<void> selectVideoTrack(VideoTrack? track) async {}
+  @override
+  // ignore: must_call_super
+  Future<void> dispose() async {}
+}
+
+http.Response _jsonOk(Object body) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)),
+      200,
+      headers: const {'content-type': 'application/json; charset=utf-8'},
+    );
+
+Future<AppState> _makeState({
+  bool liveOpen = false,
+  String liveMessage = '월,화,수,목,금,토 (09:00 ~ 13:30) 매일 오전기도모임 (오전 10시~낮 12시)',
+  List<Map<String, Object?>> recordings = const [],
+}) async {
+  SharedPreferences.setMockInitialValues({
+    'logoson.phone_options_imported_v1': true,
+  });
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  for (final name in const [
+    'com.church.logosbox/native_engine',
+    'logoson/live-engine',
+    'logoson/deep-link',
+    'logoson/updater',
+  ]) {
+    messenger.setMockMethodCallHandler(MethodChannel(name), (call) async {
+      if (call.method == 'getCapabilities') {
+        return {'platform': 'android', 'sdkInt': 34};
+      }
+      if (call.method == 'listRecordings') return recordings;
+      if (call.method == 'playbackSettings') return <String, Object?>{};
+      if (call.method == 'getLauncherIcon') return 'record';
+      if (call.method == 'liveCaptureStatuses') {
+        return {'audio': {'state': 'idle'}, 'video': {'state': 'idle'}};
+      }
+      return null;
+    });
+  }
+  final store = await LocalStore.open();
+  final client = MockClient((req) async {
+    final uri = req.url.toString();
+    if (uri.contains('liveurl.php')) {
+      return _jsonOk({
+        'liveflag': liveOpen ? 'Y' : 'N',
+        'url': liveOpen ? 'https://cdn.yonsei.or.kr/live.m3u8' : '',
+        'livebr': liveMessage,
+      });
+    }
+    if (uri.contains('tv_home.php')) {
+      return _jsonOk([
+        {
+          'key': 'B139',
+          'category': '예배',
+          'items': [
+            {
+              'videos': [
+                {
+                  'seq': 1,
+                  'title': '주일 2부 예배 - 믿음의 역사',
+                  'date': '2026-12-27',
+                  'url': 'https://cdn.yonsei.or.kr/1.mp4',
+                },
+                {
+                  'seq': 2,
+                  'title': '주일 3부 예배 - 은혜의 자리',
+                  'date': '2026-12-27',
+                  'url': 'https://cdn.yonsei.or.kr/2.mp4',
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+    }
+    if (uri.contains('v1/trends')) return _jsonOk({'terms': <String>[]});
+    return http.Response('Not found', 404);
+  });
+  return AppState(
+    store: store,
+    api: ChurchApi(client: client),
+    guideApi: ChurchGuideApi(client: client),
+    playback: PlaybackController(
+      store: store,
+      controllerBuilder: (video, isLive) =>
+          _FakeVideoController(video.url, isLive: isLive),
+    ),
+  );
+}
+
+Widget _wrap(AppState state, Widget home, {Brightness brightness = Brightness.dark}) {
+  return AppStateScope(
+    state: state,
+    child: MaterialApp(
+      theme: LogosTheme.build(brightness),
+      home: home,
+    ),
+  );
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 80));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('formatLiveWaitingSummary prioritizes time and compacts weekdays', () {
+    expect(
+      formatLiveWaitingSummary(
+        '월,화,수,목,금,토 (09:00 ~ 13:30) 매일 오전기도모임 (오전 10시~낮 12시)',
+      ),
+      '09:00~13:30 매일 오전기도모임 (월~토)',
+    );
+    expect(formatLiveWaitingSummary('주일예배 10:00'), '주일예배 10:00');
+    expect(formatLiveWaitingSummary(''), '다음 예배 안내');
+    expect(formatLiveWaitingSummary('방송 대기'), '다음 예배 안내');
+    expect(formatLiveWaitingSummary('방송 시작 대기'), '다음 예배 안내');
+  });
+
+  test('formatSavedFileDisplay turns auto-generated names into readable titles', () {
+    final parsed = formatSavedFileDisplay('연세중앙교회 주일 4부예배 20261227_163650_249.m4a');
+    expect(parsed.title, '주일 4부예배 · 12월 27일');
+    expect(parsed.rawName, '연세중앙교회 주일 4부예배 20261227_163650_249.m4a');
+
+    final plain = formatSavedFileDisplay('은혜로운 간증.mp3');
+    expect(plain.title, '은혜로운 간증');
+    expect(plain.rawName, '은혜로운 간증.mp3');
+  });
+
+  test('dark secondary tokens are brighter and secondary/switch accents are restrained', () {
+    expect(LogosColors.dark.secondary.toARGB32(), 0xFFCFC8BF);
+    expect(LogosColors.dark.tertiary.toARGB32(), 0xFFB2AAA0);
+    expect(LogosColors.dark.guideOnCanvas.toARGB32(), 0xFFD6CFC6);
+
+    final theme = LogosTheme.build(Brightness.dark);
+    final textBtnFg = theme.textButtonTheme.style!.foregroundColor!.resolve(<WidgetState>{});
+    expect(textBtnFg, LogosColors.dark.secondary);
+
+    final switchOnTrack = theme.switchTheme.trackColor!.resolve(<WidgetState>{WidgetState.selected});
+    expect(switchOnTrack, LogosColors.dark.green);
+  });
+
+  testWidgets('Home pins top bar above scroll and shows 방송 확인 button with concise waiting text',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final state = await _makeState(liveOpen: false);
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_wrap(state, const Scaffold(body: HomeScreen())));
+    await _settle(tester);
+
+    expect(find.text('방송 대기 · 09:00~13:30 매일 오전기도모임 (월~토)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-live-tab-button')), findsOneWidget);
+    expect(find.text('방송 확인'), findsOneWidget);
+    expect(find.text('설교 다시보기'), findsWidgets);
+
+    final headerBefore = tester.getRect(find.byType(LogosWordmark));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await _settle(tester);
+    final headerAfter = tester.getRect(find.byType(LogosWordmark));
+    expect(headerAfter.top, headerBefore.top);
+    expect(find.descendant(of: find.byType(ListView), matching: find.byType(LogosWordmark)), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('VideoPosterCard keeps title below the 16:9 thumbnail with zero overlap',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+
+    const video = VideoItem(
+      title: '주일 4부 예배 - 성령으로 충만하라',
+      date: '2026-12-27',
+      url: 'https://cdn.yonsei.or.kr/4.mp4',
+      category: '설교',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LogosTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: VideoPosterCard(
+              video: video,
+              onPlay: () {},
+              onListen: () {},
+              onAddToPlaylist: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final thumbRect = tester.getRect(find.byKey(const ValueKey('card-overlay-stack')));
+    final titleRect = tester.getRect(find.text(video.title));
+    expect(titleRect.top, greaterThanOrEqualTo(thumbRect.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Library has 4 segments, removes Wi-Fi toggle, unifies terms, and formats saved row',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 900);
+    addTearDown(tester.view.reset);
+
+    final state = await _makeState(
+      recordings: [
+        {
+          'uri': 'content://media/external/audio/media/42',
+          'name': '연세중앙교회 주일 4부예배 20261227_163650_249.m4a',
+          'kind': 'audio',
+          'origin': 'recording',
+          'bytes': 76441190,
+          'dateSeconds': DateTime(2026, 12, 27, 16, 36).millisecondsSinceEpoch ~/ 1000,
+        },
+      ],
+    );
+    await state.initCapabilities();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(_wrap(state, const Scaffold(body: LibraryScreen())));
+    await _settle(tester);
+
+    expect(find.byKey(const ValueKey('library-filter-all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-filter-video')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-filter-audio')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-filter-bookmarks')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-filter-resume')), findsNothing);
+    expect(find.text('Wi-Fi에서만 다운로드'), findsNothing);
+    expect(find.text('최근 본 설교 · 0편'), findsNothing);
+    expect(find.text('재생 기록 · 0편'), findsOneWidget);
+    expect(find.text('주일 4부예배 · 12월 27일'), findsOneWidget);
+    expect(find.text('연세중앙교회 주일 4부예배 20261227_163650_249.m4a'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('library-origin-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('녹음·녹화'), findsOneWidget);
+    expect(find.text('녹화·녹음'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Player docks bottom controls below portrait video stage and tags Chinese related items',
+      (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final state = await _makeState();
+    addTearDown(state.dispose);
+    const chnCurrent = VideoItem(
+      title: '주일 4부 중국어 설교',
+      date: '2026-12-27',
+      url: 'https://cdn.yonsei.or.kr/se20261227-s4chn.mp4',
+      seq: '10',
+      category: '중국어 예배',
+    );
+    const chnRelated = VideoItem(
+      title: '主日礼拜 恩典之路',
+      date: '2026-12-20',
+      url: 'https://cdn.yonsei.or.kr/se20261220-s4chn.mp4',
+      seq: '11',
+      category: '중국어 예배',
+    );
+    await state.playback.open(chnCurrent, playlist: const [chnCurrent, chnRelated]);
+
+    await tester.pumpWidget(_wrap(state, const PlayerScreen()));
+    await _settle(tester);
+
+    final stageRect = tester.getRect(find.byKey(const ValueKey('playback-stage')));
+    final barRect = tester.getRect(find.byKey(const ValueKey('player-bottom-controls')));
+    expect(barRect.top, greaterThanOrEqualTo(stageRect.bottom));
+    expect(find.byKey(const ValueKey('related-chinese-tag')), findsOneWidget);
+    expect(find.text('중국어'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

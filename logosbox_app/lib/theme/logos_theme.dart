@@ -116,7 +116,7 @@ abstract final class LogosTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: colors.accent,
+          foregroundColor: colors.secondary,
           elevation: 0,
           shadowColor: Colors.transparent,
           minimumSize: const Size(LogosButton.compactHeight, LogosButton.compactHeight),
@@ -234,7 +234,7 @@ abstract final class LogosTheme {
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? colors.primaryFill
+              ? colors.green
               : colors.switchOffTrack,
         ),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),

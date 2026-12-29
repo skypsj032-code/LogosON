@@ -460,7 +460,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
-                                  title: const Text('녹화·녹음 알림에 상세 정보 표시'),
+                                  title: const Text('녹음·녹화 알림에 상세 정보 표시'),
                                   value: s.notificationDetail,
                                   onChanged: (v) => state.updatePlaybackSetting('notification_detail', v),
                                 ),
@@ -585,13 +585,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onTap: () async {
                                     final ok = await confirmDelete(
                                       context,
-                                      title: '이어보기 기록을 모두 지울까요?',
+                                      title: '기록을 모두 지울까요?',
                                       confirmLabel: '지우기',
                                       confirmKey: const ValueKey('clear-resume-confirm'),
                                     );
                                     if (!ok || !mounted) return;
                                     await state.clearResumeHistory();
-                                    _toast('이어보기 기록을 모두 지웠어요.');
+                                    _toast('기록을 모두 지웠어요.');
                                   },
                                 ),
                                 SanctuaryMenuRow(

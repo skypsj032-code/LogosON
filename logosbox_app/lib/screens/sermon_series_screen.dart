@@ -149,9 +149,9 @@ class SermonSeriesCard extends StatelessWidget {
                     const Spacer(),
                     Text(
                       '목록 보기',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.accent),
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.secondary),
                     ),
-                    Icon(Icons.chevron_right_rounded, size: 20, color: c.accent),
+                    Icon(Icons.chevron_right_rounded, size: 20, color: c.secondary),
                   ],
                 ),
               ],

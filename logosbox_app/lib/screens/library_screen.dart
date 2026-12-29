@@ -28,22 +28,58 @@ import 'stt_transcript_screen.dart';
 enum _LibraryFilter {
   all('전체'),
   resume('기록'),
-  video('저장 영상'),
-  audio('저장 음성'),
+  video('영상'),
+  audio('음성'),
   bookmarks('북마크');
 
   const _LibraryFilter(this.label);
   final String label;
+
+  static const List<_LibraryFilter> barValues = [all, video, audio, bookmarks];
 }
 
 enum _OriginFilter {
   all('전체'),
   download('받은 파일'),
-  recording('녹화·녹음'),
+  recording('녹음·녹화'),
   edited('편집본');
 
   const _OriginFilter(this.label);
   final String label;
+}
+
+/// Converts auto-generated recording file names (e.g.
+/// "연세중앙교회 주일 4부예배 20261227_163650_249.m4a") into a readable title
+/// while preserving the raw file name as secondary metadata.
+({String title, String? rawName}) formatSavedFileDisplay(String rawFileName) {
+  final trimmed = rawFileName.trim();
+  if (trimmed.isEmpty) return (title: '저장 파일', rawName: null);
+  final stem = trimmed
+      .replaceFirst(
+        RegExp(
+          r'\.(m4a|mp3|mp4|m2ts|ts|aac|ogg|wav|webm|flac|opus|mkv|mov|3gp)$',
+          caseSensitive: false,
+        ),
+        '',
+      )
+      .trim();
+  final tsMatch = RegExp(
+    r'^(.*?)[\s_-]+(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})(?:[_-]\d+)?$',
+  ).firstMatch(stem);
+  if (tsMatch != null) {
+    var prefix = (tsMatch.group(1) ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (prefix.startsWith('연세중앙교회 ') && prefix.length > '연세중앙교회 '.length) {
+      final tail = prefix.substring('연세중앙교회 '.length).trim();
+      prefix = tail == '라이브' ? '교회 라이브' : tail;
+    }
+    final month = int.tryParse(tsMatch.group(3) ?? '');
+    final day = int.tryParse(tsMatch.group(4) ?? '');
+    if (prefix.isNotEmpty && month != null && day != null) {
+      return (title: '$prefix · $month월 $day일', rawName: trimmed);
+    }
+  }
+  final cleanTitle = stem.isNotEmpty ? stem : trimmed;
+  return (title: cleanTitle, rawName: stem != trimmed ? trimmed : null);
 }
 
 enum _LibrarySort {
@@ -487,8 +523,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   String _formatDate(int seconds) {
     if (seconds <= 0) return '';
     final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000).toLocal();
+    final nowYear = DateTime.now().year;
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+    final datePart = d.year == nowYear
+        ? '${two(d.month)}.${two(d.day)}'
+        : '${(d.year % 100).toString().padLeft(2, '0')}.${two(d.month)}.${two(d.day)}';
+    return '$datePart ${two(d.hour)}:${two(d.minute)}';
   }
 
   String _originLabel(Map<Object?, Object?> row) {
@@ -834,8 +874,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 key: const ValueKey('library-quick-history'),
                                 icon: Icons.history_rounded,
                                 title: '기록',
-                                subtitle: '최근 본 설교 · ${resumeList.length}편',
-                                onTap: () => setState(() => _filter = _LibraryFilter.resume),
+                                subtitle: '재생 기록 · ${resumeList.length}편',
+                                selected: _filter == _LibraryFilter.resume,
+                                onTap: () => setState(
+                                  () => _filter = _filter == _LibraryFilter.resume
+                                      ? _LibraryFilter.all
+                                      : _LibraryFilter.resume,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -856,136 +901,135 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ),
                       ),
                       const SizedBox(height: 12),
-                      // 5.26.183: fit all 5 filters proportionally on standard phones (360dp+),
-                      // and fall back to horizontal scrolling on very narrow or scaled screens.
-                      Container(
-                        key: const ValueKey('library-filter-bar'),
-                        constraints: const BoxConstraints(minHeight: 50),
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: c.surfaceMuted,
-                          borderRadius: BorderRadius.circular(LogosButton.radius),
-                        ),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final scale = MediaQuery.textScalerOf(context).scale(12.5) / 12.5;
-                            final fitAll = constraints.maxWidth >= 320 * scale;
+                      // Single-row filter bar: 4 segments + compact origin menu (Wi-Fi toggle lives in Settings).
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              key: const ValueKey('library-filter-bar'),
+                              constraints: const BoxConstraints(minHeight: 48),
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: c.surfaceMuted,
+                                borderRadius: BorderRadius.circular(LogosButton.radius),
+                              ),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final scale = MediaQuery.textScalerOf(context).scale(12.5) / 12.5;
+                                  final fitAll = constraints.maxWidth >= 230 * scale;
 
-                            Widget buildChip(
-                              _LibraryFilter f, {
-                              required EdgeInsets outerPadding,
-                              required EdgeInsets innerPadding,
-                              BoxConstraints chipConstraints =
-                                  const BoxConstraints(minHeight: 48),
-                            }) {
-                              return Padding(
-                                padding: outerPadding,
-                                child: Semantics(
-                                  button: true,
-                                  selected: _filter == f,
-                                  child: GestureDetector(
-                                    key: ValueKey('library-filter-${f.name}'),
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => setState(() => _filter = f),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 160),
-                                      curve: Curves.easeOutCubic,
-                                      constraints: chipConstraints,
-                                      alignment: Alignment.center,
-                                      padding: innerPadding,
-                                      decoration: BoxDecoration(
-                                        color: _filter == f ? c.surface : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(LogosButton.radius - 3),
-                                      ),
-                                      child: Text(
-                                        f.label,
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: _filter == f ? FontWeight.w700 : FontWeight.w500,
-                                          color: _filter == f ? c.ink : c.secondary,
+                                  Widget buildChip(
+                                    _LibraryFilter f, {
+                                    required EdgeInsets outerPadding,
+                                    required EdgeInsets innerPadding,
+                                    BoxConstraints chipConstraints =
+                                        const BoxConstraints(minHeight: 42),
+                                  }) {
+                                    return Padding(
+                                      padding: outerPadding,
+                                      child: Semantics(
+                                        button: true,
+                                        selected: _filter == f,
+                                        child: GestureDetector(
+                                          key: ValueKey('library-filter-${f.name}'),
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () => setState(() => _filter = f),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 160),
+                                            curve: Curves.easeOutCubic,
+                                            constraints: chipConstraints,
+                                            alignment: Alignment.center,
+                                            padding: innerPadding,
+                                            decoration: BoxDecoration(
+                                              color: _filter == f ? c.surface : Colors.transparent,
+                                              borderRadius: BorderRadius.circular(LogosButton.radius - 3),
+                                            ),
+                                            child: Text(
+                                              f.label,
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: _filter == f ? FontWeight.w700 : FontWeight.w500,
+                                                color: _filter == f ? c.ink : c.secondary,
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
+                                    );
+                                  }
 
-                            if (fitAll) {
-                              return Row(
-                                children: [
-                                  for (final f in _LibraryFilter.values)
-                                    Expanded(
-                                      flex: switch (f) {
-                                        _LibraryFilter.all || _LibraryFilter.resume => 10,
-                                        _LibraryFilter.video || _LibraryFilter.audio => 15,
-                                        _LibraryFilter.bookmarks => 12,
-                                      },
-                                      child: buildChip(
-                                        f,
-                                        outerPadding: const EdgeInsets.symmetric(horizontal: 1),
-                                        innerPadding: const EdgeInsets.symmetric(horizontal: 4),
-                                      ),
-                                    ),
-                                ],
-                              );
-                            }
+                                  if (fitAll) {
+                                    return Row(
+                                      children: [
+                                        for (final f in _LibraryFilter.barValues)
+                                          Expanded(
+                                            flex: f == _LibraryFilter.bookmarks ? 12 : 10,
+                                            child: buildChip(
+                                              f,
+                                              outerPadding: const EdgeInsets.symmetric(horizontal: 1),
+                                              innerPadding: const EdgeInsets.symmetric(horizontal: 4),
+                                            ),
+                                          ),
+                                      ],
+                                    );
+                                  }
 
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  for (final f in _LibraryFilter.values)
-                                    buildChip(
-                                      f,
-                                      outerPadding: const EdgeInsets.symmetric(horizontal: 2),
-                                      innerPadding: const EdgeInsets.symmetric(horizontal: 10),
-                                      chipConstraints:
-                                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                                  return SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: [
+                                        for (final f in _LibraryFilter.barValues)
+                                          buildChip(
+                                            f,
+                                            outerPadding: const EdgeInsets.symmetric(horizontal: 2),
+                                            innerPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                            chipConstraints:
+                                                const BoxConstraints(minWidth: 48, minHeight: 42),
+                                          ),
+                                      ],
                                     ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (showOffline && state.capabilities.sdkInt >= 29) ...[
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (final origin in _OriginFilter.values)
-                              SanctuaryFilterChip(
-                                label: origin.label,
-                                selected: _origin == origin,
-                                onTap: () => setState(() => _origin = origin),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        SanctuaryCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                          child: SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              'Wi-Fi에서만 다운로드',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: c.ink,
+                                  );
+                                },
                               ),
                             ),
-                            value: state.playbackSettings.downloadWifiOnly,
-                            onChanged: (v) =>
-                                state.updatePlaybackSetting('download_wifi_only', v),
                           ),
-                        ),
-                      ],
+                          if (showOffline && state.capabilities.sdkInt >= 29) ...[
+                            const SizedBox(width: 8),
+                            PopupMenuButton<_OriginFilter>(
+                              key: const ValueKey('library-origin-filter'),
+                              tooltip: '파일 출처 필터 (${_origin.label})',
+                              initialValue: _origin,
+                              onSelected: (next) => setState(() => _origin = next),
+                              itemBuilder: (_) => [
+                                for (final origin in _OriginFilter.values)
+                                  PopupMenuItem<_OriginFilter>(
+                                    value: origin,
+                                    child: Text(
+                                      origin == _origin ? '${origin.label} ✓' : origin.label,
+                                    ),
+                                  ),
+                              ],
+                              child: Container(
+                                width: 48,
+                                height: 48,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: _origin == _OriginFilter.all ? c.surfaceMuted : c.softRed,
+                                  borderRadius: BorderRadius.circular(LogosButton.radius),
+                                ),
+                                child: Icon(
+                                  Icons.tune_rounded,
+                                  size: 20,
+                                  color: _origin == _OriginFilter.all ? c.ink : c.accent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -1051,7 +1095,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                               : () async {
                                   final ok = await confirmDelete(
                                     context,
-                                    title: '이어보기 기록을 모두 지울까요?',
+                                    title: '기록을 모두 지울까요?',
                                     confirmLabel: '지우기',
                                     confirmKey: const ValueKey('resume-clear-confirm'),
                                   );
@@ -1062,8 +1106,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           SanctuaryCard(
                             child: Text(
                               query.isEmpty
-                                  ? '시청하던 말씀을 잠시 멈추면 이곳에 이어보기 기록이 저장돼요.'
-                                  : '검색 조건에 맞는 이어보기 기록이 없어요.',
+                                  ? '시청하던 말씀을 잠시 멈추면 이곳에 기록이 저장돼요.'
+                                  : '검색 조건에 맞는 기록이 없어요.',
                               style: TextStyle(fontSize: 13.5, color: c.secondary),
                             ),
                           )
@@ -1088,7 +1132,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                     audioOnly: record.audioOnly,
                                     startAtMs: record.positionMs,
                                   );
-                                  if (_selectForPane(record.toVideoItem().title, '이어보기 기록', open)) return;
+                                  if (_selectForPane(record.toVideoItem().title, '재생 기록', open)) return;
                                   open();
                                 },
                                 child: Row(
@@ -1340,7 +1384,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             final rows = (result.data ?? const <Map<Object?, Object?>>[]).where((row) {
                               final kind = row['kind'];
                               final origin = row['origin']?.toString() ?? 'recording';
-                              final name = (row['name']?.toString() ?? '').toLowerCase();
+                              final rawName = row['name']?.toString() ?? '';
+                              final display = formatSavedFileDisplay(rawName);
                               final matchKind = _filter == _LibraryFilter.video
                                   ? kind == 'video'
                                   : _filter == _LibraryFilter.audio
@@ -1350,7 +1395,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                   (_origin == _OriginFilter.download && origin == 'download') ||
                                   (_origin == _OriginFilter.recording && (origin == 'recording' || origin == 'imported')) ||
                                   (_origin == _OriginFilter.edited && origin == 'edited');
-                              final matchQuery = query.isEmpty || name.contains(query);
+                              final matchQuery = query.isEmpty ||
+                                  rawName.toLowerCase().contains(query) ||
+                                  display.title.toLowerCase().contains(query);
                               return matchKind && matchOrigin && matchQuery;
                             }).toList();
                             switch (_sort) {
@@ -1368,9 +1415,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             final totalLabel = totalBytes >= 1073741824
                                 ? '${(totalBytes / 1073741824).toStringAsFixed(1)} GB'
                                 : '${(totalBytes / 1048576).toStringAsFixed(1)} MB';
-                            final headerTitle = rows.isEmpty
+                            final sectionPrefix = _origin == _OriginFilter.all
                                 ? '저장된 파일'
-                                : '저장된 파일 (${rows.length} · $totalLabel)';
+                                : '저장된 파일 · ${_origin.label}';
+                            final headerTitle = rows.isEmpty
+                                ? sectionPrefix
+                                : '$sectionPrefix (${rows.length} · $totalLabel)';
                             final deletableRows = rows.where(_isRowDeletable).toList(growable: false);
                             final selectedRows = deletableRows
                                 .where((r) => _selectedUris.contains(r['uri']?.toString() ?? ''))
@@ -1521,194 +1571,220 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 else if (rows.isEmpty)
                                   const Text('저장된 파일이 없어요.'),
                                 for (final row in rows)
-                                  LongPressVideoPreview(
-                                          inlineBelow: true,
-                                    source: row['kind'] == 'video' &&
-                                            Uri.tryParse(row['uri']?.toString() ?? '') != null
-                                        ? PreviewSource.localVideo(
-                                            title: row['name']?.toString() ?? '저장 파일',
-                                            uri: Uri.parse(row['uri'].toString()),
-                                          )
-                                        : const PreviewSource.audio(),
-                                    child: ListTile(
-                                    contentPadding: const EdgeInsets.only(left: 14, right: 4),
-                                    horizontalTitleGap: 10,
-                                    leading: _selectionMode
-                                        ? Checkbox(
-                                            value: _selectedUris.contains(row['uri']?.toString() ?? ''),
-                                            onChanged: !_isRowDeletable(row)
-                                                ? null
-                                                : (checked) {
-                                                    final u = row['uri']?.toString() ?? '';
-                                                    if (u.isEmpty) return;
-                                                    setState(() {
-                                                      if (checked == true) {
-                                                        _selectedUris.add(u);
-                                                      } else {
-                                                        _selectedUris.remove(u);
-                                                      }
-                                                    });
-                                                  },
-                                          )
-                                        : Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
-                                    title: Text(
-                                      row['name']?.toString() ?? '저장 파일',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      [
-                                        _originLabel(row),
-                                        if ((row['bytes'] as int? ?? 0) > 0)
-                                          '${((row['bytes'] as int) / 1048576).toStringAsFixed(1)} MB',
-                                        if ((row['dateSeconds'] as int? ?? 0) > 0)
-                                          _formatDate(row['dateSeconds'] as int),
-                                        if (_cachedSttUris.contains(row['uri']?.toString() ?? ''))
-                                          '받아쓰기 있음',
-                                      ].join(' · '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    trailing: _selectionMode
-                                        ? null
-                                        : Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          key: ValueKey('library-stt-${row['uri'] ?? row['name']}'),
-                                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                          tooltip: _cachedSttUris.contains(row['uri']?.toString() ?? '')
-                                              ? '받아쓰기 보기'
-                                              : 'AI 텍스트 변환',
-                                          icon: Icon(
-                                            _cachedSttUris.contains(row['uri']?.toString() ?? '')
-                                                ? Icons.article_rounded
-                                                : Icons.auto_awesome_rounded,
-                                            size: 20,
-                                            color: c.accent,
+                                  Builder(builder: (context) {
+                                    final rawName = row['name']?.toString() ?? '저장 파일';
+                                    final display = formatSavedFileDisplay(rawName);
+                                    final rowUri = row['uri']?.toString() ?? '';
+                                    final hasStt = _cachedSttUris.contains(rowUri);
+                                    final bytes = row['bytes'] as int? ?? 0;
+                                    final sizeText = bytes >= 1073741824
+                                        ? '${(bytes / 1073741824).toStringAsFixed(1)} GB'
+                                        : bytes > 0
+                                            ? '${(bytes / 1048576).toStringAsFixed(1)} MB'
+                                            : '';
+                                    final meta = [
+                                      _originLabel(row),
+                                      if (sizeText.isNotEmpty) sizeText,
+                                      if ((row['dateSeconds'] as int? ?? 0) > 0)
+                                        _formatDate(row['dateSeconds'] as int),
+                                      if (hasStt) '받아쓰기',
+                                    ].join(' · ');
+                                    return LongPressVideoPreview(
+                                      inlineBelow: true,
+                                      source: row['kind'] == 'video' &&
+                                              Uri.tryParse(rowUri) != null
+                                          ? PreviewSource.localVideo(
+                                              title: display.title,
+                                              uri: Uri.parse(rowUri),
+                                            )
+                                          : const PreviewSource.audio(),
+                                      child: ListTile(
+                                        contentPadding: const EdgeInsets.only(left: 14, right: 4),
+                                        horizontalTitleGap: 10,
+                                        leading: _selectionMode
+                                            ? Checkbox(
+                                                value: _selectedUris.contains(rowUri),
+                                                onChanged: !_isRowDeletable(row)
+                                                    ? null
+                                                    : (checked) {
+                                                        if (rowUri.isEmpty) return;
+                                                        setState(() {
+                                                          if (checked == true) {
+                                                            _selectedUris.add(rowUri);
+                                                          } else {
+                                                            _selectedUris.remove(rowUri);
+                                                          }
+                                                        });
+                                                      },
+                                              )
+                                            : Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
+                                        title: Text(
+                                          display.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
                                           ),
-                                          onPressed: () => _openSttTranscript(row),
                                         ),
-                                        PopupMenuButton<String>(
-                                      tooltip: '파일 작업',
-                                      onSelected: (action) async {
-                                        if (action == 'sttTranscribe') {
-                                          await _openSttTranscript(row);
-                                          return;
-                                        }
-                                        if (action == 'deleteSaved') {
-                                          await _deleteSaved(row);
-                                          return;
-                                        }
-                                        if (action == 'renameSaved') {
-                                          final rawUri = row['uri']?.toString() ?? '';
-                                          if (rawUri.isEmpty) return;
-                                          final renamed = await showRenameRecordingDialog(
-                                            context,
-                                            uri: rawUri,
-                                            currentName: row['name']?.toString() ?? '저장 파일',
-                                          );
-                                          if (renamed && mounted) _reload();
-                                          return;
-                                        }
-                                        final uri = Uri.tryParse(row['uri']?.toString() ?? '');
-                                        if (uri == null || uri.scheme != 'content') return;
-                                        if (action == 'notebookSaved') {
-                                          final confirmed = await showDialog<bool>(
-                                            context: context,
-                                            builder: (dialog) => AlertDialog(
-                                              title: const Text('NotebookLM으로 보내기'),
-                                              content: Text("${row['name']} 파일을 NotebookLM으로 보낼까요?"),
-                                              actions: [
-                                                TextButton(
-                                                  onPressed: () => Navigator.pop(dialog, false),
-                                                  child: const Text('취소'),
-                                                ),
-                                                TextButton(
-                                                  onPressed: () => Navigator.pop(dialog, true),
-                                                  child: const Text('보내기'),
-                                                ),
-                                              ],
+                                        subtitle: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              meta,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: c.secondary,
+                                              ),
                                             ),
-                                          );
-                                          if (confirmed != true || !context.mounted) return;
-                                        }
-                                        await phonePage(context, action, uri: uri, title: row['name']?.toString());
-                                      },
-                                      itemBuilder: (_) => [
-                                        PopupMenuItem(
-                                          value: 'sttTranscribe',
-                                          child: Text(
-                                            _cachedSttUris.contains(row['uri']?.toString() ?? '')
-                                                ? '받아쓰기 보기'
-                                                : 'AI 텍스트 변환',
-                                          ),
-                                        ),
-                                        const PopupMenuItem(value: 'renameSaved', child: Text('이름 변경')),
-                                        const PopupMenuItem(value: 'shareSaved', child: Text('공유')),
-                                        const PopupMenuItem(value: 'notebookSaved', child: Text('NotebookLM으로 보내기')),
-                                        const PopupMenuItem(value: 'deleteSaved', child: Text('삭제')),
-                                      ],
-                                    ),
-                                      ],
-                                    ),
-                                    onTap: () async {
-                                      if (_selectionMode) {
-                                        if (!_isRowDeletable(row)) return;
-                                        final u = row['uri']?.toString() ?? '';
-                                        if (u.isEmpty) return;
-                                        setState(() {
-                                          if (!_selectedUris.remove(u)) _selectedUris.add(u);
-                                        });
-                                        return;
-                                      }
-                                      if (_widePane) {
-                                        final name = row['name']?.toString() ?? '저장 파일';
-                                        setState(() => _paneDetail = (
-                                          name,
-                                          row['kind'] == 'video' ? '저장 영상' : '저장 음성',
-                                          () async {
-                                            final uri = Uri.tryParse(row['uri']?.toString() ?? '');
-                                            if (uri == null) return;
-                                            await state.playback.stop();
-                                            if (!context.mounted) return;
-                                            await Navigator.of(context, rootNavigator: true).push<void>(
-                                              LogosSheetRoute<void>(
-                                                builder: (_) => LocalSavedMedia(
-                                                  uri: uri,
-                                                  title: name,
-                                                  video: row['kind'] == 'video',
+                                            if (display.rawName != null)
+                                              Text(
+                                                display.rawName!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: c.tertiary,
                                                 ),
                                               ),
-                                            );
-                                            if (mounted) _reload();
-                                          },
-                                        ));
-                                        return;
-                                      }
-                                      final uri = Uri.tryParse(row['uri']?.toString() ?? '');
-                                      if (uri == null ||
-                                          uri.scheme != 'content' ||
-                                          !(uri.authority == 'media' ||
-                                              uri.authority.endsWith('.savedmedia') ||
-                                              row['origin'] == 'imported')) {
-                                        return;
-                                      }
-                                      await state.playback.stop();
-                                      if (!context.mounted) return;
-                                      await Navigator.of(context, rootNavigator: true).push<void>(
-                                        LogosSheetRoute<void>(
-                                          builder: (_) => LocalSavedMedia(
-                                            uri: uri,
-                                            title: row['name']?.toString() ?? '저장 파일',
-                                            video: row['kind'] == 'video',
-                                          ),
+                                          ],
                                         ),
-                                      );
-                                      if (mounted) _reload();
-                                    },
-                                  ),
-                                  ),
+                                        trailing: _selectionMode
+                                            ? null
+                                            : Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              key: ValueKey('library-stt-${row['uri'] ?? row['name']}'),
+                                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                              tooltip: hasStt ? '받아쓰기 보기' : 'AI 텍스트 변환',
+                                              icon: Icon(
+                                                hasStt
+                                                    ? Icons.article_rounded
+                                                    : Icons.auto_awesome_rounded,
+                                                size: 20,
+                                                color: hasStt ? c.ink : c.secondary,
+                                              ),
+                                              onPressed: () => _openSttTranscript(row),
+                                            ),
+                                            PopupMenuButton<String>(
+                                          tooltip: '파일 작업',
+                                          onSelected: (action) async {
+                                            if (action == 'sttTranscribe') {
+                                              await _openSttTranscript(row);
+                                              return;
+                                            }
+                                            if (action == 'deleteSaved') {
+                                              await _deleteSaved(row);
+                                              return;
+                                            }
+                                            if (action == 'renameSaved') {
+                                              if (rowUri.isEmpty) return;
+                                              final renamed = await showRenameRecordingDialog(
+                                                context,
+                                                uri: rowUri,
+                                                currentName: rawName,
+                                              );
+                                              if (renamed && mounted) _reload();
+                                              return;
+                                            }
+                                            final uri = Uri.tryParse(rowUri);
+                                            if (uri == null || uri.scheme != 'content') return;
+                                            if (action == 'notebookSaved') {
+                                              final confirmed = await showDialog<bool>(
+                                                context: context,
+                                                builder: (dialog) => AlertDialog(
+                                                  title: const Text('NotebookLM으로 보내기'),
+                                                  content: Text('$rawName 파일을 NotebookLM으로 보낼까요?'),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () => Navigator.pop(dialog, false),
+                                                      child: const Text('취소'),
+                                                    ),
+                                                    TextButton(
+                                                      onPressed: () => Navigator.pop(dialog, true),
+                                                      child: const Text('보내기'),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                              if (confirmed != true || !context.mounted) return;
+                                            }
+                                            await phonePage(context, action, uri: uri, title: rawName);
+                                          },
+                                          itemBuilder: (_) => [
+                                            PopupMenuItem(
+                                              value: 'sttTranscribe',
+                                              child: Text(hasStt ? '받아쓰기 보기' : 'AI 텍스트 변환'),
+                                            ),
+                                            const PopupMenuItem(value: 'renameSaved', child: Text('이름 변경')),
+                                            const PopupMenuItem(value: 'shareSaved', child: Text('공유')),
+                                            const PopupMenuItem(value: 'notebookSaved', child: Text('NotebookLM으로 보내기')),
+                                            const PopupMenuItem(value: 'deleteSaved', child: Text('삭제')),
+                                          ],
+                                        ),
+                                          ],
+                                        ),
+                                        onTap: () async {
+                                          if (_selectionMode) {
+                                            if (!_isRowDeletable(row)) return;
+                                            if (rowUri.isEmpty) return;
+                                            setState(() {
+                                              if (!_selectedUris.remove(rowUri)) _selectedUris.add(rowUri);
+                                            });
+                                            return;
+                                          }
+                                          if (_widePane) {
+                                            setState(() => _paneDetail = (
+                                              display.title,
+                                              row['kind'] == 'video' ? '영상' : '음성',
+                                              () async {
+                                                final uri = Uri.tryParse(rowUri);
+                                                if (uri == null) return;
+                                                await state.playback.stop();
+                                                if (!context.mounted) return;
+                                                await Navigator.of(context, rootNavigator: true).push<void>(
+                                                  LogosSheetRoute<void>(
+                                                    builder: (_) => LocalSavedMedia(
+                                                      uri: uri,
+                                                      title: rawName,
+                                                      video: row['kind'] == 'video',
+                                                    ),
+                                                  ),
+                                                );
+                                                if (mounted) _reload();
+                                              },
+                                            ));
+                                            return;
+                                          }
+                                          final uri = Uri.tryParse(rowUri);
+                                          if (uri == null ||
+                                              uri.scheme != 'content' ||
+                                              !(uri.authority == 'media' ||
+                                                  uri.authority.endsWith('.savedmedia') ||
+                                                  row['origin'] == 'imported')) {
+                                            return;
+                                          }
+                                          await state.playback.stop();
+                                          if (!context.mounted) return;
+                                          await Navigator.of(context, rootNavigator: true).push<void>(
+                                            LogosSheetRoute<void>(
+                                              builder: (_) => LocalSavedMedia(
+                                                uri: uri,
+                                                title: rawName,
+                                                video: row['kind'] == 'video',
+                                              ),
+                                            ),
+                                          );
+                                          if (mounted) _reload();
+                                        },
+                                      ),
+                                    );
+                                  }),
                               ],
                             );
                           },
@@ -1780,12 +1856,14 @@ class _LibraryQuickCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.selected = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -1794,7 +1872,7 @@ class _LibraryQuickCard extends StatelessWidget {
       color: c.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
-        side: BorderSide(color: c.cardBorder),
+        side: BorderSide(color: selected ? c.accent : c.cardBorder),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1803,7 +1881,7 @@ class _LibraryQuickCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
           child: Row(
             children: [
-              Icon(icon, size: 24, color: c.accent),
+              Icon(icon, size: 24, color: selected ? c.accent : c.ink),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(

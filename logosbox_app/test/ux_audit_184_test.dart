@@ -299,7 +299,7 @@ void main() {
 
       await tester.tap(find.text('기록 지우기'));
       await _settle(tester);
-      expect(find.text('이어보기 기록을 모두 지울까요?'), findsOneWidget);
+      expect(find.text('기록을 모두 지울까요?'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, '취소'));
       await _settle(tester);
       expect(h.state.sortedResumeList, hasLength(1));

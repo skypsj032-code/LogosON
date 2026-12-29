@@ -267,12 +267,12 @@ void main() {
       await tester.pumpWidget(_app(h, const PlayerScreen()));
       await _settle(tester);
       final stage = find.byKey(const ValueKey('playback-stage'));
-      final hadSlider = find.byType(Slider).evaluate().isNotEmpty;
+      final hadControls = find.byKey(const ValueKey('player-center-controls')).evaluate().isNotEmpty;
       final r = tester.getRect(stage);
       await tester.tapAt(Offset(r.center.dx, r.top + 12));
       await tester.pump(const Duration(milliseconds: 400));
-      final nowSlider = find.byType(Slider).evaluate().isNotEmpty;
-      expect(nowSlider, isNot(hadSlider));
+      final nowControls = find.byKey(const ValueKey('player-center-controls')).evaluate().isNotEmpty;
+      expect(nowControls, isNot(hadControls));
       await tester.pumpWidget(const SizedBox.shrink());
       h.state.dispose();
     });

@@ -451,6 +451,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final resume = state.resumeFor(item);
     final hasResume = resume != null &&
         PlaybackController.shouldApplyResume(resume.positionMs, resume.durationMs);
+    final isChinese = SermonFilters.isChineseSermon(item);
+    final isSign = SermonFilters.isSignLanguageSermon(item);
 
     return LongPressVideoPreview(
                                           inlineBelow: true,
@@ -517,6 +519,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
+                      if (isChinese || isSign) ...[
+                        Container(
+                          key: ValueKey(isChinese ? 'related-chinese-tag' : 'related-sign-tag'),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: c.surfaceMuted,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isChinese ? '중국어' : '수어',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       if (hasResume) ...[
                         Text(
                           '이어보기 ${formatDurationMs(resume.positionMs)}',
@@ -590,6 +611,89 @@ class _PlayerScreenState extends State<PlayerScreen> {
         // Android only.
       }
     });
+  }
+
+  Widget _buildBottomControlBar({
+    required LogosColors c,
+    required PlaybackController playback,
+    required int displayPosMs,
+    required int durMs,
+    required bool seekable,
+    required bool overlay,
+  }) {
+    final row = Row(
+      children: [
+        Text(
+          playback.isLive ? 'LIVE' : formatDurationMs(displayPosMs),
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+          ),
+        ),
+        if (!playback.isLive) ...[
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              ),
+              child: Slider(
+                value: durMs > 0 ? displayPosMs.toDouble() : 0.0,
+                max: durMs > 0 ? durMs.toDouble() : 1,
+                activeColor: c.liveDot,
+                inactiveColor: Colors.white.withValues(alpha: 0.25),
+                onChanged: seekable ? (val) => setState(() => _scrubMs = val) : null,
+                onChangeEnd: seekable
+                    ? (val) async {
+                        setState(() => _scrubMs = null);
+                        _resetTimer();
+                        await playback.seekTo(
+                          Duration(milliseconds: val.round()),
+                        );
+                      }
+                    : null,
+              ),
+            ),
+          ),
+          Text(
+            durMs > 0 ? formatDurationMs(durMs) : '–:––',
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+        ] else
+          const Spacer(),
+        IconButton(
+          onPressed: () => _setFull(!_fullscreen),
+          tooltip: _fullscreen ? '기본 화면' : '전체화면',
+          constraints: const BoxConstraints(
+            minWidth: 44,
+            minHeight: 44,
+          ),
+          padding: EdgeInsets.zero,
+          icon: Icon(
+            _fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            color: Colors.white,
+            size: 22,
+          ),
+        ),
+      ],
+    );
+    return Container(
+      key: const ValueKey('player-bottom-controls'),
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: overlay ? 4 : 2),
+      decoration: overlay
+          ? BoxDecoration(
+              color: c.overlay.withValues(alpha: 0.64),
+              borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+            )
+          : const BoxDecoration(color: Colors.black),
+      child: row,
+    );
   }
 
   @override
@@ -2019,6 +2123,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             if (_showOverlay)
               Center(
                 child: Container(
+                  key: const ValueKey('player-center-controls'),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 6,
@@ -2075,97 +2180,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               ),
-            if (_showOverlay)
+            if (_fullscreen && _showOverlay)
               Positioned(
-                left: 6,
-                right: 6,
-                bottom: 0,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.overlay.withValues(alpha: 0.64),
-                    borderRadius: BorderRadius.circular(
-                      LogosGeometry.buttonRadius,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        playback.isLive
-                            ? 'LIVE'
-                            : formatDurationMs(
-                                displayPosMs,
-                              ),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                      if (!playback.isLive) ...[
-                        Expanded(
-                          child: Slider(
-                            value: durMs > 0 ? displayPosMs.toDouble() : 0.0,
-                            max: durMs > 0
-                                ? durMs.toDouble()
-                                : 1,
-                            activeColor: c.liveDot,
-                            inactiveColor: Colors.white
-                                .withValues(alpha: 0.25),
-                            onChanged: seekable
-                                ? (val) => setState(
-                                    () => _scrubMs = val,
-                                  )
-                                : null,
-                            onChangeEnd: seekable
-                                ? (val) async {
-                                    setState(
-                                      () => _scrubMs = null,
-                                    );
-                                    _resetTimer();
-                                    await playback.seekTo(
-                                      Duration(
-                                        milliseconds:
-                                            val.round(),
-                                      ),
-                                    );
-                                  }
-                                : null,
-                          ),
-                        ),
-                        Text(
-                          durMs > 0 ? formatDurationMs(durMs) : '–:––',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white
-                                .withValues(alpha: 0.8),
-                          ),
-                        ),
-                      ] else
-                        const Spacer(),
-                      IconButton(
-                        onPressed: () => _setFull(!_fullscreen),
-                        tooltip: _fullscreen
-                            ? '기본 화면'
-                            : '전체화면',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        padding: EdgeInsets.zero,
-                        icon: Icon(
-                          _fullscreen
-                              ? Icons.fullscreen_exit_rounded
-                              : Icons.fullscreen_rounded,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                    ],
-                  ),
+                left: 8,
+                right: 8,
+                bottom: 8,
+                child: _buildBottomControlBar(
+                  c: c,
+                  playback: playback,
+                  displayPosMs: displayPosMs,
+                  durMs: durMs,
+                  seekable: seekable,
+                  overlay: true,
                 ),
               ),
             // 5.26.215 (P1-1): portrait shows 화질 in the player header (1 place);
@@ -2598,13 +2624,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ])
               : LayoutBuilder(builder: (context, box) {
                   final short = box.maxHeight < 440;
-                  final player = Center(child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: 860,
-                      maxHeight: (box.maxHeight * (short ? 0.68 : 0.52)).clamp(160.0,440.0).toDouble(),
+                  final bottomBar = _buildBottomControlBar(
+                    c: c,
+                    playback: playback,
+                    displayPosMs: displayPosMs,
+                    durMs: durMs,
+                    seekable: seekable,
+                    overlay: false,
+                  );
+                  final player = Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 860),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: (box.maxHeight * (short ? 0.56 : 0.44))
+                                  .clamp(140.0, 420.0)
+                                  .toDouble(),
+                            ),
+                            child: AspectRatio(aspectRatio: 16 / 9, child: stage),
+                          ),
+                          bottomBar,
+                        ],
+                      ),
                     ),
-                    child: AspectRatio(aspectRatio: 16/9, child: stage),
-                  ));
+                  );
                   final panelBg = _ambientPanelColor(context, video, c, state.ambientPlayerBg);
                   final relatedSection = _buildRelatedSection(context, state, c, video);
                   final panel = ColoredBox(

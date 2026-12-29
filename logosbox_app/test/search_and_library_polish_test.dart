@@ -412,7 +412,7 @@ void main() {
 
   group('LibraryScreen segmented filter bar fit', () {
     for (final width in [384.0, 360.0]) {
-      testWidgets('all 5 filter tabs fit inside bar at ${width.toInt()}dp x 1.0x', (tester) async {
+      testWidgets('4 filter tabs + origin button fit on one row at ${width.toInt()}dp x 1.0x', (tester) async {
         tester.view.devicePixelRatio = 1.0;
         tester.view.physicalSize = Size(width, 840);
         addTearDown(tester.view.reset);
@@ -425,7 +425,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final barRect = tester.getRect(find.byKey(const ValueKey('library-filter-bar')));
-        for (final name in const ['all', 'resume', 'video', 'audio', 'bookmarks']) {
+        for (final name in const ['all', 'video', 'audio', 'bookmarks']) {
           final tabRect = tester.getRect(find.byKey(ValueKey('library-filter-$name')));
           expect(
             tabRect.left,
@@ -438,6 +438,9 @@ void main() {
             reason: '$name right clipped at ${width.toInt()}dp',
           );
         }
+        final originRect = tester.getRect(find.byKey(const ValueKey('library-origin-filter')));
+        expect(originRect.left, greaterThanOrEqualTo(barRect.right - 0.5));
+        expect(originRect.right, lessThanOrEqualTo(width - 15.0));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });
