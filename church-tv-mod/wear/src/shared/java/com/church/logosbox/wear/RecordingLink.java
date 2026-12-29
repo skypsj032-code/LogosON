@@ -15,6 +15,9 @@ public final class RecordingLink {
     public static final String RESUME = "resume";
     public static final String BACK = "back";
     public static final String FORWARD = "forward";
+    public static final String SPEED = "speed";
+    public static final String VOL_UP = "vol:up";
+    public static final String VOL_DOWN = "vol:down";
     public static final String SAVED = "saved";
     public static final String DELETE = "delete:";
     public static final String IDLE = "idle";

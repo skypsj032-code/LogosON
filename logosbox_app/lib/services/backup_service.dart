@@ -1,20 +1,67 @@
 import 'dart:async';
 
 import 'app_state.dart';
+import 'audio_preferences_209.dart';
+import 'auto_download_service.dart';
 import 'backup_codec.dart';
+import 'easy_mode.dart';
+import 'sermon_ai.dart';
+import 'stt_transcript_store.dart';
+import 'timestamp_note_service.dart';
+import 'worship_reminder_213.dart';
 
-/// 5.26.183: builds the backup JSON from current app data.
+/// 5.26.183: builds the backup JSON from current app data (never includes API keys).
 Future<String> buildBackupJson(AppState state) async {
   final bridge = state.nativeBridge;
   final native = await bridge.exportNativeSettings();
   final schedules = await bridge.exportSchedules();
+
+  final notesSvc = TimestampNoteService.instance;
+  await notesSvc.load();
+  final sttStore = await SttTranscriptStore.open();
+  final reviewStore = await SermonReviewStore.open();
+  final audioPrefs = AudioPreferences209.instance;
+  await audioPrefs.load();
+  final autoDl = AutoDownloadService.instance;
+  await autoDl.load();
+  await EasyModeSettings.load();
+
+  Map<String, bool>? worshipReminders;
+  final rawWorship = await WorshipReminderBridge213.getSettings();
+  final enabledMap = rawWorship?['enabled'];
+  if (enabledMap is Map) {
+    worshipReminders = {
+      for (final cat in WorshipReminderCategory213.values)
+        cat.key: enabledMap[cat.key] == true,
+    };
+  }
+
+  final settings = <String, dynamic>{
+    ...state.store.exportLocalSettings(),
+    'easyMode': EasyModeSettings.enabled.value,
+    'oledWorship': audioPrefs.oledWorship,
+    'audioStabilize': audioPrefs.stabilize,
+    'audioVocalBoost': audioPrefs.vocalBoost,
+    'audioSkipSilence': audioPrefs.skipSilence,
+    'audioCrossfadeSeconds': audioPrefs.crossfadeSeconds,
+    'audioCategorySpeedMemory': audioPrefs.categorySpeedMemory,
+    'autoDownloadWifi': autoDl.enabled,
+    'autoDownloadMaxKeep': autoDl.maxKeep,
+    'autoDownloadAudioOnly': autoDl.audioOnly,
+    'autoDownloadAutoClean': autoDl.autoClean,
+    if (worshipReminders != null) 'worshipReminders': worshipReminders,
+  };
+
   return encodeBackup(
-    settings: state.store.exportLocalSettings(),
+    settings: settings,
     nativeSettings: native,
     playlists: state.userPlaylists,
     schedules: schedules,
     bookmarks: state.bookmarks,
     resumeMap: state.store.loadResumeMap(),
+    timestampNotes: notesSvc.notes,
+    transcripts: sttStore.loadAllTranscripts(),
+    reviewNotes: reviewStore.loadAll(),
   );
 }
 
@@ -56,12 +103,85 @@ Future<void> _applyNativeSettings(AppState state, Map<String, dynamic> native) a
   }
 }
 
+Future<void> _applyExtendedSettings(Map<String, dynamic> settings) async {
+  final easy = settings['easyMode'];
+  if (easy is bool) await EasyModeSettings.set(easy);
+
+  final audioPrefs = AudioPreferences209.instance;
+  final oled = settings['oledWorship'];
+  if (oled is bool) await audioPrefs.setOledWorship(oled);
+  final stabilize = settings['audioStabilize'];
+  if (stabilize is bool) await audioPrefs.setStabilize(stabilize);
+  final vocal = settings['audioVocalBoost'];
+  if (vocal is bool) await audioPrefs.setVocalBoost(vocal);
+  final skip = settings['audioSkipSilence'];
+  if (skip is bool) await audioPrefs.setSkipSilence(skip);
+  final crossfade = settings['audioCrossfadeSeconds'];
+  if (crossfade is num) await audioPrefs.setCrossfadeSeconds(crossfade.toInt());
+  final speedMem = settings['audioCategorySpeedMemory'];
+  if (speedMem is bool) await audioPrefs.setCategorySpeedMemory(speedMem);
+
+  final autoDl = AutoDownloadService.instance;
+  final dlOn = settings['autoDownloadWifi'];
+  if (dlOn is bool) await autoDl.setEnabled(dlOn);
+  final dlMax = settings['autoDownloadMaxKeep'];
+  if (dlMax is num) await autoDl.setMaxKeep('${dlMax.toInt()}');
+  final dlAudio = settings['autoDownloadAudioOnly'];
+  if (dlAudio is bool) await autoDl.setAudioOnly(dlAudio);
+  final dlClean = settings['autoDownloadAutoClean'];
+  if (dlClean is bool) await autoDl.setAutoClean(dlClean);
+
+  final worship = settings['worshipReminders'];
+  if (worship is Map) {
+    for (final cat in WorshipReminderCategory213.values) {
+      final val = worship[cat.key];
+      if (val is bool) {
+        try {
+          await WorshipReminderBridge213.setEnabled(cat, val);
+        } catch (_) {}
+      }
+    }
+  }
+}
+
 /// Restores a validated backup. Local data is written first; if any later step
 /// fails, the previous local data, settings and schedules are put back.
 Future<bool> restoreBackup(AppState state, BackupData data) async {
   final store = state.store;
   final bridge = state.nativeBridge;
+  final notesSvc = TimestampNoteService.instance;
+  await notesSvc.load();
+  final sttStore = await SttTranscriptStore.open();
+  final reviewStore = await SermonReviewStore.open();
+  final audioPrefs = AudioPreferences209.instance;
+  await audioPrefs.load();
+  final autoDl = AutoDownloadService.instance;
+  await autoDl.load();
+
   final localSnapshot = store.snapshotBackupKeys();
+  final notesBefore = List<TimestampNote>.from(notesSvc.notes);
+  final transcriptsBefore = sttStore.loadAllTranscripts();
+  final reviewsBefore = reviewStore.loadAll();
+  final extBefore = <String, dynamic>{
+    'easyMode': EasyModeSettings.enabled.value,
+    'oledWorship': audioPrefs.oledWorship,
+    'audioStabilize': audioPrefs.stabilize,
+    'audioVocalBoost': audioPrefs.vocalBoost,
+    'audioSkipSilence': audioPrefs.skipSilence,
+    'audioCrossfadeSeconds': audioPrefs.crossfadeSeconds,
+    'audioCategorySpeedMemory': audioPrefs.categorySpeedMemory,
+    'autoDownloadWifi': autoDl.enabled,
+    'autoDownloadMaxKeep': autoDl.maxKeep,
+    'autoDownloadAudioOnly': autoDl.audioOnly,
+    'autoDownloadAutoClean': autoDl.autoClean,
+  };
+  final rawWorshipBefore = await WorshipReminderBridge213.getSettings();
+  if (rawWorshipBefore?['enabled'] is Map) {
+    final m = rawWorshipBefore!['enabled'] as Map;
+    extBefore['worshipReminders'] = {
+      for (final cat in WorshipReminderCategory213.values) cat.key: m[cat.key] == true,
+    };
+  }
   final nativeBefore = await bridge.exportNativeSettings();
   final schedulesBefore = data.hasSchedules ? await bridge.exportSchedules() : null;
   try {
@@ -69,6 +189,10 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
     if (data.hasPlaylists) await store.saveUserPlaylists(data.playlists);
     if (data.hasBookmarks) await store.saveBookmarks(data.bookmarks);
     if (data.hasResumeMap) await store.saveResumeMap(data.resumeMap);
+    if (data.hasTimestampNotes) await notesSvc.replaceAll(data.timestampNotes);
+    if (data.hasTranscripts) await sttStore.replaceAllTranscripts(data.transcripts);
+    if (data.hasReviewNotes) await reviewStore.replaceAll(data.reviewNotes);
+    await _applyExtendedSettings(data.settings);
     await _applyNativeSettings(state, data.nativeSettings);
     if (data.hasSchedules) {
       final ok = await bridge.restoreSchedules(data.schedules);
@@ -77,6 +201,10 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
   } catch (_) {
     await store.restoreBackupKeys(localSnapshot);
     try {
+      await notesSvc.replaceAll(notesBefore);
+      await sttStore.replaceAllTranscripts(transcriptsBefore);
+      await reviewStore.replaceAll(reviewsBefore);
+      await _applyExtendedSettings(extBefore);
       await _applyNativeSettings(state, nativeBefore);
       if (schedulesBefore != null) await bridge.restoreSchedules(schedulesBefore);
     } catch (_) {}

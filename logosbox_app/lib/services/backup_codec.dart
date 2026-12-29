@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import '../data/models.dart';
+import 'sermon_ai.dart';
+import 'stt_models.dart';
+import 'timestamp_note_service.dart';
 
 /// 5.26.183: versioned JSON backup of settings, playlists, schedules, bookmarks.
 const backupFormat = 'logoson-backup';
@@ -21,10 +24,16 @@ class BackupData {
     required this.schedules,
     required this.bookmarks,
     this.resumeMap = const {},
+    this.timestampNotes = const [],
+    this.transcripts = const {},
+    this.reviewNotes = const {},
     this.hasPlaylists = true,
     this.hasSchedules = true,
     this.hasBookmarks = true,
     this.hasResumeMap = false,
+    this.hasTimestampNotes = false,
+    this.hasTranscripts = false,
+    this.hasReviewNotes = false,
   });
 
   final Map<String, dynamic> settings;
@@ -33,10 +42,16 @@ class BackupData {
   final List<Map<String, dynamic>> schedules;
   final List<SermonBookmark> bookmarks;
   final Map<String, ResumeRecord> resumeMap;
+  final List<TimestampNote> timestampNotes;
+  final Map<String, SttTranscript> transcripts;
+  final Map<String, SermonReviewNote> reviewNotes;
   final bool hasPlaylists;
   final bool hasSchedules;
   final bool hasBookmarks;
   final bool hasResumeMap;
+  final bool hasTimestampNotes;
+  final bool hasTranscripts;
+  final bool hasReviewNotes;
 }
 
 String backupFileName([DateTime? now]) {
@@ -52,6 +67,9 @@ String encodeBackup({
   required List<Map<String, dynamic>> schedules,
   required List<SermonBookmark> bookmarks,
   Map<String, ResumeRecord> resumeMap = const {},
+  List<TimestampNote> timestampNotes = const [],
+  Map<String, SttTranscript> transcripts = const {},
+  Map<String, SermonReviewNote> reviewNotes = const {},
   DateTime? now,
 }) {
   return const JsonEncoder.withIndent('  ').convert({
@@ -64,6 +82,9 @@ String encodeBackup({
     'schedules': schedules,
     'bookmarks': bookmarks.map((b) => b.toJson()).toList(growable: false),
     'resumeMap': {for (final e in resumeMap.entries) e.key: e.value.toJson()},
+    'timestampNotes': timestampNotes.map((n) => n.toJson()).toList(growable: false),
+    'transcripts': {for (final e in transcripts.entries) e.key: e.value.toJson()},
+    'reviewNotes': {for (final e in reviewNotes.entries) e.key: e.value.toJson()},
   });
 }
 
@@ -160,11 +181,47 @@ BackupData parseBackup(String text) {
     }
   }
 
+  final timestampNotesRaw = listOf('timestampNotes');
+  final timestampNotes = <TimestampNote>[];
+  for (final item in timestampNotesRaw ?? const []) {
+    final n = TimestampNote.fromJson(item);
+    if (n != null) timestampNotes.add(n);
+  }
+
+  final transcriptsRaw = root['transcripts'];
+  if (transcriptsRaw != null && transcriptsRaw is! Map) {
+    throw const BackupFormatException('transcripts');
+  }
+  final transcripts = <String, SttTranscript>{};
+  if (transcriptsRaw is Map) {
+    for (final entry in transcriptsRaw.entries) {
+      if (entry.value is! Map) throw const BackupFormatException('transcripts');
+      final t = SttTranscript.fromJson(Map<String, dynamic>.from(entry.value as Map));
+      if (t != null) transcripts[entry.key.toString()] = t;
+    }
+  }
+
+  final reviewNotesRaw = root['reviewNotes'];
+  if (reviewNotesRaw != null && reviewNotesRaw is! Map) {
+    throw const BackupFormatException('reviewNotes');
+  }
+  final reviewNotes = <String, SermonReviewNote>{};
+  if (reviewNotesRaw is Map) {
+    for (final entry in reviewNotesRaw.entries) {
+      if (entry.value is! Map) throw const BackupFormatException('reviewNotes');
+      final r = SermonReviewNote.fromJson(Map<String, dynamic>.from(entry.value as Map));
+      if (r != null) reviewNotes[entry.key.toString()] = r;
+    }
+  }
+
   if (settingsRaw == null &&
       playlistsRaw == null &&
       schedulesRaw == null &&
       bookmarksRaw == null &&
-      resumeRaw == null) {
+      resumeRaw == null &&
+      timestampNotesRaw == null &&
+      transcriptsRaw == null &&
+      reviewNotesRaw == null) {
     throw const BackupFormatException('empty');
   }
 
@@ -175,14 +232,23 @@ BackupData parseBackup(String text) {
     schedules: schedules,
     bookmarks: bookmarks,
     resumeMap: resumeMap,
+    timestampNotes: timestampNotes,
+    transcripts: transcripts,
+    reviewNotes: reviewNotes,
     hasPlaylists: playlistsRaw != null,
     hasSchedules: schedulesRaw != null,
     hasBookmarks: bookmarksRaw != null,
     hasResumeMap: resumeRaw != null,
+    hasTimestampNotes: timestampNotesRaw != null,
+    hasTranscripts: transcriptsRaw != null,
+    hasReviewNotes: reviewNotesRaw != null,
   );
 }
 
 String restoreConfirmMessage(BackupData data) =>
     '설정 · 재생목록 ${data.playlists.length}개 · 예약 ${data.schedules.length}개 · 북마크 ${data.bookmarks.length}개'
-    '${data.resumeMap.isNotEmpty ? ' · 이어보기 ${data.resumeMap.length}개' : ''}를 불러옵니다. '
+    '${data.resumeMap.isNotEmpty ? ' · 이어보기 ${data.resumeMap.length}개' : ''}'
+    '${data.timestampNotes.isNotEmpty ? ' · 메모 ${data.timestampNotes.length}개' : ''}'
+    '${data.transcripts.isNotEmpty ? ' · 원고 ${data.transcripts.length}개' : ''}'
+    '${data.reviewNotes.isNotEmpty ? ' · 복습 노트 ${data.reviewNotes.length}개' : ''}를 불러옵니다. '
     '현재 목록을 덮어쓸까요? (저장한 영상·녹음 파일은 지워지지 않아요)';

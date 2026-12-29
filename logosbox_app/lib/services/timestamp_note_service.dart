@@ -168,6 +168,16 @@ class TimestampNoteService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces all saved timestamp notes (used by backup restore).
+  Future<void> replaceAll(List<TimestampNote> items) async {
+    final sorted = List<TimestampNote>.from(items)
+      ..sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+    _notes = sorted;
+    _loaded = true;
+    await _save();
+    notifyListeners();
+  }
+
   @visibleForTesting
   void resetForTest() {
     _notes = <TimestampNote>[];

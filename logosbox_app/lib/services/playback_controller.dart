@@ -58,6 +58,68 @@ class PlaybackController extends ChangeNotifier {
   bool get hasActiveQueue => !_isLive && _currentVideo != null && _playlist.isNotEmpty;
   int get playlistIndex => _playlistIndex;
 
+  /// 5.26.215: queue items shown in the "지금 재생 대기열" sheet.
+  List<VideoItem> get activeQueue {
+    if (_playlist.isNotEmpty) return List.unmodifiable(_playlist);
+    if (!_isLive && _currentVideo != null) return List.unmodifiable([_currentVideo!]);
+    return const [];
+  }
+
+  /// Active playing position within [activeQueue], or -1 when idle/live.
+  int get activeQueueIndex {
+    if (_playlist.isNotEmpty && _playlistIndex >= 0) return _playlistIndex;
+    if (!_isLive && _currentVideo != null) return 0;
+    return -1;
+  }
+
+  /// Reorders the active playback queue using final-index semantics (matching ReorderableListView.onReorderItem).
+  void reorderQueue(int oldIndex, int newIndex) {
+    if (_isLive || _currentVideo == null) return;
+    final list = _playlist.isNotEmpty ? List<VideoItem>.from(_playlist) : <VideoItem>[_currentVideo!];
+    if (oldIndex < 0 || oldIndex >= list.length || newIndex < 0 || newIndex >= list.length) return;
+    if (oldIndex == newIndex) return;
+    var currentIdx = _playlist.isNotEmpty && _playlistIndex >= 0 ? _playlistIndex : 0;
+    final moved = list.removeAt(oldIndex);
+    list.insert(newIndex, moved);
+    if (currentIdx == oldIndex) {
+      currentIdx = newIndex;
+    } else if (oldIndex < currentIdx && newIndex >= currentIdx) {
+      currentIdx--;
+    } else if (oldIndex > currentIdx && newIndex <= currentIdx) {
+      currentIdx++;
+    }
+    _playlist = List<VideoItem>.unmodifiable(list);
+    _playlistIndex = currentIdx;
+    _playlistBeforeShuffle = null;
+    notifyListeners();
+  }
+
+  /// Removes a non-playing item from the active queue.
+  bool removeFromQueue(int index) {
+    if (_isLive || index < 0 || index >= _playlist.length || index == _playlistIndex) return false;
+    final list = List<VideoItem>.from(_playlist)..removeAt(index);
+    var nextIndex = _playlistIndex;
+    if (index < nextIndex) nextIndex--;
+    _playlist = List<VideoItem>.unmodifiable(list);
+    _playlistIndex = nextIndex;
+    _playlistBeforeShuffle = null;
+    notifyListeners();
+    return true;
+  }
+
+  /// Jumps straight to [index] inside the active queue while keeping the queue intact.
+  Future<void> jumpToQueueIndex(int index) async {
+    if (_isLive || index < 0 || index >= _playlist.length || index == _playlistIndex) return;
+    final target = _playlist[index];
+    await open(
+      target,
+      playlist: _playlist,
+      audioOnly: _audioOnly,
+      fromAutoplay: true,
+      keepPrevious: true,
+    );
+  }
+
   /// Adds [video] to the queue that is playing now without interrupting it.
   /// [playNext] inserts right after the current item, otherwise appends.
   bool addToCurrentQueue(VideoItem video, {bool playNext = false}) {

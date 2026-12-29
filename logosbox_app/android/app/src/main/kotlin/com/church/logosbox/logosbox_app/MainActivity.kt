@@ -533,6 +533,26 @@ class MainActivity : FlutterActivity() {
         // 5.26.213: 예배 10분 전 알림 settings.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WorshipReminderScheduler213.CHANNEL)
             .setMethodCallHandler { call, result -> WorshipReminderScheduler213.handle(applicationContext, call, result) }
+        // 5.26.214: Google Drive appDataFolder OAuth channel (honest unconfigured until client ID added).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DriveOAuthBridge214.CHANNEL)
+            .setMethodCallHandler { call, result -> DriveOAuthBridge214.handle(applicationContext, call, result) }
+        // 5.26.215: Wi-Fi auto-download JobScheduler config channel.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AutoDownloadCheck215.CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "syncConfig") {
+                    AutoDownloadCheck215.saveConfig(
+                        applicationContext,
+                        call.argument<Boolean>("enabled") == true,
+                        (call.argument<Number>("maxKeep")?.toInt()) ?: 5,
+                        call.argument<Boolean>("audioOnly") == true,
+                        call.argument<Boolean>("autoClean") != false,
+                    )
+                    result.success(true)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        AutoDownloadCheck215.syncSchedule(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CastBridge211.CHANNEL)
             .setMethodCallHandler { call, result -> CastBridge211.handle(this, call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AudioEffects209.CHANNEL)

@@ -165,6 +165,19 @@ String mergeBackupJson(String localJson, String remoteJson) {
       if (remote['resumeMap'] is Map) ...Map<String, dynamic>.from(remote['resumeMap'] as Map),
       if (local['resumeMap'] is Map) ...Map<String, dynamic>.from(local['resumeMap'] as Map),
     },
+    'timestampNotes': _unionById(
+      listOf(local, 'timestampNotes'),
+      listOf(remote, 'timestampNotes'),
+      (m) => '${m['id'] ?? jsonEncode(m)}',
+    ),
+    'transcripts': {
+      if (remote['transcripts'] is Map) ...Map<String, dynamic>.from(remote['transcripts'] as Map),
+      if (local['transcripts'] is Map) ...Map<String, dynamic>.from(local['transcripts'] as Map),
+    },
+    'reviewNotes': {
+      if (remote['reviewNotes'] is Map) ...Map<String, dynamic>.from(remote['reviewNotes'] as Map),
+      if (local['reviewNotes'] is Map) ...Map<String, dynamic>.from(local['reviewNotes'] as Map),
+    },
   };
   final out = jsonEncode(merged);
   parseBackup(out);

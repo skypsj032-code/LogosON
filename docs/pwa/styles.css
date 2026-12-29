@@ -233,6 +233,23 @@ a { color: var(--accent); }
 .tab[aria-current="page"] { color: var(--accent); }
 .live-ico { color: var(--live); }
 
+.search-row { margin-top: 8px; flex-wrap: nowrap; }
+.search-row .btn.small { flex: none; }
+.bible66-tabs { margin-top: 10px; }
+.chip-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  margin-top: 10px; max-height: 220px; overflow-y: auto;
+}
+.chip {
+  min-height: 44px; padding: 6px 8px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-muted);
+  color: var(--ink); font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chip[aria-pressed="true"] { background: var(--primary-fill); border-color: var(--primary-fill); color: var(--on-primary); }
+.file-btn { position: relative; }
+
 @media (min-width: 700px) {
   .shortcuts { grid-template-columns: repeat(4, 1fr); }
+  .chip-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }

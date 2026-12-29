@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/audio_preferences_209.dart';
 import '../services/tab_scroll_to_top.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_motion.dart';
@@ -54,6 +55,41 @@ enum _LibrarySort {
   final String label;
 }
 
+/// Finds saved rows (excluding legacy external files) that are marked completed
+/// or have resume progress >= 90% of duration.
+List<Map<Object?, Object?>> findCompletedSavedRows(
+  List<Map<Object?, Object?>> rows, {
+  required Map<String, ResumeRecord> resumeMap,
+  required bool Function(String key) isCompleted,
+}) {
+  final completedTokens = <String>{};
+  for (final entry in resumeMap.entries) {
+    final rec = entry.value;
+    final doneByProgress = rec.durationMs > 0 && rec.positionMs >= (rec.durationMs * 0.9).round();
+    if (doneByProgress || isCompleted(entry.key) || isCompleted(rec.key)) {
+      final t = rec.title.trim().toLowerCase();
+      if (t.isNotEmpty) completedTokens.add(t);
+      if (rec.url.isNotEmpty) completedTokens.add(rec.url);
+    }
+  }
+  final out = <Map<Object?, Object?>>[];
+  for (final row in rows) {
+    final uri = row['uri']?.toString() ?? '';
+    if (uri.isEmpty) continue;
+    final imported = row['origin']?.toString() == 'imported';
+    final legacy = row['legacy'] == true || (row['external'] == true && !imported);
+    if (legacy) continue;
+    final name = (row['name']?.toString() ?? '').toLowerCase();
+    final stem = name.replaceFirst(RegExp(r'\.[^./\\]+$'), '').trim();
+    final done = isCompleted(uri) ||
+        completedTokens.contains(uri) ||
+        (stem.isNotEmpty &&
+            completedTokens.any((tok) => tok == stem || (tok.length >= 4 && stem.contains(tok))));
+    if (done) out.add(row);
+  }
+  return out;
+}
+
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, this.active = true});
   final bool active;
@@ -90,6 +126,107 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   // 5.26.200: null until checked; banner only when media read permission is missing.
   bool? _legacyPermission;
   bool _legacyRequesting = false;
+  // 5.26.215: multi-select batch delete and completed file cleanup.
+  bool _selectionMode = false;
+  final Set<String> _selectedUris = <String>{};
+  bool _batchDeleting = false;
+
+  bool _isRowDeletable(Map<Object?, Object?> row) {
+    final uri = row['uri']?.toString() ?? '';
+    if (uri.isEmpty) return false;
+    final imported = row['origin']?.toString() == 'imported';
+    final legacy = row['legacy'] == true || (row['external'] == true && !imported);
+    return !legacy;
+  }
+
+  void _toggleSelectionMode() {
+    setState(() {
+      _selectionMode = !_selectionMode;
+      if (!_selectionMode) _selectedUris.clear();
+    });
+  }
+
+  Future<void> _deleteBatchRows(
+    AppState state,
+    List<Map<Object?, Object?>> targets, {
+    required String dialogTitle,
+    required String emptyMessage,
+  }) async {
+    final deletable = targets.where(_isRowDeletable).toList(growable: false);
+    if (deletable.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(emptyMessage)));
+      return;
+    }
+    final totalBytes = deletable.fold<int>(0, (sum, r) => sum + ((r['bytes'] as int?) ?? 0));
+    final sizeLabel = totalBytes >= 1073741824
+        ? '${(totalBytes / 1073741824).toStringAsFixed(1)} GB'
+        : '${(totalBytes / 1048576).toStringAsFixed(1)} MB';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(dialogTitle),
+        content: Text(
+          '저장된 파일 ${deletable.length}개($sizeLabel)를 삭제할까요?\n'
+          '불러온 파일은 목록에서만 빠지고 원래 파일은 기기에 남아요. 삭제한 앱 저장 파일은 되돌릴 수 없어요.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
+          FilledButton(
+            key: const ValueKey('library-batch-delete-confirm'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _batchDeleting = true);
+    var deleted = 0;
+    for (final row in deletable) {
+      final uri = row['uri']?.toString() ?? '';
+      if (uri.isEmpty) continue;
+      if (await state.nativeBridge.deleteRecording(uri)) deleted++;
+    }
+    if (!mounted) return;
+    setState(() {
+      _batchDeleting = false;
+      _selectionMode = false;
+      _selectedUris.clear();
+    });
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text(
+          deleted == deletable.length
+              ? '$deleted개 파일을 정리했어요.'
+              : '$deleted/${deletable.length}개 파일을 정리했어요.',
+        ),
+      ));
+    if (deleted > 0) _reload();
+  }
+
+  Future<void> _cleanCompletedSaved(AppState state) async {
+    List<Map<Object?, Object?>> rows;
+    try {
+      rows = (await (_local ?? state.nativeBridge.listRecordings())) ?? const [];
+    } catch (_) {
+      rows = const [];
+    }
+    if (!mounted) return;
+    final completed = findCompletedSavedRows(
+      rows,
+      resumeMap: state.resumeMap,
+      isCompleted: AudioPreferences209.instance.isCompleted,
+    );
+    await _deleteBatchRows(
+      state,
+      completed,
+      dialogTitle: '완청 파일 정리',
+      emptyMessage: '완청한 저장 파일이 없어요.',
+    );
+  }
 
   @override
   void initState() {
@@ -472,6 +609,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                     case 'refresh':
                       _reload();
                       _refreshSaved();
+                    case 'cleanCompleted':
+                      unawaited(_cleanCompletedSaved(state));
                   }
                 },
                 itemBuilder: (_) => [
@@ -493,6 +632,16 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.auto_stories_rounded, size: 20),
                       title: Text('성경 66권 설교 찾기'),
+                    ),
+                  ),
+                  const PopupMenuItem<String>(
+                    key: ValueKey('library-clean-completed'),
+                    value: 'cleanCompleted',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.cleaning_services_outlined, size: 20),
+                      title: Text('완청 파일 정리'),
                     ),
                   ),
                   if (state.capabilities.sdkInt >= 26)
@@ -1222,6 +1371,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             final headerTitle = rows.isEmpty
                                 ? '저장된 파일'
                                 : '저장된 파일 (${rows.length} · $totalLabel)';
+                            final deletableRows = rows.where(_isRowDeletable).toList(growable: false);
+                            final selectedRows = deletableRows
+                                .where((r) => _selectedUris.contains(r['uri']?.toString() ?? ''))
+                                .toList(growable: false);
+                            final allSelected =
+                                deletableRows.isNotEmpty && selectedRows.length == deletableRows.length;
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1234,7 +1389,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         compact: true,
                                       ),
                                     ),
-                                    if (state.capabilities.sdkInt >= 29)
+                                    if (deletableRows.isNotEmpty)
+                                      TextButton(
+                                        key: const ValueKey('library-select-mode-toggle'),
+                                        onPressed: _batchDeleting ? null : _toggleSelectionMode,
+                                        style: TextButton.styleFrom(
+                                          minimumSize: const Size(48, 48),
+                                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                                        ),
+                                        child: Text(_selectionMode ? '완료' : '선택'),
+                                      ),
+                                    if (state.capabilities.sdkInt >= 29 && !_selectionMode)
                                       TextButton.icon(
                                         key: const ValueKey('library-saved-import'),
                                         onPressed: () => _importSaved(),
@@ -1248,6 +1413,79 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       ),
                                   ],
                                 ),
+                                if (_selectionMode && deletableRows.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: SanctuaryCard(
+                                      key: const ValueKey('library-batch-bar'),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      child: Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          TextButton(
+                                            key: const ValueKey('library-batch-select-all'),
+                                            onPressed: _batchDeleting
+                                                ? null
+                                                : () => setState(() {
+                                                      if (allSelected) {
+                                                        _selectedUris.clear();
+                                                      } else {
+                                                        _selectedUris
+                                                          ..clear()
+                                                          ..addAll(deletableRows
+                                                              .map((r) => r['uri']?.toString() ?? '')
+                                                              .where((u) => u.isNotEmpty));
+                                                      }
+                                                    }),
+                                            child: Text(allSelected ? '선택 해제' : '전체 선택'),
+                                          ),
+                                          TextButton(
+                                            key: const ValueKey('library-batch-select-completed'),
+                                            onPressed: _batchDeleting
+                                                ? null
+                                                : () {
+                                                    final done = findCompletedSavedRows(
+                                                      deletableRows,
+                                                      resumeMap: state.resumeMap,
+                                                      isCompleted: AudioPreferences209.instance.isCompleted,
+                                                    );
+                                                    setState(() {
+                                                      _selectedUris
+                                                        ..clear()
+                                                        ..addAll(done
+                                                            .map((r) => r['uri']?.toString() ?? '')
+                                                            .where((u) => u.isNotEmpty));
+                                                    });
+                                                    if (done.isEmpty) {
+                                                      ScaffoldMessenger.of(context)
+                                                        ..clearSnackBars()
+                                                        ..showSnackBar(const SnackBar(
+                                                          content: Text('완청한 저장 파일이 없어요.'),
+                                                        ));
+                                                    }
+                                                  },
+                                            child: const Text('완청 선택'),
+                                          ),
+                                          FilledButton.icon(
+                                            key: const ValueKey('library-batch-delete-btn'),
+                                            onPressed: selectedRows.isEmpty || _batchDeleting
+                                                ? null
+                                                : () => unawaited(_deleteBatchRows(
+                                                      state,
+                                                      selectedRows,
+                                                      dialogTitle: '선택한 파일 삭제',
+                                                      emptyMessage: '삭제할 파일을 먼저 선택해 주세요.',
+                                                    )),
+                                            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                            label: Text('선택 삭제 (${selectedRows.length})'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 if (state.capabilities.sdkInt >= 29 && _legacyPermission == false)
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 8),
@@ -1295,7 +1533,24 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                     child: ListTile(
                                     contentPadding: const EdgeInsets.only(left: 14, right: 4),
                                     horizontalTitleGap: 10,
-                                    leading: Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
+                                    leading: _selectionMode
+                                        ? Checkbox(
+                                            value: _selectedUris.contains(row['uri']?.toString() ?? ''),
+                                            onChanged: !_isRowDeletable(row)
+                                                ? null
+                                                : (checked) {
+                                                    final u = row['uri']?.toString() ?? '';
+                                                    if (u.isEmpty) return;
+                                                    setState(() {
+                                                      if (checked == true) {
+                                                        _selectedUris.add(u);
+                                                      } else {
+                                                        _selectedUris.remove(u);
+                                                      }
+                                                    });
+                                                  },
+                                          )
+                                        : Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
                                     title: Text(
                                       row['name']?.toString() ?? '저장 파일',
                                       maxLines: 2,
@@ -1314,7 +1569,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    trailing: Row(
+                                    trailing: _selectionMode
+                                        ? null
+                                        : Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         IconButton(
@@ -1396,6 +1653,15 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       ],
                                     ),
                                     onTap: () async {
+                                      if (_selectionMode) {
+                                        if (!_isRowDeletable(row)) return;
+                                        final u = row['uri']?.toString() ?? '';
+                                        if (u.isEmpty) return;
+                                        setState(() {
+                                          if (!_selectedUris.remove(u)) _selectedUris.add(u);
+                                        });
+                                        return;
+                                      }
                                       if (_widePane) {
                                         final name = row['name']?.toString() ?? '저장 파일';
                                         setState(() => _paneDetail = (

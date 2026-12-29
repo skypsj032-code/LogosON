@@ -12,6 +12,7 @@ import '../services/stt_transcript_store.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'local_saved_media.dart';
+import 'stt_transcript_screen.dart';
 
 /// 5.26.207: opens a saved recording (보관함) at [seconds].
 Future<void> openSavedRecordingAt(
@@ -447,9 +448,35 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
                                 ),
                               ] else
                                 SanctuaryCard(
-                                  child: Text(
-                                    '아직 복습 노트가 없어요. 아래 Zero-Key 버튼으로 요청문을 복사해 AI에게 물어본 뒤, 받은 답을 붙여넣으면 4단 노트로 정리돼요.',
-                                    style: TextStyle(fontSize: 14, height: 1.5, color: c.secondary),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (_transcript.isEmpty) ...[
+                                        FilledButton.icon(
+                                          key: const ValueKey('review-start-stt-btn'),
+                                          onPressed: () async {
+                                            await Navigator.of(context).push<void>(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) => SttTranscriptScreen(
+                                                  recordingUri: widget.recordingUri,
+                                                  recordingTitle: widget.recordingTitle,
+                                                  recordedAtSeconds: 0,
+                                                  autoStart: true,
+                                                ),
+                                              ),
+                                            );
+                                            if (mounted) await _init();
+                                          },
+                                          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                                          label: const Text('음성 받아쓰기 시작 → 복습 노트 만들기'),
+                                        ),
+                                        const SizedBox(height: 10),
+                                      ],
+                                      Text(
+                                        '아직 복습 노트가 없어요. ${_transcript.isEmpty ? '위 버튼으로 받아쓰기를 시작하거나 ' : ''}아래 Zero-Key 버튼으로 요청문을 복사해 AI에게 물어본 뒤, 받은 답을 붙여넣으면 4단 노트로 정리돼요.',
+                                        style: TextStyle(fontSize: 14, height: 1.5, color: c.secondary),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               if (chapters.isNotEmpty) ...[

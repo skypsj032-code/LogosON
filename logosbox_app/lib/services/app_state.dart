@@ -475,11 +475,18 @@ class AppState extends ChangeNotifier {
         if (seekable && (cmd == 'back' || cmd == 'forward')) {
           await playback.skipBy(Duration(seconds: cmd == 'back' ? -15 : 15));
         }
+        if (ready && !playback.isLive && cmd == 'speed') {
+          const speeds = [1.0, 1.25, 1.5, 2.0];
+          final idx = speeds.indexWhere((s) => (s - playback.speed).abs() < 0.05);
+          final next = speeds[idx < 0 ? 0 : (idx + 1) % speeds.length];
+          await playback.setSpeed(next);
+        }
         return {
           'player': !playback.hasSession ? 'idle' : !ready ? 'loading' :
               playback.isPlaying ? 'playing' : 'paused',
           'title': playback.currentVideo?.title ?? '',
           'seekable': seekable,
+          'speed': playback.speed,
         };
       });
     }

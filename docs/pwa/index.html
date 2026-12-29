@@ -41,6 +41,17 @@
 
       <div id="home-continue"></div>
 
+      <div class="card" id="search-card">
+        <h3 class="section-title tight">영상 검색</h3>
+        <form class="row search-row" id="search-form" autocomplete="off">
+          <label class="sr-only" for="search-input">검색어</label>
+          <input class="input" id="search-input" type="search" placeholder="설교 제목 · 찬양 · 키워드 검색">
+          <button type="submit" class="btn primary small">검색</button>
+          <button type="button" class="btn small" data-action="clear-search">지우기</button>
+        </form>
+        <div id="search-results" class="list"></div>
+      </div>
+
       <h3 class="section-title">최근 설교</h3>
       <div id="home-sermons" class="list"><p class="muted">불러오는 중…</p></div>
     </section>
@@ -99,6 +110,30 @@
 
     <!-- 더보기 -->
     <section class="screen" id="screen-more" data-screen="more" hidden>
+      <div class="card" id="church-guide-card">
+        <h3 class="section-title tight">교회 안내 · 다음 예배</h3>
+        <p class="eyebrow" id="worship-next">다음 예배 시간을 계산하고 있어요…</p>
+        <div class="row wrap">
+          <a class="btn small" href="https://app.yonsei.or.kr/page/subp.html?cd=YN002" target="_blank" rel="noopener">교회 주보</a>
+          <a class="btn small" href="https://www.yonsei.or.kr/mc/page/subp.html?cd=YNO02" target="_blank" rel="noopener">교우소식</a>
+          <a class="btn small" href="https://app.yonsei.or.kr/worship/worship_list.html" target="_blank" rel="noopener">예배안내</a>
+        </div>
+      </div>
+
+      <div class="card" id="bible66-card">
+        <h3 class="section-title tight">성경 66권 설교 찾기</h3>
+        <div class="segment bible66-tabs" role="group" aria-label="성경 구분">
+          <button type="button" data-testament="ot" aria-pressed="true">구약 39권</button>
+          <button type="button" data-testament="nt" aria-pressed="false">신약 27권</button>
+        </div>
+        <div class="row search-row">
+          <label class="sr-only" for="bible66-filter">성경 이름 검색</label>
+          <input class="input" id="bible66-filter" type="search" placeholder="예: 로마서, 롬, 시편">
+        </div>
+        <div id="bible66-grid" class="chip-grid" aria-label="성경 66권 목록"></div>
+        <div id="bible66-results" class="list"></div>
+      </div>
+
       <div class="card" id="bible-card">
         <h3 class="section-title tight">성경대학</h3>
         <p class="muted small">NOKEAD 성경대학 강의는 YouTube 재생목록으로 열려요. 목록에서 강의를 고르면 이 화면 안에서 재생돼요.</p>
@@ -170,6 +205,17 @@
         </div>
       </div>
 
+      <div class="card" id="pwa-backup-card">
+        <h3 class="section-title tight">데이터 백업 · 복원</h3>
+        <p class="muted small">북마크 · 재생목록 · 최근 본 항목 · 이어보기 위치 · 화면 설정을 파일로 저장하거나 불러와요.</p>
+        <div class="row wrap">
+          <button type="button" class="btn primary small" data-action="export-backup">백업 파일 저장</button>
+          <label class="btn small file-btn" for="backup-file-input">백업 불러오기</label>
+          <input class="sr-only" id="backup-file-input" type="file" accept="application/json,.json">
+        </div>
+        <p class="muted small" id="pwa-backup-status" role="status"></p>
+      </div>
+
       <div class="card">
         <h3 class="section-title tight">홈 화면에 추가</h3>
         <p class="muted small">하단 공유(↑) → '홈 화면에 추가'를 누르면 앱처럼 바로 열려요.</p>
@@ -183,7 +229,7 @@
           <a class="btn" href="https://www.ybstv.com/main/main.html" target="_blank" rel="noopener">YBS 홈페이지</a>
           <a class="btn" href="../privacy-policy.html">개인정보처리방침</a>
         </div>
-        <p class="muted small">LogosON 아이폰 웹앱 5.26.212</p>
+        <p class="muted small">LogosON 아이폰 웹앱 5.26.215</p>
       </div>
     </section>
   </main>

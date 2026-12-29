@@ -48,6 +48,33 @@
     positions: 'logoson.pwa.positions'
   };
 
+  // 성경 66권 (구약 39권 · 신약 27권)
+  var BIBLE_BOOKS = [
+    ['창세기', '창', 'ot'], ['출애굽기', '출', 'ot'], ['레위기', '레', 'ot'], ['민수기', '민', 'ot'], ['신명기', '신', 'ot'],
+    ['여호수아', '수', 'ot'], ['사사기', '삿', 'ot'], ['룻기', '룻', 'ot'], ['사무엘상', '삼상', 'ot'], ['사무엘하', '삼하', 'ot'],
+    ['열왕기상', '왕상', 'ot'], ['열왕기하', '왕하', 'ot'], ['역대상', '대상', 'ot'], ['역대하', '대하', 'ot'], ['에스라', '스', 'ot'],
+    ['느헤미야', '느', 'ot'], ['에스더', '에', 'ot'], ['욥기', '욥', 'ot'], ['시편', '시', 'ot'], ['잠언', '잠', 'ot'],
+    ['전도서', '전', 'ot'], ['아가', '아', 'ot'], ['이사야', '사', 'ot'], ['예레미야', '렘', 'ot'], ['예레미야애가', '애', 'ot'],
+    ['에스겔', '겔', 'ot'], ['다니엘', '단', 'ot'], ['호세아', '호', 'ot'], ['요엘', '욜', 'ot'], ['아모스', '암', 'ot'],
+    ['오바댜', '옵', 'ot'], ['요나', '욘', 'ot'], ['미가', '미', 'ot'], ['나훔', '나', 'ot'], ['하박국', '합', 'ot'],
+    ['스바냐', '습', 'ot'], ['학개', '학', 'ot'], ['스가랴', '슥', 'ot'], ['말라기', '말', 'ot'],
+    ['마태복음', '마', 'nt'], ['마가복음', '막', 'nt'], ['누가복음', '눅', 'nt'], ['요한복음', '요', 'nt'], ['사도행전', '행', 'nt'],
+    ['로마서', '롬', 'nt'], ['고린도전서', '고전', 'nt'], ['고린도후서', '고후', 'nt'], ['갈라디아서', '갈', 'nt'], ['에베소서', '엡', 'nt'],
+    ['빌립보서', '빌', 'nt'], ['골로새서', '골', 'nt'], ['데살로니가전서', '살전', 'nt'], ['데살로니가후서', '살후', 'nt'],
+    ['디모데전서', '딤전', 'nt'], ['디모데후서', '딤후', 'nt'], ['디도서', '딛', 'nt'], ['빌레몬서', '몬', 'nt'], ['히브리서', '히', 'nt'],
+    ['야고보서', '약', 'nt'], ['베드로전서', '벧전', 'nt'], ['베드로후서', '벧후', 'nt'], ['요한일서', '요일', 'nt'],
+    ['요한이서', '요이', 'nt'], ['요한삼서', '요삼', 'nt'], ['유다서', '유', 'nt'], ['요한계시록', '계', 'nt']
+  ];
+
+  // 공식 예배 시간표 (0=매일, 1=월..6=토, 7=주일 -> Date.getDay(): 0=일)
+  var WORSHIP_SLOTS = [
+    [-1, 5, 10, '새벽예배'],
+    [0, 7, 50, '주일 1부 예배'], [0, 9, 50, '주일 2부 예배'], [0, 12, 40, '주일 3부 예배'],
+    [0, 15, 40, '주일 4부 예배'], [0, 19, 20, '주일 5부 예배'],
+    [3, 14, 30, '수요 1부 예배'], [3, 19, 10, '수요 2부 예배'],
+    [5, 20, 40, '금요철야예배']
+  ];
+
   var TITLES = { home: '홈', live: '라이브', praise: '찬양', more: '더보기' };
 
   function $(id) { return document.getElementById(id); }
@@ -77,6 +104,10 @@
     tab: 'home',
     sermons: [],
     praise: [],
+    searchResults: [],
+    bibleResults: [],
+    testament: 'ot',
+    selectedBook: '',
     live: null,
     current: null,      // 재생 중인 항목
     queue: [],          // 연속 재생 목록
@@ -302,7 +333,7 @@
   }
 
   function findItem(id) {
-    var pools = [state.sermons, state.praise, getList(KEYS.playlist), getList(KEYS.bookmarks), getList(KEYS.recent)];
+    var pools = [state.sermons, state.praise, state.searchResults, state.bibleResults, getList(KEYS.playlist), getList(KEYS.bookmarks), getList(KEYS.recent)];
     for (var i = 0; i < pools.length; i++) {
       for (var j = 0; j < pools[i].length; j++) if (pools[i][j].id === id) return pools[i][j];
     }
@@ -461,6 +492,10 @@
       playItem(state.sermons[index], state.sermons, index, 'sermon', 'live');
     } else if (kind === 'praise') {
       playItem(state.praise[index], state.praise, index, 'praise', 'praise');
+    } else if (kind === 'search') {
+      playItem(state.searchResults[index], state.searchResults, index, 'search', 'live');
+    } else if (kind === 'bible') {
+      playItem(state.bibleResults[index], state.bibleResults, index, 'bible', 'live');
     }
   }
 
@@ -509,6 +544,186 @@
     if (!state.current) return;
     setStatus('이 영상을 재생하지 못했어요. 잠시 후 다시 시도하거나 YBS 홈페이지에서 보실 수 있어요.', true);
   });
+
+  // ---------- 영상 검색 ----------
+  function runSearch(query) {
+    var q = String(query || '').trim();
+    var box = $('search-results');
+    if (!q) { state.searchResults = []; box.textContent = ''; return; }
+    box.textContent = '';
+    box.appendChild(el('p', 'muted small', '“' + q + '” 검색 중…'));
+    var encoded = encodeURIComponent(q);
+    fetchJson('tv_list.php?mt=&pg=1&key=&list_qty=100&search=' + encoded).then(function (d) {
+      var list = flattenList(d, '검색');
+      var lower = q.replace(/\s+/g, '').toLowerCase();
+      var matched = list.filter(function (v) { return v.title.replace(/\s+/g, '').toLowerCase().indexOf(lower) >= 0; });
+      state.searchResults = matched.length ? matched : list;
+      if (!state.searchResults.length) {
+        box.textContent = '';
+        box.appendChild(el('p', 'muted small', '검색 결과가 없어요.'));
+        return;
+      }
+      renderVideoList(box, state.searchResults.slice(0, 50), 'search');
+    }).catch(function () {
+      var lower = q.replace(/\s+/g, '').toLowerCase();
+      var localPool = state.sermons.concat(state.praise);
+      state.searchResults = localPool.filter(function (v) { return v.title.replace(/\s+/g, '').toLowerCase().indexOf(lower) >= 0; });
+      if (!state.searchResults.length) {
+        errorBox(box, '검색하지 못했어요. YBS 홈페이지에서 찾아보실 수 있어요.', null);
+        return;
+      }
+      renderVideoList(box, state.searchResults, 'search');
+    });
+  }
+
+  // ---------- 다음 예배 카운트다운 ----------
+  function renderNextWorship() {
+    var node = $('worship-next');
+    if (!node) return;
+    var now = new Date();
+    var bestDiff = Infinity;
+    var bestName = '새벽예배';
+    for (var i = 0; i < WORSHIP_SLOTS.length; i++) {
+      var slot = WORSHIP_SLOTS[i];
+      for (var d = 0; d <= 7; d++) {
+        var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, slot[1], slot[2], 0, 0);
+        if (slot[0] !== -1 && dt.getDay() !== slot[0]) continue;
+        var diff = dt.getTime() - now.getTime();
+        if (diff > 0 && diff < bestDiff) {
+          bestDiff = diff;
+          bestName = slot[3];
+          break;
+        }
+      }
+    }
+    var mins = Math.max(1, Math.ceil(bestDiff / 60000));
+    var hours = Math.floor(mins / 60);
+    var rem = mins % 60;
+    var left = hours > 0 ? (rem > 0 ? hours + '시간 ' + rem + '분 후' : hours + '시간 후') : (mins + '분 후');
+    node.textContent = '다음 예배: ' + bestName + ' · ' + left;
+  }
+
+  // ---------- 성경 66권 설교 찾기 ----------
+  function renderBible66() {
+    var grid = $('bible66-grid');
+    if (!grid) return;
+    var q = ($('bible66-filter') ? $('bible66-filter').value : '').trim().replace(/\s+/g, '');
+    document.querySelectorAll('[data-testament]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-testament') === state.testament));
+    });
+    grid.textContent = '';
+    var books = BIBLE_BOOKS.filter(function (b) {
+      if (q) return b[0].indexOf(q) >= 0 || b[1].indexOf(q) >= 0;
+      return b[2] === state.testament;
+    });
+    books.forEach(function (b) {
+      var chip = el('button', 'chip', b[0]);
+      chip.type = 'button';
+      chip.setAttribute('data-book', b[0]);
+      chip.setAttribute('aria-pressed', String(state.selectedBook === b[0]));
+      grid.appendChild(chip);
+    });
+  }
+
+  function searchBibleBook(bookName) {
+    state.selectedBook = bookName;
+    renderBible66();
+    var box = $('bible66-results');
+    box.textContent = '';
+    box.appendChild(el('p', 'muted small', bookName + ' 설교를 찾는 중…'));
+    fetchJson('tv_list.php?mt=&pg=1&key=B139&list_qty=100&search=' + encodeURIComponent(bookName)).then(function (d) {
+      var list = flattenList(d, '설교');
+      var matched = list.filter(function (v) { return v.title.replace(/\s+/g, '').indexOf(bookName) >= 0; });
+      state.bibleResults = matched.length ? matched : list;
+      if (!state.bibleResults.length) {
+        box.textContent = '';
+        box.appendChild(el('p', 'muted small', bookName + ' 관련 설교를 찾지 못했어요.'));
+        return;
+      }
+      renderVideoList(box, state.bibleResults.slice(0, 40), 'bible');
+    }).catch(function () {
+      state.bibleResults = state.sermons.filter(function (v) { return v.title.replace(/\s+/g, '').indexOf(bookName) >= 0; });
+      if (!state.bibleResults.length) {
+        errorBox(box, bookName + ' 설교를 불러오지 못했어요.', null);
+        return;
+      }
+      renderVideoList(box, state.bibleResults, 'bible');
+    });
+  }
+
+  // ---------- JSON 백업 / 복원 ----------
+  function exportPwaBackup() {
+    var payload = {
+      format: 'logoson-pwa-backup',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      bookmarks: getList(KEYS.bookmarks),
+      playlist: getList(KEYS.playlist),
+      recent: getList(KEYS.recent),
+      positions: load(KEYS.positions, {}) || {},
+      theme: load(KEYS.theme, 'system'),
+      font: load(KEYS.font, 'normal'),
+      praiseContinuous: state.praiseContinuous
+    };
+    var text = JSON.stringify(payload, null, 2);
+    var status = $('pwa-backup-status');
+    try {
+      var now = new Date();
+      var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      var fname = 'logoson-pwa-backup-' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '.json';
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      status.textContent = '백업 파일을 저장했어요 (' + fname + ').';
+    } catch (e) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          status.textContent = '백업 내용을 클립보드에 복사했어요.';
+        }).catch(function () {
+          status.textContent = '백업 파일을 만들지 못했어요.';
+        });
+      } else {
+        status.textContent = '백업 파일을 만들지 못했어요.';
+      }
+    }
+  }
+
+  function importPwaBackupFile(file) {
+    var status = $('pwa-backup-status');
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(String(reader.result || ''));
+        if (!data || data.format !== 'logoson-pwa-backup') {
+          status.textContent = '올바른 LogosON 웹앱 백업 파일이 아니에요.';
+          return;
+        }
+        if (Array.isArray(data.bookmarks)) save(KEYS.bookmarks, data.bookmarks.slice(0, 200));
+        if (Array.isArray(data.playlist)) save(KEYS.playlist, data.playlist.slice(0, 200));
+        if (Array.isArray(data.recent)) save(KEYS.recent, data.recent.slice(0, 30));
+        if (data.positions && typeof data.positions === 'object') save(KEYS.positions, data.positions);
+        if (data.theme === 'system' || data.theme === 'light' || data.theme === 'dark') {
+          themeChoice = data.theme; save(KEYS.theme, themeChoice); applyTheme(themeChoice);
+        }
+        if (data.font === 'normal' || data.font === 'large') {
+          fontChoice = data.font; save(KEYS.font, fontChoice); applyFont(fontChoice);
+        }
+        if (typeof data.praiseContinuous === 'boolean') {
+          state.praiseContinuous = data.praiseContinuous;
+          save(KEYS.praiseContinuous, state.praiseContinuous);
+        }
+        renderSaved(); renderContinue(); refreshLists();
+        status.textContent = '백업을 불러왔어요.';
+      } catch (e) {
+        status.textContent = '백업 파일을 읽지 못했어요.';
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
 
   // ---------- 성경대학 ----------
   function renderBible() {
@@ -608,7 +823,35 @@
     b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); });
   });
 
+  var searchForm = $('search-form');
+  if (searchForm) {
+    searchForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      runSearch($('search-input').value);
+    });
+  }
+  var bibleFilter = $('bible66-filter');
+  if (bibleFilter) bibleFilter.addEventListener('input', renderBible66);
+  var backupInput = $('backup-file-input');
+  if (backupInput) {
+    backupInput.addEventListener('change', function () {
+      importPwaBackupFile(backupInput.files && backupInput.files[0]);
+      backupInput.value = '';
+    });
+  }
+
   document.addEventListener('click', function (e) {
+    var testamentBtn = e.target.closest('[data-testament]');
+    if (testamentBtn) {
+      state.testament = testamentBtn.getAttribute('data-testament');
+      renderBible66();
+      return;
+    }
+    var bookBtn = e.target.closest('[data-book]');
+    if (bookBtn) {
+      searchBibleBook(bookBtn.getAttribute('data-book'));
+      return;
+    }
     var playBtn = e.target.closest('[data-play-kind]');
     if (playBtn) {
       playFromList(playBtn.getAttribute('data-play-kind'), Number(playBtn.getAttribute('data-play-index')));
@@ -689,6 +932,14 @@
       case 'bible-open': openBible(btn.getAttribute('data-list')); break;
       case 'close-bible': closeBible(); break;
       case 'sleep-cancel': cancelSleep(false); break;
+      case 'clear-search':
+        if ($('search-input')) $('search-input').value = '';
+        state.searchResults = [];
+        if ($('search-results')) $('search-results').textContent = '';
+        break;
+      case 'export-backup':
+        exportPwaBackup();
+        break;
       case 'dismiss-install':
         $('install-banner').hidden = true;
         save(KEYS.installDismissed, true);
@@ -704,6 +955,9 @@
   })();
 
   renderBible();
+  renderBible66();
+  renderNextWorship();
+  setInterval(renderNextWorship, 60000);
   renderSaved();
   setupInstallBanner();
   showTab('home');

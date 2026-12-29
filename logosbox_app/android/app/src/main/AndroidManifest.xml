@@ -31,6 +31,10 @@
         <service android:name=".ChurchUpdateJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
+        <!-- 5.26.215: periodic Wi-Fi auto download check (JobScheduler). -->
+        <service android:name=".AutoDownloadJobService215"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
         <service android:name=".LivePlaybackNotice" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service android:name=".ScheduledAudio" android:exported="false"

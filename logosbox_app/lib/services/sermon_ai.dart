@@ -859,6 +859,14 @@ class SermonReviewStore {
   }
 
   SermonReviewNote? note(String uri) => loadAll()[uri];
+
+  /// Replaces all saved sermon review notes (used by backup restore).
+  Future<void> replaceAll(Map<String, SermonReviewNote> items) async {
+    await _prefs.setString(
+      _key,
+      jsonEncode({for (final e in items.entries) e.key: e.value.toJson()}),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

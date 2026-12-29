@@ -496,7 +496,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 key: const ValueKey('backup-export-row'),
                                 icon: Icons.upload_file_rounded,
                                 title: '데이터 백업하기',
-                                subtitle: '설정·재생목록·예약·북마크를 백업 파일로 저장',
+                                subtitle: '설정·재생목록·예약·북마크·메모·설교 노트를 백업 파일로 저장',
                                 onTap: _backupData,
                               ),
                               SanctuaryMenuRow(
@@ -935,7 +935,7 @@ class _AutoDownloadSettings210State extends State<AutoDownloadSettings210> {
               unawaited(_svc.runIfDue(api: state.api, bridge: state.nativeBridge));
             },
           ),
-          if (_svc.enabled)
+          if (_svc.enabled) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -962,6 +962,23 @@ class _AutoDownloadSettings210State extends State<AutoDownloadSettings210> {
                 ),
               ],
             ),
+            SwitchListTile.adaptive(
+              key: const ValueKey('auto-download-audio-only-toggle'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('음성 전용으로 받기'),
+              subtitle: const Text('음성만 받아 저장 공간을 아껴요'),
+              value: _svc.audioOnly,
+              onChanged: (v) => unawaited(_svc.setAudioOnly(v)),
+            ),
+            SwitchListTile.adaptive(
+              key: const ValueKey('auto-download-auto-clean-toggle'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('오래된 자동 저장 자동 정리'),
+              subtitle: const Text('최대 편수가 차면 오래된 자동 저장부터 비워요'),
+              value: _svc.autoClean,
+              onChanged: (v) => unawaited(_svc.setAutoClean(v)),
+            ),
+          ],
         ],
       ),
     );

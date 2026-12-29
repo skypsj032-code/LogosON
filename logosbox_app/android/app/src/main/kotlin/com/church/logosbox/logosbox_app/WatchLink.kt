@@ -143,6 +143,12 @@ class WatchLink : WearableListenerService() {
                     detail = if (queued) "저장 없이 취소 중" else "현재 녹음 상태를 다시 확인해 주세요."
                     recordWatchAction(this, "discard", detail)
                     runCatching { com.church.recordmod.AppLog.i("WatchLink", "WATCH_RECORD discard queued=${queued}") }
+                } else if (cmd == "vol:up" || cmd == "vol:down") {
+                    val audio = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                    val dir = if (cmd == "vol:up") android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER
+                    audio?.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, dir, 0)
+                    detail = if (cmd == "vol:up") "음량 높임" else "음량 낮춤"
+                    recordWatchAction(this, cmd, detail)
                 }
                 fun respond(data: Map<*,*>?) {
                     if (answer.task.isComplete) return
@@ -156,6 +162,7 @@ class WatchLink : WearableListenerService() {
                         .put("player",data?.get("player") ?: "idle")
                         .put("title",data?.get("title") ?: "")
                         .put("seekable",data?.get("seekable") == true)
+                        .put("speed",(data?.get("speed") as? Number)?.toDouble() ?: 1.0)
                     answer.trySetResult(reply.toString().toByteArray())
                 }
                 val bridge = channel

@@ -17,21 +17,40 @@ class AutoDownloadService extends ChangeNotifier {
   static const String enabledKey = 'logoson_auto_download_wifi_210';
   static const String maxKeepKey = 'logoson_auto_download_max_keep_210';
   static const String trackedKey = 'logoson_auto_download_tracked_210';
+  static const String audioOnlyKey = 'logoson_auto_download_audio_only_215';
+  static const String autoCleanKey = 'logoson_auto_download_auto_clean_215';
   static const int defaultMaxKeep = 5;
 
   static final bool inFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
 
   static const MethodChannel _bridge = MethodChannel('com.church.logosbox/native_engine');
+  static const MethodChannel _jobChannel = MethodChannel('logoson/auto-download');
 
   bool _enabled = false;
   int _maxKeep = defaultMaxKeep;
+  bool _audioOnly = false;
+  bool _autoClean = true;
   bool _loaded = false;
   bool _running = false;
   String lastResult = '';
 
   bool get enabled => _enabled;
   int get maxKeep => _maxKeep;
+  bool get audioOnly => _audioOnly;
+  bool get autoClean => _autoClean;
   bool get loaded => _loaded;
+
+  Future<void> _syncNativeSchedule() async {
+    if (inFlutterTest || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _jobChannel.invokeMethod<bool>('syncConfig', {
+        'enabled': _enabled,
+        'maxKeep': _maxKeep,
+        'audioOnly': _audioOnly,
+        'autoClean': _autoClean,
+      });
+    } catch (_) {}
+  }
 
   Future<void> load() async {
     try {
@@ -39,9 +58,12 @@ class AutoDownloadService extends ChangeNotifier {
       _enabled = prefs.getBool(enabledKey) ?? false;
       _maxKeep = prefs.getInt(maxKeepKey) ?? defaultMaxKeep;
       if (_maxKeep < 1) _maxKeep = defaultMaxKeep;
+      _audioOnly = prefs.getBool(audioOnlyKey) ?? false;
+      _autoClean = prefs.getBool(autoCleanKey) ?? true;
     } catch (_) {}
     _loaded = true;
     notifyListeners();
+    await _syncNativeSchedule();
   }
 
   Future<void> setEnabled(bool value) async {
@@ -51,6 +73,27 @@ class AutoDownloadService extends ChangeNotifier {
       await prefs.setBool(enabledKey, value);
     } catch (_) {}
     notifyListeners();
+    await _syncNativeSchedule();
+  }
+
+  Future<void> setAudioOnly(bool value) async {
+    _audioOnly = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(audioOnlyKey, value);
+    } catch (_) {}
+    notifyListeners();
+    await _syncNativeSchedule();
+  }
+
+  Future<void> setAutoClean(bool value) async {
+    _autoClean = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(autoCleanKey, value);
+    } catch (_) {}
+    notifyListeners();
+    await _syncNativeSchedule();
   }
 
   /// Direct numeric input only. Returns false for invalid values.
@@ -63,7 +106,39 @@ class AutoDownloadService extends ChangeNotifier {
       await prefs.setInt(maxKeepKey, n);
     } catch (_) {}
     notifyListeners();
+    await _syncNativeSchedule();
     return true;
+  }
+
+  /// Selects tracked auto-downloaded URIs to delete so [remaining + incomingCount <= maxKeep].
+  /// Completed items are pruned first (oldest first), then remaining oldest tracked items.
+  /// Manual recordings not present in [trackedOrder] are never returned.
+  static List<String> pickPruneTargets({
+    required List<String> trackedOrder,
+    required Map<String, String> savedNameToUri,
+    required Set<String> completedNames,
+    required int maxKeep,
+    required int incomingCount,
+  }) {
+    final matched = <({String tracked, String savedName, String uri, bool completed})>[];
+    final seenUris = <String>{};
+    for (final rawTracked in trackedOrder) {
+      final t = rawTracked.trim().toLowerCase();
+      if (t.isEmpty) continue;
+      for (final entry in savedNameToUri.entries) {
+        final name = entry.key.toLowerCase();
+        if (!name.contains(t) || !seenUris.add(entry.value)) continue;
+        final done = completedNames.any((c) => name.contains(c.toLowerCase()));
+        matched.add((tracked: t, savedName: name, uri: entry.value, completed: done));
+        break;
+      }
+    }
+    final overflow = (matched.length + incomingCount) - maxKeep;
+    if (overflow <= 0) return const [];
+    final completed = matched.where((m) => m.completed).toList();
+    final unfinished = matched.where((m) => !m.completed).toList();
+    final ordered = [...completed, ...unfinished];
+    return ordered.take(overflow).map((m) => m.uri).toList(growable: false);
   }
 
   /// Picks newest sermons not yet saved/queued, limited by the max keep count.
@@ -93,6 +168,7 @@ class AutoDownloadService extends ChangeNotifier {
   Future<int> runIfDue({
     required ChurchApi api,
     required NativeBridge bridge,
+    Set<String> completedNames = const {},
     bool force = false,
   }) async {
     if (inFlutterTest && !force) return 0;
@@ -109,11 +185,18 @@ class AutoDownloadService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final tracked = (prefs.getStringList(trackedKey) ?? <String>[]).toList();
       final savedNames = <String>{};
+      final savedNameToUri = <String, String>{};
       try {
         final rows = await bridge.listRecordings() ?? const <Map<Object?, Object?>>[];
         for (final r in rows) {
           final name = r['name']?.toString().toLowerCase() ?? '';
-          if (name.isNotEmpty) savedNames.add(name);
+          final uri = r['uri']?.toString() ?? '';
+          final imported = r['origin']?.toString() == 'imported';
+          final legacy = r['legacy'] == true || (r['external'] == true && !imported);
+          if (name.isNotEmpty) {
+            savedNames.add(name);
+            if (uri.isNotEmpty && !legacy) savedNameToUri[name] = uri;
+          }
         }
       } catch (_) {}
       final queued = <String>{};
@@ -128,6 +211,39 @@ class AutoDownloadService extends ChangeNotifier {
       // Count tracked auto-downloads that still exist in 보관함.
       final stillThere = tracked.where((t) => savedNames.any((n) => n.contains(t))).toList();
       final latest = await api.fetchCategoryPage('B139', page: 1, size: 30);
+      if (_autoClean && stillThere.isNotEmpty) {
+        final potentialNew = pickCandidates(
+          latest: latest,
+          savedNames: savedNames,
+          queuedTitles: queued,
+          alreadyAutoDownloaded: 0,
+          maxKeep: _maxKeep,
+        );
+        if (potentialNew.isNotEmpty) {
+          final pruneUris = pickPruneTargets(
+            trackedOrder: stillThere,
+            savedNameToUri: savedNameToUri,
+            completedNames: completedNames,
+            maxKeep: _maxKeep,
+            incomingCount: potentialNew.length,
+          );
+          final deletedNames = <String>{};
+          for (final uri in pruneUris) {
+            final ok = await bridge.deleteRecording(uri);
+            if (ok) {
+              for (final entry in savedNameToUri.entries) {
+                if (entry.value == uri) {
+                  deletedNames.add(entry.key);
+                  savedNames.remove(entry.key);
+                }
+              }
+            }
+          }
+          if (deletedNames.isNotEmpty) {
+            stillThere.removeWhere((t) => deletedNames.any((n) => n.contains(t)));
+          }
+        }
+      }
       final picks = pickCandidates(
         latest: latest,
         savedNames: savedNames,
@@ -145,7 +261,7 @@ class AutoDownloadService extends ChangeNotifier {
             'seq': v.seq,
             'alternate': v.detailUrl,
             'thumbnail': v.thumbnail,
-            'audio': false,
+            'audio': _audioOnly,
           });
           stillThere.add(v.title.trim().toLowerCase());
           started++;

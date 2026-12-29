@@ -326,12 +326,16 @@ internal object MediaTools {
     }
 
     // 5.26.189: Prepare audio chunks for AI STT (extracts audio from video & splits large files).
+    // 5.26.215: Also supports remote HTTPS/HTTP sermon VOD URLs (temp file deleted right after split).
     fun prepareSttChunks(c: Context, address: String, maxChunkBytes: Long): Map<String, Any> {
         val row = SavedMedia.list(c).firstOrNull { it["uri"] == address }
-            ?: error("저장된 파일을 찾을 수 없습니다.")
-        val kind = row["kind"]?.toString() ?: "audio"
-        val name = row["name"]?.toString().orEmpty()
-        val declaredBytes = (row["bytes"] as? Number)?.toLong() ?: 0L
+        val isRemote = row == null && (address.startsWith("https://") || address.startsWith("http://"))
+        if (row == null && !isRemote) {
+            error("저장된 파일을 찾을 수 없습니다.")
+        }
+        val kind = row?.get("kind")?.toString() ?: "video"
+        val name = row?.get("name")?.toString().orEmpty()
+        val declaredBytes = (row?.get("bytes") as? Number)?.toLong() ?: 0L
         val safeMax = maxChunkBytes.coerceIn(512L * 1024L, 50L * 1024L * 1024L)
 
         val root = File(c.cacheDir, "stt_chunks")
@@ -340,6 +344,92 @@ internal object MediaTools {
         check(sessionDir.mkdirs())
 
         try {
+            val targetBytes = (safeMax * 9L / 10L).coerceAtLeast(256L * 1024L)
+            if (isRemote) {
+                var url = URL(address)
+                val downloaded = run {
+                    var resultFile: File? = null
+                    repeat(5) {
+                        require((url.protocol == "https" || url.protocol == "http") && url.userInfo == null)
+                        val conn = url.openConnection() as HttpURLConnection
+                        try {
+                            conn.instanceFollowRedirects = false
+                            conn.connectTimeout = 15000
+                            conn.readTimeout = 30000
+                            conn.setRequestProperty("Accept-Encoding", "identity")
+                            val code = conn.responseCode
+                            if (code in 300..399) {
+                                val loc = conn.getHeaderField("Location") ?: error("리다이렉트 주소가 없습니다.")
+                                url = URL(url, loc)
+                                return@repeat
+                            }
+                            check(code == 200) { "음성을 받지 못했습니다 (HTTP $code)." }
+                            val ctype = conn.contentType?.substringBefore(';')?.lowercase().orEmpty()
+                            val ext = when (ctype) {
+                                "audio/mpeg" -> "mp3"
+                                "audio/mp4", "audio/x-m4a" -> "m4a"
+                                "video/webm" -> "webm"
+                                else -> url.path.substringAfterLast('.', "mp4").lowercase().ifBlank { "mp4" }
+                            }
+                            val cap = 2L * 1024L * 1024L * 1024L
+                            val len = conn.contentLengthLong
+                            check(len <= cap) { "파일이 너무 큽니다." }
+                            val space = sessionDir.usableSpace - 100L * 1024L * 1024L
+                            check(space > 0L && (len < 0L || len <= space)) { "저장 공간이 부족합니다." }
+                            val outFile = File(sessionDir, "vod_source.$ext")
+                            conn.inputStream.use { input ->
+                                outFile.outputStream().use { out ->
+                                    val buf = ByteArray(65536)
+                                    var total = 0L
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        total += n
+                                        check(total <= cap && total <= space) { "저장 공간이 부족합니다." }
+                                        out.write(buf, 0, n)
+                                    }
+                                }
+                            }
+                            check(outFile.length() > 0L) { "받은 파일이 비어 있습니다." }
+                            resultFile = outFile
+                        } finally {
+                            conn.disconnect()
+                        }
+                        if (resultFile != null) return@run resultFile!!
+                    }
+                    resultFile ?: error("음성 주소를 확인하지 못했습니다.")
+                }
+                val ex = MediaExtractor()
+                try {
+                    ex.setDataSource(downloaded.path)
+                    val track = (0 until ex.trackCount).firstOrNull { idx ->
+                        ex.getTrackFormat(idx).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                    } ?: error("오디오 트랙을 찾을 수 없습니다.")
+                    ex.selectTrack(track)
+                    val fmt = ex.getTrackFormat(track)
+                    val trackMime = fmt.getString(MediaFormat.KEY_MIME) ?: error("오디오 형식을 확인할 수 없습니다.")
+                    val totalDurationMs = if (fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                        fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
+                    } else {
+                        0L
+                    }
+                    val chunks = if (trackMime == "audio/mpeg") {
+                        splitMp3ForStt(ex, sessionDir, targetBytes)
+                    } else {
+                        splitMp4AudioForStt(ex, fmt, sessionDir, targetBytes)
+                    }
+                    check(chunks.isNotEmpty()) { "음성 데이터를 추출하지 못했습니다." }
+                    return mapOf(
+                        "sessionDir" to sessionDir.absolutePath,
+                        "totalDurationMs" to totalDurationMs,
+                        "chunks" to chunks,
+                    )
+                } finally {
+                    ex.release()
+                    downloaded.delete()
+                }
+            }
+
             val uri = Uri.parse(address)
             val extLower = name.substringAfterLast('.', "").lowercase()
             val directMime = when (extLower) {
@@ -395,7 +485,6 @@ internal object MediaTools {
                 } else {
                     0L
                 }
-                val targetBytes = (safeMax * 9L / 10L).coerceAtLeast(256L * 1024L)
                 val chunks = if (trackMime == "audio/mpeg") {
                     splitMp3ForStt(ex, sessionDir, targetBytes)
                 } else {

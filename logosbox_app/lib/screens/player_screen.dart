@@ -994,6 +994,127 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return '${speed.toStringAsFixed(whole || oneDecimal ? 1 : 2)}x';
   }
 
+  /// 5.26.215: "지금 재생 대기열" sheet with drag reorder, jump, remove & shuffle.
+  Future<void> _showPlaybackQueueSheet(AppState state) async {
+    final playback = state.playback;
+    _controls?.cancel();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: AnimatedBuilder(
+          animation: playback,
+          builder: (ctx, _) {
+            final c = ctx.logos;
+            final queue = playback.activeQueue;
+            final activeIdx = playback.activeQueueIndex;
+            return ConstrainedBox(
+              key: const ValueKey('player-queue-sheet'),
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.72),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const LogosSheetDragHandle(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '지금 재생 대기열 (${queue.length}곡)',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                          ),
+                        ),
+                        if (queue.length > 1)
+                          SanctuaryFilterChip(
+                            key: const ValueKey('queue-shuffle-toggle'),
+                            label: '셔플',
+                            selected: playback.playlistShuffled,
+                            onTap: () => playback.setPlaylistShuffled(!playback.playlistShuffled),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (queue.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        '대기열이 비어 있어요.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: c.secondary),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ReorderableListView.builder(
+                        shrinkWrap: true,
+                        buildDefaultDragHandles: false,
+                        itemCount: queue.length,
+                        onReorderItem: (oldIndex, newIndex) =>
+                            playback.reorderQueue(oldIndex, newIndex),
+                        itemBuilder: (_, idx) {
+                          final item = queue[idx];
+                          final playing = idx == activeIdx;
+                          return Material(
+                            key: ValueKey('queue-row-${item.url}-$idx'),
+                            color: playing ? c.softRed.withValues(alpha: 0.45) : Colors.transparent,
+                            child: ListTile(
+                              minTileHeight: 52,
+                              contentPadding: const EdgeInsets.only(left: 8, right: 6),
+                              leading: ReorderableDragStartListener(
+                                index: idx,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                                  child: Icon(Icons.drag_handle_rounded, color: c.tertiary),
+                                ),
+                              ),
+                              title: Text(
+                                item.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: playing ? FontWeight.w800 : FontWeight.w600,
+                                  color: playing ? c.accent : c.ink,
+                                ),
+                              ),
+                              subtitle: playing
+                                  ? Text('재생 중', style: TextStyle(fontSize: 12, color: c.accent))
+                                  : (item.date.isNotEmpty
+                                      ? Text(item.date, style: TextStyle(fontSize: 12, color: c.secondary))
+                                      : null),
+                              trailing: playing
+                                  ? Icon(Icons.equalizer_rounded, color: c.accent, size: 20)
+                                  : IconButton(
+                                      key: ValueKey('queue-remove-$idx'),
+                                      tooltip: '대기열에서 빼기',
+                                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                      icon: Icon(Icons.close_rounded, size: 19, color: c.secondary),
+                                      onPressed: () => playback.removeFromQueue(idx),
+                                    ),
+                              onTap: playing
+                                  ? null
+                                  : () {
+                                      Navigator.pop(sheet);
+                                      unawaited(playback.jumpToQueueIndex(idx));
+                                    },
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    if (mounted) _resetTimer();
+  }
+
   /// 5.26.183: quick playback speed sheet (synced with 더보기 배속).
   Future<void> _showSpeedSheet() async {
     final playback = AppStateScope.of(context).playback;
@@ -1487,6 +1608,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               minTileHeight: 48,
               leading: const Icon(Icons.auto_awesome_rounded),
               title: const Text('AI 노트'),
+              subtitle: const Text('음성 받아쓰기 → 핵심 요약·성경 구절·나눔 질문'),
               onTap: () {
                 Navigator.pop(sheet);
                 final v = p.currentVideo!;
@@ -1561,6 +1683,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
             padding: const EdgeInsets.only(top: 4, bottom: 2),
             child: Text('재생 설정', key: const ValueKey('tools-group-playback'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.logos.secondary)),
           ),
+          if (!p.isLive && p.currentVideo != null)
+            ListTile(
+              key: const ValueKey('tools-playback-queue'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.queue_music_rounded),
+              title: const Text('지금 재생 대기열'),
+              subtitle: Text('${p.activeQueue.length}곡 · 순서 바꾸기·삭제'),
+              onTap: () {
+                Navigator.pop(sheet);
+                unawaited(_showPlaybackQueueSheet(state));
+              },
+            ),
           ListTile(
             key: const ValueKey('tools-audio-settings'),
             minTileHeight: 48,
@@ -2306,14 +2440,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 color: c.ink,
               ),
             ),
-            if (video.date.isNotEmpty) ...[
+            if (video.date.isNotEmpty || (!playback.isLive && playback.playlist.length > 1)) ...[
               const SizedBox(height: 6),
-              Text(
-                video.date,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: c.secondary,
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (video.date.isNotEmpty)
+                    Text(
+                      video.date,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: c.secondary,
+                      ),
+                    ),
+                  if (!playback.isLive && playback.playlist.length > 1)
+                    ActionChip(
+                      key: const ValueKey('player-open-queue-chip'),
+                      avatar: Icon(Icons.queue_music_rounded, size: 16, color: c.accent),
+                      label: Text('대기열 ${playback.activeQueueIndex + 1}/${playback.playlist.length}'),
+                      onPressed: () => unawaited(_showPlaybackQueueSheet(state)),
+                    ),
+                ],
               ),
             ],
             if (playback.videoSwitchFailed && playback.errorMessage == null)

@@ -54,7 +54,8 @@ public final class WearMainActivity extends Activity {
     private int playlistIndex = -1;
     private int rotarySelection = 0;
     private final java.util.ArrayList<Button> rotaryItems = new java.util.ArrayList<>();
-    private LinearLayout seek, recordings;
+    private LinearLayout seek, controlsRow, recordings;
+    private Button speedBtn;
     private String panel = PANEL_RECORDING;
     private String phone;
     private String nextAction = RecordingLink.STATUS;
@@ -109,6 +110,23 @@ public final class WearMainActivity extends Activity {
         seek.addView(back, backSize);
         seek.addView(forward, new LinearLayout.LayoutParams(0, -2, 1));
         add(column, seek, 6);
+
+        // 5.26.215: compact playback speed & volume controls on Wear OS.
+        controlsRow = new LinearLayout(this);
+        speedBtn = action("1.0x", false);
+        Button volDown = action("음량-", false);
+        Button volUp = action("음량+", false);
+        speedBtn.setOnClickListener(view -> exchange(RecordingLink.SPEED));
+        volDown.setOnClickListener(view -> exchange(RecordingLink.VOL_DOWN));
+        volUp.setOnClickListener(view -> exchange(RecordingLink.VOL_UP));
+        LinearLayout.LayoutParams speedSize = new LinearLayout.LayoutParams(0, -2, 1.15f);
+        speedSize.setMarginEnd(dp(3));
+        LinearLayout.LayoutParams volDownSize = new LinearLayout.LayoutParams(0, -2, 1f);
+        volDownSize.setMarginEnd(dp(3));
+        controlsRow.addView(speedBtn, speedSize);
+        controlsRow.addView(volDown, volDownSize);
+        controlsRow.addView(volUp, new LinearLayout.LayoutParams(0, -2, 1f));
+        add(column, controlsRow, 5);
 
         recordings = new LinearLayout(this);
         recordings.setOrientation(LinearLayout.VERTICAL);
@@ -187,6 +205,14 @@ public final class WearMainActivity extends Activity {
                 return true;
             }
         }
+        if (PANEL_PLAYBACK.equals(panel) && event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)
+            && event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+            float axis = event.getAxisValue(MotionEvent.AXIS_SCROLL);
+            if (axis != 0) {
+                exchange(axis > 0 ? RecordingLink.VOL_UP : RecordingLink.VOL_DOWN);
+                return true;
+            }
+        }
         if (PANEL_SAVED.equals(panel) && event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)
             && event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
             float scaled = event.getAxisValue(MotionEvent.AXIS_SCROLL)
@@ -230,6 +256,7 @@ public final class WearMainActivity extends Activity {
     private void clearOptions() {
         discard.setVisibility(View.GONE);
         seek.setVisibility(View.GONE);
+        if (controlsRow != null) controlsRow.setVisibility(View.GONE);
         saved.setVisibility(View.GONE);
         if (playlists != null) playlists.setVisibility(PANEL_RECORDING.equals(panel) ? View.VISIBLE : View.GONE);
     }
@@ -431,6 +458,13 @@ public final class WearMainActivity extends Activity {
         highlightRotary();
     }
 
+    private String formatSpeed(double speed) {
+        if (Math.abs(speed - Math.round(speed)) < 0.01) return Math.round(speed) + ".0x";
+        if (Math.abs(speed * 10 - Math.round(speed * 10)) < 0.01)
+            return String.format(java.util.Locale.US, "%.1fx", speed);
+        return String.format(java.util.Locale.US, "%.2fx", speed);
+    }
+
     private void renderPlayback(JSONObject state) {
         String mode = state.optString("player");
         String title = state.optString("title");
@@ -440,6 +474,11 @@ public final class WearMainActivity extends Activity {
         else if (mode.isEmpty()) show("휴대폰 로고스박스를 업데이트해 주세요.", "다시 확인", RecordingLink.STATUS);
         else show("휴대폰에서 영상이나 음성을 재생해 주세요.", "다시 확인", RecordingLink.STATUS);
         seek.setVisibility(state.optBoolean("seekable") ? View.VISIBLE : View.GONE);
+        boolean active = "playing".equals(mode) || "paused".equals(mode);
+        if (controlsRow != null) {
+            controlsRow.setVisibility(active ? View.VISIBLE : View.GONE);
+            if (speedBtn != null) speedBtn.setText(formatSpeed(state.optDouble("speed", 1.0)));
+        }
     }
 
     private void renderSaved(JSONObject state) {

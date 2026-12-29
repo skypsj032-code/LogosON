@@ -24,6 +24,7 @@ class SttTranscriptScreen extends StatefulWidget {
     required this.recordedAtSeconds,
     this.store,
     this.sttService,
+    this.autoStart = false,
   });
 
   final String recordingUri;
@@ -31,6 +32,7 @@ class SttTranscriptScreen extends StatefulWidget {
   final int recordedAtSeconds;
   final SttTranscriptStore? store;
   final SttService? sttService;
+  final bool autoStart;
 
   @override
   State<SttTranscriptScreen> createState() => _SttTranscriptScreenState();
@@ -122,17 +124,21 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
     final cached = store.getTranscript(widget.recordingUri);
     final statuses = await bridge.sttStatus([settings.providerId.wireId]);
     if (!mounted) return;
+    final hasKey = statuses[settings.providerId.wireId]?.hasKey ?? false;
     setState(() {
       _store = store;
       _settings = settings;
       _transcript = cached;
-      _hasApiKey = statuses[settings.providerId.wireId]?.hasKey ?? false;
+      _hasApiKey = hasKey;
       _loading = false;
       if (cached != null) {
         _textController.text = cached.text;
         _edited = false;
       }
     });
+    if (widget.autoStart && cached == null && hasKey) {
+      unawaited(_startTranscription());
+    }
   }
 
   Future<void> _openSettings() async {
@@ -160,11 +166,13 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
       _error = null;
       _cancelToken = token;
       _noticeStart();
-      _progress = const SttProgress(
+      _progress = SttProgress(
         stage: SttStage.preparing,
         currentChunk: 0,
         totalChunks: 1,
-        message: '오디오 파일을 준비하는 중…',
+        message: widget.recordingUri.startsWith('http')
+            ? '온라인 설교 음성을 받아 준비하는 중…'
+            : '오디오 파일을 준비하는 중…',
       );
     });
     try {

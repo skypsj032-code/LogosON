@@ -91,4 +91,17 @@ class SttTranscriptStore {
       await _prefs.setString(_kCache, SttTranscript.encodeMap(all));
     }
   }
+
+  /// Replaces all cached transcripts (used by backup restore), capped at [_maxCached].
+  Future<void> replaceAllTranscripts(Map<String, SttTranscript> items) async {
+    final next = Map<String, SttTranscript>.from(items);
+    if (next.length > _maxCached) {
+      final sorted = next.entries.toList()
+        ..sort((a, b) => b.value.createdAtMs.compareTo(a.value.createdAtMs));
+      next
+        ..clear()
+        ..addEntries(sorted.take(_maxCached));
+    }
+    await _prefs.setString(_kCache, SttTranscript.encodeMap(next));
+  }
 }
