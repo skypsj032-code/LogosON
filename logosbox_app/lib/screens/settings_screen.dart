@@ -207,6 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           compact: true,
                         ),
                         SanctuaryCard(
+                          tone: SanctuaryCardTone.tonal,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -345,8 +346,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         SanctuaryMenuGroup(
                           children: [
                             SanctuaryMenuRow(
+                              key: const ValueKey('settings-home-layout-row'),
                               icon: Icons.tune_rounded,
-                              title: '홈 화면 카드 구성 (드래그 정렬)',
+                              title: '홈 화면 카드 구성',
+                              subtitle: '카드 표시 여부와 순서를 위·아래 버튼이나 드래그로 바꿔요',
                               onTap: () => showHomeLayoutEditor(context),
                             ),
                           ],
@@ -354,6 +357,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: 10),
                         SanctuaryCard(
                           key: const ValueKey('settings-universal-guide-card'),
+                          tone: SanctuaryCardTone.tonal,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -375,6 +379,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (isAndroid) ...[
                           const SizedBox(height: 10),
                           SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -411,6 +416,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _NotificationSettingsCard(state: state),
                           const SizedBox(height: 10),
                           SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
                             child: WorshipReminderSettingsCard213(
                               requestPermission: state.nativeBridge.requestNotificationPermission,
                             ),
@@ -422,6 +428,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             compact: true,
                           ),
                           SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -466,9 +473,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onChanged: (v) => state.updatePlaybackSetting('live_wait', v),
                                 ),
                                 const SizedBox(height: 6),
-                                Row(
+                                OverflowBar(
+                                  alignment: MainAxisAlignment.spaceBetween,
+                                  overflowAlignment: OverflowBarAlignment.start,
+                                  spacing: 8,
                                   children: [
-                                    const Expanded(child: Text('확인 간격')),
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 12),
+                                      child: Text('확인 간격'),
+                                    ),
                                     DropdownButton<int>(
                                       value: s.liveIntervalSec,
                                       items: [
@@ -483,9 +496,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     ),
                                   ],
                                 ),
-                                Row(
+                                OverflowBar(
+                                  alignment: MainAxisAlignment.spaceBetween,
+                                  overflowAlignment: OverflowBarAlignment.start,
+                                  spacing: 8,
                                   children: [
-                                    const Expanded(child: Text('교회 라이브 입장 시 자동 저장')),
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 12),
+                                      child: Text('교회 라이브 입장 시 자동 저장'),
+                                    ),
                                     DropdownButton<String>(
                                       value: const {'off', 'audio', 'video'}.contains(s.liveAutoRecord)
                                           ? s.liveAutoRecord
@@ -513,6 +532,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             compact: true,
                           ),
                           SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -559,9 +579,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   value: s.notificationDetail,
                                   onChanged: (v) => state.updatePlaybackSetting('notification_detail', v),
                                 ),
-                                Row(
+                                OverflowBar(
+                                  alignment: MainAxisAlignment.spaceBetween,
+                                  overflowAlignment: OverflowBarAlignment.start,
+                                  spacing: 8,
                                   children: [
-                                    const Expanded(child: Text('기본 녹화 형식')),
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 12),
+                                      child: Text('기본 녹화 형식'),
+                                    ),
                                     DropdownButton<String>(
                                       value: s.videoFormat == 'ts' ? 'ts' : 'mp4',
                                       items: const [
@@ -604,11 +630,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          const SanctuaryCard(child: DriveSyncSettingsTile214()),
+                          const SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
+                            child: DriveSyncSettingsTile214(),
+                          ),
                         ],
                         // 고급 · 데이터 관리 (기본 접힘)
                         const SizedBox(height: 14),
                         SanctuaryCard(
+                          tone: SanctuaryCardTone.tonal,
                           padding: EdgeInsets.zero,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -880,6 +910,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
           ),
           TextButton(
             key: const ValueKey('settings-notify-allow'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: () => unawaited(_allow()),
             child: const Text('허용하기'),
           ),
@@ -911,6 +942,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
           ),
           TextButton(
             key: const ValueKey('settings-notify-check-now'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: _checkingNow ? null : () => unawaited(_checkNow()),
             child: _checkingNow
                 ? const SizedBox(
@@ -934,6 +966,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
       builder: (context, _) {
         final s = alerts.state;
         return SanctuaryCard(
+          tone: SanctuaryCardTone.tonal,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

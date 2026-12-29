@@ -660,6 +660,8 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                     case 'refresh':
                       _reload();
                       _refreshSaved();
+                    case 'importFolder':
+                      unawaited(_importSaved(folder: true));
                     case 'cleanCompleted':
                       unawaited(_cleanCompletedSaved(state));
                   }
@@ -685,6 +687,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                       title: Text('성경 66권 설교 찾기'),
                     ),
                   ),
+                  if (state.capabilities.sdkInt >= 29)
+                    const PopupMenuItem<String>(
+                      key: ValueKey('library-import-folder'),
+                      value: 'importFolder',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.create_new_folder_outlined, size: 20),
+                        title: Text('폴더 불러오기'),
+                      ),
+                    ),
                   const PopupMenuItem<String>(
                     key: ValueKey('library-clean-completed'),
                     value: 'cleanCompleted',
@@ -876,40 +889,53 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         const SizedBox(height: 12),
                       ],
                       // 5.26.201: YouTube-style split, 기록 and 재생목록 are separate entries.
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: _LibraryQuickCard(
-                                key: const ValueKey('library-quick-history'),
-                                icon: Icons.history_rounded,
-                                title: '기록',
-                                subtitle: '재생 기록 · ${resumeList.length}편',
-                                selected: _filter == _LibraryFilter.resume,
-                                onTap: () => setState(
-                                  () => _filter = _filter == _LibraryFilter.resume
-                                      ? _LibraryFilter.all
-                                      : _LibraryFilter.resume,
-                                ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                          final historyCard = _LibraryQuickCard(
+                            key: const ValueKey('library-quick-history'),
+                            icon: Icons.history_rounded,
+                            title: '기록',
+                            subtitle: '재생 기록 · ${resumeList.length}편',
+                            selected: _filter == _LibraryFilter.resume,
+                            onTap: () => setState(
+                              () => _filter = _filter == _LibraryFilter.resume
+                                  ? _LibraryFilter.all
+                                  : _LibraryFilter.resume,
+                            ),
+                          );
+                          final playlistsCard = _LibraryQuickCard(
+                            key: const ValueKey('library-quick-playlists'),
+                            icon: Icons.playlist_play_rounded,
+                            title: '재생목록',
+                            subtitle: '내가 만든 목록 · ${state.userPlaylists.length}개',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const PlaylistsScreen(),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _LibraryQuickCard(
-                                key: const ValueKey('library-quick-playlists'),
-                                icon: Icons.playlist_play_rounded,
-                                title: '재생목록',
-                                subtitle: '내가 만든 목록 · ${state.userPlaylists.length}개',
-                                onTap: () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => const PlaylistsScreen(),
-                                  ),
-                                ),
-                              ),
+                          );
+                          if (constraints.maxWidth < 360 && scale >= 1.5) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                historyCard,
+                                const SizedBox(height: 10),
+                                playlistsCard,
+                              ],
+                            );
+                          }
+                          return IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: historyCard),
+                                const SizedBox(width: 10),
+                                Expanded(child: playlistsCard),
+                              ],
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                       const SizedBox(height: 12),
                       // Single-row filter bar: 4 segments + compact origin menu (Wi-Fi toggle lives in Settings).
@@ -1042,58 +1068,81 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ],
                       ),
                       const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              label: '보관함 검색',
-                              textField: true,
-                              child: TextField(textInputAction: TextInputAction.done, 
-                                controller: _search,
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  hintText: '보관함 검색',
-                                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                                  suffixIcon: query.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: '검색어 지우기',
-                                          icon: const Icon(Icons.close_rounded, size: 18),
-                                          onPressed: () => setState(_search.clear),
-                                        ),
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final em = MediaQuery.textScalerOf(context).scale(15);
+                          final stack = showOffline && constraints.maxWidth < 160 + 10 * em;
+                          final searchField = Semantics(
+                            label: '보관함 검색',
+                            textField: true,
+                            child: TextField(
+                              textInputAction: TextInputAction.done,
+                              controller: _search,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: '보관함 검색',
+                                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                                suffixIcon: query.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: '검색어 지우기',
+                                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                        icon: const Icon(Icons.close_rounded, size: 18),
+                                        onPressed: () => setState(_search.clear),
+                                      ),
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                               ),
                             ),
-                          ),
-                          if (showOffline) ...[
-                            const SizedBox(width: 8),
-                            PopupMenuButton<_LibrarySort>(
-                              tooltip: '정렬',
-                              initialValue: _sort,
-                              onSelected: (next) => setState(() => _sort = next),
-                              itemBuilder: (_) => [
-                                for (final option in _LibrarySort.values)
-                                  PopupMenuItem(value: option, child: Text(option.label)),
+                          );
+                          final sortMenu = PopupMenuButton<_LibrarySort>(
+                            tooltip: '정렬 (${_sort.label})',
+                            initialValue: _sort,
+                            onSelected: (next) => setState(() => _sort = next),
+                            itemBuilder: (_) => [
+                              for (final option in _LibrarySort.values)
+                                PopupMenuItem(value: option, child: Text(option.label)),
+                            ],
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: c.surfaceMuted,
+                                borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.sort_rounded, size: 17, color: c.secondary),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    _sort.label,
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                          if (!showOffline) return searchField;
+                          if (stack) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                searchField,
+                                const SizedBox(height: 8),
+                                Align(alignment: Alignment.centerRight, child: sortMenu),
                               ],
-                              child: Container(
-                                constraints: const BoxConstraints(minHeight: 48),
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: c.surfaceMuted,
-                                  borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
-                                  
-                                ),
-                                child: Text(
-                                  _sort.label,
-                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.ink),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: searchField),
+                              const SizedBox(width: 8),
+                              sortMenu,
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 14),
                       if (showResume) ...[
@@ -1115,11 +1164,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ),
                         if (resumeList.isEmpty)
                           SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
                             child: Text(
                               query.isEmpty
                                   ? '시청하던 말씀을 잠시 멈추면 이곳에 기록이 저장돼요.'
                                   : '검색 조건에 맞는 기록이 없어요.',
-                              style: TextStyle(fontSize: 13.5, color: c.secondary),
+                              style: TextStyle(fontSize: 14, height: 1.45, color: c.secondary),
                             ),
                           )
                         else
@@ -1136,6 +1186,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         thumbnail: record.thumbnail,
                                       ),
                                 child: SanctuaryCard(
+                                tone: SanctuaryCardTone.tonal,
                                 onTap: () {
                                   void open() => openPlaybackScreen(
                                     context,
@@ -1235,6 +1286,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                     IconButton(
                                       onPressed: () => state.removeResume(record.key),
                                       tooltip: '삭제',
+                                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                       icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
                                     ),
                                   ],
@@ -1252,11 +1304,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                         ),
                         if (bookmarkList.isEmpty)
                           SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
                             child: Text(
                               query.isEmpty
                                   ? '듣다가 기억하고 싶은 시점을 눌러 남겨 보세요.'
                                   : '검색 조건에 맞는 북마크가 없어요.',
-                              style: TextStyle(fontSize: 13.5, color: c.secondary),
+                              style: TextStyle(fontSize: 14, height: 1.45, color: c.secondary),
                             ),
                           )
                         else
@@ -1274,6 +1327,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       ),
                                 child: SanctuaryCard(
                                 key: ValueKey('library-bookmark-${mark.id}'),
+                                tone: SanctuaryCardTone.tonal,
                                 onTap: () {
                                   if (_useTwoPane &&
                                       _selectForPane(
@@ -1370,6 +1424,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                     IconButton(
                                       key: ValueKey('library-bookmark-delete-${mark.id}'),
                                       tooltip: '삭제',
+                                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                       icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
                                       onPressed: () async {
                                         final ok = await confirmDelete(
@@ -1442,36 +1497,47 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Row(
+                                OverflowBar(
+                                  alignment: MainAxisAlignment.spaceBetween,
+                                  overflowAlignment: OverflowBarAlignment.start,
+                                  spacing: 8,
                                   children: [
-                                    Expanded(
-                                      child: SanctuarySectionHeader(
-                                        title: headerTitle,
-                                        compact: true,
-                                      ),
+                                    SanctuarySectionHeader(
+                                      title: headerTitle,
+                                      compact: true,
                                     ),
-                                    if (deletableRows.isNotEmpty)
-                                      TextButton(
-                                        key: const ValueKey('library-select-mode-toggle'),
-                                        onPressed: _batchDeleting ? null : _toggleSelectionMode,
-                                        style: TextButton.styleFrom(
-                                          minimumSize: const Size(48, 48),
-                                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                                        ),
-                                        child: Text(_selectionMode ? '완료' : '선택'),
-                                      ),
-                                    if (state.capabilities.sdkInt >= 29 && !_selectionMode)
-                                      TextButton.icon(
-                                        key: const ValueKey('library-saved-import'),
-                                        onPressed: () => _importSaved(),
-                                        onLongPress: () => _importSaved(folder: true),
-                                        style: TextButton.styleFrom(
-                                          minimumSize: const Size(48, 48),
-                                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                                        ),
-                                        icon: const Icon(Icons.add_rounded, size: 18),
-                                        label: const Text('불러오기'),
-                                      ),
+                                    Wrap(
+                                      spacing: 4,
+                                      runSpacing: 4,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      children: [
+                                        if (deletableRows.isNotEmpty)
+                                          TextButton(
+                                            key: const ValueKey('library-select-mode-toggle'),
+                                            onPressed: _batchDeleting ? null : _toggleSelectionMode,
+                                            style: TextButton.styleFrom(
+                                              minimumSize: const Size(48, 48),
+                                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                                            ),
+                                            child: Text(_selectionMode ? '완료' : '선택'),
+                                          ),
+                                        if (state.capabilities.sdkInt >= 29 && !_selectionMode)
+                                          Tooltip(
+                                            message: '파일 불러오기 (길게 누르면 폴더 불러오기)',
+                                            child: TextButton.icon(
+                                              key: const ValueKey('library-saved-import'),
+                                              onPressed: () => _importSaved(),
+                                              onLongPress: () => _importSaved(folder: true),
+                                              style: TextButton.styleFrom(
+                                                minimumSize: const Size(48, 48),
+                                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                              ),
+                                              icon: const Icon(Icons.add_rounded, size: 18),
+                                              label: const Text('불러오기'),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ],
                                 ),
                                 if (_selectionMode && deletableRows.isNotEmpty)
@@ -1881,43 +1947,46 @@ class _LibraryQuickCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
-    return Material(
-      color: c.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LogosGeometry.cardRadius),
-        side: BorderSide(color: selected ? c.accent : c.cardBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: SanctuaryCard(
+        tone: selected ? SanctuaryCardTone.featured : SanctuaryCardTone.tonal,
+        borderColor: selected ? c.accent : null,
+        padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-          child: Row(
-            children: [
-              Icon(icon, size: 24, color: selected ? c.accent : c.ink),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: c.ink),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.secondary),
-                    ),
-                  ],
-                ),
+        child: Row(
+          children: [
+            SanctuaryIconTile(
+              icon: icon,
+              size: 36,
+              backgroundColor: selected ? c.softRed : c.iconTileBg,
+              iconColor: selected ? c.accent : c.iconTileInk,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: c.ink),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, height: 1.35, color: c.secondary),
+                  ),
+                ],
               ),
-              Icon(Icons.chevron_right_rounded, size: 20, color: c.tertiary),
-            ],
-          ),
+            ),
+            Icon(Icons.chevron_right_rounded, size: 20, color: c.tertiary),
+          ],
         ),
       ),
     );

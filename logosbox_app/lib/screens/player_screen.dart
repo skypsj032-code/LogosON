@@ -1005,11 +1005,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+                    ),
                   ),
                 ],
               ),
@@ -2294,9 +2297,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         children: [
                           Icon(Icons.fast_forward_rounded, color: Colors.white, size: 18),
                           SizedBox(width: 6),
-                          Text(
-                            '2.0x 빠르게 재생 중',
-                            style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '2.0x 빠르게 재생 중',
+                                style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                '손을 떼면 원래 속도로',
+                                style: TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w500),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -2376,8 +2389,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52),
       child: Row(children: [
-        // 5.26.202: the ⌄ close button is removed; swipe down to close.
-        const SizedBox(width: 16),
+        // Visible back button so every user can return without guessing swipe-down.
+        IconButton(
+          key: const ValueKey('player-back-button'),
+          tooltip: '뒤로',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          onPressed: _closePlayer,
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+        ),
         Expanded(child: Text(
           playback.isLive ? '라이브' : playback.audioOnly ? '듣기 모드' : '다시보기',
           maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -2456,6 +2475,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 820),
         child: SanctuaryCard(
+          tone: SanctuaryCardTone.tonal,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(
               video.title,
@@ -2526,7 +2546,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       style: TextButton.styleFrom(
                         foregroundColor: c.accent,
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        minimumSize: const Size(0, 36),
+                        minimumSize: const Size(48, 48),
                       ),
                     ),
                   ],
@@ -2610,11 +2630,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
               offset: Offset(0, _fullscreen ? 0 : _dismissDy),
               child: _fullscreen
               ? Stack(fit: StackFit.expand, children: [
-                  AbsorbPointer(absorbing: _locked, child: stage),
+                  GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: _locked
+                        ? () => _notice('화면이 잠겨 있어요. 오른쪽 위 잠금 해제를 눌러 주세요.')
+                        : null,
+                    child: AbsorbPointer(absorbing: _locked, child: stage),
+                  ),
                   if (_showOverlay && !_locked && !playback.audioOnly)
                     Positioned(right: 64, top: 6, child: Material(
                       color: Colors.black54, shape: const CircleBorder(),
                       child: IconButton(
+                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                         tooltip: _gestures ? '제스처 끄기' : '제스처 켜기',
                         icon: Icon(Icons.touch_app, color: _gestures ? Colors.white : Colors.white38),
                         onPressed: () async {
@@ -2627,15 +2654,59 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         },
                       ),
                     )),
-                  if (_locked || _showOverlay)
+                  if (_locked)
+                    Positioned(
+                      right: 8,
+                      top: 6,
+                      child: Tooltip(
+                        message: '화면 잠금 해제',
+                        child: Material(
+                          key: const ValueKey('player-unlock-button'),
+                          color: Colors.black.withValues(alpha: 0.78),
+                          shape: StadiumBorder(
+                            side: BorderSide(color: Colors.white.withValues(alpha: 0.7), width: 1.2),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () {
+                              setState(() { _locked = false; _showOverlay = true; });
+                              _resetTimer();
+                            },
+                            child: const ConstrainedBox(
+                              constraints: BoxConstraints(minWidth: 48, minHeight: 48),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.lock_open_rounded, color: Colors.white, size: 20),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      '잠금 해제',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (_showOverlay)
                     Positioned(right: 8, top: 6, child: Material(
                       color: Colors.black54, shape: const CircleBorder(),
                       child: IconButton(
-                        tooltip: _locked ? '화면 잠금 해제' : '화면 잠금',
-                        icon: Icon(_locked ? Icons.lock : Icons.lock_open, color: Colors.white),
+                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                        tooltip: '화면 잠금',
+                        icon: const Icon(Icons.lock_open, color: Colors.white),
                         onPressed: () {
-                          setState(() { _locked = !_locked; _showOverlay = !_locked; });
-                          _resetTimer();
+                          setState(() { _locked = true; _showOverlay = false; });
+                          _notice('화면이 잠겼어요. 오른쪽 위 잠금 해제를 누르면 풀려요.');
                         },
                       ),
                     )),

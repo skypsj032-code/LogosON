@@ -182,6 +182,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                       children: [
                         SanctuaryCard(
                           key: const ValueKey('live-status-card'),
+                          tone: SanctuaryCardTone.featured,
+                          borderColor: (open || hasError) ? c.softAccentBorder : null,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -197,8 +199,15 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                         : (open
                                             ? '방송 중'
                                             : (_error != null ? '확인 실패' : '방송 대기')),
-                                    highlighted: open,
+                                    highlighted: open || hasError,
                                     showDot: true,
+                                    icon: _loading
+                                        ? Icons.sync_rounded
+                                        : (open
+                                            ? Icons.sensors_rounded
+                                            : (_error != null
+                                                ? Icons.error_outline_rounded
+                                                : Icons.schedule_rounded)),
                                     dotColor: open
                                         ? c.liveDot
                                         : (_error != null ? c.accent : c.tertiary),
@@ -351,6 +360,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                   alignment: Alignment.centerRight,
                                   child: TextButton.icon(
                                     key: const ValueKey('live-schedule-link'),
+                                    style: TextButton.styleFrom(
+                                      minimumSize: const Size(48, 48),
+                                    ),
                                     onPressed: () => Navigator.of(context).push<void>(
                                       MaterialPageRoute(
                                         builder: (_) => const ScheduleList(live: true),
@@ -401,6 +413,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                         if (canCapture && _showCtsCapture) ...[
                           const SizedBox(height: 10),
                           const SanctuaryCard(
+                            tone: SanctuaryCardTone.tonal,
                             child: LiveCaptureControl(
                               key: ValueKey('live-tab-cts'),
                               source: LiveAudioSource.cts,
@@ -411,6 +424,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                         if (_watchStatus != null && _watchStatus!.connected) ...[
                           SanctuaryCard(
                             key: const ValueKey('live-watch-connected-banner'),
+                            tone: SanctuaryCardTone.tonal,
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                             child: Row(
                               children: [
@@ -434,6 +448,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                           const SizedBox(height: 10),
                         ],
                         SanctuaryCard(
+                          tone: SanctuaryCardTone.tonal,
                           padding: EdgeInsets.zero,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -98,6 +98,7 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                         ),
                       ),
                       TextButton(
+                        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                         onPressed: () {
                           setSheetState(() {
                             draft = HomeCardId.values
@@ -110,6 +111,15 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                         child: const Text('초기화'),
                       ),
                     ],
+                  ),
+                  Text(
+                    '위·아래 버튼이나 손잡이를 끌어 카드 순서를 바꿀 수 있어요.',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      letterSpacing: 0,
+                      color: c.secondary,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Flexible(
@@ -159,17 +169,21 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                                 ),
                               ),
                               IconButton(
-                                tooltip: '위로 이동',
+                                key: ValueKey('home-layout-up-${item.id.id}'),
+                                tooltip: '${item.id.label} 위로 이동',
+                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                 onPressed: idx > 0
                                     ? () => setSheetState(() {
                                           final moved = draft.removeAt(idx);
                                           draft.insert(idx - 1, moved);
                                         })
                                     : null,
-                                icon: const Icon(Icons.arrow_upward_rounded, size: 19),
+                                icon: const Icon(Icons.arrow_upward_rounded, size: 20),
                               ),
                               IconButton(
-                                tooltip: '아래로 이동',
+                                key: ValueKey('home-layout-down-${item.id.id}'),
+                                tooltip: '${item.id.label} 아래로 이동',
+                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                 onPressed: idx < draft.length - 1
                                     ? () => setSheetState(() {
                                           final moved = draft.removeAt(idx);
@@ -178,7 +192,7 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                                     : null,
                                 icon: const Icon(
                                   Icons.arrow_downward_rounded,
-                                  size: 19,
+                                  size: 20,
                                 ),
                               ),
                             ],
@@ -526,6 +540,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _tabVisible = Visibility.of(context);
     _scheduleAutoPreview();
     final visibleCards = state.homeLayout.where((e) => e.visible).toList();
+    final liveOpen = !_liveError && (_liveStatus?.open ?? false);
+    final promoteLiveTop = liveOpen && visibleCards.any((e) => e.id == HomeCardId.live);
 
     return Column(
       children: [
@@ -539,7 +555,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               color: c.accent,
               child: ListView(
                 controller: _tabScrollController,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                 children: [
                   Center(
                     child: ConstrainedBox(
@@ -549,7 +565,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         children: [
                           if (_notice.visibleWith(_noticeDismissedId)) ...[
                             _buildNoticeBanner(c),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 14),
                           ],
                           ValueListenableBuilder<bool>(
                             valueListenable: EasyModeSettings.enabled,
@@ -558,17 +574,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 : Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      // 5.26.201: prominent 1-tap entry cards for 설교 다시보기 and 성경대학.
+                                      if (promoteLiveTop) ...[
+                                        _buildLiveCard(context, state, c),
+                                        const SizedBox(height: 14),
+                                      ],
+                                      // 5.26.201: prominent 1-tap entry cards for 설교 다시보기, 성경대학, 찬양.
                                       _buildFeaturedEntries(c),
-                                      const SizedBox(height: 12),
+                                      const SizedBox(height: 14),
                                       if (state.sortedResumeList.isNotEmpty) ...[
                                         _buildResumeShortcutCard(context, state.sortedResumeList.first, c),
-                                        const SizedBox(height: 12),
+                                        const SizedBox(height: 14),
                                       ],
-                                      for (final setting in visibleCards) ...[
-                                        _buildCardModule(context, state, c, setting.id),
-                                        const SizedBox(height: 12),
-                                      ],
+                                      for (final setting in visibleCards)
+                                        if (!(promoteLiveTop && setting.id == HomeCardId.live)) ...[
+                                          _buildCardModule(context, state, c, setting.id),
+                                          const SizedBox(height: 14),
+                                        ],
                                     ],
                                   ),
                           ),
@@ -603,6 +624,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 IconButton(
                   onPressed: state.cycleThemeMode,
                   tooltip: '테마 전환 (${state.themeMode.label})',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   icon: Icon(
                     switch (state.themeMode) {
                       AppThemePreference.system => Icons.contrast_rounded,
@@ -616,6 +638,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   key: const ValueKey('home-topbar-search'),
                   onPressed: () => _push(const VideoSearchScreen()),
                   tooltip: '영상 검색',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   icon: Icon(Icons.search_rounded, color: c.ink),
                 ),
               ],
@@ -654,7 +677,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         : _formatResumeMs(record.positionMs);
     return SanctuaryCard(
       key: const ValueKey('home-resume-shortcut-card'),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      tone: SanctuaryCardTone.featured,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -662,65 +686,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 6,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    completed ? Icons.check_circle_rounded : Icons.history_rounded,
-                    size: 16,
-                    color: completed ? c.accent : c.secondary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    headerLabel,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: completed ? c.accent : c.secondary,
-                    ),
-                  ),
-                ],
+              SanctuaryStatusBadge(
+                label: headerLabel,
+                highlighted: completed,
+                icon: completed ? Icons.check_circle_rounded : Icons.history_rounded,
               ),
               Text(
                 timeLabel,
                 style: TextStyle(
-                  fontSize: 12,
-                  color: c.tertiary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: c.secondary,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             record.title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
               color: c.ink,
-              height: 1.3,
+              height: 1.4,
+              letterSpacing: 0,
             ),
           ),
           if (record.durationMs > 0) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: record.progress,
-                minHeight: 4,
+                minHeight: 5,
                 backgroundColor: c.separator,
                 valueColor: AlwaysStoppedAnimation<Color>(c.accent),
               ),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 12,
+            runSpacing: 10,
             children: [
               FilledButton.icon(
                 key: const ValueKey('home-resume-continue'),
@@ -730,15 +742,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   audioOnly: record.audioOnly,
                   startAtMs: completed ? null : (record.positionMs > 0 ? record.positionMs : null),
                 ),
-                icon: Icon(completed ? Icons.replay_rounded : Icons.play_arrow_rounded, size: 18),
+                icon: Icon(completed ? Icons.replay_rounded : Icons.play_arrow_rounded, size: 19),
                 label: Text(actionLabel),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
               ),
               if (!completed)
-                OutlinedButton(
+                OutlinedButton.icon(
                   key: const ValueKey('home-resume-restart'),
                   onPressed: () => openPlaybackScreen(
                     context,
@@ -746,11 +758,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     audioOnly: record.audioOnly,
                     startAtMs: 0,
                   ),
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  label: const Text('처음부터'),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    backgroundColor: Colors.transparent,
+                    foregroundColor: c.ink,
+                    side: BorderSide(color: c.controlBorder, width: 1.25),
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
-                  child: const Text('처음부터'),
                 ),
             ],
           ),
@@ -804,58 +820,50 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           SanctuaryCard(
             key: const ValueKey('home-live-waiting-bar'),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            tone: SanctuaryCardTone.featured,
+            borderColor: _liveError ? c.softAccentBorder : null,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: _liveError ? c.accent : c.tertiary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        primaryText,
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.5,
-                          letterSpacing: 0,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
-                        ),
-                      ),
-                    ),
-                  ],
+                SanctuaryStatusBadge(
+                  label: isChecking
+                      ? '확인 중'
+                      : (_liveError ? '확인 실패' : '다음 방송 안내'),
+                  highlighted: _liveError,
+                  icon: isChecking
+                      ? Icons.sync_rounded
+                      : (_liveError
+                          ? Icons.error_outline_rounded
+                          : Icons.schedule_rounded),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  primaryText,
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.5,
+                    letterSpacing: 0,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
                 ),
                 if (staleHint != null) ...[
                   const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 16),
-                    child: Text(
-                      staleHint,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.45,
-                        letterSpacing: 0,
-                        fontWeight: FontWeight.w600,
-                        color: c.accent,
-                      ),
+                  Text(
+                    staleHint,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.45,
+                      letterSpacing: 0,
+                      fontWeight: FontWeight.w600,
+                      color: c.accent,
                     ),
                   ),
                 ],
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Wrap(
-                  spacing: 8,
+                  spacing: 10,
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
@@ -867,37 +875,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: const Text('새로고침'),
                         style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          foregroundColor: c.ink,
+                          side: BorderSide(color: c.controlBorder, width: 1.15),
                           minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(LogosButton.radius),
                           ),
                           textStyle: const TextStyle(
                             fontFamily: 'Pretendard',
-                            fontSize: 13,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                     ),
-                    FilledButton.tonal(
-                      key: const ValueKey('home-live-tab-button'),
-                      onPressed: () => _push(const LiveScreen()),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: c.surfaceMuted,
-                        foregroundColor: c.ink,
-                        minimumSize: const Size(48, 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(LogosButton.radius),
-                        ),
-                        textStyle: const TextStyle(
-                          fontFamily: 'Pretendard',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
+                    Tooltip(
+                      message: '라이브 화면으로 이동',
+                      child: FilledButton.tonalIcon(
+                        key: const ValueKey('home-live-tab-button'),
+                        onPressed: () => _push(const LiveScreen()),
+                        icon: const Icon(Icons.sensors_rounded, size: 18),
+                        label: const Text('방송 확인'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: c.surfaceMuted,
+                          foregroundColor: c.ink,
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(LogosButton.radius),
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Pretendard',
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      child: const Text('방송 확인'),
                     ),
                   ],
                 ),
@@ -909,6 +924,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     return SanctuaryCard(
+      tone: SanctuaryCardTone.featured,
+      borderColor: open ? c.softAccentBorder : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -918,6 +935,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 label: open ? '방송 중' : '방송 대기',
                 highlighted: open,
                 showDot: true,
+                icon: open ? Icons.sensors_rounded : Icons.schedule_rounded,
                 dotColor: open ? c.liveDot : c.tertiary,
               ),
               const Spacer(),
@@ -1436,42 +1454,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required String title,
     required VoidCallback onTap,
   }) {
-    return Material(
-      key: key,
-      color: c.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LogosButton.radius),
-        side: BorderSide(color: c.cardBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    return Semantics(
+      button: true,
+      label: title,
+      child: SanctuaryCard(
+        key: key,
+        tone: SanctuaryCardTone.tonal,
+        radius: 18,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 72),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 24, color: c.ink),
-                const SizedBox(height: 6),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    height: 1.35,
-                    letterSpacing: 0,
-                    fontWeight: FontWeight.w700,
-                    color: c.ink,
-                  ),
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SanctuaryIconTile(icon: icon, size: 40),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.35,
+                  letterSpacing: 0,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1479,31 +1493,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildSearchCard(LogosColors c) {
-    // 5.26.195: pill-shaped search entry matching the redesigned search bar.
-    return SanctuaryCard(
-      radius: 24,
-      backgroundColor: c.surfaceMuted,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      onTap: () => _push(const VideoSearchScreen()),
-      child: Row(
-        children: [
-          Icon(Icons.search_rounded, color: c.secondary, size: 21),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              '설교나 찬양, 키워드로 영상 찾기',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                height: 1.4,
-                letterSpacing: 0,
-                color: c.secondary,
+    // Pill-shaped search entry with clear search icon, prompt, and visible label.
+    return Semantics(
+      button: true,
+      label: '영상 검색, 설교나 찬양, 키워드로 영상 찾기',
+      child: SanctuaryCard(
+        key: const ValueKey('home-search-entry'),
+        tone: SanctuaryCardTone.tonal,
+        radius: 26,
+        backgroundColor: c.surfaceMuted,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        onTap: () => _push(const VideoSearchScreen()),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Row(
+            children: [
+              Icon(Icons.search_rounded, color: c.accent, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '설교나 찬양, 키워드로 영상 찾기',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.4,
+                    letterSpacing: 0,
+                    color: c.secondary,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                ),
+                child: Text(
+                  '검색',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.accent,
+                  ),
+                ),
+              ),
+            ],
           ),
-          Icon(Icons.chevron_right_rounded, color: c.tertiary, size: 20),
-        ],
+        ),
       ),
     );
   }
@@ -1515,6 +1553,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ? '최근 주보 보기'
             : ChurchGuideApi.bulletinHeading(_latestBulletin!.title));
     final bulletinCard = SanctuaryCard(
+      tone: SanctuaryCardTone.tonal,
       onTap: () => _push(
         const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
       ),
@@ -1573,6 +1612,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     final worshipCard = SanctuaryCard(
+      tone: SanctuaryCardTone.tonal,
       onTap: () => _push(
         const ChurchGuideScreen(section: ChurchGuideSection.worship),
       ),
@@ -1636,6 +1676,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildNewsCard(AppState state, LogosColors c) {
     final first = _recentNews.isEmpty ? null : _recentNews.first;
     return SanctuaryCard(
+      tone: SanctuaryCardTone.tonal,
       onTap: () => _push(
         ChurchGuideScreen(
           section: ChurchGuideSection.news,
@@ -1645,30 +1686,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.start,
+            spacing: 8,
             children: [
-              const SanctuaryIconTile(icon: Icons.campaign_rounded, size: 30),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        '교우소식',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: c.ink,
-                        ),
-                      ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SanctuaryIconTile(icon: Icons.campaign_rounded, size: 32),
+                  const SizedBox(width: 10),
+                  Text(
+                    '교우소식',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
                     ),
-                    const ChurchUpdateBadge(kind: ChurchUpdateKind.news),
-                  ],
-                ),
+                  ),
+                  const ChurchUpdateBadge(kind: ChurchUpdateKind.news),
+                ],
               ),
               TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: () => _push(
                   const ChurchGuideScreen(section: ChurchGuideSection.news),
                 ),
@@ -1794,6 +1836,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final first = _recentNewspaper.isEmpty ? null : _recentNewspaper.first;
     final second = _recentNewspaper.length > 1 ? _recentNewspaper[1] : null;
     return SanctuaryCard(
+      tone: SanctuaryCardTone.tonal,
       onTap: () => _push(
         ChurchGuideScreen(
           section: ChurchGuideSection.newspaper,
@@ -1803,21 +1846,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.start,
+            spacing: 8,
             children: [
-              const SanctuaryIconTile(icon: Icons.newspaper_rounded, size: 30),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '연세뉴스',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: c.ink,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SanctuaryIconTile(icon: Icons.newspaper_rounded, size: 32),
+                  const SizedBox(width: 10),
+                  Text(
+                    '연세뉴스',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.ink,
+                    ),
                   ),
-                ),
+                ],
               ),
               TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: () => _push(
                   const ChurchGuideScreen(
                     section: ChurchGuideSection.newspaper,

@@ -9,6 +9,8 @@ import '../services/bug_report_service.dart';
 import '../screens/phone_features.dart';
 import 'video_preview_overlay.dart';
 
+enum SanctuaryCardTone { standard, featured, tonal }
+
 class SanctuaryCard extends StatelessWidget {
   const SanctuaryCard({
     super.key,
@@ -18,6 +20,7 @@ class SanctuaryCard extends StatelessWidget {
     this.borderColor,
     this.radius = LogosGeometry.cardRadius,
     this.onTap,
+    this.tone = SanctuaryCardTone.standard,
   });
 
   final Widget child;
@@ -26,32 +29,81 @@ class SanctuaryCard extends StatelessWidget {
   final Color? borderColor;
   final double radius;
   final VoidCallback? onTap;
+  final SanctuaryCardTone tone;
 
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final bg = backgroundColor ?? c.surface;
+    final sameAsCanvas = bg == c.canvas;
+
+    final BorderSide side;
+    if (borderColor != null) {
+      side = BorderSide(
+        color: borderColor!,
+        width: tone == SanctuaryCardTone.featured ? 1.25 : LogosGeometry.cardStroke,
+      );
+    } else if (highContrast || sameAsCanvas) {
+      side = BorderSide(
+        color: c.cardBorder,
+        width: highContrast ? 1.25 : LogosGeometry.cardStroke,
+      );
+    } else {
+      side = switch (tone) {
+        SanctuaryCardTone.featured => BorderSide(
+            color: c.cardBorder,
+            width: LogosGeometry.cardStroke,
+          ),
+        SanctuaryCardTone.tonal => isDark
+            ? BorderSide(color: c.separator.withValues(alpha: 0.55), width: 1)
+            : BorderSide.none,
+        SanctuaryCardTone.standard => isDark
+            ? BorderSide(color: c.cardBorder, width: LogosGeometry.cardStroke)
+            : BorderSide(color: c.separator.withValues(alpha: 0.7), width: 1),
+      };
+    }
+
+    final List<BoxShadow> shadow;
+    if (isDark || highContrast) {
+      shadow = const [];
+    } else {
+      shadow = switch (tone) {
+        SanctuaryCardTone.featured => [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.065),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        SanctuaryCardTone.tonal => [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.025),
+              blurRadius: 6,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        SanctuaryCardTone.standard => [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+      };
+    }
+
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(
-        color: borderColor ?? c.cardBorder,
-        width: LogosGeometry.cardStroke,
-      ),
+      side: side,
     );
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: backgroundColor ?? c.surface,
+        color: bg,
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: isDark
-            ? const []
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        boxShadow: shadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -106,20 +158,24 @@ class SanctuaryHeader extends StatelessWidget {
                 IconButton(
                   onPressed: onBack,
                   tooltip: '뒤로',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   icon: Icon(Icons.arrow_back_ios_new_rounded, size: 19, color: c.ink),
                 )
               else
                 const SizedBox(width: 16),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: c.ink,
-                    letterSpacing: -0.25,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: c.ink,
+                      letterSpacing: -0.25,
+                    ),
                   ),
                 ),
               ),
@@ -161,16 +217,19 @@ class SanctuarySectionHeader extends StatelessWidget {
         overflowAlignment: OverflowBarAlignment.start,
         spacing: 8,
         children: [
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: compact ? 14 : 16,
-              height: 1.35,
-              letterSpacing: 0,
-              fontWeight: FontWeight.w700,
-              color: compact ? c.guideOnCanvas : c.ink,
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 14 : 16,
+                height: 1.35,
+                letterSpacing: 0,
+                fontWeight: FontWeight.w700,
+                color: compact ? c.guideOnCanvas : c.ink,
+              ),
             ),
           ),
           if (actionLabel != null && onAction != null)
@@ -239,36 +298,61 @@ class SanctuarySegmentBar<T> extends StatelessWidget {
         color: c.surfaceMuted,
         borderRadius: BorderRadius.circular(LogosButton.radius),
       ),
-      child: Row(
-        children: options.map((opt) {
-          final isSelected = opt.value == selected;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(opt.value),
-              behavior: HitTestBehavior.opaque,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(
-                  color: isSelected ? c.surface : Colors.transparent,
-                  borderRadius: BorderRadius.circular(LogosButton.radius - 3),
-                ),
-                child: Text(
-                  opt.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? c.ink : c.secondary,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+          final scroll = scale >= 1.4 || constraints.maxWidth < options.length * 76 * scale;
+          Widget buildOption(SanctuarySegmentOption<T> opt) {
+            final isSelected = opt.value == selected;
+            final child = Semantics(
+              button: true,
+              selected: isSelected,
+              child: GestureDetector(
+                onTap: () => onChanged(opt.value),
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutCubic,
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 42),
+                  alignment: Alignment.center,
+                  padding: EdgeInsets.symmetric(horizontal: scroll ? 14 : 6, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isSelected ? c.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(LogosButton.radius - 3),
+                  ),
+                  child: Text(
+                    opt.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.3,
+                      letterSpacing: 0,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected ? c.ink : c.secondary,
+                    ),
                   ),
                 ),
               ),
-            ),
+            );
+            return scroll ? child : Expanded(child: child);
+          }
+
+          if (scroll) {
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final opt in options) buildOption(opt),
+                ],
+              ),
+            );
+          }
+          return Row(
+            children: options.map(buildOption).toList(growable: false),
           );
-        }).toList(),
+        },
       ),
     );
   }
@@ -409,6 +493,7 @@ class SanctuaryMenuGroup extends StatelessWidget {
       }
     }
     return SanctuaryCard(
+      tone: SanctuaryCardTone.tonal,
       padding: EdgeInsets.zero,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -425,16 +510,19 @@ class SanctuaryStatusBadge extends StatelessWidget {
     this.highlighted = false,
     this.showDot = false,
     this.dotColor,
+    this.icon,
   });
 
   final String label;
   final bool highlighted;
   final bool showDot;
   final Color? dotColor;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
+    final fg = highlighted ? c.accent : c.secondary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -455,14 +543,20 @@ class SanctuaryStatusBadge extends StatelessWidget {
             ),
             const SizedBox(width: 6),
           ],
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: fg),
+            const SizedBox(width: 4),
+          ],
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 12.5,
+              height: 1.25,
+              letterSpacing: 0,
               fontWeight: FontWeight.w700,
-              color: highlighted ? c.accent : c.secondary,
+              color: fg,
             ),
           ),
         ],
@@ -486,31 +580,37 @@ class SanctuaryFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
-    return Material(
-      color: selected ? c.softRed : c.surfaceMuted,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Center(
-              widthFactor: 1,
-              child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? c.accent : c.ink,
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? c.softRed : c.surfaceMuted,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.3,
+                    letterSpacing: 0,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? c.accent : c.ink,
+                  ),
+                ),
+              ),
             ),
-          ),
-          ),
           ),
         ),
       ),

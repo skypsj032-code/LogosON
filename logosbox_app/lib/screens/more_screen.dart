@@ -365,42 +365,36 @@ class _MoreScreenState extends State<MoreScreen> {
     required ChurchGuideSection section,
     ChurchUpdateKind? badgeKind,
   }) {
-    return Material(
-      color: c.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LogosButton.radius),
-        side: BorderSide(color: c.cardBorder),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _push(context, ChurchGuideScreen(section: section)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                SanctuaryIconTile(icon: icon, size: 32),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: c.ink,
-                    ),
-                  ),
+    return SanctuaryCard(
+      tone: SanctuaryCardTone.tonal,
+      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      onTap: () => _push(context, ChurchGuideScreen(section: section)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(
+          children: [
+            SanctuaryIconTile(icon: icon, size: 34),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  height: 1.35,
+                  letterSpacing: 0,
+                  fontWeight: FontWeight.w700,
+                  color: c.ink,
                 ),
-                if (badgeKind != null)
-                  ChurchUpdateMenuTrailing(kind: badgeKind)
-                else
-                  Icon(Icons.chevron_right_rounded, size: 18, color: c.tertiary),
-              ],
+              ),
             ),
-          ),
+            if (badgeKind != null)
+              ChurchUpdateMenuTrailing(kind: badgeKind)
+            else
+              Icon(Icons.chevron_right_rounded, size: 18, color: c.tertiary),
+          ],
         ),
       ),
     );
@@ -425,60 +419,80 @@ class _MoreScreenState extends State<MoreScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Block 1: 교회 안내 (2x2 tiles)
+                      // Block 1: 교회 안내 (2x2 tiles, stacks cleanly on narrow large-text screens)
                       const SanctuarySectionHeader(
                         key: ValueKey('more-block-church'),
                         title: '교회 안내',
                         compact: true,
                       ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _churchTile(
-                              context,
-                              c,
-                              icon: Icons.menu_book_rounded,
-                              title: '교회 주보',
-                              section: ChurchGuideSection.bulletins,
-                              badgeKind: ChurchUpdateKind.bulletin,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _churchTile(
-                              context,
-                              c,
-                              icon: Icons.campaign_rounded,
-                              title: '교우소식',
-                              section: ChurchGuideSection.news,
-                              badgeKind: ChurchUpdateKind.news,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _churchTile(
-                              context,
-                              c,
-                              icon: Icons.schedule_rounded,
-                              title: '예배안내',
-                              section: ChurchGuideSection.worship,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _churchTile(
-                              context,
-                              c,
-                              icon: Icons.article_rounded,
-                              title: '연세뉴스',
-                              section: ChurchGuideSection.newspaper,
-                            ),
-                          ),
-                        ],
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                          final bulletins = _churchTile(
+                            context,
+                            c,
+                            icon: Icons.menu_book_rounded,
+                            title: '교회 주보',
+                            section: ChurchGuideSection.bulletins,
+                            badgeKind: ChurchUpdateKind.bulletin,
+                          );
+                          final news = _churchTile(
+                            context,
+                            c,
+                            icon: Icons.campaign_rounded,
+                            title: '교우소식',
+                            section: ChurchGuideSection.news,
+                            badgeKind: ChurchUpdateKind.news,
+                          );
+                          final worship = _churchTile(
+                            context,
+                            c,
+                            icon: Icons.schedule_rounded,
+                            title: '예배안내',
+                            section: ChurchGuideSection.worship,
+                          );
+                          final newspaper = _churchTile(
+                            context,
+                            c,
+                            icon: Icons.article_rounded,
+                            title: '연세뉴스',
+                            section: ChurchGuideSection.newspaper,
+                          );
+                          if (constraints.maxWidth < 360 && scale >= 1.5) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                bulletins,
+                                const SizedBox(height: 8),
+                                news,
+                                const SizedBox(height: 8),
+                                worship,
+                                const SizedBox(height: 8),
+                                newspaper,
+                              ],
+                            );
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(child: bulletins),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: news),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(child: worship),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: newspaper),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 16),
 

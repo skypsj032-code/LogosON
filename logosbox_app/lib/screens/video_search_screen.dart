@@ -513,6 +513,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                 compact: true,
                               ),
                               SanctuaryCard(
+                                tone: SanctuaryCardTone.tonal,
                                 child: Wrap(
                                   spacing: 8,
                                   runSpacing: 8,
@@ -562,6 +563,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                             )
                           else if (_error != null)
                             SanctuaryCard(
+                              tone: SanctuaryCardTone.tonal,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -603,6 +605,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               )
                             else
                               SanctuaryCard(
+                                tone: SanctuaryCardTone.tonal,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -685,6 +688,9 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                       ),
                                     ),
                                     TextButton(
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(48, 48),
+                                      ),
                                       onPressed: _retryExpandArchive,
                                       child: const Text('전체 다시 찾기'),
                                     ),
