@@ -90,7 +90,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('com.church.logosbox/native_engine'),
       (call) async {
-        if (call.method == 'networkType') return 'wifi';
+        if (call.method == 'getNetworkType') return 'wifi';
         return null;
       },
     );

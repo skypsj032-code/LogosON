@@ -278,13 +278,18 @@ void main() {
       await _settle(tester);
       final adv = find.byKey(const ValueKey('settings-advanced-toggle'));
       await tester.scrollUntilVisible(adv, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(adv);
+      await _settle(tester);
       await tester.tap(adv);
       await _settle(tester);
       expect(h.state.recentSearches, hasLength(2));
       expect(h.state.sortedResumeList, hasLength(1));
 
-      await tester.ensureVisible(find.text('최근 검색어 지우기'));
-      await tester.tap(find.text('최근 검색어 지우기'));
+      final clearSearches = find.text('최근 검색어 지우기');
+      await tester.scrollUntilVisible(clearSearches, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(clearSearches);
+      await _settle(tester);
+      await tester.tap(clearSearches);
       await _settle(tester);
       expect(find.text('최근 검색어를 모두 지울까요?'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, '취소'));
