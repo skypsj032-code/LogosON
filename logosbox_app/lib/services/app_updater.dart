@@ -259,7 +259,10 @@ class AppUpdater {
       final headText = String.fromCharCodes(head).trimLeft().toLowerCase();
       if (headText.startsWith('<!doctype') || headText.startsWith('<html')) {
         _deleteQuietly(file);
-        return const DownloadOutcome('failed', message: 'APK 대신 웹 페이지가 내려왔어요.');
+        return const DownloadOutcome(
+          'failed',
+          message: 'APK 대신 웹 페이지(로그인·권한 확인)가 내려왔어요. 아래 ‘브라우저로 받기’로 받아 주세요.',
+        );
       }
       if (manifest.sha256.isNotEmpty) {
         final actual = (await native.sha256File(file.path))?.toLowerCase();

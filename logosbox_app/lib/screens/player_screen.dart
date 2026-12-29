@@ -2505,13 +2505,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                   border: Border.all(color: c.softAccentBorder),
                 ),
-                child: Text(
-                  playback.errorMessage!,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: c.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        playback.errorMessage!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: c.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      key: const ValueKey('player-error-retry'),
+                      onPressed: playback.loading ? null : playback.retry,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('다시 시도'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: c.accent,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: const Size(0, 36),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

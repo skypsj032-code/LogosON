@@ -60,8 +60,15 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     final url = _manifest?.browserUrl ?? '';
     if (url.isEmpty) return;
     try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {}
+      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        setState(() => _status = '브라우저를 열지 못했어요. 기본 브라우저 앱을 확인해 주세요.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _status = '브라우저를 열지 못했어요. 기본 브라우저 앱을 확인해 주세요.');
+      }
+    }
   }
 
   Future<void> _update() async {
@@ -209,8 +216,9 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                     onPressed: () => setState(() => _cancel = true),
                     child: const Text('취소'),
                   ),
-                if (m != null && m.browserUrl.isNotEmpty)
+                if (m != null && m.browserUrl.isNotEmpty && (_hasUpdate || m.versionCode > _currentCode))
                   TextButton.icon(
+                    key: const ValueKey('update-open-browser'),
                     onPressed: _openBrowser,
                     icon: const Icon(Icons.open_in_browser_rounded),
                     label: const Text('브라우저로 받기'),
