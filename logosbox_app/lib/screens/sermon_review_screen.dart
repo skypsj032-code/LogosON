@@ -6,15 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/models.dart';
 import '../services/app_state.dart';
 import '../services/sermon_ai.dart';
 import '../services/stt_transcript_store.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
 import 'local_saved_media.dart';
+import 'playback_launcher.dart';
 import 'stt_transcript_screen.dart';
 
-/// 5.26.207: opens a saved recording (보관함) at [seconds].
+/// 5.26.207: opens a saved recording (보관함) or online sermon VOD at [seconds].
 Future<void> openSavedRecordingAt(
   BuildContext context, {
   required String uri,
@@ -23,6 +25,26 @@ Future<void> openSavedRecordingAt(
 }) async {
   final parsed = Uri.tryParse(uri);
   if (parsed == null || uri.isEmpty) return;
+  final targetMs = seconds > 0 ? seconds * 1000 : 0;
+  if (parsed.scheme == 'http' || parsed.scheme == 'https') {
+    final state = AppStateScope.maybeOf(context);
+    if (state != null) {
+      final playback = state.playback;
+      if (playback.currentVideo?.url == uri && !playback.isLive) {
+        await playback.seekTo(Duration(milliseconds: targetMs));
+        if (!context.mounted) return;
+        await openCurrentPlayerScreen(context);
+        return;
+      }
+      await openPlaybackScreen(
+        context,
+        VideoItem(title: title, date: '', url: uri),
+        startAtMs: targetMs,
+        ignoreResume: true,
+      );
+      return;
+    }
+  }
   final lower = '$uri $title'.toLowerCase();
   final video = lower.contains('.mp4') || lower.contains('.webm') || lower.contains('.mkv');
   await Navigator.of(context, rootNavigator: true).push<void>(
@@ -31,7 +53,7 @@ Future<void> openSavedRecordingAt(
         uri: parsed,
         title: title,
         video: video,
-        initialPositionMs: seconds > 0 ? seconds * 1000 : 0,
+        initialPositionMs: targetMs,
       ),
     ),
   );

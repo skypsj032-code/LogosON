@@ -127,10 +127,23 @@ Future<void> showTimestampNoteSheet(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
-                      child: Text(
-                        '타임스탬프 메모',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                      padding: const EdgeInsets.fromLTRB(8, 4, 4, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '타임스탬프 메모',
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                            ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('timestamp-note-sheet-close'),
+                            tooltip: '닫기',
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            onPressed: () => Navigator.pop(sheetContext),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
                       ),
                     ),
                     TextField(
@@ -145,12 +158,15 @@ Future<void> showTimestampNoteSheet(
                       ),
                     ),
                     const SizedBox(height: 8),
-                    FilledButton.icon(
-                      key: const ValueKey('timestamp-note-add'),
-                      onPressed: () => unawaited(addNow()),
-                      icon: const Icon(Icons.add_location_alt_outlined),
-                      label: Text('현재 시점에 메모 추가 (${formatDurationMs(positionMs())})'),
-                      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                    AnimatedBuilder(
+                      animation: AppStateScope.of(context).playback,
+                      builder: (_, _) => FilledButton.icon(
+                        key: const ValueKey('timestamp-note-add'),
+                        onPressed: () => unawaited(addNow()),
+                        icon: const Icon(Icons.add_location_alt_outlined),
+                        label: Text('현재 시점에 메모 추가 (${formatDurationMs(positionMs())})'),
+                        style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     if (items.isEmpty)
@@ -163,42 +179,70 @@ Future<void> showTimestampNoteSheet(
                       )
                     else
                       for (final note in items)
-                        ListTile(
-                          key: ValueKey('timestamp-note-row-${note.id}'),
-                          minTileHeight: 48,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                          leading: Text(
-                            formatDurationMs(note.positionMs),
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.accent),
-                          ),
-                          title: Text(note.memo.isEmpty ? '메모 없음' : note.memo, maxLines: 3),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                key: ValueKey('timestamp-note-edit-${note.id}'),
-                                tooltip: '수정',
-                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                icon: const Icon(Icons.edit_outlined),
-                                onPressed: () => unawaited(edit(note)),
-                              ),
-                              IconButton(
-                                key: ValueKey('timestamp-note-delete-${note.id}'),
-                                tooltip: '삭제',
-                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () => unawaited(remove(note)),
-                              ),
-                            ],
-                          ),
-                          onTap: () {
+                        Builder(builder: (itemCtx) {
+                          final compactRow = MediaQuery.sizeOf(itemCtx).width < 360 &&
+                              MediaQuery.textScalerOf(itemCtx).scale(14) / 14 >= 1.4;
+                          final actions = <Widget>[
+                            IconButton(
+                              key: ValueKey('timestamp-note-edit-${note.id}'),
+                              tooltip: '수정',
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => unawaited(edit(note)),
+                            ),
+                            IconButton(
+                              key: ValueKey('timestamp-note-delete-${note.id}'),
+                              tooltip: '삭제',
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => unawaited(remove(note)),
+                            ),
+                          ];
+                          void jumpNote() {
                             Navigator.pop(sheetContext);
                             final playback = AppStateScope.of(context).playback;
                             if (playback.currentVideo?.url == video.url) {
                               unawaited(playback.seekTo(Duration(milliseconds: note.positionMs)));
                             }
-                          },
-                        ),
+                          }
+                          if (compactRow) {
+                            return InkWell(
+                              key: ValueKey('timestamp-note-row-${note.id}'),
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: jumpNote,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      formatDurationMs(note.positionMs),
+                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.accent),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(note.memo.isEmpty ? '메모 없음' : note.memo, maxLines: 3),
+                                    Wrap(spacing: 4, children: actions),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }
+                          return ListTile(
+                            key: ValueKey('timestamp-note-row-${note.id}'),
+                            minTileHeight: 48,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                            leading: Text(
+                              formatDurationMs(note.positionMs),
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.accent),
+                            ),
+                            title: Text(note.memo.isEmpty ? '메모 없음' : note.memo, maxLines: 3),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: actions,
+                            ),
+                            onTap: jumpNote,
+                          );
+                        }),
                     TextButton.icon(
                       key: const ValueKey('timestamp-note-open-all'),
                       onPressed: () {

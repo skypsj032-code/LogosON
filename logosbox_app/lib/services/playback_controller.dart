@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 
 import '../data/models.dart';
 import 'local_store.dart';
+import 'media_session_router.dart';
 import 'network_guard.dart';
 import 'live_engine.dart';
 
@@ -256,7 +257,19 @@ class PlaybackController extends ChangeNotifier {
   int _autoplayDismissedGen = -1;
 
   List<VideoItem> get playlist => List.unmodifiable(_playlist);
-  VideoItem? get previousVideo => _isLive ? null : _previousVideo;
+  VideoItem? get previousVideo {
+    if (_isLive) return null;
+    if (_previousVideo != null) return _previousVideo;
+    final currentUrl = _currentVideo?.url;
+    if (currentUrl == null || _playlist.isEmpty || _playlistIndex <= 0) return null;
+    for (var i = _playlistIndex - 1; i >= 0; i--) {
+      final candidate = _playlist[i];
+      if (_isOnlinePlayable(candidate.url) && candidate.url != currentUrl) {
+        return candidate;
+      }
+    }
+    return null;
+  }
   int? get autoplaySeconds => _autoplaySeconds;
 
   /// 5.26.199: shuffle playback of the current explicit playlist.
@@ -278,11 +291,13 @@ class PlaybackController extends ChangeNotifier {
     if (enabled) {
       rest.shuffle(random ?? Random());
       _playlist = List<VideoItem>.unmodifiable([current, ...rest]);
+      _playlistIndex = 0;
     } else {
-      // Restore the original order; continue after the current item.
+      // Restore the original order; keep the active pointer on the current item.
       _playlist = List<VideoItem>.unmodifiable(source);
+      final restoredIdx = _playlist.indexWhere((v) => v.url == current.url);
+      _playlistIndex = restoredIdx >= 0 ? restoredIdx : 0;
     }
-    _playlistIndex = 0;
     _playlistShuffled = enabled;
     notifyListeners();
   }
@@ -352,7 +367,7 @@ class PlaybackController extends ChangeNotifier {
   int get resumeRevision => _resumeRevision;
 
   // MediaSession bridge for VOD / replay / live fallback
-  static const _mediaChannel = MethodChannel('logoson/media-session');
+  static const _mediaChannel = MediaSessionRouter.channel;
   bool _mediaHandlerBound = false;
   bool _mediaSessionActive = false;
   String? _lastMediaTitle;
@@ -363,33 +378,30 @@ class PlaybackController extends ChangeNotifier {
   double _lastMediaSpeed = -1;
   DateTime _lastMediaPushAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  Future<void> _onMediaSessionCommand(String cmd, Map<Object?, Object?> args) async {
+    switch (cmd) {
+      case 'play':
+        if (!_isPlaying) await togglePlayPause();
+      case 'pause':
+        if (_isPlaying) await togglePlayPause();
+      case 'becomingNoisy':
+        await handleAudioBecomingNoisy();
+      case 'stop':
+        await stop();
+      case 'rewind':
+        await skipBy(const Duration(seconds: -15));
+      case 'forward':
+        await skipBy(const Duration(seconds: 15));
+      case 'seek':
+        final ms = (args['positionMs'] as num?)?.toInt();
+        if (ms != null) await seekTo(Duration(milliseconds: ms));
+    }
+  }
+
   void _ensureMediaHandler() {
     if (_mediaHandlerBound || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     _mediaHandlerBound = true;
-    _mediaChannel.setMethodCallHandler((call) async {
-      if (call.method != 'command') return null;
-      final args = call.arguments;
-      if (args is! Map || args['owner'] != 'main') return null;
-      final cmd = args['command'] as String?;
-      switch (cmd) {
-        case 'play':
-          if (!_isPlaying) await togglePlayPause();
-        case 'pause':
-          if (_isPlaying) await togglePlayPause();
-        case 'becomingNoisy':
-          await handleAudioBecomingNoisy();
-        case 'stop':
-          await stop();
-        case 'rewind':
-          await skipBy(const Duration(seconds: -15));
-        case 'forward':
-          await skipBy(const Duration(seconds: 15));
-        case 'seek':
-          final ms = (args['positionMs'] as num?)?.toInt();
-          if (ms != null) await seekTo(Duration(milliseconds: ms));
-      }
-      return null;
-    });
+    MediaSessionRouter.register('main', _onMediaSessionCommand);
   }
 
   void _syncMediaSession({bool force = false}) {
@@ -599,6 +611,14 @@ class PlaybackController extends ChangeNotifier {
   bool sleepAtEnd = false;
   bool _sleepEndHandled = false;
 
+  int? get sleepRemainingMinutes {
+    final target = sleepAt;
+    if (target == null) return null;
+    final sec = target.difference(sleepClock()).inSeconds;
+    if (sec <= 0) return 0;
+    return ((sec + 59) ~/ 60).clamp(1, 600);
+  }
+
   String markRepeat() {
     if (_isLive || _duration <= Duration.zero) return '다시보기에서 사용할 수 있어요.';
     if (repeatEnd != null) {
@@ -617,6 +637,12 @@ class PlaybackController extends ChangeNotifier {
     return 'A–B 구간 반복 중';
   }
 
+  void clearRepeat() {
+    if (repeatStart == null && repeatEnd == null) return;
+    repeatStart = repeatEnd = null;
+    notifyListeners();
+  }
+
   void _cancelSleep() {
     _sleepId++;
     _sleep?.cancel();
@@ -630,25 +656,30 @@ class PlaybackController extends ChangeNotifier {
 
   void sleepAfter(int minutes) {
     _cancelSleep();
-    final ctrl = _controller;
-    if (minutes > 0 && ctrl != null) {
+    if (minutes > 0 && (_controller != null || _currentVideo != null)) {
       final id = _sleepId;
       final end = sleepClock().add(Duration(minutes: minutes));
       sleepAt = end;
       // 5.26.186: 0.5s ticks so the final 5 seconds fade smoothly.
       _sleep = Timer.periodic(const Duration(milliseconds: 500), (timer) async {
-        if (id != _sleepId || ctrl != _controller) return;
+        if (id != _sleepId || _disposed) {
+          timer.cancel();
+          return;
+        }
+        final ctrl = _controller;
         final left = end.difference(sleepClock()).inMilliseconds;
         if (left <= 0) {
           timer.cancel();
           _sleep = null;
-          try { await ctrl.pause(); } finally {
+          try {
+            if (ctrl != null) await ctrl.pause();
+          } finally {
             if (id == _sleepId) {
               _cancelSleep();
-              notifyListeners();
+              if (!_disposed) notifyListeners();
             }
           }
-        } else if (left <= 5000 && ctrl.value.isPlaying) {
+        } else if (left <= 5000 && ctrl != null && ctrl.value.isPlaying) {
           _originalVolume ??= ctrl.value.volume;
           await ctrl.setVolume(_originalVolume! * left / 5000);
         }
@@ -709,7 +740,7 @@ class PlaybackController extends ChangeNotifier {
       } catch (_) {}
       if (_disposed || op != _generation) return;
     }
-    await _teardownController();
+    await _teardownController(preserveSleep: fromAutoplay && !isLive && sleepAt != null);
     if (_disposed || op != _generation) return;
     _currentVideo = video;
     _isLive = isLive;
@@ -724,6 +755,8 @@ class PlaybackController extends ChangeNotifier {
       _playlist = const [];
       _fallbackPlaylist = const [];
       _playlistIndex = -1;
+      _playlistShuffled = false;
+      _playlistBeforeShuffle = null;
       _previousVideo = null;
     } else if (playlist != null) {
       _playlist = List<VideoItem>.unmodifiable(playlist);
@@ -1048,10 +1081,12 @@ class PlaybackController extends ChangeNotifier {
   Future<void> playPrevious() async {
     final target = previousVideo;
     if (target == null) return;
+    final inPlaylist = _playlist.isNotEmpty && _playlist.any((v) => v.url == target.url);
     await open(
       target,
       audioOnly: _audioOnly,
       playlist: _playlist.isEmpty ? null : _playlist,
+      fromAutoplay: inPlaylist,
       keepPrevious: false,
     );
   }
@@ -1104,8 +1139,12 @@ class PlaybackController extends ChangeNotifier {
     }
     final fade = prefs.crossfadeSeconds;
     final ctrl = _controller;
-    if (fade > 0 && ctrl != null && !_muted && _repeatMode != QueueRepeatMode.one &&
-        !sleepAtEnd && nextVideo != null && val.isPlaying) {
+    final willAutoAdvance = (_autoPlayNext || _repeatMode == QueueRepeatMode.all) &&
+        _repeatMode != QueueRepeatMode.one &&
+        !sleepAtEnd &&
+        repeatEnd == null &&
+        nextVideo != null;
+    if (fade > 0 && ctrl != null && !_muted && willAutoAdvance && val.isPlaying) {
       final leftMs = (dur - val.position).inMilliseconds;
       if (leftMs <= fade * 1000 && leftMs > 0) {
         _crossfadeFadingOut = true;
@@ -1114,8 +1153,13 @@ class PlaybackController extends ChangeNotifier {
         unawaited(ctrl.setVolume(v).catchError((Object _) {}));
       } else if (_crossfadeFadingOut && leftMs > fade * 1000) {
         _crossfadeFadingOut = false;
+        _crossfadePendingIn = false;
         unawaited(ctrl.setVolume(1.0).catchError((Object _) {}));
       }
+    } else if (_crossfadeFadingOut && ctrl != null && !_muted) {
+      _crossfadeFadingOut = false;
+      _crossfadePendingIn = false;
+      unawaited(ctrl.setVolume(1.0).catchError((Object _) {}));
     }
     // Silence skip (listen mode): a stretch where the position does not advance
     // while the player reports playing and is not buffering is treated as a gap
@@ -1141,6 +1185,16 @@ class PlaybackController extends ChangeNotifier {
       if (_isLive) logInfo('LIVE_PAUSE user');
       await persistCurrentProgress();
     } else {
+      if (!_isLive &&
+          _duration > Duration.zero &&
+          (ctrl.value.isCompleted ||
+              ctrl.value.position >= _duration - const Duration(milliseconds: 500))) {
+        _clearedResumeGen = -1;
+        _autoplayDismissedGen = -1;
+        await ctrl.seekTo(Duration.zero);
+        if (ctrl != _controller) return;
+        _position = Duration.zero;
+      }
       await ctrl.play();
     }
     if (ctrl != _controller) return;
@@ -1156,6 +1210,10 @@ class PlaybackController extends ChangeNotifier {
     if (maxMs <= 0) return;
     _cancelAutoplayTimer(notify: false);
     final clampedMs = target.inMilliseconds.clamp(0, maxMs).toInt();
+    if (!isResumeNearEnd(clampedMs, maxMs)) {
+      _clearedResumeGen = -1;
+      _autoplayDismissedGen = -1;
+    }
     final clamped = Duration(milliseconds: clampedMs);
     await ctrl.seekTo(clamped);
     if (ctrl != _controller) return;
@@ -1258,6 +1316,8 @@ class PlaybackController extends ChangeNotifier {
     _playlist = const [];
     _fallbackPlaylist = const [];
     _playlistIndex = -1;
+    _playlistShuffled = false;
+    _playlistBeforeShuffle = null;
     _previousVideo = null;
     _muted = false;
     _qualityHeight = 0;
@@ -1288,9 +1348,15 @@ class PlaybackController extends ChangeNotifier {
     await done.future.timeout(const Duration(milliseconds: 100), onTimeout: () {});
   }
 
-  Future<void> _teardownController() async {
-    _cancelSleep();
+  Future<void> _teardownController({bool preserveSleep = false}) async {
+    if (preserveSleep) {
+      sleepAtEnd = false;
+      _originalVolume = null;
+    } else {
+      _cancelSleep();
+    }
     repeatStart = repeatEnd = null;
+    _crossfadeFadingOut = false;
     _stopQualityUpdates();
     _cancelAutoplayTimer(notify: false);
     _resumeTimer?.cancel();
@@ -1322,7 +1388,7 @@ class PlaybackController extends ChangeNotifier {
     _resumeTimer?.cancel();
     if (_mediaHandlerBound) {
       _mediaHandlerBound = false;
-      _mediaChannel.setMethodCallHandler(null);
+      MediaSessionRouter.unregister('main', _onMediaSessionCommand);
     }
     unawaited(_clearMediaSession());
     final ctrl = _controller;

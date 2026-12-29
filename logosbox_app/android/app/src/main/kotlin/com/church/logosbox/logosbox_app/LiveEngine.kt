@@ -127,9 +127,33 @@ internal class LiveEngine(
                             }
                         }
                         "visibility" -> {
+                            val prevListen = listen
                             listen = call.argument<Boolean>("listen") == true
                             hidden = call.argument<Boolean>("hidden") == true
                             if (hidden || listen) updateTracks() else restoreVideo()
+                            if (prevListen != listen && foreground) {
+                                val current = player
+                                val s = session
+                                if (current != null && s != null) {
+                                    LivePlaybackNotice.show(
+                                        context = context,
+                                        token = s.sessionToken,
+                                        title = title,
+                                        subtitle = if (listen) "라이브 듣기 중" else "라이브 재생 중",
+                                        playing = true,
+                                        allowSeek = false,
+                                        onAction = { action ->
+                                            main.post {
+                                                if (player !== current) return@post
+                                                when (action) {
+                                                    LivePlaybackNotice.ACTION_PLAY -> current.play()
+                                                    LivePlaybackNotice.ACTION_PAUSE, LivePlaybackNotice.ACTION_STOP -> current.pause()
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
                         "dispose" -> close()
                         else -> { result.notImplemented(); return@setMethodCallHandler }

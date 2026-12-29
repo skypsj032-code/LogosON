@@ -1361,6 +1361,7 @@ class MainActivity : FlutterActivity() {
         liveEngine = null
         mediaControl?.dispose()
         mediaControl = null
+        AudioEffects209.releaseAll()
         orientPlayer("leave")
         pipBridge?.setMethodCallHandler(null)
         pipBridge = null

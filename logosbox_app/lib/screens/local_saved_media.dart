@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/app_state.dart';
+import '../services/media_session_router.dart';
 import '../services/native_bridge.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -38,8 +39,10 @@ class LocalSavedMedia extends StatefulWidget {
 
 class _LocalSavedMediaState extends State<LocalSavedMedia> {
   static const _channel = MethodChannel('com.church.logosbox/native_engine');
-  static const _mediaChannel = MethodChannel('logoson/media-session');
-  static const _speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+  static const _mediaChannel = MediaSessionRouter.channel;
+  static const _speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+  bool _pausedChurchPlayback = false;
+  bool _mediaHandlerBound = false;
 
   late String _title = widget.title;
 
@@ -105,32 +108,39 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
     _syncMediaSession(force: true);
   }
 
+  Future<void> _onMediaSessionCommand(String cmd, Map<Object?, Object?> args) async {
+    switch (cmd) {
+      case 'play':
+        await _playFromStartIfEnded();
+      case 'pause':
+        await _player.pause();
+      case 'becomingNoisy':
+        if (_player.value.isPlaying) await _player.pause();
+      case 'stop':
+        await _player.pause();
+      case 'rewind':
+        await _skipBy(const Duration(seconds: -10));
+      case 'forward':
+        await _skipBy(const Duration(seconds: 10));
+      case 'seek':
+        final ms = (args['positionMs'] as num?)?.toInt();
+        if (ms != null) await _seekTo(Duration(milliseconds: ms));
+    }
+  }
+
   void _bindMediaSession() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    _mediaChannel.setMethodCallHandler((call) async {
-      if (call.method != 'command') return null;
-      final args = call.arguments;
-      if (args is! Map || args['owner'] != 'saved') return null;
-      final cmd = args['command'] as String?;
-      switch (cmd) {
-        case 'play':
-          await _player.play();
-        case 'pause':
-          await _player.pause();
-        case 'becomingNoisy':
-          if (_player.value.isPlaying) await _player.pause();
-        case 'stop':
-          await _player.pause();
-        case 'rewind':
-          await _skipBy(const Duration(seconds: -10));
-        case 'forward':
-          await _skipBy(const Duration(seconds: 10));
-        case 'seek':
-          final ms = (args['positionMs'] as num?)?.toInt();
-          if (ms != null) await _seekTo(Duration(milliseconds: ms));
-      }
-      return null;
-    });
+    if (_mediaHandlerBound || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    _mediaHandlerBound = true;
+    MediaSessionRouter.register('saved', _onMediaSessionCommand);
+  }
+
+  Future<void> _playFromStartIfEnded() async {
+    final val = _player.value;
+    final end = val.duration.inMilliseconds;
+    if (val.isCompleted || (end > 0 && val.position.inMilliseconds >= end - 500)) {
+      await _player.seekTo(Duration.zero);
+    }
+    await _player.play();
   }
 
   void _onPlayerTick() {
@@ -279,17 +289,32 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
   Future<void> _cycleSpeed() async {
     final idx = _speeds.indexWhere((s) => (s - _speed).abs() < 0.05);
     final next = _speeds[(idx + 1) % _speeds.length];
-    setState(() => _speed = next);
-    await _player.setPlaybackSpeed(next);
-    _syncMediaSession(force: true);
+    try {
+      await _player.setPlaybackSpeed(next);
+      if (!mounted) return;
+      setState(() => _speed = next);
+      _syncMediaSession(force: true);
+    } catch (_) {
+      if (mounted) _notice('재생 속도를 변경할 수 없어요.');
+    }
   }
 
   // 5.26.203: PiP RemoteActions for the saved video player.
   AppState? _pipActionState;
 
+  void _pauseChurchPlaybackOnce() {
+    if (_pausedChurchPlayback) return;
+    _pausedChurchPlayback = true;
+    final playback = AppStateScope.maybeOf(context)?.playback;
+    if (playback != null && playback.isPlaying) {
+      unawaited(playback.togglePlayPause());
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _pauseChurchPlaybackOnce();
     if (!widget.video) return;
     final state = AppStateScope.maybeOf(context);
     if (_pipActionState == null && state != null) {
@@ -333,6 +358,10 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
     if (_changedLight) unawaited(_light(null));
     if (_fullscreen) unawaited(_orient('leave'));
     _player.removeListener(_onPlayerTick);
+    if (_mediaHandlerBound) {
+      _mediaHandlerBound = false;
+      MediaSessionRouter.unregister('saved', _onMediaSessionCommand);
+    }
     unawaited(
       _mediaChannel
           .invokeMethod<void>('clear', {'owner': 'saved'})
@@ -402,7 +431,12 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
               if (loading.hasError) {
                 return Column(
                   children: [
-                    _swipeHeader(SanctuaryHeader(title: _title)),
+                    _swipeHeader(
+                      SanctuaryHeader(
+                        title: _title,
+                        onBack: () => Navigator.of(context).maybePop(),
+                      ),
+                    ),
                     const Expanded(
                       child: Center(child: Text('저장 파일을 재생하지 못했어요.')),
                     ),
@@ -412,7 +446,12 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
               if (loading.connectionState != ConnectionState.done) {
                 return Column(
                   children: [
-                    _swipeHeader(SanctuaryHeader(title: _title)),
+                    _swipeHeader(
+                      SanctuaryHeader(
+                        title: _title,
+                        onBack: () => Navigator.of(context).maybePop(),
+                      ),
+                    ),
                     const Expanded(
                       child: Center(child: CircularProgressIndicator()),
                     ),
@@ -426,9 +465,15 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    AbsorbPointer(
-                      absorbing: _locked,
-                      child: _buildVideoStage(c),
+                    GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: _locked
+                          ? () => _notice('화면이 잠겨 있어요. 오른쪽 위 잠금 해제를 눌러 주세요.')
+                          : null,
+                      child: AbsorbPointer(
+                        absorbing: _locked,
+                        child: _buildVideoStage(c),
+                      ),
                     ),
                     if (_showOverlay && !_locked)
                       Positioned(
@@ -438,6 +483,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                           color: Colors.black54,
                           shape: const CircleBorder(),
                           child: IconButton(
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                             tooltip: _gestures ? '제스처 끄기' : '제스처 켜기',
                             icon: Icon(
                               Icons.touch_app,
@@ -455,7 +501,53 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                           ),
                         ),
                       ),
-                    if (_locked || _showOverlay)
+                    if (_locked)
+                      Positioned(
+                        right: 8,
+                        top: 6,
+                        child: Tooltip(
+                          message: '화면 잠금 해제',
+                          child: Material(
+                            key: const ValueKey('saved-player-unlock-button'),
+                            color: Colors.black.withValues(alpha: 0.78),
+                            shape: StadiumBorder(
+                              side: BorderSide(color: Colors.white.withValues(alpha: 0.7), width: 1.2),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () {
+                                setState(() {
+                                  _locked = false;
+                                  _showOverlay = true;
+                                });
+                                _resetTimer();
+                              },
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.lock_open_rounded, color: Colors.white, size: 20),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        '잠금 해제',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (_showOverlay)
                       Positioned(
                         right: 8,
                         top: 6,
@@ -463,17 +555,18 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                           color: Colors.black54,
                           shape: const CircleBorder(),
                           child: IconButton(
-                            tooltip: _locked ? '화면 잠금 해제' : '화면 잠금',
-                            icon: Icon(
-                              _locked ? Icons.lock : Icons.lock_open,
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            tooltip: '화면 잠금',
+                            icon: const Icon(
+                              Icons.lock_open,
                               color: Colors.white,
                             ),
                             onPressed: () {
                               setState(() {
-                                _locked = !_locked;
-                                _showOverlay = !_locked;
+                                _locked = true;
+                                _showOverlay = false;
                               });
-                              _resetTimer();
+                              _notice('화면이 잠겼어요. 오른쪽 위 잠금 해제를 누르면 풀려요.');
                             },
                           ),
                         ),
@@ -484,7 +577,12 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
 
               return Column(
                 children: [
-                  _swipeHeader(SanctuaryHeader(title: _title)),
+                  _swipeHeader(
+                    SanctuaryHeader(
+                      title: _title,
+                      onBack: () => Navigator.of(context).maybePop(),
+                    ),
+                  ),
                   Expanded(
                     child: ListView(
                       padding: const EdgeInsets.all(16),
@@ -637,7 +735,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                                                     if (value.isPlaying) {
                                                       await _player.pause();
                                                     } else {
-                                                      await _player.play();
+                                                      await _playFromStartIfEnded();
                                                     }
                                                     _syncMediaSession(
                                                       force: true,
@@ -1083,7 +1181,7 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                               if (value.isPlaying) {
                                 await _player.pause();
                               } else {
-                                await _player.play();
+                                await _playFromStartIfEnded();
                               }
                               _syncMediaSession(force: true);
                             },

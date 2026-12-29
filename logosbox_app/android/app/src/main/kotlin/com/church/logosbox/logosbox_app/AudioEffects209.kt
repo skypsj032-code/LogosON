@@ -52,6 +52,12 @@ internal object AudioEffects209 {
         return ok
     }
 
+    @Synchronized
+    fun releaseAll() {
+        runCatching { applyStabilizer(false) }
+        runCatching { applyVocal(false) }
+    }
+
     private fun applyStabilizer(enabled: Boolean) {
         if (!enabled) {
             loudness?.runCatchingRelease { it.enabled = false; it.release() }

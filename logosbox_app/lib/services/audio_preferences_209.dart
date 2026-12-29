@@ -90,18 +90,18 @@ class AudioPreferences209 extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> setStabilize(bool value) async {
+  Future<bool> setStabilize(bool value) async {
     stabilize = value;
     notifyListeners();
     await _saveBool(_kStabilize, value);
-    await applyEffects();
+    return applyEffects();
   }
 
-  Future<void> setVocalBoost(bool value) async {
+  Future<bool> setVocalBoost(bool value) async {
     vocalBoost = value;
     notifyListeners();
     await _saveBool(_kVocal, value);
-    await applyEffects();
+    return applyEffects();
   }
 
   Future<void> setSkipSilence(bool value) async {
@@ -170,18 +170,21 @@ class AudioPreferences209 extends ChangeNotifier {
   }
 
   /// Sends the effect toggles to the Android bridge (no-op elsewhere / in tests).
-  Future<void> applyEffects() async {
+  Future<bool> applyEffects() async {
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.android ||
         Platform.environment.containsKey('FLUTTER_TEST')) {
-      return;
+      return true;
     }
     try {
-      await effectsChannel.invokeMethod<bool>('apply', {
-        'stabilize': stabilize,
-        'vocalBoost': vocalBoost,
-      });
-    } catch (_) {}
+      return await effectsChannel.invokeMethod<bool>('apply', {
+            'stabilize': stabilize,
+            'vocalBoost': vocalBoost,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
   }
 
   @visibleForTesting

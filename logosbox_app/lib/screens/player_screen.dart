@@ -182,6 +182,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _zoom = 1;
       _lastJump = null;
       _releaseSpeed = null;
+      _boosting = false;
       _relatedExpanded = false;
     }
     _ensureFallbackVideos(AppStateScope.of(context));
@@ -632,66 +633,59 @@ class _PlayerScreenState extends State<PlayerScreen> {
     required bool seekable,
     required bool overlay,
   }) {
-    final row = Row(
-      children: [
-        Text(
-          playback.isLive ? 'LIVE' : formatDurationMs(displayPosMs),
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
-        ),
-        if (!playback.isLive) ...[
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              ),
-              child: Slider(
-                value: durMs > 0 ? displayPosMs.toDouble() : 0.0,
-                max: durMs > 0 ? durMs.toDouble() : 1,
-                activeColor: c.liveDot,
-                inactiveColor: Colors.white.withValues(alpha: 0.25),
-                onChanged: seekable ? (val) => setState(() => _scrubMs = val) : null,
-                onChangeEnd: seekable
-                    ? (val) async {
-                        setState(() => _scrubMs = null);
-                        _resetTimer();
-                        await playback.seekTo(
-                          Duration(milliseconds: val.round()),
-                        );
-                      }
-                    : null,
-              ),
-            ),
-          ),
-          Text(
-            durMs > 0 ? formatDurationMs(durMs) : '–:––',
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.white.withValues(alpha: 0.85),
-            ),
-          ),
-        ] else
-          const Spacer(),
-        IconButton(
-          onPressed: () => _setFull(!_fullscreen),
-          tooltip: _fullscreen ? '기본 화면' : '전체화면',
-          constraints: const BoxConstraints(
-            minWidth: 48,
-            minHeight: 48,
-          ),
-          padding: EdgeInsets.zero,
-          icon: Icon(
-            _fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-            color: Colors.white,
-            size: 22,
-          ),
-        ),
-      ],
+    final posText = Text(
+      playback.isLive ? 'LIVE' : formatDurationMs(displayPosMs),
+      maxLines: 1,
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: Colors.white,
+      ),
+    );
+    final durText = Text(
+      durMs > 0 ? formatDurationMs(durMs) : '–:––',
+      maxLines: 1,
+      style: TextStyle(
+        fontSize: 12,
+        color: Colors.white.withValues(alpha: 0.85),
+      ),
+    );
+    final slider = SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 3,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+      ),
+      child: Slider(
+        value: durMs > 0 ? displayPosMs.toDouble() : 0.0,
+        max: durMs > 0 ? durMs.toDouble() : 1,
+        activeColor: c.liveDot,
+        inactiveColor: Colors.white.withValues(alpha: 0.25),
+        onChanged: seekable ? (val) => setState(() => _scrubMs = val) : null,
+        onChangeEnd: seekable
+            ? (val) async {
+                setState(() => _scrubMs = null);
+                _resetTimer();
+                await playback.seekTo(
+                  Duration(milliseconds: val.round()),
+                );
+              }
+            : null,
+      ),
+    );
+    final fullscreenButton = IconButton(
+      onPressed: () => _setFull(!_fullscreen),
+      tooltip: _fullscreen ? '기본 화면' : '전체화면',
+      constraints: const BoxConstraints(
+        minWidth: 48,
+        minHeight: 48,
+      ),
+      padding: EdgeInsets.zero,
+      icon: Icon(
+        _fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+        color: Colors.white,
+        size: 22,
+      ),
     );
     return Container(
       key: const ValueKey('player-bottom-controls'),
@@ -703,7 +697,53 @@ class _PlayerScreenState extends State<PlayerScreen> {
               borderRadius: BorderRadius.circular(LogosGeometry.buttonRadius),
             )
           : const BoxDecoration(color: Colors.black),
-      child: row,
+      child: LayoutBuilder(
+        builder: (ctx, constraints) {
+          final scale = MediaQuery.textScalerOf(ctx).scale(14) / 14;
+          final stacked = !playback.isLive && (constraints.maxWidth < 380 && scale >= 1.35);
+          if (stacked) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: 36, child: slider),
+                Row(
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: posText,
+                      ),
+                    ),
+                    const Spacer(),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: durText,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    fullscreenButton,
+                  ],
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              posText,
+              if (!playback.isLive) ...[
+                Expanded(child: slider),
+                durText,
+              ] else
+                const Spacer(),
+              fullscreenButton,
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -752,7 +792,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   static const _speeds = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
-  Future<void> _openExternally(String rawUrl) async {
+  Future<void> _openExternally(
+    String rawUrl, {
+    String fallbackUrl = '',
+    String title = '',
+  }) async {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null) return;
     final playback = AppStateScope.of(context).playback;
@@ -760,14 +804,76 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final wasPlaying = ctrl?.value.isPlaying == true;
     if (wasPlaying) await ctrl?.pause();
     if (!mounted || playback.controller != ctrl) return;
-    try {
-      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-    } on PlatformException {
-      // Restore playback when Android cannot resolve the link.
+    if (uri.scheme == 'content') {
+      await openSavedExternally(context, uri, title: title.isEmpty ? null : title);
+      return;
     }
+    Future<bool> tryOpen(Uri target) async {
+      try {
+        if (await launchUrl(target, mode: LaunchMode.externalApplication)) return true;
+      } on PlatformException {
+        // Fall through to platformDefault.
+      }
+      try {
+        return await launchUrl(target, mode: LaunchMode.platformDefault);
+      } on PlatformException {
+        return false;
+      }
+    }
+    if (await tryOpen(uri)) return;
+    final alt = fallbackUrl.isNotEmpty && fallbackUrl != rawUrl ? Uri.tryParse(fallbackUrl) : null;
+    if (alt != null && await tryOpen(alt)) return;
     if (!mounted || playback.controller != ctrl) return;
     if (wasPlaying) await ctrl?.play();
     _notice('외부 앱을 열 수 없어요.');
+  }
+
+  Widget _activeToolChip({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required String deleteTooltip,
+    required VoidCallback onDelete,
+  }) {
+    final c = context.logos;
+    return Container(
+      key: key,
+      decoration: BoxDecoration(
+        color: c.softRed,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.softAccentBorder),
+      ),
+      padding: const EdgeInsets.only(left: 10, right: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: c.accent),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: c.accent,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: deleteTooltip,
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            padding: EdgeInsets.zero,
+            icon: Icon(Icons.close_rounded, size: 18, color: c.accent),
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _actionPill({
@@ -1687,13 +1793,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   title: const Text('소리 안정화 (볼륨 일정하게)'),
                   subtitle: const Text('라이브·저장 설교·오디오에 적용돼요'),
                   value: prefs.stabilize,
-                  onChanged: (v) => unawaited(prefs.setStabilize(v)),
+                  onChanged: (v) async {
+                    final ok = await prefs.setStabilize(v);
+                    if (!ok && mounted) _notice('이 기기에서는 소리 안정화 효과를 지원하지 않을 수 있어요.');
+                  },
                 ),
                 SwitchListTile(
                   key: const ValueKey('audio-vocal-toggle'),
                   title: const Text('목소리 또렷하게 (보컬 강조)'),
                   value: prefs.vocalBoost,
-                  onChanged: (v) => unawaited(prefs.setVocalBoost(v)),
+                  onChanged: (v) async {
+                    final ok = await prefs.setVocalBoost(v);
+                    if (!ok && mounted) _notice('이 기기에서는 보컬 강조 효과를 지원하지 않을 수 있어요.');
+                  },
                 ),
                 SwitchListTile(
                   key: const ValueKey('audio-category-speed-toggle'),
@@ -1708,7 +1820,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   initial: prefs.crossfadeSeconds,
                   min: 0,
                   max: 30,
-                  onSubmit: (v) => unawaited(prefs.setCrossfadeSeconds(v)),
+                  onSubmit: (v) {
+                    unawaited(prefs.setCrossfadeSeconds(v).then((_) {
+                      if (!mounted) return;
+                      _notice(v == 0 ? '크로스페이드를 껐어요.' : '크로스페이드 $v초 적용');
+                    }));
+                  },
                 ),
               ],
             ),
@@ -1856,7 +1973,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
             onTap: () {
               Navigator.pop(sheet);
               final v = p.currentVideo;
-              if (v != null) unawaited(_openExternally(v.url));
+              if (v != null) {
+                unawaited(_openExternally(
+                  v.url,
+                  fallbackUrl: v.detailUrl,
+                  title: v.title,
+                ));
+              }
             },
           ),
           Divider(height: 12, color: context.logos.separator),
@@ -1888,9 +2011,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
               unawaited(_showAudioSettingsSheet());
             },
           ),
-          if (!p.isLive && p.duration > Duration.zero)
-            ListTile(leading:const Icon(Icons.repeat), title:Text(p.repeatStart==null?'구간 반복 A/B · 시작점 지정':p.repeatEnd==null?'구간 반복 A/B · 끝점 지정':'구간 반복 해제'),
-              onTap: () {Navigator.pop(sheet);_notice(p.markRepeat());}),
+          if (!p.isLive && p.duration > Duration.zero) ...[
+            ListTile(
+              key: const ValueKey('tools-ab-repeat'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.repeat),
+              title: Text(p.repeatStart == null
+                  ? '구간 반복 A/B · 시작점 지정'
+                  : p.repeatEnd == null
+                      ? '구간 반복 A/B · 끝점 지정 (${formatDurationMs(p.repeatStart!.inMilliseconds)}~)'
+                      : '구간 반복 해제 (${formatDurationMs(p.repeatStart!.inMilliseconds)}~${formatDurationMs(p.repeatEnd!.inMilliseconds)})'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _notice(p.markRepeat());
+              },
+            ),
+            if (p.repeatStart != null && p.repeatEnd == null)
+              ListTile(
+                key: const ValueKey('tools-ab-repeat-reset'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.close_rounded),
+                title: const Text('구간 반복 시작점 취소'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  p.clearRepeat();
+                  _notice('구간 반복 해제');
+                },
+              ),
+          ],
           if (_fullscreen && !p.audioOnly)
             ListTile(
               key: const ValueKey('tools-fullscreen-fit'),
@@ -2668,6 +2816,51 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ],
             const SizedBox(height: 14),
             _buildActionBar(state, playback, video, ready),
+            if (playback.repeatStart != null || playback.sleepAt != null || playback.sleepAtEnd) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                key: const ValueKey('player-active-tools-chips'),
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (playback.repeatStart != null)
+                    _activeToolChip(
+                      key: const ValueKey('active-ab-repeat-chip'),
+                      icon: Icons.repeat_rounded,
+                      label: playback.repeatEnd == null
+                          ? '구간 반복 A ${formatDurationMs(playback.repeatStart!.inMilliseconds)}~'
+                          : '구간 반복 ${formatDurationMs(playback.repeatStart!.inMilliseconds)}~${formatDurationMs(playback.repeatEnd!.inMilliseconds)}',
+                      deleteTooltip: '구간 반복 해제',
+                      onDelete: () {
+                        playback.clearRepeat();
+                        _notice('구간 반복 해제');
+                      },
+                    ),
+                  if (playback.sleepAt != null)
+                    _activeToolChip(
+                      key: const ValueKey('active-sleep-timer-chip'),
+                      icon: Icons.nights_stay_outlined,
+                      label: '취침 타이머 · ${playback.sleepRemainingMinutes ?? 1}분 남음',
+                      deleteTooltip: '취침 타이머 해제',
+                      onDelete: () {
+                        playback.sleepAfter(0);
+                        _notice('타이머 해제');
+                      },
+                    ),
+                  if (playback.sleepAtEnd)
+                    _activeToolChip(
+                      key: const ValueKey('active-sleep-end-chip'),
+                      icon: Icons.nights_stay_outlined,
+                      label: '이번 설교 끝나면 종료',
+                      deleteTooltip: '취침 타이머 해제',
+                      onDelete: () {
+                        playback.sleepAfter(0);
+                        _notice('타이머 해제');
+                      },
+                    ),
+                ],
+              ),
+            ],
             // 5.26.211: timestamp memos / AI note timestamp lines follow playback.
             if (!playback.isLive)
               TimestampSyncPanel211(

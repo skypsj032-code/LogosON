@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../services/network_guard.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -165,6 +166,11 @@ class _AudioEditorState extends State<AudioEditor> {
       setState(() => playing = false);
       await player.pause();
       return;
+    }
+    final mainPlayback = AppStateScope.maybeOf(context)?.playback;
+    if (mainPlayback != null && mainPlayback.isPlaying) {
+      await mainPlayback.togglePlayPause();
+      if (!mounted) return;
     }
     await player.seekTo(Duration(milliseconds: range.start.round()));
     if (!mounted) return;

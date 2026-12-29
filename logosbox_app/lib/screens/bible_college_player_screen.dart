@@ -290,8 +290,14 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
       key: const ValueKey('bible-college-player'),
       backgroundColor: c.canvas,
       appBar: AppBar(
-        // 5.26.202: no back button; swipe the top bar down to close.
         automaticallyImplyLeading: false,
+        leading: IconButton(
+          key: const ValueKey('bible-college-back-button'),
+          tooltip: '뒤로',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+        ),
         flexibleSpace: GestureDetector(
           key: const ValueKey('bible-college-header-drag'),
           behavior: HitTestBehavior.translucent,

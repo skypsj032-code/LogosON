@@ -460,12 +460,20 @@ class _ExpandedDock extends StatelessWidget {
                     icon: Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: c.secondary),
                   ),
                   IconButton(
-                    onPressed: playback.togglePlayPause,
-                    tooltip: playback.isPlaying ? '일시정지' : '재생',
+                    onPressed: playback.errorMessage != null
+                        ? playback.retry
+                        : playback.togglePlayPause,
+                    tooltip: playback.errorMessage != null
+                        ? '다시 시도'
+                        : playback.isPlaying
+                            ? '일시정지'
+                            : '재생',
                     icon: Icon(
-                      playback.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
+                      playback.errorMessage != null
+                          ? Icons.refresh_rounded
+                          : playback.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
                       color: c.ink,
                     ),
                   ),
@@ -548,12 +556,20 @@ class _CompactPill extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  onPressed: playback.togglePlayPause,
-                  tooltip: playback.isPlaying ? '일시정지' : '재생',
+                  onPressed: playback.errorMessage != null
+                      ? playback.retry
+                      : playback.togglePlayPause,
+                  tooltip: playback.errorMessage != null
+                      ? '다시 시도'
+                      : playback.isPlaying
+                          ? '일시정지'
+                          : '재생',
                   icon: Icon(
-                    playback.isPlaying
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
+                    playback.errorMessage != null
+                        ? Icons.refresh_rounded
+                        : playback.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
                     color: c.ink,
                   ),
                 ),
