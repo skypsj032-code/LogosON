@@ -10,9 +10,11 @@ import 'package:logosbox_app/data/models.dart';
 import 'package:logosbox_app/screens/home_screen.dart';
 import 'package:logosbox_app/screens/library_screen.dart';
 import 'package:logosbox_app/screens/live_screen.dart';
+import 'package:logosbox_app/screens/local_short_stt_sheet.dart';
 import 'package:logosbox_app/screens/more_screen.dart';
 import 'package:logosbox_app/screens/player_screen.dart';
 import 'package:logosbox_app/screens/settings_screen.dart';
+import 'package:logosbox_app/screens/video_search_screen.dart';
 import 'package:logosbox_app/services/app_state.dart';
 import 'package:logosbox_app/services/local_store.dart';
 import 'package:logosbox_app/services/native_bridge.dart';
@@ -23,6 +25,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestBridge extends NativeBridge {
+  _TestBridge({this.recordings = const []});
+
+  final List<Map<Object?, Object?>> recordings;
   int importFolderCalls = 0;
 
   @override
@@ -43,7 +48,7 @@ class _TestBridge extends NativeBridge {
   Future<String> getAppVersion() async => '5.26.217';
 
   @override
-  Future<List<Map<Object?, Object?>>?> listRecordings() async => const [];
+  Future<List<Map<Object?, Object?>>?> listRecordings() async => recordings;
 
   @override
   Future<int?> importSavedMedia({bool folder = false}) async {
@@ -108,6 +113,7 @@ void _mockChannels() {
 Future<({AppState state, _TestBridge bridge})> _makeState({
   bool liveOpen = false,
   Map<String, Object> prefs = const {},
+  List<Map<Object?, Object?>> recordings = const [],
 }) async {
   SharedPreferences.setMockInitialValues({
     'logoson.phone_options_imported_v1': true,
@@ -116,7 +122,7 @@ Future<({AppState state, _TestBridge bridge})> _makeState({
     ...prefs,
   });
   final store = await LocalStore.open();
-  final bridge = _TestBridge();
+  final bridge = _TestBridge(recordings: recordings);
   final state = AppState(
     store: store,
     api: _FakeChurchApi(liveOpen: liveOpen),
@@ -344,4 +350,152 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('B01 resume deletion requires confirmation and preserves history on cancel',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    _mockChannels();
+
+    final resumeJson = jsonEncode({
+      'sermon-1': const ResumeRecord(
+        key: 'sermon-1',
+        title: '주일예배 은혜의 말씀',
+        url: 'https://example.com/1',
+        date: '2026-12-27',
+        thumbnail: '',
+        positionMs: 754000,
+        durationMs: 3540000,
+        updatedAtMs: 1000,
+      ).toJson(),
+    });
+    final h = await _makeState(prefs: {'logosbox.resume_map': resumeJson});
+    addTearDown(h.state.dispose);
+
+    await tester.pumpWidget(_wrap(h.state, const LibraryScreen()));
+    await tester.pumpAndSettle();
+
+    final delBtn = find.byKey(const ValueKey('library-resume-delete-sermon-1'));
+    await tester.ensureVisible(delBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(delBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('이 재생 기록을 삭제할까요?'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(h.state.sortedResumeList.length, 1);
+
+    await tester.tap(delBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('resume-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(h.state.sortedResumeList, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'Populated library, search, player, home layout editor, and short STT fit 320dp 200%',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    _mockChannels();
+
+    const sampleVideo = VideoItem(
+      title: '주일 2부 예배 생명의 말씀 전체 제목 테스트',
+      date: '2026-12-27',
+      url: 'https://example.com/v1.mp4',
+    );
+    final resumeJson = jsonEncode({
+      'sermon-1': const ResumeRecord(
+        key: 'sermon-1',
+        title: '주일 2부 예배 생명의 말씀 전체 제목 테스트',
+        url: 'https://example.com/v1.mp4',
+        date: '2026-12-27',
+        thumbnail: '',
+        positionMs: 754000,
+        durationMs: 3540000,
+        updatedAtMs: 1000,
+      ).toJson(),
+    });
+    final bookmarksJson = jsonEncode([
+      const SermonBookmark(
+        id: 'bm-1',
+        video: sampleVideo,
+        videoKey: 'url:https://example.com/v1.mp4',
+        positionMs: 452000,
+        createdAtMs: 2000,
+        memo: '기도와 감사로 하루를 시작하자',
+      ).toJson(),
+    ]);
+    final h = await _makeState(
+      prefs: {
+        'logosbox.resume_map': resumeJson,
+        'logosbox.sermon_bookmarks': bookmarksJson,
+        'logosbox.recent_searches': <String>['주일예배', '기도회'],
+      },
+      recordings: const [
+        {
+          'uri': 'content://media/external/audio/101',
+          'name': '20261227_주일예배_설교_녹음.m4a',
+          'kind': 'audio',
+          'origin': 'recording',
+          'bytes': 12582912,
+          'dateSeconds': 1735000000,
+        },
+      ],
+    );
+    addTearDown(h.state.dispose);
+
+    // Populated LibraryScreen (B01, B02, B12/B14/B15)
+    await tester.pumpWidget(_wrap(h.state, const LibraryScreen(), textScale: 2.0));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'Populated LibraryScreen 320dp 200%');
+
+    // VideoSearchScreen (Q01)
+    await tester.pumpWidget(_wrap(h.state, const VideoSearchScreen(), textScale: 2.0));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'VideoSearchScreen 320dp 200%');
+
+    // LocalShortSttPanel (M05)
+    await tester.pumpWidget(_wrap(h.state, const LocalShortSttPanel(), textScale: 2.0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('local-short-stt-close')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('local-short-stt-close'))).height,
+      greaterThanOrEqualTo(48),
+    );
+    expect(tester.takeException(), isNull, reason: 'LocalShortSttPanel 320dp 200%');
+
+    // PlayerScreen portrait (P01-P06, P20)
+    await h.state.playback.open(sampleVideo);
+    await tester.pumpWidget(_wrap(h.state, const PlayerScreen(), textScale: 2.0));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const ValueKey('player-back-button')), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'PlayerScreen 320dp 200%');
+
+    // SettingsScreen -> Home layout editor sheet (S04) at 320dp 200%
+    await tester.pumpWidget(_wrap(h.state, const SettingsScreen(), textScale: 2.0));
+    await tester.pumpAndSettle();
+    final layoutRow = find.byKey(const ValueKey('settings-home-layout-row'));
+    await tester.scrollUntilVisible(
+      layoutRow,
+      200,
+      maxScrolls: 120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(layoutRow);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-layout-close')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-layout-up-search')), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'Home layout editor 320dp 200%');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

@@ -907,14 +907,18 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
     return Container(
       key: const ValueKey('settings-notify-permission-off'),
       margin: const EdgeInsets.only(bottom: 4),
-      padding: const EdgeInsets.only(left: 12, right: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
         color: c.softRed,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.start,
+        spacing: 8,
         children: [
-          Expanded(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(
               '기기 알림이 꺼져 있어요',
               style: TextStyle(fontSize: 12.5, color: c.ink),
@@ -936,21 +940,22 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
     return Padding(
       key: const ValueKey('settings-notify-check-row'),
       padding: const EdgeInsets.only(top: 4),
-      child: Row(
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.start,
+        spacing: 8,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('새 소식 지금 확인'),
-                const SizedBox(height: 2),
-                Text(
-                  churchUpdateLastCheckedLabel(s.lastCheckedAtMs),
-                  key: const ValueKey('settings-notify-last-checked'),
-                  style: TextStyle(fontSize: 12.5, color: c.secondary),
-                ),
-              ],
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('새 소식 지금 확인'),
+              const SizedBox(height: 2),
+              Text(
+                churchUpdateLastCheckedLabel(s.lastCheckedAtMs),
+                key: const ValueKey('settings-notify-last-checked'),
+                style: TextStyle(fontSize: 12.5, color: c.secondary),
+              ),
+            ],
           ),
           TextButton(
             key: const ValueKey('settings-notify-check-now'),

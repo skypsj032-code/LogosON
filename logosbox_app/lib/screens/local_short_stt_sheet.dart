@@ -134,7 +134,7 @@ class _LocalShortSttPanelState extends State<LocalShortSttPanel> {
     final text = _text;
     final mm = (_seconds ~/ 60).toString().padLeft(2, '0');
     final ss = (_seconds % 60).toString().padLeft(2, '0');
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.only(
         left: 16,
         right: 16,
@@ -146,8 +146,23 @@ class _LocalShortSttPanelState extends State<LocalShortSttPanel> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('짧은 기도·메모 받아쓰기 (무료·기기 내장)',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '짧은 기도·메모 받아쓰기 (무료·기기 내장)',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('local-short-stt-close'),
+                tooltip: '닫기',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ),
           const SizedBox(height: 4),
           Text('API 키 없이 1~3분 정도의 짧은 기도나 메모를 받아써요. 3분이 되면 자동으로 멈춰요.',
               style: TextStyle(fontSize: 13, color: c.secondary, height: 1.35)),
@@ -178,35 +193,51 @@ class _LocalShortSttPanelState extends State<LocalShortSttPanel> {
               child: Text(_message!, style: TextStyle(color: c.accent)),
             ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  key: const ValueKey('local-short-stt-toggle'),
-                  onPressed: _listening ? _stop : _start,
-                  icon: Icon(_listening ? Icons.stop_rounded : Icons.mic_rounded),
-                  label: Text(_listening ? '멈추기' : '시작'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const ValueKey('local-short-stt-copy'),
-                  onPressed: text.isEmpty
-                      ? null
-                      : () async {
-                          await Clipboard.setData(ClipboardData(text: text));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context)
-                              ..clearSnackBars()
-                              ..showSnackBar(const SnackBar(content: Text('받아쓴 내용을 복사했어요.')));
-                          }
-                        },
-                  icon: const Icon(Icons.copy_rounded),
-                  label: const Text('복사'),
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stackButtons = constraints.maxWidth < 340 &&
+                  MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.4;
+              final toggleBtn = FilledButton.icon(
+                key: const ValueKey('local-short-stt-toggle'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _listening ? _stop : _start,
+                icon: Icon(_listening ? Icons.stop_rounded : Icons.mic_rounded),
+                label: Text(_listening ? '멈추기' : '시작'),
+              );
+              final copyBtn = OutlinedButton.icon(
+                key: const ValueKey('local-short-stt-copy'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: text.isEmpty
+                    ? null
+                    : () async {
+                        await Clipboard.setData(ClipboardData(text: text));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context)
+                            ..clearSnackBars()
+                            ..showSnackBar(const SnackBar(content: Text('받아쓴 내용을 복사했어요.')));
+                        }
+                      },
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('복사'),
+              );
+              if (stackButtons) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    toggleBtn,
+                    const SizedBox(height: 8),
+                    copyBtn,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: toggleBtn),
+                  const SizedBox(width: 10),
+                  Expanded(child: copyBtn),
+                ],
+              );
+            },
           ),
         ],
       ),

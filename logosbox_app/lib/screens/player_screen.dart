@@ -670,8 +670,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           onPressed: () => _setFull(!_fullscreen),
           tooltip: _fullscreen ? '기본 화면' : '전체화면',
           constraints: const BoxConstraints(
-            minWidth: 44,
-            minHeight: 44,
+            minWidth: 48,
+            minHeight: 48,
           ),
           padding: EdgeInsets.zero,
           icon: Icon(
@@ -1125,21 +1125,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   const LogosSheetDragHandle(),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
-                    child: Row(
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.start,
+                      spacing: 8,
                       children: [
-                        Expanded(
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Text(
                             '지금 재생 대기열 (${queue.length}곡)',
                             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
                           ),
                         ),
-                        if (queue.length > 1)
-                          SanctuaryFilterChip(
-                            key: const ValueKey('queue-shuffle-toggle'),
-                            label: '셔플',
-                            selected: playback.playlistShuffled,
-                            onTap: () => playback.setPlaylistShuffled(!playback.playlistShuffled),
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (queue.length > 1)
+                              SanctuaryFilterChip(
+                                key: const ValueKey('queue-shuffle-toggle'),
+                                label: '셔플',
+                                selected: playback.playlistShuffled,
+                                onTap: () => playback.setPlaylistShuffled(!playback.playlistShuffled),
+                              ),
+                            IconButton(
+                              key: const ValueKey('queue-sheet-close'),
+                              tooltip: '닫기',
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              onPressed: () => Navigator.pop(sheet),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -1335,10 +1351,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
-                        child: Text(
-                          '설교 북마크·메모',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                        padding: const EdgeInsets.fromLTRB(8, 4, 4, 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '설교 북마크·메모',
+                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
+                              ),
+                            ),
+                            IconButton(
+                              key: const ValueKey('bookmark-sheet-close'),
+                              tooltip: '닫기',
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              onPressed: () => Navigator.pop(sheet),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
                         ),
                       ),
                       TextField(
@@ -1376,11 +1405,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         )
                       else
                         for (final item in items)
-                          ListTile(
-                            key: ValueKey('bookmark-row-${item.id}'),
-                            minTileHeight: 48,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                            leading: Container(
+                          Builder(builder: (itemCtx) {
+                            final compactRow = MediaQuery.sizeOf(itemCtx).width < 360 &&
+                                MediaQuery.textScalerOf(itemCtx).scale(14) / 14 >= 1.4;
+                            final timePill = Container(
                               constraints: const BoxConstraints(minWidth: 56, minHeight: 32),
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
@@ -1391,51 +1419,87 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 widthFactor: 1,
                                 heightFactor: 1,
                                 child: Text(
-                                formatDurationMs(item.positionMs),
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink),
+                                  formatDurationMs(item.positionMs),
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink),
+                                ),
                               ),
+                            );
+                            final actions = <Widget>[
+                              BookmarkCopyButton(
+                                bookmark: item,
+                                messengerContext: sheetContext,
                               ),
-                            ),
-                            title: Text(
-                              item.memo.isEmpty ? '구간 북마크' : item.memo,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                BookmarkCopyButton(
-                                  bookmark: item,
-                                  messengerContext: sheetContext,
+                              IconButton(
+                                key: ValueKey('bookmark-edit-${item.id}'),
+                                tooltip: '수정',
+                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () => editMemo(item),
+                              ),
+                              IconButton(
+                                key: ValueKey('bookmark-delete-${item.id}'),
+                                tooltip: '삭제',
+                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () async {
+                                  final ok = await confirmDelete(
+                                    sheetContext,
+                                    title: '이 북마크를 삭제할까요?',
+                                    message: item.memo.isEmpty ? null : '메모도 함께 지워져요.',
+                                    confirmKey: const ValueKey('bookmark-delete-confirm'),
+                                  );
+                                  if (!ok) return;
+                                  await state.removeBookmark(item.id);
+                                  if (sheetContext.mounted) refresh(() {});
+                                },
+                              ),
+                            ];
+                            if (compactRow) {
+                              return InkWell(
+                                key: ValueKey('bookmark-row-${item.id}'),
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => Navigator.pop(sheet, item.positionMs),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      timePill,
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        item.memo.isEmpty ? '구간 북마크' : item.memo,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 15, color: c.ink),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: actions,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                IconButton(
-                                  key: ValueKey('bookmark-edit-${item.id}'),
-                                  tooltip: '수정',
-                                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: () => editMemo(item),
-                                ),
-                                IconButton(
-                                  key: ValueKey('bookmark-delete-${item.id}'),
-                                  tooltip: '삭제',
-                                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                  icon: const Icon(Icons.delete_outline),
-                                  onPressed: () async {
-                                    final ok = await confirmDelete(
-                                      sheetContext,
-                                      title: '이 북마크를 삭제할까요?',
-                                      message: item.memo.isEmpty ? null : '메모도 함께 지워져요.',
-                                      confirmKey: const ValueKey('bookmark-delete-confirm'),
-                                    );
-                                    if (!ok) return;
-                                    await state.removeBookmark(item.id);
-                                    if (sheetContext.mounted) refresh(() {});
-                                  },
-                                ),
-                              ],
-                            ),
-                            onTap: () => Navigator.pop(sheet, item.positionMs),
-                          ),
+                              );
+                            }
+                            return ListTile(
+                              key: ValueKey('bookmark-row-${item.id}'),
+                              minTileHeight: 48,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                              leading: timePill,
+                              title: Text(
+                                item.memo.isEmpty ? '구간 북마크' : item.memo,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: actions,
+                              ),
+                              onTap: () => Navigator.pop(sheet, item.positionMs),
+                            );
+                          }),
                     ],
                   ),
                 ),
@@ -2381,93 +2445,130 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     )));
 
+    final headerActions = <Widget>[
+      if (!playback.isLive && state.capabilities.sdkInt >= 26)
+        IconButton(
+          tooltip: '예약 재생',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          onPressed: () => scheduleAudio(context, video.title, video.url),
+          icon: const Icon(Icons.alarm, color: Colors.white, size: 20),
+        ),
+      if (!playback.isLive)
+        TextButton(
+          key: const ValueKey('player-speed-button'),
+          onPressed: _showSpeedSheet,
+          style: TextButton.styleFrom(
+            foregroundColor: Colors.white,
+            minimumSize: const Size(48, 48),
+          ),
+          child: Text(
+            '${playback.speed.toStringAsFixed(playback.speed == 1.0 || playback.speed == 2.0 ? 1 : 2)}x',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      if (!playback.audioOnly && ready)
+        TextButton(
+          key: const ValueKey('quality-panel-button'),
+          onPressed: _showQualitySheet,
+          style: TextButton.styleFrom(
+            foregroundColor: Colors.white,
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+          ),
+          child: Semantics(
+            button: true,
+            label: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
+            excludeSemantics: true,
+            child: Text(
+              playback.qualityHeight == 0 ? '자동' : '${playback.qualityHeight}p',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      if (state.capabilities.supportsPip &&
+          state.playbackSettings.pipButton &&
+          !playback.audioOnly &&
+          ready)
+        IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          onPressed: () async {
+            final entered = await state.nativeBridge.enterPip();
+            if (entered || !context.mounted) return;
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(
+                const SnackBar(
+                  content: Text('작은 화면으로 전환하지 못했어요. 앱 설정에서 작은 화면 권한을 확인해 주세요.'),
+                ),
+              );
+          },
+          tooltip: '작은 화면',
+          icon: const Icon(
+            Icons.picture_in_picture_alt_rounded,
+            size: 20,
+            color: Colors.white,
+          ),
+        ),
+    ];
+
     final header = GestureDetector(
       key: const ValueKey('player-header-drag'),
       behavior: HitTestBehavior.opaque,
       onVerticalDragUpdate: _onHeaderDragUpdate,
       onVerticalDragEnd: _onHeaderDragEnd,
-      child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 52),
-      child: Row(children: [
-        // Visible back button so every user can return without guessing swipe-down.
-        IconButton(
-          key: const ValueKey('player-back-button'),
-          tooltip: '뒤로',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          onPressed: _closePlayer,
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-        ),
-        Expanded(child: Text(
-          playback.isLive ? '라이브' : playback.audioOnly ? '듣기 모드' : '다시보기',
-          maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-        )),
-        if (!playback.isLive && state.capabilities.sdkInt >= 26)
-          IconButton(
-            tooltip: '예약 재생',
-            onPressed: () => scheduleAudio(context, video.title, video.url),
-            icon: const Icon(Icons.alarm, color: Colors.white, size: 20),
-          ),
-        if (!playback.isLive)
-          TextButton(
-            key: const ValueKey('player-speed-button'),
-            onPressed: _showSpeedSheet,
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              minimumSize: const Size(48, 48),
-            ),
-            child: Text(
-              '${playback.speed.toStringAsFixed(playback.speed == 1.0 || playback.speed == 2.0 ? 1 : 2)}x',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final wrapHeader = constraints.maxWidth < 380 && scale >= 1.4 && headerActions.isNotEmpty;
+          final titleRow = Row(
+            children: [
+              // Visible back button so every user can return without guessing swipe-down.
+              IconButton(
+                key: const ValueKey('player-back-button'),
+                tooltip: '뒤로',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: _closePlayer,
+                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
               ),
-            ),
-          ),
-        if (!playback.audioOnly && ready)
-          TextButton(
-            key: const ValueKey('quality-panel-button'),
-            onPressed: _showQualitySheet,
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-            ),
-            child: Semantics(
-              button: true,
-              label: '화질 설정, ${_qualityLabel(playback.qualityHeight)}',
-              excludeSemantics: true,
-              child: Text(
-                playback.qualityHeight == 0 ? '자동' : '${playback.qualityHeight}p',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              Expanded(
+                child: Text(
+                  playback.isLive ? '라이브' : playback.audioOnly ? '듣기 모드' : '다시보기',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                ),
               ),
-            ),
-          ),
-        if (state.capabilities.supportsPip &&
-            state.playbackSettings.pipButton &&
-            !playback.audioOnly &&
-            ready)
-          IconButton(
-            onPressed: () async {
-              final entered = await state.nativeBridge.enterPip();
-              if (entered || !context.mounted) return;
-              ScaffoldMessenger.of(context)
-                ..clearSnackBars()
-                ..showSnackBar(
-                  const SnackBar(
-                    content: Text('작은 화면으로 전환하지 못했어요. 앱 설정에서 작은 화면 권한을 확인해 주세요.'),
-                  ),
-                );
-            },
-            tooltip: '작은 화면',
-            icon: const Icon(
-              Icons.picture_in_picture_alt_rounded,
-              size: 20,
-              color: Colors.white,
-            ),
-          ),
-        const SizedBox(width: 4),
-      ]),
+              if (!wrapHeader) ...[
+                ...headerActions,
+                const SizedBox(width: 4),
+              ],
+            ],
+          );
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: wrapHeader
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      titleRow,
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, right: 8, bottom: 4),
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: headerActions,
+                        ),
+                      ),
+                    ],
+                  )
+                : titleRow,
+          );
+        },
       ),
     );
 
@@ -2525,19 +2626,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                   border: Border.all(color: c.softAccentBorder),
                 ),
-                child: Row(
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.start,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
-                    Expanded(
-                      child: Text(
-                        playback.errorMessage!,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: c.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    Text(
+                      playback.errorMessage!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: c.accent,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     TextButton.icon(
                       key: const ValueKey('player-error-retry'),
                       onPressed: playback.loading ? null : playback.retry,
@@ -2576,25 +2678,33 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   borderRadius: BorderRadius.circular(LogosGeometry.subCardRadius),
                   border: Border.all(color: c.separator),
                 ),
-                child: Row(
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.start,
+                  spacing: 8,
+                  overflowSpacing: 6,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '${playback.autoplaySeconds}초 뒤 · ${playback.nextVideo!.title}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink),
-                      ),
+                    Text(
+                      '${playback.autoplaySeconds}초 뒤 · ${playback.nextVideo!.title}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink),
                     ),
-                    TextButton(
-                      onPressed: playback.cancelAutoplay,
-                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                      child: const Text('취소'),
-                    ),
-                    FilledButton.tonal(
-                      onPressed: () => playback.playNext(),
-                      style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                      child: const Text('지금 재생'),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        TextButton(
+                          onPressed: playback.cancelAutoplay,
+                          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                          child: const Text('취소'),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () => playback.playNext(),
+                          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                          child: const Text('지금 재생'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

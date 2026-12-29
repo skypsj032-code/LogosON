@@ -1250,7 +1250,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         children: [
                                           Text(
                                             record.title,
-                                            maxLines: 1,
+                                            maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 14.5,
@@ -1259,7 +1259,10 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                             ),
                                           ),
                                           const SizedBox(height: 4),
-                                          Row(
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 4,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
                                             children: [
                                               SanctuaryStatusBadge(
                                                 label: record.durationMs > 0
@@ -1267,24 +1270,27 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                                     : formatDurationMs(record.positionMs),
                                                 highlighted: true,
                                               ),
-                                              if (record.date.isNotEmpty) ...[
-                                                const SizedBox(width: 8),
-                                                Flexible(
-                                                  child: Text(
-                                                    record.date,
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(fontSize: 12, color: c.tertiary),
-                                                  ),
+                                              if (record.date.isNotEmpty)
+                                                Text(
+                                                  record.date,
+                                                  style: TextStyle(fontSize: 12, color: c.tertiary),
                                                 ),
-                                              ],
                                             ],
                                           ),
                                         ],
                                       ),
                                     ),
                                     IconButton(
-                                      onPressed: () => state.removeResume(record.key),
+                                      key: ValueKey('library-resume-delete-${record.key}'),
+                                      onPressed: () async {
+                                        final ok = await confirmDelete(
+                                          context,
+                                          title: '이 재생 기록을 삭제할까요?',
+                                          message: '‘${record.title}’의 이어보기 기록이 지워져요.',
+                                          confirmKey: const ValueKey('resume-delete-confirm'),
+                                        );
+                                        if (ok) await state.removeResume(record.key);
+                                      },
                                       tooltip: '삭제',
                                       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                                       icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
@@ -1371,9 +1377,11 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                     startAtMs: mark.positionMs,
                                   );
                                 },
-                                child: Row(
-                                  children: [
-                                    Container(
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final compactRow = constraints.maxWidth < 340 &&
+                                        MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.4;
+                                    final timePill = Container(
                                       constraints: const BoxConstraints(minWidth: 60, minHeight: 36),
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                                       decoration: BoxDecoration(
@@ -1384,44 +1392,41 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         widthFactor: 1,
                                         heightFactor: 1,
                                         child: Text(
-                                        AppState.isBibleCollegeNote(mark)
-                                            ? '필기'
-                                            : formatDurationMs(mark.positionMs),
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.accent,
+                                          AppState.isBibleCollegeNote(mark)
+                                              ? '필기'
+                                              : formatDurationMs(mark.positionMs),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.accent,
+                                          ),
                                         ),
                                       ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            mark.video.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              color: c.ink,
-                                            ),
+                                    );
+                                    final textBlock = Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          mark.video.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
                                           ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            mark.memo.isEmpty ? '구간 북마크' : mark.memo,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(fontSize: 12.5, color: c.secondary),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    BookmarkCopyButton(bookmark: mark),
-                                    IconButton(
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          mark.memo.isEmpty ? '구간 북마크' : mark.memo,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 12.5, color: c.secondary),
+                                        ),
+                                      ],
+                                    );
+                                    final copyBtn = BookmarkCopyButton(bookmark: mark);
+                                    final deleteBtn = IconButton(
                                       key: ValueKey('library-bookmark-delete-${mark.id}'),
                                       tooltip: '삭제',
                                       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -1435,8 +1440,33 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         );
                                         if (ok) await state.removeBookmark(mark.id);
                                       },
-                                    ),
-                                  ],
+                                    );
+                                    if (compactRow) {
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          timePill,
+                                          const SizedBox(height: 8),
+                                          textBlock,
+                                          const SizedBox(height: 4),
+                                          Wrap(
+                                            spacing: 4,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            children: [copyBtn, deleteBtn],
+                                          ),
+                                        ],
+                                      );
+                                    }
+                                    return Row(
+                                      children: [
+                                        timePill,
+                                        const SizedBox(width: 12),
+                                        Expanded(child: textBlock),
+                                        copyBtn,
+                                        deleteBtn,
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                                 ),
@@ -1666,6 +1696,78 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         _formatDate(row['dateSeconds'] as int),
                                       if (hasStt) '받아쓰기',
                                     ].join(' · ');
+                                    final compactSavedRow = !_selectionMode &&
+                                        MediaQuery.sizeOf(context).width < 360 &&
+                                        MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.4;
+                                    final sttButton = IconButton(
+                                      key: ValueKey('library-stt-${row['uri'] ?? row['name']}'),
+                                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                                      tooltip: hasStt ? '받아쓰기 보기' : 'AI 텍스트 변환',
+                                      icon: Icon(
+                                        hasStt
+                                            ? Icons.article_rounded
+                                            : Icons.auto_awesome_rounded,
+                                        size: 20,
+                                        color: hasStt ? c.ink : c.secondary,
+                                      ),
+                                      onPressed: () => _openSttTranscript(row),
+                                    );
+                                    final fileMenu = PopupMenuButton<String>(
+                                      tooltip: '파일 작업',
+                                      onSelected: (action) async {
+                                        if (action == 'sttTranscribe') {
+                                          await _openSttTranscript(row);
+                                          return;
+                                        }
+                                        if (action == 'deleteSaved') {
+                                          await _deleteSaved(row);
+                                          return;
+                                        }
+                                        if (action == 'renameSaved') {
+                                          if (rowUri.isEmpty) return;
+                                          final renamed = await showRenameRecordingDialog(
+                                            context,
+                                            uri: rowUri,
+                                            currentName: rawName,
+                                          );
+                                          if (renamed && mounted) _reload();
+                                          return;
+                                        }
+                                        final uri = Uri.tryParse(rowUri);
+                                        if (uri == null || uri.scheme != 'content') return;
+                                        if (action == 'notebookSaved') {
+                                          final confirmed = await showDialog<bool>(
+                                            context: context,
+                                            builder: (dialog) => AlertDialog(
+                                              title: const Text('NotebookLM으로 보내기'),
+                                              content: Text('$rawName 파일을 NotebookLM으로 보낼까요?'),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dialog, false),
+                                                  child: const Text('취소'),
+                                                ),
+                                                TextButton(
+                                                  onPressed: () => Navigator.pop(dialog, true),
+                                                  child: const Text('보내기'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (confirmed != true || !context.mounted) return;
+                                        }
+                                        await phonePage(context, action, uri: uri, title: rawName);
+                                      },
+                                      itemBuilder: (_) => [
+                                        PopupMenuItem(
+                                          value: 'sttTranscribe',
+                                          child: Text(hasStt ? '받아쓰기 보기' : 'AI 텍스트 변환'),
+                                        ),
+                                        const PopupMenuItem(value: 'renameSaved', child: Text('이름 변경')),
+                                        const PopupMenuItem(value: 'shareSaved', child: Text('공유')),
+                                        const PopupMenuItem(value: 'notebookSaved', child: Text('NotebookLM으로 보내기')),
+                                        const PopupMenuItem(value: 'deleteSaved', child: Text('삭제')),
+                                      ],
+                                    );
                                     return LongPressVideoPreview(
                                       inlineBelow: true,
                                       source: row['kind'] == 'video' &&
@@ -1697,7 +1799,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                             : Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
                                         title: Text(
                                           display.title,
-                                          maxLines: 1,
+                                          maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             fontSize: 14.5,
@@ -1728,84 +1830,23 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                                   color: c.tertiary,
                                                 ),
                                               ),
+                                            if (compactSavedRow)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 4),
+                                                child: Wrap(
+                                                  spacing: 4,
+                                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                                  children: [sttButton, fileMenu],
+                                                ),
+                                              ),
                                           ],
                                         ),
-                                        trailing: _selectionMode
+                                        trailing: (_selectionMode || compactSavedRow)
                                             ? null
                                             : Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              key: ValueKey('library-stt-${row['uri'] ?? row['name']}'),
-                                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                              tooltip: hasStt ? '받아쓰기 보기' : 'AI 텍스트 변환',
-                                              icon: Icon(
-                                                hasStt
-                                                    ? Icons.article_rounded
-                                                    : Icons.auto_awesome_rounded,
-                                                size: 20,
-                                                color: hasStt ? c.ink : c.secondary,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [sttButton, fileMenu],
                                               ),
-                                              onPressed: () => _openSttTranscript(row),
-                                            ),
-                                            PopupMenuButton<String>(
-                                          tooltip: '파일 작업',
-                                          onSelected: (action) async {
-                                            if (action == 'sttTranscribe') {
-                                              await _openSttTranscript(row);
-                                              return;
-                                            }
-                                            if (action == 'deleteSaved') {
-                                              await _deleteSaved(row);
-                                              return;
-                                            }
-                                            if (action == 'renameSaved') {
-                                              if (rowUri.isEmpty) return;
-                                              final renamed = await showRenameRecordingDialog(
-                                                context,
-                                                uri: rowUri,
-                                                currentName: rawName,
-                                              );
-                                              if (renamed && mounted) _reload();
-                                              return;
-                                            }
-                                            final uri = Uri.tryParse(rowUri);
-                                            if (uri == null || uri.scheme != 'content') return;
-                                            if (action == 'notebookSaved') {
-                                              final confirmed = await showDialog<bool>(
-                                                context: context,
-                                                builder: (dialog) => AlertDialog(
-                                                  title: const Text('NotebookLM으로 보내기'),
-                                                  content: Text('$rawName 파일을 NotebookLM으로 보낼까요?'),
-                                                  actions: [
-                                                    TextButton(
-                                                      onPressed: () => Navigator.pop(dialog, false),
-                                                      child: const Text('취소'),
-                                                    ),
-                                                    TextButton(
-                                                      onPressed: () => Navigator.pop(dialog, true),
-                                                      child: const Text('보내기'),
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                              if (confirmed != true || !context.mounted) return;
-                                            }
-                                            await phonePage(context, action, uri: uri, title: rawName);
-                                          },
-                                          itemBuilder: (_) => [
-                                            PopupMenuItem(
-                                              value: 'sttTranscribe',
-                                              child: Text(hasStt ? '받아쓰기 보기' : 'AI 텍스트 변환'),
-                                            ),
-                                            const PopupMenuItem(value: 'renameSaved', child: Text('이름 변경')),
-                                            const PopupMenuItem(value: 'shareSaved', child: Text('공유')),
-                                            const PopupMenuItem(value: 'notebookSaved', child: Text('NotebookLM으로 보내기')),
-                                            const PopupMenuItem(value: 'deleteSaved', child: Text('삭제')),
-                                          ],
-                                        ),
-                                          ],
-                                        ),
                                         onTap: () async {
                                           if (_selectionMode) {
                                             if (!_isRowDeletable(row)) return;

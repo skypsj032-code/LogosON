@@ -78,40 +78,62 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
       return StatefulBuilder(
         builder: (ctx, setSheetState) {
           final c = ctx.logos;
+          final compactReorder = MediaQuery.sizeOf(ctx).width < 360 &&
+              MediaQuery.textScalerOf(ctx).scale(14) / 14 >= 1.4;
           return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '홈 화면 카드 구성',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: c.ink,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.start,
+                      spacing: 8,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            '홈 화면 카드 구성',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: c.ink,
+                            ),
                           ),
                         ),
-                      ),
-                      TextButton(
-                        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                        onPressed: () {
-                          setSheetState(() {
-                            draft = HomeCardId.values
-                                .map(
-                                  (id) => HomeCardSetting(id: id, visible: true),
-                                )
-                                .toList(growable: false);
-                          });
-                        },
-                        child: const Text('초기화'),
-                      ),
-                    ],
-                  ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton(
+                              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                              onPressed: () {
+                                setSheetState(() {
+                                  draft = HomeCardId.values
+                                      .map(
+                                        (id) => HomeCardSetting(id: id, visible: true),
+                                      )
+                                      .toList(growable: false);
+                                });
+                              },
+                              child: const Text('초기화'),
+                            ),
+                            IconButton(
+                              key: const ValueKey('home-layout-close'),
+                              tooltip: '닫기',
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   Text(
                     '위·아래 버튼이나 손잡이를 끌어 카드 순서를 바꿀 수 있어요.',
                     style: TextStyle(
@@ -135,6 +157,62 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                       },
                       itemBuilder: (_, idx) {
                         final item = draft[idx];
+                        final upBtn = IconButton(
+                          key: ValueKey('home-layout-up-${item.id.id}'),
+                          tooltip: '${item.id.label} 위로 이동',
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                          onPressed: idx > 0
+                              ? () => setSheetState(() {
+                                    final moved = draft.removeAt(idx);
+                                    draft.insert(idx - 1, moved);
+                                  })
+                              : null,
+                          icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                        );
+                        final downBtn = IconButton(
+                          key: ValueKey('home-layout-down-${item.id.id}'),
+                          tooltip: '${item.id.label} 아래로 이동',
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                          onPressed: idx < draft.length - 1
+                              ? () => setSheetState(() {
+                                    final moved = draft.removeAt(idx);
+                                    draft.insert(idx + 1, moved);
+                                  })
+                              : null,
+                          icon: const Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 20,
+                          ),
+                        );
+                        final toggleRow = Row(
+                          children: [
+                            ReorderableDragStartListener(
+                              index: idx,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: Icon(Icons.drag_handle_rounded, size: 20, color: c.tertiary),
+                              ),
+                            ),
+                            Expanded(
+                              child: SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  item.id.label,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.ink,
+                                  ),
+                                ),
+                                value: item.visible,
+                                onChanged: (val) => setSheetState(() {
+                                  draft[idx] = item.copyWith(visible: val);
+                                }),
+                              ),
+                            ),
+                            if (!compactReorder) ...[upBtn, downBtn],
+                          ],
+                        );
                         return Container(
                           key: ValueKey(item.id.id),
                           decoration: BoxDecoration(
@@ -142,61 +220,29 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                                 ? Border(bottom: BorderSide(color: c.separator, width: 1))
                                 : null,
                           ),
-                          child: Row(
-                            children: [
-                              ReorderableDragStartListener(
-                                index: idx,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: Icon(Icons.drag_handle_rounded, size: 20, color: c.tertiary),
-                                ),
-                              ),
-                              Expanded(
-                                child: SwitchListTile.adaptive(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    item.id.label,
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.ink,
+                          child: compactReorder
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    toggleRow,
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 20, bottom: 4),
+                                      child: Wrap(
+                                        spacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            '순서 이동',
+                                            style: TextStyle(fontSize: 12.5, color: c.secondary),
+                                          ),
+                                          upBtn,
+                                          downBtn,
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  value: item.visible,
-                                  onChanged: (val) => setSheetState(() {
-                                    draft[idx] = item.copyWith(visible: val);
-                                  }),
-                                ),
-                              ),
-                              IconButton(
-                                key: ValueKey('home-layout-up-${item.id.id}'),
-                                tooltip: '${item.id.label} 위로 이동',
-                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                onPressed: idx > 0
-                                    ? () => setSheetState(() {
-                                          final moved = draft.removeAt(idx);
-                                          draft.insert(idx - 1, moved);
-                                        })
-                                    : null,
-                                icon: const Icon(Icons.arrow_upward_rounded, size: 20),
-                              ),
-                              IconButton(
-                                key: ValueKey('home-layout-down-${item.id.id}'),
-                                tooltip: '${item.id.label} 아래로 이동',
-                                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                                onPressed: idx < draft.length - 1
-                                    ? () => setSheetState(() {
-                                          final moved = draft.removeAt(idx);
-                                          draft.insert(idx + 1, moved);
-                                        })
-                                    : null,
-                                icon: const Icon(
-                                  Icons.arrow_downward_rounded,
-                                  size: 20,
-                                ),
-                              ),
-                            ],
-                          ),
+                                  ],
+                                )
+                              : toggleRow,
                         );
                       },
                     ),
@@ -210,6 +256,7 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                     child: const Text('적용하기'),
                   ),
                 ],
+              ),
               ),
             ),
           );
@@ -1298,8 +1345,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Expanded(
                 child: Text(
                   notice.text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14.5,
                     height: 1.4,
@@ -1312,6 +1357,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               IconButton(
                 key: const ValueKey('home-notice-dismiss'),
                 tooltip: '공지 닫기',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: Icon(Icons.close_rounded, size: 20, color: c.ink),
                 onPressed: () async {
                   await _noticeService.dismiss(notice.id);
