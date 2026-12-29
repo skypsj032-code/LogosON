@@ -45,16 +45,16 @@ void main() {
         'changelog',
       ]);
       final m = UpdateManifest.parse(raw)!;
-      expect(m.versionName, '5.26.216');
-      expect(m.versionCode, 11073);
-      expect(m.driveFileId, '1hgV6OsWnB4CeoxEXEt2EuSnV6coc0GKC');
-      expect(m.sha256, 'bb574172e8099147ce6b250d57477ef254e0d0f9e151486a35825f2e71ad950d');
+      expect(m.versionName, '5.26.217');
+      expect(m.versionCode, 11074);
+      expect(m.driveFileId, '1mskV5pVJhHtgIcY0XhJTSBxSjIB5Nx8X');
+      expect(m.sha256, '4474956a7de18e53731569141544d1a03948f3b013f674af2c9b4b06b0dd3493');
       expect(
         decoded['downloadUrl'],
-        'https://drive.google.com/uc?export=download&id=1hgV6OsWnB4CeoxEXEt2EuSnV6coc0GKC',
+        'https://drive.google.com/uc?export=download&id=1mskV5pVJhHtgIcY0XhJTSBxSjIB5Nx8X',
       );
       final changelog = decoded['changelog'] as List;
-      expect((changelog.first as Map)['version'], '5.26.216');
+      expect((changelog.first as Map)['version'], '5.26.217');
     });
   });
 

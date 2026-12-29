@@ -34,8 +34,8 @@ void main() {
       expect(props, contains('versionName=5.26.217'));
       final update = UpdateManifest.parse(File('../docs/update.json').readAsStringSync());
       expect(update, isNotNull);
-      expect(update!.versionCode, 11073);
-      expect(update.versionName, '5.26.216');
+      expect(update!.versionCode, 11074);
+      expect(update.versionName, '5.26.217');
       final notice = NoticeBanner.parse(File('../docs/notice.json').readAsStringSync());
       expect(notice.active, isFalse);
     });

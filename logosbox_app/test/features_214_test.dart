@@ -51,16 +51,16 @@ void main() {
       expect(whatsNewVersionsSince('5.26.213'), ['5.26.217', '5.26.216', '5.26.215', '5.26.214']);
     });
 
-    test('update.json publishes QA-verified 5.26.216', () {
+    test('update.json publishes QA-verified 5.26.217', () {
       final decoded = jsonDecode(_read('../docs/update.json')) as Map<String, dynamic>;
-      expect(decoded['versionName'], '5.26.216');
-      expect(decoded['versionCode'], 11073);
-      expect(decoded['driveFileId'], '1hgV6OsWnB4CeoxEXEt2EuSnV6coc0GKC');
-      expect(decoded['sha256'], 'bb574172e8099147ce6b250d57477ef254e0d0f9e151486a35825f2e71ad950d');
+      expect(decoded['versionName'], '5.26.217');
+      expect(decoded['versionCode'], 11074);
+      expect(decoded['driveFileId'], '1mskV5pVJhHtgIcY0XhJTSBxSjIB5Nx8X');
+      expect(decoded['sha256'], '4474956a7de18e53731569141544d1a03948f3b013f674af2c9b4b06b0dd3493');
       final notes = (decoded['notes'] as List).join(' ');
-      expect(notes, contains('미리보기'));
-      expect(notes, contains('백업 복원'));
-      expect(((decoded['changelog'] as List).first as Map)['version'], '5.26.216');
+      expect(notes, contains('다시 시도'));
+      expect(notes, contains('브라우저로 받기'));
+      expect(((decoded['changelog'] as List).first as Map)['version'], '5.26.217');
     });
   });
 
