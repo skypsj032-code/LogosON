@@ -138,10 +138,62 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('home-resume-shortcut-card')), findsOneWidget);
-    expect(find.text('최근 이어듣기'), findsOneWidget);
-    expect(find.text('이어서 듣기'), findsOneWidget);
+    expect(find.text('최근 이어보기'), findsOneWidget);
+    expect(find.text('이어서 보기'), findsOneWidget);
     expect(find.text('처음부터'), findsOneWidget);
     expect(find.text('10:00 / 1:00:00'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('home-resume-continue'))).height, greaterThanOrEqualTo(48));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('HomeScreen shows audio labels for completed audioOnly resume record',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    _mockChannels();
+    SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
+    final store = await LocalStore.open();
+    await store.saveResumeMap({
+      'sermon-2': const ResumeRecord(
+        key: 'sermon-2',
+        title: '금요철야 말씀 음성 듣기',
+        url: 'https://example.com/2',
+        date: '2026-12-25',
+        thumbnail: '',
+        positionMs: 3500000,
+        durationMs: 3600000,
+        updatedAtMs: 2000,
+        audioOnly: true,
+      ),
+    });
+    final client = MockClient((_) async => http.Response('{}', 404));
+    final state = AppState(
+      store: store,
+      api: ChurchApi(client: client),
+      guideApi: ChurchGuideApi(client: client),
+      playback: PlaybackController(store: store, enableVideoPlugin: false),
+    );
+    addTearDown(state.dispose);
+    addTearDown(client.close);
+
+    await tester.pumpWidget(AppStateScope(
+      state: state,
+      child: MaterialApp(
+        theme: LogosTheme.build(Brightness.light),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
+          child: child!,
+        ),
+        home: const Scaffold(body: HomeScreen()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('최근 완청한 설교'), findsOneWidget);
+    expect(find.text('다시 듣기'), findsOneWidget);
+    expect(find.text('처음부터'), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

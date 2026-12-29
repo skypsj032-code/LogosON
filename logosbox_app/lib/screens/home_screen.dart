@@ -576,6 +576,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     LogosColors c,
   ) {
     final completed = record.progress >= 0.9;
+    final audio = record.audioOnly;
+    final headerLabel = audio
+        ? (completed ? '최근 완청한 설교' : '최근 이어듣기')
+        : (completed ? '최근 다 본 설교' : '최근 이어보기');
+    final actionLabel = audio
+        ? (completed ? '다시 듣기' : '이어서 듣기')
+        : (completed ? '다시 보기' : '이어서 보기');
     final timeLabel = record.durationMs > 0
         ? '${_formatResumeMs(record.positionMs)} / ${_formatResumeMs(record.durationMs)}'
         : _formatResumeMs(record.positionMs);
@@ -585,23 +592,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Icon(
-                completed ? Icons.check_circle_rounded : Icons.history_rounded,
-                size: 16,
-                color: completed ? c.accent : c.secondary,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    completed ? Icons.check_circle_rounded : Icons.history_rounded,
+                    size: 16,
+                    color: completed ? c.accent : c.secondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    headerLabel,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: completed ? c.accent : c.secondary,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Text(
-                completed ? '최근 완청한 설교' : '최근 이어듣기',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: completed ? c.accent : c.secondary,
-                ),
-              ),
-              const Spacer(),
               Text(
                 timeLabel,
                 style: TextStyle(
@@ -650,9 +665,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   startAtMs: completed ? null : (record.positionMs > 0 ? record.positionMs : null),
                 ),
                 icon: Icon(completed ? Icons.replay_rounded : Icons.play_arrow_rounded, size: 18),
-                label: Text(completed ? '다시 보기' : '이어서 듣기'),
+                label: Text(actionLabel),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 40),
+                  minimumSize: const Size(0, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
               ),
@@ -666,7 +681,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     startAtMs: 0,
                   ),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 40),
+                    minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   child: const Text('처음부터'),

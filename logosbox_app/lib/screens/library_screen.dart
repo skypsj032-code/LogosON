@@ -141,12 +141,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   bool _visible = false;
   // 5.26.210: detail shown in the right pane on wide (>= 900dp) screens.
   (String, String, VoidCallback)? _paneDetail;
-
-  bool get _widePane => MediaQuery.sizeOf(context).width >= 900;
+  // Updated from LayoutBuilder so tap routing always matches the visible pane.
+  bool _useTwoPane = false;
 
   /// Returns true when the tap was consumed by the detail pane.
   bool _selectForPane(String title, String subtitle, VoidCallback open) {
-    if (!_widePane) return false;
+    if (!_useTwoPane) return false;
     setState(() => _paneDetail = (title, subtitle, open));
     return true;
   }
@@ -1275,7 +1275,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                 child: SanctuaryCard(
                                 key: ValueKey('library-bookmark-${mark.id}'),
                                 onTap: () {
-                                  if (_widePane &&
+                                  if (_useTwoPane &&
                                       _selectForPane(
                                         mark.video.title,
                                         mark.memo.isEmpty ? '구간 북마크' : mark.memo,
@@ -1749,7 +1749,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                             });
                                             return;
                                           }
-                                          if (_widePane) {
+                                          if (_useTwoPane) {
                                             setState(() => _paneDetail = (
                                               display.title,
                                               row['kind'] == 'video' ? '영상' : '음성',
@@ -1813,7 +1813,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     // 5.26.210: foldables / tablets (>= 900dp) show the list beside a detail pane.
     return LayoutBuilder(
       builder: (context, box) {
-        if (box.maxWidth < 900) return column;
+        final twoPane = box.maxWidth >= 900;
+        _useTwoPane = twoPane;
+        if (!twoPane) return column;
         final detail = _paneDetail;
         return Row(
           key: const ValueKey('library-two-pane'),
