@@ -37,9 +37,7 @@ class _SearchHeading extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              fontSize: 15,
-              height: 1.4,
-              letterSpacing: 0,
+              fontSize: 14.5,
               fontWeight: FontWeight.w700,
               color: c.ink,
             ),
@@ -538,7 +536,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                 '인기 검색어를 불러오지 못했어요.\n검색창에 직접 입력해 보세요.',
                                 key: const ValueKey('search-trends-error'),
                                 style: TextStyle(
-                                  fontSize: 15, height: 1.5, letterSpacing: 0, color: c.secondary,
+                                  fontSize: 13.5, height: 1.4, color: c.secondary,
                                 ),
                               ),
                             ],
@@ -570,9 +568,8 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                   Text(
                                     _error!,
                                     style: TextStyle(
-                                      fontSize: 15,
-                                      height: 1.5,
-                                      letterSpacing: 0,
+                                      fontSize: 13.5,
+                                      height: 1.4,
                                       color: c.secondary,
                                     ),
                                   ),
@@ -612,7 +609,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                     Text(
                                       '‘$_submittedQuery’',
                                       style: TextStyle(
-                                        fontSize: 15, height: 1.5, letterSpacing: 0,
+                                        fontSize: 13.5,
                                         color: c.secondary,
                                       ),
                                     ),
@@ -620,7 +617,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                     Text(
                                       '검색 결과가 없어요.',
                                       style: TextStyle(
-                                        fontSize: 16, height: 1.4, letterSpacing: 0,
+                                        fontSize: 14.5,
                                         fontWeight: FontWeight.w700, color: c.ink,
                                       ),
                                     ),
@@ -628,7 +625,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                     Text(
                                       '다른 검색어로 찾아보세요.',
                                       style: TextStyle(
-                                        fontSize: 15, height: 1.5, letterSpacing: 0,
+                                        fontSize: 13.5,
                                         color: c.secondary,
                                       ),
                                     ),
@@ -683,8 +680,8 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                     Text(
                                       '지난 설교를 일부만 불러왔어요.',
                                       style: TextStyle(
-                                        fontSize: 15, height: 1.5, letterSpacing: 0,
-                                        color: c.secondary,
+                                        fontSize: 12.5,
+                                        color: c.tertiary,
                                       ),
                                     ),
                                     TextButton(

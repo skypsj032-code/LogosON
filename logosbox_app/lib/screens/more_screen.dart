@@ -382,10 +382,8 @@ class _MoreScreenState extends State<MoreScreen> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 14.5,
-                  height: 1.35,
-                  letterSpacing: 0,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                   color: c.ink,
                 ),
               ),

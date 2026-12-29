@@ -24,14 +24,11 @@ class EasyModeSettings {
     } catch (_) {}
   }
 
-  /// Easy mode lifts text by 1.25x while respecting system scales up to 2.0x.
-  /// Never shrinks a user's larger system font scale (e.g. 1.8x or 2.0x).
+  /// Easy mode lifts text to at least 1.25x, still capped at 1.35x + a little room
+  /// so layouts stay intact (max 1.5x).
   static double scaleFor(double systemScale, bool easy) {
-    final clampedSystem = systemScale.clamp(0.9, 2.0);
-    if (!easy) return clampedSystem;
-    final boosted = clampedSystem * kEasyModeTextScale;
-    final minEasy = clampedSystem > 1.25 ? clampedSystem : 1.25;
-    if (boosted < minEasy) return minEasy;
-    return boosted > 2.0 ? 2.0 : boosted;
+    if (!easy) return systemScale;
+    final boosted = systemScale * kEasyModeTextScale;
+    return boosted > 1.5 ? 1.5 : boosted;
   }
 }

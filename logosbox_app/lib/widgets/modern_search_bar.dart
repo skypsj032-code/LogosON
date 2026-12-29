@@ -100,9 +100,7 @@ class _ModernSearchBarState extends State<ModernSearchBar> {
               onSubmitted: (_) => widget.onSubmit(),
               onChanged: widget.onChanged,
               style: TextStyle(
-                fontSize: 16,
-                height: 1.4,
-                letterSpacing: 0,
+                fontSize: 14.5,
                 color: c.ink,
               ),
               decoration: InputDecoration(
@@ -114,10 +112,8 @@ class _ModernSearchBarState extends State<ModernSearchBar> {
                 focusedBorder: InputBorder.none,
                 contentPadding: const EdgeInsets.symmetric(vertical: 9),
                 hintStyle: TextStyle(
-                  fontSize: 15,
-                  height: 1.4,
-                  letterSpacing: 0,
-                  color: c.secondary,
+                  fontSize: 14,
+                  color: c.tertiary,
                 ),
               ),
             ),
@@ -153,7 +149,6 @@ class _ModernSearchBarState extends State<ModernSearchBar> {
           textStyle: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0,
           ),
         ),
         child: const Text('검색'),

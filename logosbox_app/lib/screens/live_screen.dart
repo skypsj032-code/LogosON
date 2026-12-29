@@ -231,9 +231,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                             ? '실시간 방송 상태를 확인하고 있어요.'
                                             : (_status?.message ?? '현재 정규 생방송 시간이 아닙니다'))),
                                 style: TextStyle(
-                                  fontSize: 17,
-                                  height: 1.4,
-                                  letterSpacing: 0,
+                                  fontSize: 16.5,
                                   fontWeight: FontWeight.w800,
                                   color: c.ink,
                                 ),
@@ -243,9 +241,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                 Text(
                                   '직전 확인 상태: ${_status!.open ? "방송 중" : "방송 대기"} · 현재 상태는 확인되지 않았어요.',
                                   style: TextStyle(
-                                    fontSize: 13.5,
-                                    height: 1.45,
-                                    letterSpacing: 0,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                     color: c.accent,
                                   ),
@@ -259,9 +255,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                         ? '${settings.liveIntervalSec}초마다 자동 확인해 방송이 시작되면 바로 입장해요.'
                                         : '방송이 시작되면 ‘지금 방송 확인’을 눌러 바로 입장할 수 있어요.'),
                                 style: TextStyle(
-                                  fontSize: 15,
-                                  height: 1.5,
-                                  letterSpacing: 0,
+                                  fontSize: 13.5,
+                                  height: 1.4,
                                   color: c.secondary,
                                 ),
                               ),

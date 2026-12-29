@@ -223,7 +223,7 @@ void main() {
   tearDown(_clearChannels);
 
   group('5.26.185 text scale clamp', () {
-    for (final (input, expected) in [(2.0, 2.0), (2.4, 2.0), (0.7, 0.9), (1.1, 1.1)]) {
+    for (final (input, expected) in [(2.0, 1.35), (0.7, 0.9), (1.1, 1.1)]) {
       testWidgets('system ${input}x is shown as ${expected}x', (tester) async {
         _size(tester, const Size(390, 844));
         tester.platformDispatcher.textScaleFactorTestValue = input;

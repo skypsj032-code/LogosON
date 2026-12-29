@@ -137,9 +137,7 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
                   Text(
                     '위·아래 버튼이나 손잡이를 끌어 카드 순서를 바꿀 수 있어요.',
                     style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.45,
-                      letterSpacing: 0,
+                      fontSize: 13,
                       color: c.secondary,
                     ),
                   ),
@@ -757,11 +755,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
               color: c.ink,
-              height: 1.4,
-              letterSpacing: 0,
+              height: 1.3,
             ),
           ),
           if (record.durationMs > 0) ...[
@@ -888,9 +885,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text(
                   primaryText,
                   style: TextStyle(
-                    fontSize: 15,
-                    height: 1.5,
-                    letterSpacing: 0,
+                    fontSize: 13.5,
+                    height: 1.35,
                     fontWeight: FontWeight.w700,
                     color: c.ink,
                   ),
@@ -900,9 +896,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   Text(
                     staleHint,
                     style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.45,
-                      letterSpacing: 0,
+                      fontSize: 12.5,
+                      height: 1.3,
                       fontWeight: FontWeight.w600,
                       color: c.accent,
                     ),
@@ -1346,9 +1341,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: Text(
                   notice.text,
                   style: TextStyle(
-                    fontSize: 14.5,
-                    height: 1.4,
-                    letterSpacing: 0,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: c.ink,
                   ),
@@ -1524,11 +1517,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 14.5,
-                  height: 1.35,
-                  letterSpacing: 0,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: c.ink,
+                  letterSpacing: -0.3,
                 ),
               ),
             ],
@@ -1562,9 +1554,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
-                    height: 1.4,
-                    letterSpacing: 0,
+                    fontSize: 14.5,
                     color: c.secondary,
                   ),
                 ),
@@ -1616,9 +1606,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
-                    height: 1.35,
-                    letterSpacing: 0,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                     color: c.ink,
                   ),
@@ -1627,15 +1615,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               const ChurchUpdateBadge(kind: ChurchUpdateKind.bulletin),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             bulletinSubtitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
-              height: 1.45,
-              letterSpacing: 0,
+              fontSize: 12,
               color: _bulletinError ? c.accent : c.secondary,
               fontWeight: _bulletinError ? FontWeight.w600 : FontWeight.w400,
             ),
@@ -1672,22 +1658,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 15,
-              height: 1.35,
-              letterSpacing: 0,
+              fontSize: 14.5,
               fontWeight: FontWeight.w700,
               color: c.ink,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             '예배 시간·장소 안내',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
-              height: 1.45,
-              letterSpacing: 0,
+              fontSize: 12,
               color: c.secondary,
             ),
           ),
@@ -1747,7 +1729,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w800,
                       color: c.ink,
                     ),
@@ -1774,9 +1756,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text(
                   '교우소식을 불러오지 못했어요. 다시 시도해 주세요.',
                   style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.45,
-                    letterSpacing: 0,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: c.accent,
                   ),
@@ -1907,7 +1887,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w800,
                       color: c.ink,
                     ),
@@ -1935,9 +1915,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text(
                   '연세뉴스를 불러오지 못했어요. 다시 시도해 주세요.',
                   style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.45,
-                    letterSpacing: 0,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: c.accent,
                   ),

@@ -79,13 +79,13 @@ class LogosBoxApp extends StatelessWidget {
                     ? (hc ? _oledHighContrastTheme : _oledTheme)
                     : (hc ? _darkHighContrastTheme : _darkTheme),
                 themeMode: oled ? ThemeMode.dark : themeMode,
-                // Allow system font scales up to 2.0x; 쉬운 화면 모드 lifts cleanly
-                // without shrinking larger system scales.
+                // 5.26.185: keep very large/small system font sizes from breaking layouts.
+                // 5.26.208: 쉬운 화면 모드 scales text up to a comfortable 1.25x (max 1.5x).
                 builder: (context, child) => ValueListenableBuilder<bool>(
                   valueListenable: EasyModeSettings.enabled,
                   builder: (context, easy, _) {
                     final mq = MediaQuery.of(context);
-                    final base = mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 2.0);
+                    final base = mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.35);
                     final scaler = easy
                         ? TextScaler.linear(EasyModeSettings.scaleFor(base.scale(1), true))
                         : base;

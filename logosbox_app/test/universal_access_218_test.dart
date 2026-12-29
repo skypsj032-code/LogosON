@@ -18,14 +18,11 @@ void main() {
     await UniversalPreferences.setLanguageCode('ko');
   });
 
-  test('EasyModeSettings.scaleFor never shrinks large system scales and allows up to 2.0x', () {
+  test('EasyModeSettings.scaleFor lifts text by 1.25x and caps easy mode at 1.5x', () {
     expect(EasyModeSettings.scaleFor(1.0, false), 1.0);
-    expect(EasyModeSettings.scaleFor(1.8, false), 1.8);
-    expect(EasyModeSettings.scaleFor(2.4, false), 2.0);
-    expect(EasyModeSettings.scaleFor(1.0, true), 1.25);
-    expect(EasyModeSettings.scaleFor(1.5, true), 1.875);
-    expect(EasyModeSettings.scaleFor(1.8, true), 2.0);
-    expect(EasyModeSettings.scaleFor(2.0, true), 2.0);
+    expect(EasyModeSettings.scaleFor(1.35, false), 1.35);
+    expect(EasyModeSettings.scaleFor(1.0, true), closeTo(1.25, 0.001));
+    expect(EasyModeSettings.scaleFor(1.35, true), 1.5);
   });
 
   test('UniversalPreferences persists data saver, high contrast, reduce motion, and language', () async {
