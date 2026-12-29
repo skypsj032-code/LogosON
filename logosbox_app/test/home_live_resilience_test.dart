@@ -330,7 +330,12 @@ void main() {
 
     // Recover via retry button.
     step = 0;
-    await tester.ensureVisible(find.byKey(const ValueKey('home-news-retry')));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('home-news-retry')),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('home-news-retry')));
     await tester.pumpAndSettle();
     expect(find.text('교우소식을 불러오지 못했어요. 다시 시도해 주세요.'), findsNothing);

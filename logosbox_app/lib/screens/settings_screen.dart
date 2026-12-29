@@ -588,17 +588,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       padding: EdgeInsets.symmetric(vertical: 12),
                                       child: Text('기본 녹화 형식'),
                                     ),
-                                    DropdownButton<String>(
-                                      value: s.videoFormat == 'ts' ? 'ts' : 'mp4',
-                                      items: const [
-                                        DropdownMenuItem(value: 'mp4', child: Text('MP4')),
-                                        DropdownMenuItem(value: 'ts', child: Text('TS (끊겨도 복구 쉬움)')),
-                                      ],
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          state.updatePlaybackSetting('video_format', v);
-                                        }
-                                      },
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 240),
+                                      child: DropdownButton<String>(
+                                        isExpanded: true,
+                                        value: s.videoFormat == 'ts' ? 'ts' : 'mp4',
+                                        items: const [
+                                          DropdownMenuItem(
+                                            value: 'mp4',
+                                            child: Text('MP4', overflow: TextOverflow.ellipsis),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'ts',
+                                            child: Text('TS (끊겨도 복구 쉬움)', overflow: TextOverflow.ellipsis),
+                                          ),
+                                        ],
+                                        onChanged: (v) {
+                                          if (v != null) {
+                                            state.updatePlaybackSetting('video_format', v);
+                                          }
+                                        },
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -884,9 +894,11 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard>
               decoration: BoxDecoration(color: c.green, shape: BoxShape.circle),
             ),
             const SizedBox(width: 6),
-            Text(
-              '기기 알림: 허용됨',
-              style: TextStyle(fontSize: 12.5, color: c.secondary),
+            Expanded(
+              child: Text(
+                '기기 알림: 허용됨',
+                style: TextStyle(fontSize: 12.5, color: c.secondary),
+              ),
             ),
           ],
         ),
