@@ -47,6 +47,22 @@ Future<AppState> _makeState(http.Client client) async {
   );
 }
 
+class _DelayedSearchState extends AppState {
+  _DelayedSearchState(LocalStore store, http.Client client)
+      : super(
+          store: store,
+          api: ChurchApi(client: client),
+          guideApi: ChurchGuideApi(client: client),
+          playback: PlaybackController(store: store, enableVideoPlugin: false),
+        );
+
+  final firstSave = Completer<void>();
+
+  @override
+  Future<void> rememberSearch(String query) =>
+      query == '영혼' ? firstSave.future : Future<void>.value();
+}
+
 Widget _wrap(
   AppState state,
   Widget child, {
@@ -243,12 +259,50 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('a delayed earlier search cannot replace the latest search', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(384, 832);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
+      final store = await LocalStore.open();
+      final requests = <String?>[];
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('tv_list.php')) {
+          requests.add(req.url.queryParameters['sw']);
+          return _jsonOk(_items(20, prefix: '기도 설교'));
+        }
+        if (req.url.toString().contains('v1/trends')) return _jsonOk({'terms': <String>[]});
+        if (req.url.host == 'www.ybstv.com') return http.Response('<html></html>', 200);
+        return _jsonOk([]);
+      });
+      final state = _DelayedSearchState(store, client);
+      addTearDown(state.dispose);
+      await tester.pumpWidget(_wrap(state, const VideoSearchScreen()));
+      await _settle(tester);
+      final input = find.descendant(of: find.byType(ModernSearchBar), matching: find.byType(TextField));
+      final submit = find.descendant(of: find.byType(ModernSearchBar), matching: find.text('검색'));
+      await tester.enterText(input, '영혼');
+      await tester.tap(submit);
+      await tester.pump();
+      await tester.enterText(input, '기도');
+      await tester.tap(submit);
+      await _settle(tester);
+      expect(find.text('검색 결과 20건'), findsOneWidget);
+      state.firstSave.complete();
+      await _settle(tester);
+      expect(requests, isNot(contains('영혼')));
+      expect(find.text('검색 결과 20건'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('preserves Stage 1 results on Stage 2 failure and retries cleanly', (tester) async {
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = const Size(384, 832);
       addTearDown(tester.view.reset);
 
       var stage2Attempts = 0;
+      final stage2Queries = <String?>[];
       final client = MockClient((req) async {
         if (req.url.host == 'www.ybstv.com') {
           return http.Response('<html></html>', 200);
@@ -261,6 +315,7 @@ void main() {
           if (qty == '100') return _jsonOk(_items(100));
           if (qty == '5000') {
             stage2Attempts++;
+            stage2Queries.add(req.url.queryParameters['sw']);
             if (stage2Attempts == 1) {
               return http.Response('server error', 500);
             }
@@ -295,10 +350,15 @@ void main() {
       expect(find.text('전체 다시 찾기'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
+      await tester.enterText(
+        find.descendant(of: find.byType(ModernSearchBar), matching: find.byType(TextField)),
+        '기도',
+      );
       await tester.tap(find.text('전체 다시 찾기'));
       await _settle(tester);
 
       expect(stage2Attempts, 2);
+      expect(stage2Queries, ['영혼', '영혼']);
       expect(find.text('검색 결과 120건'), findsOneWidget);
       expect(find.byKey(const ValueKey('search-archive-retry')), findsNothing);
       expect(tester.takeException(), isNull);

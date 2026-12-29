@@ -248,7 +248,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     try {
       rows = (await (_local ?? state.nativeBridge.listRecordings())) ?? const [];
     } catch (_) {
-      rows = const [];
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(const SnackBar(
+          content: Text('저장 파일을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'),
+        ));
+      return;
     }
     if (!mounted) return;
     final completed = findCompletedSavedRows(
@@ -316,16 +322,21 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     _reload();
     final pending = _local;
     List<Map<Object?, Object?>>? rows;
+    var failed = false;
     try {
       rows = pending == null ? null : await pending;
     } catch (_) {
-      rows = null;
+      failed = true;
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(SnackBar(
-        content: Text(rows == null ? '저장 파일을 새로고침했어요.' : '저장 파일 ${rows.length}개를 새로고침했어요.'),
+        content: Text(
+          failed
+              ? '저장 파일을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+              : (rows == null ? '저장 파일을 새로고침했어요.' : '저장 파일 ${rows.length}개를 새로고침했어요.'),
+        ),
         duration: const Duration(seconds: 2),
       ));
   }

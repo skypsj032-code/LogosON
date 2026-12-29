@@ -192,13 +192,17 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                   SanctuaryStatusBadge(
                                     label: _loading
                                         ? '확인 중'
-                                        : (open ? '방송 중' : '방송 대기'),
+                                        : (open
+                                            ? '방송 중'
+                                            : (_error != null ? '확인 실패' : '방송 대기')),
                                     highlighted: open,
                                     showDot: true,
-                                    dotColor: open ? c.liveDot : c.tertiary,
+                                    dotColor: open
+                                        ? c.liveDot
+                                        : (_error != null ? c.accent : c.tertiary),
                                   ),
                                   OutlinedButton.icon(
-                                    onPressed: _checkLive,
+                                    onPressed: _loading ? null : _checkLive,
                                     icon: const Icon(Icons.refresh_rounded, size: 17),
                                     label: const Text('지금 방송 확인'),
                                     style: OutlinedButton.styleFrom(

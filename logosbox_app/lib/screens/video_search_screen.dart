@@ -27,6 +27,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   List<YbsVideo> _ybsResults = const [];
   List<String> _trends = const [];
   int _searchSeq = 0;
+  String _submittedQuery = '';
   bool _searching = false;
   bool _expandingArchive = false;
   bool _archiveExpandFailed = false;
@@ -140,7 +141,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   }
 
   void _retryExpandArchive() {
-    final query = _ctrl.text.trim();
+    final query = _submittedQuery;
     if (query.isEmpty || _expandingArchive) return;
     final seq = _searchSeq;
     final categoryKey = _categoryKey;
@@ -160,10 +161,11 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     if (query.isEmpty) return;
 
     final state = AppStateScope.of(context);
-    await state.rememberSearch(query);
-    if (!mounted) return;
     final seq = ++_searchSeq;
     final categoryKey = _categoryKey;
+    _submittedQuery = query;
+    await state.rememberSearch(query);
+    if (!mounted || seq != _searchSeq) return;
     setState(() {
       _searching = true;
       _expandingArchive = false;
@@ -365,6 +367,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                             onSubmit: () => _submit(),
                             onClear: () => setState(() {
                               _searchSeq++;
+                              _submittedQuery = '';
                               _searching = false;
                               _expandingArchive = false;
                               _archiveExpandFailed = false;
@@ -533,7 +536,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                             else
                               SanctuaryCard(
                                 child: Text(
-                                  '‘${_ctrl.text.trim()}’ 검색 결과가 없어요.',
+                                  '‘$_submittedQuery’ 검색 결과가 없어요.',
                                   style: TextStyle(color: c.secondary),
                                 ),
                               )

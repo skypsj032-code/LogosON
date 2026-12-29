@@ -123,6 +123,7 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
                 suffixIcon: q.isEmpty
                     ? null
                     : IconButton(
+                        tooltip: '검색어 지우기',
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () => setState(_query.clear),
                       ),
@@ -137,7 +138,7 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(
-                            '아직 저장된 설교 원고가 없어요.\n보관함에서 녹음을 받아쓰기하면 여기에서 찾을 수 있어요.',
+                            '아직 저장된 설교 원고나 복습 노트가 없어요.\n보관함에서 녹음을 받아쓰기하면 여기에서 찾을 수 있어요.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: c.secondary, height: 1.5),
                           ),
@@ -146,13 +147,13 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
                     : q.isEmpty
                         ? Center(
                             child: Text(
-                              '저장된 원고 ${_docs.length}개에서 검색해요.',
+                              '저장된 원고와 복습 노트 ${_docs.length}개에서 검색해요.',
                               style: TextStyle(color: c.secondary),
                             ),
                           )
                         : hits.isEmpty
                             ? Center(
-                                child: Text('검색 결과가 없어요.', style: TextStyle(color: c.secondary)),
+                                child: Text('검색 결과가 없어요.\n다른 단어나 더 짧은 검색어로 찾아보세요.', textAlign: TextAlign.center, style: TextStyle(color: c.secondary)),
                               )
                             : ListView.separated(
                                 key: const ValueKey('transcript-search-results'),
