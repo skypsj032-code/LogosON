@@ -326,69 +326,83 @@ class _PlayerScreenState extends State<PlayerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.start,
+                  spacing: 8,
+                  overflowSpacing: 4,
                   children: [
-                    Text(
-                      '관련 영상',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: c.ink,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (related.isNotEmpty)
-                      Text(
-                        '${related.length}편',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: c.tertiary,
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '관련 영상',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: c.ink,
+                          ),
                         ),
-                      ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '자동 재생',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: c.secondary,
-                      ),
+                        if (related.isNotEmpty)
+                          Text(
+                            '${related.length}편',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.tertiary,
+                            ),
+                          ),
+                      ],
                     ),
-                    Semantics(
-                      label: '관련 영상 자동 재생',
-                      child: Switch.adaptive(
-                        key: const ValueKey('related-autoplay-switch'),
-                        value: playback.autoPlayNext,
-                        onChanged: (v) => unawaited(playback.setAutoPlayNext(v)),
-                      ),
+                    Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '자동 재생',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.secondary,
+                          ),
+                        ),
+                        Semantics(
+                          label: '관련 영상 자동 재생',
+                          child: Switch.adaptive(
+                            key: const ValueKey('related-autoplay-switch'),
+                            value: playback.autoPlayNext,
+                            onChanged: (v) => unawaited(playback.setAutoPlayNext(v)),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
                 if (playback.playlist.length > 1)
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Wrap(
+                      spacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                      Tooltip(
-                        message: playback.playlistShuffled ? '셔플 끄기' : '셔플 재생',
-                        child: InkWell(
-                          key: const ValueKey('player-shuffle-toggle'),
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () =>
-                              playback.setPlaylistShuffled(!playback.playlistShuffled),
-                          child: Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: Icon(
-                              Icons.shuffle_rounded,
-                              size: 20,
-                              color: playback.playlistShuffled ? c.accent : c.tertiary,
+                        Tooltip(
+                          message: playback.playlistShuffled ? '셔플 끄기' : '셔플 재생',
+                          child: InkWell(
+                            key: const ValueKey('player-shuffle-toggle'),
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () =>
+                                playback.setPlaylistShuffled(!playback.playlistShuffled),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              child: Icon(
+                                Icons.shuffle_rounded,
+                                size: 20,
+                                color: playback.playlistShuffled ? c.accent : c.tertiary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                        const SizedBox(width: 4),
                         Text(
                           playback.playlistShuffled ? '셔플 켜짐' : '셔플 재생',
                           style: TextStyle(fontSize: 12.5, color: c.secondary),
@@ -517,9 +531,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (isChinese || isSign) ...[
+                      if (isChinese || isSign)
                         Container(
                           key: ValueKey(isChinese ? 'related-chinese-tag' : 'related-sign-tag'),
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -536,9 +553,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                      ],
-                      if (hasResume) ...[
+                      if (hasResume)
                         Text(
                           '이어보기 ${formatDurationMs(resume.positionMs)}',
                           style: TextStyle(
@@ -547,20 +562,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             color: c.accent,
                           ),
                         ),
-                        if (item.date.isNotEmpty || item.category.isNotEmpty)
-                          Text(' · ', style: TextStyle(fontSize: 12, color: c.tertiary)),
-                      ],
-                      Flexible(
-                        child: Text(
+                      if (item.date.isNotEmpty || item.category.isNotEmpty)
+                        Text(
                           [
                             if (item.date.isNotEmpty) item.date,
                             if (item.category.isNotEmpty) item.category,
                           ].join(' · '),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 12, color: c.secondary),
                         ),
-                      ),
                     ],
                   ),
                 ],
