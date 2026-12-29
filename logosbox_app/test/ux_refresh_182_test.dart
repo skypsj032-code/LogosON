@@ -426,7 +426,10 @@ void main() {
       expect(tester.getSize(progress).height, 3);
 
       // 저장 opens the video/audio choice sheet.
-      await tester.tap(find.descendant(of: cards, matching: find.byKey(const ValueKey('card-save-button'))).first);
+      final saveBtn = find.descendant(of: cards, matching: find.byKey(const ValueKey('card-save-button'))).first;
+      await tester.ensureVisible(saveBtn);
+      await _settle(tester);
+      await tester.tap(saveBtn);
       await _settle(tester);
       expect(find.byKey(const ValueKey('card-save-sheet')), findsOneWidget);
       expect(find.text('영상 받기'), findsOneWidget);
