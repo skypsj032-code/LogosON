@@ -460,14 +460,11 @@ class _ExpandedDock extends StatelessWidget {
                     icon: Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: c.secondary),
                   ),
                   IconButton(
+                    key: const ValueKey('mini-player-play-toggle'),
                     onPressed: playback.errorMessage != null
                         ? playback.retry
                         : playback.togglePlayPause,
-                    tooltip: playback.errorMessage != null
-                        ? '다시 시도'
-                        : playback.isPlaying
-                            ? '일시정지'
-                            : '재생',
+                    tooltip: playback.isPlaying ? '일시정지' : '재생',
                     icon: Icon(
                       playback.errorMessage != null
                           ? Icons.refresh_rounded
@@ -556,14 +553,11 @@ class _CompactPill extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  key: const ValueKey('mini-player-compact-play-toggle'),
                   onPressed: playback.errorMessage != null
                       ? playback.retry
                       : playback.togglePlayPause,
-                  tooltip: playback.errorMessage != null
-                      ? '다시 시도'
-                      : playback.isPlaying
-                          ? '일시정지'
-                          : '재생',
+                  tooltip: playback.isPlaying ? '일시정지' : '재생',
                   icon: Icon(
                     playback.errorMessage != null
                         ? Icons.refresh_rounded

@@ -307,7 +307,11 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
     _pausedChurchPlayback = true;
     final playback = AppStateScope.maybeOf(context)?.playback;
     if (playback != null && playback.isPlaying) {
-      unawaited(playback.togglePlayPause());
+      scheduleMicrotask(() {
+        if (playback.isPlaying) {
+          unawaited(playback.togglePlayPause());
+        }
+      });
     }
   }
 

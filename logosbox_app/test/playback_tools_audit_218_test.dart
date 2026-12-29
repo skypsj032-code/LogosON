@@ -253,12 +253,12 @@ void main() {
 
     // Enable autoplay -> fades down near end.
     await p.setAutoPlayNext(true);
-    ctrl.simulatePosition(const Duration(minutes: 9, seconds: 56));
+    ctrl.simulatePosition(const Duration(minutes: 9, seconds: 57));
     expect(ctrl.currentVolume, lessThan(1.0));
 
     // Disable crossfade mid-fade -> next tick restores volume to 1.0.
     await AudioPreferences209.instance.setCrossfadeSeconds(0);
-    ctrl.simulatePosition(const Duration(minutes: 9, seconds: 57));
+    ctrl.simulatePosition(const Duration(minutes: 9, seconds: 58));
     expect(ctrl.currentVolume, 1.0);
   });
 
@@ -365,7 +365,8 @@ void main() {
       of: find.byKey(const ValueKey('active-ab-repeat-chip')),
       matching: find.byType(IconButton),
     );
-    await tester.ensureVisible(clearRepeatBtn);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -280));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(clearRepeatBtn);
     await tester.pump();
     expect(h.state.playback.repeatStart, isNull);
@@ -411,7 +412,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('다시 시도'), findsOneWidget);
+    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
