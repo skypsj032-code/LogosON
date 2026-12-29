@@ -40,15 +40,15 @@ void main() {
 
   group('5.26.214 version and update.json', () {
     test('release is 5.26.214 (11071); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.216');
+      expect(kCurrentReleaseVersion, '5.26.217');
       expect(kWhatsNewNotes['5.26.214'], isNotNull);
       expect(kWhatsNewNotes['5.26.214']!.join(' '), contains('Google 드라이브'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.216+11073'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.217+11074'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11073'));
-      expect(props, contains('versionName=5.26.216'));
+      expect(props, contains('versionCode=11074'));
+      expect(props, contains('versionName=5.26.217'));
       expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.213'), ['5.26.216', '5.26.215', '5.26.214']);
+      expect(whatsNewVersionsSince('5.26.213'), ['5.26.217', '5.26.216', '5.26.215', '5.26.214']);
     });
 
     test('update.json publishes QA-verified 5.26.216', () {

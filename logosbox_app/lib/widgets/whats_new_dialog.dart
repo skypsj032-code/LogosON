@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.216';
+const String kCurrentReleaseVersion = '5.26.217';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.217': [
+    '인앱 업데이트에서 로그인·권한 화면이 내려올 때 원인과 ‘브라우저로 받기’ 안내를 개선하고, 최신 버전일 때는 불필요한 다운로드 버튼을 숨겼어요.',
+    '재생 오류 배너 안에 바로 누를 수 있는 ‘다시 시도’ 버튼을 추가했고, 영상 검색 중 요청이 겹칠 때 이전 결과가 나중 검색을 덮어쓰지 않도록 바로잡았어요.',
+    '보관함 새로고침·완청 정리 실패 안내, 라이브 ‘확인 실패’ 배지, 2001년 이전 설교·원고 통합 검색 불러오기 실패 시 재시도 안내를 보강했어요.',
+  ],
   '5.26.216': [
     '홈 화면에서 미리보기를 끄면 영상 영역이 접혀 주보·예배안내가 바로 보이고, 방송 중 상태와 내 재생 상태(재생 중/일시정지)를 구분해 표시해요.',
     '작은 화면과 큰 글씨(2배)에서 상단 로고가 넘치던 문제를 고치고, 방송 조작 버튼과 일정 표시를 다듬었어요.',

@@ -210,6 +210,38 @@ void main() {
     });
   });
 
+  testWidgets('old sermon archive failure offers a working retry', (tester) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var attempts = 0;
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('tv_list.php') && req.url.queryParameters['key'] == 'S000') {
+        attempts++;
+        if (attempts == 1) return http.Response('failure', 500);
+        return http.Response(jsonEncode([_json(_v('오래된 설교', '1999-01-03', 'se19990103-sun2.mp4'))]), 200);
+      }
+      return http.Response('[]', 200);
+    });
+    final store = await LocalStore.open();
+    final state = AppState(store: store, api: ChurchApi(client: client),
+      guideApi: ChurchGuideApi(client: client),
+      playback: PlaybackController(store: store, enableVideoPlugin: false));
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_app(state, const SermonBrowserScreen()));
+    await _settle(tester);
+    final year = find.widgetWithText(SanctuaryFilterChip, '1999', skipOffstage: false);
+    await _revealChip(tester, year);
+    await tester.tap(year);
+    await _settle(tester);
+    expect(find.text('오래된 설교를 불러오지 못했어요. 연결을 확인해 주세요.'), findsOneWidget);
+    await tester.tap(find.text('다시 시도'));
+    await _settle(tester);
+    expect(attempts, 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('filter chips are not clipped and pre-2021 years are offered', (tester) async {
     tester.view.physicalSize = const Size(390, 1400);
     tester.view.devicePixelRatio = 1;

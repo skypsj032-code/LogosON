@@ -84,12 +84,12 @@ void main() {
 
   group('5.26.215 version & button tokens', () {
     test('version is 5.26.215 (11072) and button tokens match spec', () {
-      expect(kCurrentReleaseVersion, '5.26.216');
+      expect(kCurrentReleaseVersion, '5.26.217');
       expect(kWhatsNewNotes['5.26.215'], isNotEmpty);
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.216+11073'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.217+11074'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11073'));
-      expect(props, contains('versionName=5.26.216'));
+      expect(props, contains('versionCode=11074'));
+      expect(props, contains('versionName=5.26.217'));
       expect(LogosButton.radius, 14);
       expect(LogosButton.height, 48);
       expect(LogosButton.compactHeight, 44);

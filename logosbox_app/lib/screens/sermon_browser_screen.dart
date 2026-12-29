@@ -312,7 +312,14 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
         _legacyArchiveLoaded = true;
       });
     } catch (_) {
-      // Leave the year list as is; the user can retry by reselecting.
+      if (mounted && (int.tryParse(_selectedYear) ?? 2001) < 2001) {
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(
+            content: const Text('오래된 설교를 불러오지 못했어요. 연결을 확인해 주세요.'),
+            action: SnackBarAction(label: '다시 시도', onPressed: _loadLegacyArchive),
+          ));
+      }
     } finally {
       _legacyArchiveLoading = false;
     }

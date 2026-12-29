@@ -20,6 +20,7 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
   List<TranscriptSearchDoc> _docs = const [];
   Map<String, String> _titles = const {};
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -34,35 +35,47 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
   }
 
   Future<void> _load() async {
-    final stt = await SttTranscriptStore.open();
-    final reviews = await SermonReviewStore.open();
-    final docs = <TranscriptSearchDoc>[];
-    final titles = <String, String>{};
-    for (final t in stt.loadAllTranscripts().values) {
-      titles[t.recordingUri] = t.recordingTitle;
-      docs.add(TranscriptSearchDoc(
-        recordingUri: t.recordingUri,
-        title: t.recordingTitle,
-        text: t.text,
-        source: '받아쓰기',
-        durationSeconds: t.durationMs > 0 ? t.durationMs ~/ 1000 : null,
-      ));
-    }
-    for (final n in reviews.loadAll().values) {
-      titles.putIfAbsent(n.recordingUri, () => n.title);
-      docs.add(TranscriptSearchDoc(
-        recordingUri: n.recordingUri,
-        title: n.title,
-        text: n.searchableText,
-        source: '복습 노트',
-      ));
-    }
-    if (!mounted) return;
     setState(() {
-      _docs = docs;
-      _titles = titles;
-      _loading = false;
+      _loading = true;
+      _error = null;
     });
+    try {
+      final stt = await SttTranscriptStore.open();
+      final reviews = await SermonReviewStore.open();
+      final docs = <TranscriptSearchDoc>[];
+      final titles = <String, String>{};
+      for (final t in stt.loadAllTranscripts().values) {
+        titles[t.recordingUri] = t.recordingTitle;
+        docs.add(TranscriptSearchDoc(
+          recordingUri: t.recordingUri,
+          title: t.recordingTitle,
+          text: t.text,
+          source: '받아쓰기',
+          durationSeconds: t.durationMs > 0 ? t.durationMs ~/ 1000 : null,
+        ));
+      }
+      for (final n in reviews.loadAll().values) {
+        titles.putIfAbsent(n.recordingUri, () => n.title);
+        docs.add(TranscriptSearchDoc(
+          recordingUri: n.recordingUri,
+          title: n.title,
+          text: n.searchableText,
+          source: '복습 노트',
+        ));
+      }
+      if (!mounted) return;
+      setState(() {
+        _docs = docs;
+        _titles = titles;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '저장된 설교 원고와 복습 노트를 불러오지 못했어요.';
+      });
+    }
   }
 
   Future<void> _openHit(TranscriptSearchHit hit) async {
@@ -133,7 +146,30 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : _docs.isEmpty
+                : _error != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _error!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: c.secondary, height: 1.5),
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                key: const ValueKey('transcript-search-retry'),
+                                onPressed: _load,
+                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                label: const Text('다시 시도'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : _docs.isEmpty
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24),
