@@ -493,7 +493,16 @@ void main() {
     await tester.tap(layoutRow);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-layout-close')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-layout-up-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-layout-down-live')), findsOneWidget);
+    final upSearch = find.byKey(const ValueKey('home-layout-up-search'));
+    await tester.scrollUntilVisible(
+      upSearch,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    expect(upSearch, findsOneWidget);
+    expect(tester.getSize(upSearch).height, greaterThanOrEqualTo(48));
     expect(tester.takeException(), isNull, reason: 'Home layout editor 320dp 200%');
 
     await tester.pumpWidget(const SizedBox.shrink());
