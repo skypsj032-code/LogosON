@@ -15,6 +15,7 @@ import '../services/audio_preferences_209.dart';
 import '../services/catalog_cache_service.dart';
 import '../services/easy_mode.dart';
 import '../services/network_guard.dart';
+import '../services/universal_preferences.dart';
 import '../widgets/confirm_dialog.dart';
 import '../services/church_update_alerts.dart';
 import '../theme/logos_tokens.dart';
@@ -254,6 +255,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   await NetworkGuard.instance.setWarnOnCellular(v);
                                 },
                               ),
+                              ValueListenableBuilder<bool>(
+                                valueListenable: UniversalPreferences.dataSaver,
+                                builder: (context, saverOn, _) => SwitchListTile.adaptive(
+                                  key: const ValueKey('settings-data-saver'),
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('데이터·배터리 절약 모드'),
+                                  subtitle: const Text('홈 자동 미리보기를 끄고 설교는 듣기 모드로 먼저 열어요'),
+                                  value: saverOn,
+                                  onChanged: (v) => unawaited(UniversalPreferences.setDataSaver(v)),
+                                ),
+                              ),
+                              ValueListenableBuilder<bool>(
+                                valueListenable: UniversalPreferences.highContrast,
+                                builder: (context, hcOn, _) => SwitchListTile.adaptive(
+                                  key: const ValueKey('settings-high-contrast'),
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('고대비 화면'),
+                                  subtitle: const Text('글자·테두리 대비를 높여 더 또렷하게 보여 드려요'),
+                                  value: hcOn,
+                                  onChanged: (v) => unawaited(UniversalPreferences.setHighContrast(v)),
+                                ),
+                              ),
+                              ValueListenableBuilder<bool>(
+                                valueListenable: UniversalPreferences.reduceMotion,
+                                builder: (context, rmOn, _) => SwitchListTile.adaptive(
+                                  key: const ValueKey('settings-reduce-motion'),
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('움직임 줄이기'),
+                                  subtitle: const Text('화면 전환·누름 애니메이션을 최소화해요'),
+                                  value: rmOn,
+                                  onChanged: (v) => unawaited(UniversalPreferences.setReduceMotion(v)),
+                                ),
+                              ),
+                              ValueListenableBuilder<String>(
+                                valueListenable: UniversalPreferences.languageCode,
+                                builder: (context, lang, _) => Padding(
+                                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        lang == 'en' ? '앱 언어 · Language' : '앱 언어',
+                                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: c.ink),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      SanctuarySegmentBar<String>(
+                                        key: const ValueKey('settings-language-selector'),
+                                        options: const [
+                                          SanctuarySegmentOption(value: 'ko', label: '한국어'),
+                                          SanctuarySegmentOption(value: 'en', label: 'English'),
+                                        ],
+                                        selected: lang,
+                                        onChanged: (v) => unawaited(UniversalPreferences.setLanguageCode(v)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                               if (isAndroid) ...[
                                 const SizedBox(height: 10),
                                 Text(
@@ -291,6 +350,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onTap: () => showHomeLayoutEditor(context),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 10),
+                        SanctuaryCard(
+                          key: const ValueKey('settings-universal-guide-card'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '누구나 쓰기 안내 · 지원 기기',
+                                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: c.ink),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '· Android 앱: Android 7.0 이상, 64비트(arm64-v8a) 기기 지원. 32비트 구형 폰과 아이폰(iOS)은 별도 웹앱(PWA)을 이용해 주세요.\n'
+                                '· 로그인 없이 이용: 라이브, 설교·찬양 시청, 검색, 보관함, 메모는 계정 없이 바로 쓸 수 있어요. Google Drive 백업 동기화만 계정이 필요해요.\n'
+                                '· 소리 없이 이용: 자막이 없는 설교는 보관함·플레이어의 원고·받아쓰기(STT) 기능으로 글로 볼 수 있어요.\n'
+                                '· 예약 녹음·알림이 끊길 때: 휴대폰 설정 → 앱 → 로고스온 → 알림 허용 및 배터리 최적화 예외(제한 없음)를 확인해 주세요.',
+                                style: TextStyle(fontSize: 13, height: 1.5, color: c.secondary),
+                              ),
+                            ],
+                          ),
                         ),
                         if (isAndroid) ...[
                           const SizedBox(height: 10),

@@ -192,7 +192,8 @@ void main() {
       expect(EasyModeSettings.enabled.value, isTrue);
       expect(EasyModeSettings.scaleFor(1.0, true), closeTo(1.25, 0.001));
       expect(EasyModeSettings.scaleFor(1.0, false), 1.0);
-      expect(EasyModeSettings.scaleFor(1.35, true), lessThanOrEqualTo(1.5));
+      expect(EasyModeSettings.scaleFor(1.35, true), lessThanOrEqualTo(2.0));
+      expect(EasyModeSettings.scaleFor(1.8, true), 2.0);
       await EasyModeSettings.set(false);
       expect(EasyModeSettings.enabled.value, isFalse);
     });

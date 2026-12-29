@@ -12,6 +12,7 @@ import 'services/bug_report_service.dart';
 import 'services/local_store.dart';
 import 'services/native_bridge.dart';
 import 'services/playback_controller.dart';
+import 'services/universal_preferences.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,7 @@ Future<void> main() async {
   final store = await LocalStore.open();
   // 5.26.209: audio enhancement preferences (repeat, crossfade, effects).
   await AudioPreferences209.instance.load();
+  await UniversalPreferences.load();
   final api = ChurchApi();
   final guideApi = ChurchGuideApi();
   final playback = PlaybackController(store: store);

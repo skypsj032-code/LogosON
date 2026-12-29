@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/universal_preferences.dart';
+
 /// 5.26.206: shared iOS-style motion helpers.
 abstract final class LogosMotion {
   static const Duration sheetDuration = Duration(milliseconds: 340);
@@ -8,7 +10,8 @@ abstract final class LogosMotion {
   static const Curve curve = Curves.easeOutCubic;
 
   static bool reduceMotion(BuildContext context) =>
-      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      UniversalPreferences.reduceMotion.value ||
+      (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 }
 
 /// Bottom-to-top sheet route for the three players (설교 · 성경대학 · 저장 파일).

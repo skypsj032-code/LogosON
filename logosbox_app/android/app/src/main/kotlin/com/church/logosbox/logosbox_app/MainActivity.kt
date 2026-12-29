@@ -681,7 +681,7 @@ class MainActivity : FlutterActivity() {
                 "installApkFile" -> result.success(
                     features208?.installApkFile(call.argument<String>("path").orEmpty()) ?: "unavailable",
                 )
-                "getNetworkType" -> result.success(features208?.networkType() ?: "none")
+                "getNetworkType" -> result.success(features208?.networkType() ?: "unknown")
                 "startNetworkWatch" -> {
                     features208?.startNetworkWatch()
                     result.success(true)

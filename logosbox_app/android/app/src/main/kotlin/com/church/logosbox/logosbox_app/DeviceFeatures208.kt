@@ -115,19 +115,19 @@ class DeviceFeatures208(
         activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
 
     fun networkType(): String {
-        val cm = connectivity() ?: return "none"
+        val cm = connectivity() ?: return "unknown"
         return try {
             val network = cm.activeNetwork ?: return "none"
-            val caps = cm.getNetworkCapabilities(network) ?: return "none"
+            val caps = cm.getNetworkCapabilities(network) ?: return "unknown"
             when {
                 !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> "none"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
-                else -> "wifi"
+                else -> "unknown"
             }
         } catch (_: Exception) {
-            "none"
+            "unknown"
         }
     }
 

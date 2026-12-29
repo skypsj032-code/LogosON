@@ -5,17 +5,40 @@ import 'package:material_ui/material_ui.dart';
 import 'logos_tokens.dart';
 
 abstract final class LogosTheme {
-  static ThemeData build(Brightness brightness, {bool oled = false}) {
+  static ThemeData build(Brightness brightness, {bool oled = false, bool highContrast = false}) {
     final isDark = brightness == Brightness.dark;
     final base = isDark ? LogosColors.dark : LogosColors.light;
     // 5.26.209: 검정 OLED 예배 모드 paints backgrounds pure black.
-    final colors = oled && isDark
+    var colors = oled && isDark
         ? base.copyWith(
             canvas: const Color(0xFF000000),
             surface: const Color(0xFF000000),
             surfaceMuted: const Color(0xFF0A0A0A),
           )
         : base;
+    if (highContrast) {
+      colors = isDark
+          ? colors.copyWith(
+              canvas: const Color(0xFF000000),
+              surface: const Color(0xFF000000),
+              surfaceMuted: const Color(0xFF141414),
+              ink: const Color(0xFFFFFFFF),
+              secondary: const Color(0xFFE6E6E6),
+              tertiary: const Color(0xFFCCCCCC),
+              cardBorder: const Color(0xFFB3B3B3),
+              separator: const Color(0xFF8C8C8C),
+            )
+          : colors.copyWith(
+              canvas: const Color(0xFFFFFFFF),
+              surface: const Color(0xFFFFFFFF),
+              surfaceMuted: const Color(0xFFF0F0F0),
+              ink: const Color(0xFF000000),
+              secondary: const Color(0xFF222222),
+              tertiary: const Color(0xFF333333),
+              cardBorder: const Color(0xFF555555),
+              separator: const Color(0xFF666666),
+            );
+    }
 
     final scheme = ColorScheme(
       brightness: brightness,

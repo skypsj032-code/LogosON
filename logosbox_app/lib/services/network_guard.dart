@@ -18,7 +18,7 @@ bool shouldWarnOnCellular({
   required bool warnOnCellular,
   required bool sessionSuppressed,
 }) =>
-    networkType == 'cellular' && warnOnCellular && !sessionSuppressed;
+    (networkType == 'cellular' || networkType == 'unknown') && warnOnCellular && !sessionSuppressed;
 
 /// Reconnect when the connection moves between Wi-Fi and mobile data
 /// (either direction), or comes back after being lost.
@@ -28,6 +28,9 @@ bool shouldReconnectOnNetworkChange(String from, String to) {
   if (from == 'none') return true;
   return (from == 'wifi' && to == 'cellular') || (from == 'cellular' && to == 'wifi');
 }
+
+String normalizeNetworkType(String? value) =>
+    const {'wifi', 'cellular', 'none'}.contains(value) ? value! : 'unknown';
 
 class NetworkGuard {
   NetworkGuard._();
@@ -52,9 +55,10 @@ class NetworkGuard {
   Future<String> networkType() async {
     if (!_android) return 'wifi';
     try {
-      return await _native.invokeMethod<String>('getNetworkType') ?? 'wifi';
+      final value = await _native.invokeMethod<String>('getNetworkType');
+      return normalizeNetworkType(value);
     } catch (_) {
-      return 'wifi';
+      return 'unknown';
     }
   }
 
@@ -100,8 +104,8 @@ class NetworkGuard {
       return true;
     }
     final context = logosonNavigatorKey.currentContext;
-    if (context == null || !context.mounted) return true;
-    if (_dialogOpen) return true;
+    if (context == null || !context.mounted) return false;
+    if (_dialogOpen) return false;
     _dialogOpen = true;
     try {
       var dontAsk = false;
@@ -110,12 +114,14 @@ class NetworkGuard {
         builder: (d) => StatefulBuilder(
           builder: (d, setLocal) => AlertDialog(
             key: const ValueKey('cellular-warning-dialog'),
-            title: const Text('모바일 데이터 사용 안내'),
+            title: Text(type == 'unknown' ? '네트워크 확인 안내' : '모바일 데이터 사용 안내'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('지금 Wi-Fi가 아닌 모바일 데이터로 연결되어 있어요. $action을 계속하면 데이터가 사용될 수 있어요.'),
+                Text(type == 'unknown'
+                    ? '네트워크 종류를 확인하지 못했어요. $action을 계속하면 모바일 데이터가 사용될 수 있어요.'
+                    : '지금 Wi-Fi가 아닌 모바일 데이터로 연결되어 있어요. $action을 계속하면 데이터가 사용될 수 있어요.'),
                 const SizedBox(height: 8),
                 CheckboxListTile(
                   key: const ValueKey('cellular-warning-session'),

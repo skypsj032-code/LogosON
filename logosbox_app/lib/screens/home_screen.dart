@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/easy_mode.dart';
+import '../services/universal_preferences.dart';
 import '../services/notice_banner_service.dart';
 import 'library_screen.dart';
 
@@ -257,6 +258,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool _homePreviewVisible() {
     if (!mounted || !_visible || !_tabVisible) return false;
+    if (UniversalPreferences.dataSaver.value) return false;
     return ModalRoute.of(context)?.isCurrent ?? true;
   }
 

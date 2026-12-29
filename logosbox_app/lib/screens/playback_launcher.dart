@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../services/app_state.dart';
 import '../services/playback_controller.dart';
+import '../services/universal_preferences.dart';
 import '../widgets/logos_motion.dart';
 import '../app.dart' show logosonRouteObserver;
 import 'player_screen.dart';
@@ -43,11 +44,12 @@ Future<void> openPlaybackScreen(
   final navigator = Navigator.of(context, rootNavigator: true);
   // Full playback always has sound, even if a muted live preview is running.
   if (state.playback.isMuted) unawaited(state.playback.setMuted(false));
+  final effectiveAudioOnly = audioOnly || (!isLive && UniversalPreferences.dataSaver.value);
   final openFuture = state.playback.open(
     video,
     isLive: isLive,
     liveAudioSource: liveAudioSource,
-    audioOnly: audioOnly,
+    audioOnly: effectiveAudioOnly,
     startAtMs: effectiveStart,
     playlist: playlist,
   );

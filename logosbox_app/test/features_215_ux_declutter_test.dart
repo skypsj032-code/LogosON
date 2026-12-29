@@ -273,11 +273,15 @@ void main() {
       await tester.pumpAndSettle();
       final adv = find.byKey(const ValueKey('settings-advanced-toggle'));
       await tester.scrollUntilVisible(adv, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(adv);
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('settings-catalog-cache')), findsNothing);
 
       await tester.tap(adv);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-catalog-cache')), findsOneWidget);
+      final cacheRow = find.byKey(const ValueKey('settings-catalog-cache'));
+      await tester.scrollUntilVisible(cacheRow, 200, scrollable: find.byType(Scrollable).first);
+      expect(cacheRow, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

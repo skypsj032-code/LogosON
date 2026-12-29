@@ -12,6 +12,7 @@ import 'screens/bug_report_screen.dart';
 import 'services/bug_report_service.dart';
 import 'services/easy_mode.dart';
 import 'services/network_guard.dart';
+import 'services/universal_preferences.dart';
 import 'services/tab_scroll_to_top.dart';
 import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
@@ -46,6 +47,12 @@ class LogosBoxApp extends StatelessWidget {
   static final ThemeData _lightTheme = LogosTheme.build(Brightness.light);
   static final ThemeData _darkTheme = LogosTheme.build(Brightness.dark);
   static final ThemeData _oledTheme = LogosTheme.build(Brightness.dark, oled: true);
+  static final ThemeData _lightHighContrastTheme =
+      LogosTheme.build(Brightness.light, highContrast: true);
+  static final ThemeData _darkHighContrastTheme =
+      LogosTheme.build(Brightness.dark, highContrast: true);
+  static final ThemeData _oledHighContrastTheme =
+      LogosTheme.build(Brightness.dark, oled: true, highContrast: true);
 
   @override
   Widget build(BuildContext context) {
@@ -55,33 +62,48 @@ class LogosBoxApp extends StatelessWidget {
         valueListenable: appState.themeModeListenable,
         builder: (context, themeMode, _) {
           return ListenableBuilder(
-            listenable: AudioPreferences209.instance,
-            builder: (context, _) => MaterialApp(
-            title: '로고스온',
-            debugShowCheckedModeBanner: false,
-            theme: _lightTheme,
-            darkTheme: AudioPreferences209.instance.oledWorship ? _oledTheme : _darkTheme,
-            themeMode: AudioPreferences209.instance.oledWorship ? ThemeMode.dark : themeMode,
-            // 5.26.185: keep very large/small system font sizes from breaking layouts.
-            // 5.26.208: 쉬운 화면 모드 scales text up to a comfortable 1.25x.
-            builder: (context, child) => ValueListenableBuilder<bool>(
-              valueListenable: EasyModeSettings.enabled,
-              builder: (context, easy, _) {
-                final base = MediaQuery.textScalerOf(context)
-                    .clamp(minScaleFactor: 0.9, maxScaleFactor: 1.35);
-                final scaler = easy
-                    ? TextScaler.linear(EasyModeSettings.scaleFor(base.scale(1), true))
-                    : base;
-                return MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: scaler),
-                  child: _PipSurface(state: appState, child: child!),
-                );
-              },
-            ),
-            navigatorKey: logosonNavigatorKey,
-            navigatorObservers: [logosonRouteObserver],
-            home: const MainShell(),
-            ),
+            listenable: Listenable.merge([
+              AudioPreferences209.instance,
+              UniversalPreferences.highContrast,
+              UniversalPreferences.reduceMotion,
+              UniversalPreferences.languageCode,
+            ]),
+            builder: (context, _) {
+              final hc = UniversalPreferences.highContrast.value;
+              final oled = AudioPreferences209.instance.oledWorship;
+              return MaterialApp(
+                title: '로고스온',
+                debugShowCheckedModeBanner: false,
+                theme: hc ? _lightHighContrastTheme : _lightTheme,
+                darkTheme: oled
+                    ? (hc ? _oledHighContrastTheme : _oledTheme)
+                    : (hc ? _darkHighContrastTheme : _darkTheme),
+                themeMode: oled ? ThemeMode.dark : themeMode,
+                // Allow system font scales up to 2.0x; 쉬운 화면 모드 lifts cleanly
+                // without shrinking larger system scales.
+                builder: (context, child) => ValueListenableBuilder<bool>(
+                  valueListenable: EasyModeSettings.enabled,
+                  builder: (context, easy, _) {
+                    final mq = MediaQuery.of(context);
+                    final base = mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 2.0);
+                    final scaler = easy
+                        ? TextScaler.linear(EasyModeSettings.scaleFor(base.scale(1), true))
+                        : base;
+                    return MediaQuery(
+                      data: mq.copyWith(
+                        textScaler: scaler,
+                        highContrast: hc || mq.highContrast,
+                        disableAnimations: UniversalPreferences.reduceMotion.value || mq.disableAnimations,
+                      ),
+                      child: _PipSurface(state: appState, child: child!),
+                    );
+                  },
+                ),
+                navigatorKey: logosonNavigatorKey,
+                navigatorObservers: [logosonRouteObserver],
+                home: const MainShell(),
+              );
+            },
           );
         },
       ),
