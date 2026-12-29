@@ -457,7 +457,7 @@ class _ExpandedDock extends StatelessWidget {
                     key: const ValueKey('mini-player-shrink'),
                     onPressed: onShrink,
                     tooltip: '작게 보기',
-                    icon: Icon(Icons.close_fullscreen_rounded, size: 20, color: c.secondary),
+                    icon: Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: c.secondary),
                   ),
                   IconButton(
                     onPressed: playback.togglePlayPause,

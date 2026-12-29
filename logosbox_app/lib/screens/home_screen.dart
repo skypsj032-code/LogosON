@@ -527,7 +527,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   tooltip: '테마 전환 (${state.themeMode.label})',
                   icon: Icon(
                     switch (state.themeMode) {
-                      AppThemePreference.system => Icons.brightness_auto_rounded,
+                      AppThemePreference.system => Icons.contrast_rounded,
                       AppThemePreference.light => Icons.light_mode_rounded,
                       AppThemePreference.dark => Icons.dark_mode_rounded,
                     },
@@ -777,83 +777,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           ),
                         Positioned(
-                          right: 10,
-                          top: 10,
-                          child: Material(
-                            color: Colors.black.withValues(alpha: 0.72),
-                            borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
-                              onTap: () {
-                                if (state.playback.isLive && state.playback.hasSession) {
-                                  _autoPreviewOwned = false;
-                                  _autoPreviewDismissed = true;
-                                  unawaited(state.playback.stop());
-                                } else {
-                                  _autoPreviewDismissed = false;
-                                  unawaited(
-                                    state.playback.open(
-                                      VideoItem(
-                                        title: '연세중앙교회 실시간 방송',
-                                        date: '',
-                                        url: _liveStatus!.url,
-                                        category: '생방송',
-                                      ),
-                                      isLive: true,
-                                      liveAudioSource: LiveAudioSource.church,
-                                      // Preview always starts muted; sound only
-                                      // plays after tapping '소리 켜기'.
-                                      startMuted: true,
-                                    ),
-                                  );
-                                }
-                              },
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                                child: Center(
-                                  widthFactor: 1,
-                                  heightFactor: 1,
-                                  child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                child: Text(
-                                  state.playback.isLive && state.playback.hasSession
-                                      ? '미리보기 끄기'
-                                      : '미리보기',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (state.playback.isLive && state.playback.hasSession)
-                          Positioned(
-                            right: 10,
-                            bottom: 8,
-                            child: _PreviewSoundButton(
-                              muted: state.playback.isMuted,
-                              onTap: () => unawaited(state.playback.toggleMuted()),
-                            ),
-                          ),
-                        Positioned(
                           left: 12,
-                          right: state.playback.isLive && state.playback.hasSession ? 120 : 12,
+                          right: 12,
                           bottom: 10,
                           child: Text(
                             _liveStatus!.message.isNotEmpty
                                 ? formatLiveWaitingSummary(_liveStatus!.message)
                                 : '탭하여 실시간 예배 시청',
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
+                              height: 1.25,
                             ),
                           ),
                         ),
@@ -862,6 +799,70 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Material(
+                  color: c.surfaceMuted,
+                  borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+                    onTap: () {
+                      if (state.playback.isLive && state.playback.hasSession) {
+                        _autoPreviewOwned = false;
+                        _autoPreviewDismissed = true;
+                        unawaited(state.playback.stop());
+                      } else {
+                        _autoPreviewDismissed = false;
+                        unawaited(
+                          state.playback.open(
+                            VideoItem(
+                              title: '연세중앙교회 실시간 방송',
+                              date: '',
+                              url: _liveStatus!.url,
+                              category: '생방송',
+                            ),
+                            isLive: true,
+                            liveAudioSource: LiveAudioSource.church,
+                            // Preview always starts muted; sound only
+                            // plays after tapping '소리 켜기'.
+                            startMuted: true,
+                          ),
+                        );
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Text(
+                            state.playback.isLive && state.playback.hasSession
+                                ? '미리보기 끄기'
+                                : '미리보기',
+                            style: TextStyle(
+                              color: c.ink,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (state.playback.isLive && state.playback.hasSession)
+                  _PreviewSoundButton(
+                    muted: state.playback.isMuted,
+                    onTap: () => unawaited(state.playback.toggleMuted()),
+                  ),
+              ],
             ),
             const SizedBox(height: 10),
             Row(
@@ -1706,6 +1707,7 @@ class _PreviewSoundButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = muted ? '소리 켜기' : '음소거';
     final radius = BorderRadius.circular(LogosGeometry.pillRadius);
+    final c = context.logos;
     return Semantics(
       button: true,
       label: label,
@@ -1713,7 +1715,7 @@ class _PreviewSoundButton extends StatelessWidget {
         message: label,
         excludeFromSemantics: true,
         child: Material(
-          color: Colors.black.withValues(alpha: 0.72),
+          color: c.surfaceMuted,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -1729,14 +1731,14 @@ class _PreviewSoundButton extends StatelessWidget {
                     Icon(
                       muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
                       size: 18,
-                      color: Colors.white,
+                      color: c.ink,
                     ),
                     const SizedBox(width: 4),
                     ExcludeSemantics(
                       child: Text(
                         label,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: c.ink,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                         ),

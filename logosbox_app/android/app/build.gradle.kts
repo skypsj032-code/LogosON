@@ -48,10 +48,6 @@ android {
             isDefault = true
             applicationId = "yonsei_church.yonsei.tv.mod"
             resValue("string", "app_name", "로고스온")
-            // Keep direct ARM64 APK free of stray x86_64/armeabi-v7a dependency .so libs.
-            ndk {
-                abiFilters += listOf("arm64-v8a")
-            }
         }
         // Google Play listing. Separate package so it can sit beside the direct install.
         create("playstore") {
@@ -69,6 +65,18 @@ android {
         targetSdk = 35
         versionCode = resolvedVersionCode
         versionName = resolvedVersionName
+    }
+
+    // Strip stray x86_64/armeabi-v7a prebuilt dependency .so libs from non-Play builds.
+    val isPlayStoreBuild = gradle.startParameter.taskNames.any {
+        it.contains("playstore", ignoreCase = true)
+    }
+    if (!isPlayStoreBuild) {
+        packaging {
+            jniLibs {
+                excludes += listOf("lib/armeabi-v7a/**", "lib/x86_64/**")
+            }
+        }
     }
 
     val keystorePath = System.getenv("LOGOSBOX_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
