@@ -283,6 +283,7 @@ void main() {
       final native = _FakeNative(chunks);
       final failing = SttService(
         native: native,
+        chunkMaxRetries: 0,
         readChunkBytes: (_) async => Uint8List.fromList([1, 2, 3]),
         client: MockClient((req) async {
           calls++;
