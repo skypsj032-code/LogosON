@@ -454,6 +454,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
     final size = MediaQuery.sizeOf(context);
     final isWide = size.width >= 600;
+    final isLargeTablet = size.width >= 1000;
     final isCompactCover = size.width <= 360 || size.height <= 440;
     final coverSize = isCoverScreenSize(size);
     if (!coverSize) _bypassCoverScreen = false; // leaving the cover resets the choice
@@ -508,9 +509,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         body: Row(
           children: [
             NavigationRail(
+              key: const ValueKey('main-navigation-rail'),
               selectedIndex: _tab,
               onDestinationSelected: _selectTab,
-              labelType: NavigationRailLabelType.all,
+              extended: isLargeTablet,
+              labelType: isLargeTablet
+                  ? NavigationRailLabelType.none
+                  : NavigationRailLabelType.all,
               destinations: _tabs
                   .map(
                     (t) => NavigationRailDestination(

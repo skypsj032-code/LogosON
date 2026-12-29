@@ -477,7 +477,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 children: [
                   Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 960),
+                      constraints: const BoxConstraints(maxWidth: 1200),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -495,6 +495,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       // 5.26.201: prominent 1-tap entry cards for 설교 다시보기 and 성경대학.
                                       _buildFeaturedEntries(c),
                                       const SizedBox(height: 12),
+                                      if (state.sortedResumeList.isNotEmpty) ...[
+                                        _buildResumeShortcutCard(context, state.sortedResumeList.first, c),
+                                        const SizedBox(height: 12),
+                                      ],
                                       for (final setting in visibleCards) ...[
                                         _buildCardModule(context, state, c, setting.id),
                                         const SizedBox(height: 12),
@@ -552,6 +556,124 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  String _formatResumeMs(int ms) {
+    final total = (ms / 1000).floor().clamp(0, 864000);
+    final h = total ~/ 3600;
+    final m = (total % 3600) ~/ 60;
+    final s = total % 60;
+    final mm = m.toString().padLeft(2, '0');
+    final ss = s.toString().padLeft(2, '0');
+    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
+  }
+
+  Widget _buildResumeShortcutCard(
+    BuildContext context,
+    ResumeRecord record,
+    LogosColors c,
+  ) {
+    final completed = record.progress >= 0.9;
+    final timeLabel = record.durationMs > 0
+        ? '${_formatResumeMs(record.positionMs)} / ${_formatResumeMs(record.durationMs)}'
+        : _formatResumeMs(record.positionMs);
+    return SanctuaryCard(
+      key: const ValueKey('home-resume-shortcut-card'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                completed ? Icons.check_circle_rounded : Icons.history_rounded,
+                size: 16,
+                color: completed ? c.accent : c.secondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                completed ? '최근 완청한 설교' : '최근 이어듣기',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: completed ? c.accent : c.secondary,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                timeLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: c.tertiary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            record.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: c.ink,
+              height: 1.3,
+            ),
+          ),
+          if (record.durationMs > 0) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: record.progress,
+                minHeight: 4,
+                backgroundColor: c.separator,
+                valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                key: const ValueKey('home-resume-continue'),
+                onPressed: () => openPlaybackScreen(
+                  context,
+                  record.toVideoItem(),
+                  audioOnly: record.audioOnly,
+                  startAtMs: completed ? null : (record.positionMs > 0 ? record.positionMs : null),
+                ),
+                icon: Icon(completed ? Icons.replay_rounded : Icons.play_arrow_rounded, size: 18),
+                label: Text(completed ? '다시 보기' : '이어서 듣기'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+              ),
+              if (!completed)
+                OutlinedButton(
+                  key: const ValueKey('home-resume-restart'),
+                  onPressed: () => openPlaybackScreen(
+                    context,
+                    record.toVideoItem(),
+                    audioOnly: record.audioOnly,
+                    startAtMs: 0,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: const Text('처음부터'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1690,39 +1812,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 },
               ),
               if (wide)
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: section.videos.take(4).length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    mainAxisExtent: () {
-                      final textScale =
-                          (MediaQuery.textScalerOf(ctx).scale(14) / 14).clamp(1.0, 1.6);
-                      final cardWidth = (constraints.maxWidth - 12) / 2;
-                      final infoHeight = (80 + 48 * textScale).ceilToDouble();
-                      return (cardWidth * 9 / 16 + infoHeight).clamp(276.0, 540.0);
-                    }(),
-                  ),
-                  itemBuilder: (_, i) {
-                    final video = section.videos[i];
-                    return VideoPosterCard(
-                      video: video,
-                      compact: true,
-                      resume: state.resumeFor(video),
-                      onPlay: () => openPlaybackScreen(context, video, playlist: section.videos),
-                      // 5.26.184 (L8): wide grid cards get the same 듣기 모드 + 저장 as list cards.
-                      onListen: () => openPlaybackScreen(
-                        context,
-                        video,
-                        audioOnly: true,
-                        playlist: section.videos,
+                Builder(
+                  builder: (_) {
+                    final cols = constraints.maxWidth >= 1000 ? 3 : 2;
+                    final shown = cols == 3
+                        ? section.videos.take(6).length
+                        : section.videos.take(4).length;
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: shown,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        mainAxisExtent: () {
+                          final textScale =
+                              (MediaQuery.textScalerOf(ctx).scale(14) / 14).clamp(1.0, 1.6);
+                          final cardWidth = (constraints.maxWidth - 12 * (cols - 1)) / cols;
+                          final infoHeight = (80 + 48 * textScale).ceilToDouble();
+                          return (cardWidth * 9 / 16 + infoHeight).clamp(276.0, 540.0);
+                        }(),
                       ),
-                      onDownloadVideo: () => queueDirectDownload(context, video, audio: false),
-                      onDownloadAudio: () => queueDirectDownload(context, video, audio: true),
-                      onAddToPlaylist: () => showAddToPlaylistSheet(context, video),
+                      itemBuilder: (_, i) {
+                        final video = section.videos[i];
+                        return VideoPosterCard(
+                          video: video,
+                          compact: true,
+                          resume: state.resumeFor(video),
+                          onPlay: () => openPlaybackScreen(context, video, playlist: section.videos),
+                          // 5.26.184 (L8): wide grid cards get the same 듣기 모드 + 저장 as list cards.
+                          onListen: () => openPlaybackScreen(
+                            context,
+                            video,
+                            audioOnly: true,
+                            playlist: section.videos,
+                          ),
+                          onDownloadVideo: () => queueDirectDownload(context, video, audio: false),
+                          onDownloadAudio: () => queueDirectDownload(context, video, audio: true),
+                          onAddToPlaylist: () => showAddToPlaylistSheet(context, video),
+                        );
+                      },
                     );
                   },
                 )

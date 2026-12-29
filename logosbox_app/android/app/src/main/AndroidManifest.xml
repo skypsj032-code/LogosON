@@ -148,13 +148,13 @@
         <activity android:name="com.church.recordmod.WidgetDurationActivity"
                   android:exported="false"
                   android:taskAffinity="${applicationId}.widget"
-                  android:screenOrientation="portrait"
+                  android:screenOrientation="unspecified"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="위젯 녹화시간" />
         <activity android:name="com.church.recordmod.RecordingScheduleActivity"
                   android:exported="false"
                   android:taskAffinity="${applicationId}.widget"
-                  android:screenOrientation="portrait"
+                  android:screenOrientation="unspecified"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="자동 예약 녹화" />
 
