@@ -49,7 +49,7 @@ Future<String> buildBackupJson(AppState state) async {
     'autoDownloadMaxKeep': autoDl.maxKeep,
     'autoDownloadAudioOnly': autoDl.audioOnly,
     'autoDownloadAutoClean': autoDl.autoClean,
-    if (worshipReminders != null) 'worshipReminders': worshipReminders,
+    'worshipReminders': ?worshipReminders,
   };
 
   return encodeBackup(
