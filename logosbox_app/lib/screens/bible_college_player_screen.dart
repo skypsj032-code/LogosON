@@ -193,7 +193,11 @@ class _BibleCollegePlayerScreenState extends State<BibleCollegePlayerScreen> {
     // Never play two audio tracks at once: pause church audio/video first.
     final playback = AppStateScope.maybeOf(context)?.playback;
     if (playback != null && playback.isPlaying) {
-      unawaited(playback.togglePlayPause());
+      scheduleMicrotask(() {
+        if (playback.isPlaying) {
+          unawaited(playback.togglePlayPause());
+        }
+      });
     }
   }
 
