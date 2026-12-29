@@ -224,17 +224,26 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
       if (!ok) throw StateError('schedules');
     }
   } catch (_) {
-    await store.restoreBackupKeys(localSnapshot);
+    // Isolate each rollback step so one failing restore does not skip the rest.
+    Future<void> bestEffort(Future<void> Function() step) async {
+      try {
+        await step();
+      } catch (_) {}
+    }
+
+    await bestEffort(() => store.restoreBackupKeys(localSnapshot));
+    await bestEffort(() => notesSvc.replaceAll(notesBefore));
+    await bestEffort(() => sttStore.replaceAllTranscripts(transcriptsBefore));
+    await bestEffort(() => reviewStore.replaceAll(reviewsBefore));
+    await bestEffort(() => _applyExtendedSettings(extBefore));
+    await bestEffort(() => _applyNativeSettings(state, nativeBefore));
+    if (schedulesBefore != null) {
+      await bestEffort(() => bridge.restoreSchedules(schedulesBefore));
+    }
     try {
-      await notesSvc.replaceAll(notesBefore);
-      await sttStore.replaceAllTranscripts(transcriptsBefore);
-      await reviewStore.replaceAll(reviewsBefore);
-      await _applyExtendedSettings(extBefore);
-      await _applyNativeSettings(state, nativeBefore);
-      if (schedulesBefore != null) await bridge.restoreSchedules(schedulesBefore);
+      state.reloadFromStore();
     } catch (_) {}
-    state.reloadFromStore();
-    await state.refreshPlaybackSettings();
+    await bestEffort(() => state.refreshPlaybackSettings());
     return false;
   }
   state.reloadFromStore();

@@ -154,7 +154,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final restored = await restoreBackup(state, data);
+    bool restored;
+    try {
+      restored = await restoreBackup(state, data);
+    } catch (_) {
+      _toast('복원 중 오류가 발생했어요. 데이터를 확인한 후 다시 시도해 주세요.');
+      return;
+    }
     if (restored) {
       final icon = await state.nativeBridge.getLauncherIcon();
       if (mounted) setState(() => _iconStyle = icon);
