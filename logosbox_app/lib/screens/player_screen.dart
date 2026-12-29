@@ -2672,9 +2672,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               setState(() { _locked = false; _showOverlay = true; });
                               _resetTimer();
                             },
-                            child: const ConstrainedBox(
-                              constraints: BoxConstraints(minWidth: 48, minHeight: 48),
-                              child: Padding(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              child: const Padding(
                                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
