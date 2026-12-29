@@ -33,6 +33,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   bool _archiveExpandFailed = false;
   bool _searchingYbs = false;
   bool _hasSearched = false;
+  bool _trendsError = false;
   String? _error;
 
   static const _categories = [
@@ -75,8 +76,15 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     final state = AppStateScope.of(context);
     try {
       final list = await state.api.fetchSearchTrends();
-      if (mounted) setState(() => _trends = list);
-    } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _trends = list;
+          _trendsError = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _trendsError = true);
+    }
   }
 
   Future<void> _maybeVoteTrend(
@@ -477,6 +485,18 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                       )
                                       .toList(growable: false),
                                 ),
+                              ),
+                            ] else if (_trendsError) ...[
+                              SanctuarySectionHeader(
+                                title: '실시간 인기 검색어',
+                                compact: true,
+                                actionLabel: '다시 불러오기',
+                                onAction: _loadTrends,
+                              ),
+                              Text(
+                                '인기 검색어를 불러오지 못했어요. 직접 검색은 바로 이용할 수 있어요.',
+                                key: const ValueKey('search-trends-error'),
+                                style: TextStyle(fontSize: 13, color: c.secondary),
                               ),
                             ],
                           ] else if (_searching)

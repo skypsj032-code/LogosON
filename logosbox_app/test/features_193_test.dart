@@ -238,6 +238,7 @@ void main() {
     await tester.tap(find.text('다시 시도'));
     await _settle(tester);
     expect(attempts, 2);
+    expect(find.textContaining('오래된 설교', findRichText: true, skipOffstage: false), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

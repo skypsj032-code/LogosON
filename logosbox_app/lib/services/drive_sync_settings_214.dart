@@ -203,7 +203,16 @@ class _DriveSyncSheet214State extends State<DriveSyncSheet214> {
       }
       return;
     }
-    if (mounted) setState(() => _status = restored ? '드라이브 백업을 복원했어요.' : '드라이브 백업을 복원하지 못했어요.');
+    if (mounted) {
+      final failed = lastBackupRollbackFailures;
+      setState(
+        () => _status = restored
+            ? '드라이브 백업을 복원했어요.'
+            : (failed.isEmpty
+                ? '드라이브 백업을 복원하지 못했어요.'
+                : '복원하지 못했고, 일부 항목을 되돌리지 못했어요: ${failed.join(', ')}'),
+      );
+    }
   }
 
   @override

@@ -21,15 +21,39 @@ Future<String?> _promptMemo(
   BuildContext context, {
   required String title,
   String initial = '',
-}) async {
-  final ctrl = TextEditingController(text: initial);
-  final result = await showDialog<String>(
+}) {
+  return showDialog<String>(
     context: context,
-    builder: (d) => AlertDialog(
-      title: Text(title),
+    builder: (_) => _MemoEditDialog(title: title, initial: initial),
+  );
+}
+
+class _MemoEditDialog extends StatefulWidget {
+  const _MemoEditDialog({required this.title, required this.initial});
+
+  final String title;
+  final String initial;
+
+  @override
+  State<_MemoEditDialog> createState() => _MemoEditDialogState();
+}
+
+class _MemoEditDialogState extends State<_MemoEditDialog> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
       content: TextField(
         key: const ValueKey('timestamp-note-edit-field'),
-        controller: ctrl,
+        controller: _ctrl,
         autofocus: true,
         maxLength: 200,
         minLines: 1,
@@ -37,16 +61,15 @@ Future<String?> _promptMemo(
         decoration: const InputDecoration(hintText: '메모 내용'),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
         FilledButton(
           key: const ValueKey('timestamp-note-edit-save'),
-          onPressed: () => Navigator.pop(d, ctrl.text),
+          onPressed: () => Navigator.pop(context, _ctrl.text),
           child: const Text('저장'),
         ),
       ],
-    ),
-  );
-  return result;
+    );
+  }
 }
 
 /// 5.26.210: player 더보기 sheet → add / edit / delete memos at the current time.

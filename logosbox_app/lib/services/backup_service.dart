@@ -169,9 +169,13 @@ Future<void> _applyExtendedSettings(Map<String, dynamic> settings) async {
   }
 }
 
+/// Labels of rollback steps that failed during the most recent [restoreBackup].
+List<String> lastBackupRollbackFailures = const [];
+
 /// Restores a validated backup. Local data is written first; if any later step
 /// fails, the previous local data, settings and schedules are put back.
 Future<bool> restoreBackup(AppState state, BackupData data) async {
+  lastBackupRollbackFailures = const [];
   final store = state.store;
   final bridge = state.nativeBridge;
   final notesSvc = TimestampNoteService.instance;
@@ -225,25 +229,31 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
     }
   } catch (_) {
     // Isolate each rollback step so one failing restore does not skip the rest.
-    Future<void> bestEffort(Future<void> Function() step) async {
+    final failures = <String>[];
+    Future<void> bestEffort(String label, Future<void> Function() step) async {
       try {
         await step();
-      } catch (_) {}
+      } catch (_) {
+        failures.add(label);
+      }
     }
 
-    await bestEffort(() => store.restoreBackupKeys(localSnapshot));
-    await bestEffort(() => notesSvc.replaceAll(notesBefore));
-    await bestEffort(() => sttStore.replaceAllTranscripts(transcriptsBefore));
-    await bestEffort(() => reviewStore.replaceAll(reviewsBefore));
-    await bestEffort(() => _applyExtendedSettings(extBefore));
-    await bestEffort(() => _applyNativeSettings(state, nativeBefore));
+    await bestEffort('기본 설정·목록', () => store.restoreBackupKeys(localSnapshot));
+    await bestEffort('타임스탬프 메모', () => notesSvc.replaceAll(notesBefore));
+    await bestEffort('원고', () => sttStore.replaceAllTranscripts(transcriptsBefore));
+    await bestEffort('복습 노트', () => reviewStore.replaceAll(reviewsBefore));
+    await bestEffort('확장 설정', () => _applyExtendedSettings(extBefore));
+    await bestEffort('기기 설정', () => _applyNativeSettings(state, nativeBefore));
     if (schedulesBefore != null) {
-      await bestEffort(() => bridge.restoreSchedules(schedulesBefore));
+      await bestEffort('예약', () => bridge.restoreSchedules(schedulesBefore));
     }
     try {
       state.reloadFromStore();
-    } catch (_) {}
-    await bestEffort(() => state.refreshPlaybackSettings());
+    } catch (_) {
+      failures.add('화면 상태');
+    }
+    await bestEffort('재생 설정', () => state.refreshPlaybackSettings());
+    lastBackupRollbackFailures = failures;
     return false;
   }
   state.reloadFromStore();

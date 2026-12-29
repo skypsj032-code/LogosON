@@ -86,6 +86,7 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
   bool _loading = true;
   bool _initialized = false;
   bool _sharingCard = false;
+  String? _loadError;
 
   @override
   void didChangeDependencies() {
@@ -103,28 +104,42 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
   }
 
   Future<void> _init() async {
-    final store = await SermonReviewStore.open();
-    final stt = await SttTranscriptStore.open();
-    final cached = stt.getTranscript(widget.recordingUri);
-    final transcript = widget.transcriptText ?? cached?.text ?? '';
-    int? duration = widget.durationSeconds;
-    if ((duration == null || duration <= 0) && cached != null && cached.durationMs > 0) {
-      duration = cached.durationMs ~/ 1000;
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
     }
-    var note = store.get(widget.recordingUri);
-    if (note != null && duration != null && duration > 0) {
-      note = note.copyWith(
-        chapters: validateChapters(note.chapters, durationSeconds: duration),
-      );
+    try {
+      final store = await SermonReviewStore.open();
+      final stt = await SttTranscriptStore.open();
+      final cached = stt.getTranscript(widget.recordingUri);
+      final transcript = widget.transcriptText ?? cached?.text ?? '';
+      int? duration = widget.durationSeconds;
+      if ((duration == null || duration <= 0) && cached != null && cached.durationMs > 0) {
+        duration = cached.durationMs ~/ 1000;
+      }
+      var note = store.get(widget.recordingUri);
+      if (note != null && duration != null && duration > 0) {
+        note = note.copyWith(
+          chapters: validateChapters(note.chapters, durationSeconds: duration),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _store = store;
+        _note = note;
+        _transcript = transcript;
+        _duration = duration;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = '설교 복습 노트를 불러오지 못했어요. 다시 시도해 주세요.';
+      });
     }
-    if (!mounted) return;
-    setState(() {
-      _store = store;
-      _note = note;
-      _transcript = transcript;
-      _duration = duration;
-      _loading = false;
-    });
   }
 
   List<SermonChapter> get _chapters {
@@ -330,7 +345,30 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : ListView(
+                : _loadError != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _loadError!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: c.secondary),
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                key: const ValueKey('review-retry-btn'),
+                                onPressed: _init,
+                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                label: const Text('다시 시도'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
                       Center(

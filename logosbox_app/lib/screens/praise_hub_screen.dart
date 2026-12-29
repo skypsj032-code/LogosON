@@ -297,16 +297,54 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
   }
 
   Widget _praiseList(LogosColors c, List<YbsVideo> items, {required bool wide}) {
-    return _loading && items.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null && items.isEmpty
-                    ? Center(child: Text(_error!))
-                    : items.isEmpty
-                        ? const Center(child: Text('찬양 영상이 없어요.'))
-                        : ListView.builder(
-                            key: const ValueKey('praise-list'),
-                            itemCount: items.length,
-                            itemBuilder: (context, i) {
+    if (_loading && items.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null && items.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.secondary),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const ValueKey('praise-retry-btn'),
+                onPressed: _load,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('다시 시도'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        color: c.accent,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 120),
+            Center(child: Text('찬양 영상이 없어요.')),
+          ],
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      color: c.accent,
+      child: ListView.builder(
+        key: const ValueKey('praise-list'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: items.length,
+        itemBuilder: (context, i) {
                               final item = items[i];
                               final isSel = wide && _paneSelected?.pageUrl == item.pageUrl;
                               return InkWell(
@@ -380,6 +418,7 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
                                 ),
                               );
                             },
-                          );
+      ),
+    );
   }
 }

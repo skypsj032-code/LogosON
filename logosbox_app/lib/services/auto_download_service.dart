@@ -198,7 +198,10 @@ class AutoDownloadService extends ChangeNotifier {
             if (uri.isNotEmpty && !legacy) savedNameToUri[name] = uri;
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        lastResult = '보관함 목록을 확인하지 못해 자동 다운로드를 건너뛰었어요.';
+        return 0;
+      }
       final queued = <String>{};
       try {
         final rows = await _bridge.invokeListMethod<Map<Object?, Object?>>('listDownloadQueue') ??
@@ -207,7 +210,10 @@ class AutoDownloadService extends ChangeNotifier {
           final t = r['title']?.toString().trim().toLowerCase() ?? '';
           if (t.isNotEmpty) queued.add(t);
         }
-      } catch (_) {}
+      } catch (_) {
+        lastResult = '다운로드 대기열을 확인하지 못해 자동 다운로드를 건너뛰었어요.';
+        return 0;
+      }
       // Count tracked auto-downloads that still exist in 보관함.
       final stillThere = tracked.where((t) => savedNames.any((n) => n.contains(t))).toList();
       final latest = await api.fetchCategoryPage('B139', page: 1, size: 30);
@@ -252,6 +258,7 @@ class AutoDownloadService extends ChangeNotifier {
         maxKeep: _maxKeep,
       );
       var started = 0;
+      var failed = 0;
       for (final v in picks) {
         try {
           await _bridge.invokeMethod<String>('queueDownload', {
@@ -265,10 +272,18 @@ class AutoDownloadService extends ChangeNotifier {
           });
           stillThere.add(v.title.trim().toLowerCase());
           started++;
-        } catch (_) {}
+        } catch (_) {
+          failed++;
+        }
       }
       await prefs.setStringList(trackedKey, stillThere);
-      lastResult = started == 0 ? '새로 받을 설교가 없어요.' : '새 설교 $started편을 받기 시작했어요.';
+      if (failed > 0 && started == 0) {
+        lastResult = '새 설교 다운로드를 시작하지 못했어요. ($failed편 실패)';
+      } else if (failed > 0) {
+        lastResult = '새 설교 $started편을 받기 시작했어요. ($failed편 실패)';
+      } else {
+        lastResult = started == 0 ? '새로 받을 설교가 없어요.' : '새 설교 $started편을 받기 시작했어요.';
+      }
       return started;
     } catch (_) {
       lastResult = '자동 다운로드를 확인하지 못했어요.';

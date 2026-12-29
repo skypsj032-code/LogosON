@@ -166,7 +166,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) setState(() => _iconStyle = icon);
       _toast('백업 데이터를 복원했어요.');
     } else {
-      _toast('백업 데이터를 복원하지 못했어요.');
+      final failed = lastBackupRollbackFailures;
+      _toast(
+        failed.isEmpty
+            ? '백업 데이터를 복원하지 못했어요.'
+            : '복원하지 못했고, 일부 항목을 되돌리지 못했어요: ${failed.join(', ')}',
+      );
     }
   }
 

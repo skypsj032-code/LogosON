@@ -217,6 +217,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _feedError;
   HomeFeedData _feed = const HomeFeedData(sections: []);
   LiveStatus? _liveStatus;
+  bool _liveError = false;
   Timer? _livePoll;
   GuideEntry? _latestBulletin;
   List<GuideEntry> _recentNews = const [];
@@ -387,10 +388,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final status = await state.api.fetchLiveStatus();
       if (!mounted) return;
-      setState(() => _liveStatus = status);
+      setState(() {
+        _liveStatus = status;
+        _liveError = false;
+      });
       if (!status.open) _scheduleLivePoll();
     } catch (_) {
-      if (mounted) _scheduleLivePoll();
+      if (!mounted) return;
+      setState(() => _liveError = true);
+      _scheduleLivePoll();
     }
   }
 
@@ -592,14 +598,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   Container(
                     width: 8,
                     height: 8,
-                    decoration: BoxDecoration(color: c.tertiary, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                      color: _liveError ? c.accent : c.tertiary,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Text(
-                        '방송 대기 · $hint',
+                        _liveError && _liveStatus == null
+                            ? '방송 확인 실패 · 연결을 확인해 주세요'
+                            : '방송 대기 · $hint',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -967,8 +978,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onTap: hasLink
             ? () async {
                 try {
-                  await launchUrl(Uri.parse(notice.url), mode: LaunchMode.externalApplication);
-                } catch (_) {}
+                  final opened = await launchUrl(
+                    Uri.parse(notice.url),
+                    mode: LaunchMode.externalApplication,
+                  );
+                  if (!opened && mounted) {
+                    ScaffoldMessenger.of(context)
+                      ..clearSnackBars()
+                      ..showSnackBar(
+                        const SnackBar(
+                          content: Text('안내 링크를 열지 못했어요. 기본 브라우저 앱을 확인해 주세요.'),
+                        ),
+                      );
+                  }
+                } catch (_) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..clearSnackBars()
+                    ..showSnackBar(
+                      const SnackBar(
+                        content: Text('안내 링크를 열지 못했어요. 기본 브라우저 앱을 확인해 주세요.'),
+                      ),
+                    );
+                }
               }
             : null,
         child: Padding(

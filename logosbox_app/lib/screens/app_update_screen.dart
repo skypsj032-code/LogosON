@@ -39,16 +39,24 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
       _checking = true;
       _status = null;
     });
-    final info = await _updater.native.buildInfo();
-    final manifest = await _updater.fetchManifest();
-    if (!mounted) return;
-    setState(() {
-      _currentCode = (info['versionCode'] as num?)?.toInt() ?? 0;
-      _currentName = (info['versionName'] ?? '').toString();
-      _manifest = manifest;
-      _checking = false;
-      if (manifest == null) _status = '업데이트 정보를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.';
-    });
+    try {
+      final info = await _updater.native.buildInfo();
+      final manifest = await _updater.fetchManifest();
+      if (!mounted) return;
+      setState(() {
+        _currentCode = (info['versionCode'] as num?)?.toInt() ?? 0;
+        _currentName = (info['versionName'] ?? '').toString();
+        _manifest = manifest;
+        _checking = false;
+        if (manifest == null) _status = '업데이트 정보를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _status = '업데이트 정보를 불러오지 못했어요. 인터넷 연결과 앱 상태를 확인해 주세요.';
+      });
+    }
   }
 
   bool get _hasUpdate {
