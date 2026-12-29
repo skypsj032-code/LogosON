@@ -4,7 +4,7 @@
 저장소 주소는 [`https://github.com/skypsj032-code/LogosON`](https://github.com/skypsj032-code/LogosON) 입니다(예전 저장소 이름: `codex-automation-workspace`).
 
 - **활성 개발 브랜치**: [`logosbox/android`](https://github.com/skypsj032-code/LogosON/tree/logosbox/android) (GitHub 기본 브랜치)
-- **최신 버전**: **5.26.186 (11044)** — Flutter 통합 Android 앱 기준
+- **최신 버전**: **5.26.215 (11072)** — Flutter 통합 Android 앱 기준 (Wear OS **5.26.26**)
 - **버전 파일**: `logosbox_app/pubspec.yaml` 과 `church-tv-mod/logosbox_version.properties` (두 파일을 같은 버전으로 맞춤)
 
 ```sh
@@ -20,8 +20,9 @@ git clone -b logosbox/android https://github.com/skypsj032-code/LogosON.git
 | `logosbox_app/` | Flutter 통합 Android 앱 (현재 메인 앱, 5.26.175부터) |
 | `church-tv-mod/` | 공유 Android 네이티브 코드·리소스 및 Wear OS(`wear/`) 모듈. 예전 Java 앱 소스 포함 |
 | `ios/` | iOS 초안(SwiftUI). macOS/Xcode 빌드가 필요하며 현재 보류 중 |
+| `docs/` | 인앱 업데이트 메타데이터(`update.json`) 및 iPhone용 무료 웹앱(`pwa/`) |
 | `search-trends/` | 검색 순위 Cloudflare Worker |
-| `.github/workflows/` | CI·QA 워크플로 |
+| `.github/workflows/` | CI·QA 워크플로 (`logoson-android.yml`이 메인) |
 
 ## 주요 기능
 
@@ -34,5 +35,5 @@ git clone -b logosbox/android https://github.com/skypsj032-code/LogosON.git
 
 ## 검증 · CI
 
-GitHub Actions [`LogosOn Android checks`](https://github.com/skypsj032-code/LogosON/actions/workflows/logoson-android.yml) 워크플로가 `logosbox/android` 푸시 시 정적 분석, 테스트, 릴리스 APK 빌드·검증을 수행합니다.
+GitHub Actions [`LogosOn Android checks`](https://github.com/skypsj032-code/LogosON/actions/workflows/logoson-android.yml) 워크플로가 `logosbox/android` 푸시 시 정적 분석, Flutter·위젯 회귀 테스트(`logosbox_app/test/home_preview_ux_test.dart` 등), 단일 서명 ARM64(`arm64-v8a` 단독) APK, Play Store AAB, Wear OS APK 빌드·검증을 수행합니다.
 CI·로컬 테스트 통과와 별개로 실기기(Galaxy S23+) 검증은 따로 진행합니다.
