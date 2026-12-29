@@ -827,8 +827,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: Text(
                         primaryText,
                         style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.35,
+                          fontSize: 15,
+                          height: 1.5,
+                          letterSpacing: 0,
                           fontWeight: FontWeight.w700,
                           color: c.ink,
                         ),
@@ -843,8 +844,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: Text(
                       staleHint,
                       style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.3,
+                        fontSize: 13.5,
+                        height: 1.45,
+                        letterSpacing: 0,
                         fontWeight: FontWeight.w600,
                         color: c.accent,
                       ),
@@ -1145,30 +1147,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Tooltip(
-                    message: '전체 플레이어로 실시간 방송 열기',
-                    child: FilledButton.icon(
-                      onPressed: () => openPlaybackScreen(
-                        context,
-                        VideoItem(
-                          title: '연세중앙교회 실시간 방송',
-                          date: '',
-                          url: _liveStatus!.url,
-                          category: '생방송',
-                        ),
-                        isLive: true,
-                        liveAudioSource: LiveAudioSource.church,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final em = MediaQuery.textScalerOf(context).scale(15);
+                final stack = constraints.maxWidth < 130 + 11 * em;
+                final watchBtn = Tooltip(
+                  message: '전체 플레이어로 실시간 방송 열기',
+                  child: FilledButton.icon(
+                    onPressed: () => openPlaybackScreen(
+                      context,
+                      VideoItem(
+                        title: '연세중앙교회 실시간 방송',
+                        date: '',
+                        url: _liveStatus!.url,
+                        category: '생방송',
                       ),
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('생방송 보기'),
+                      isLive: true,
+                      liveAudioSource: LiveAudioSource.church,
                     ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('생방송 보기'),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Tooltip(
+                );
+                final listenBtn = Tooltip(
                   message: '소리만 듣기 모드로 실시간 방송 열기',
                   child: OutlinedButton.icon(
                     onPressed: () => openPlaybackScreen(
@@ -1186,8 +1187,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     icon: const Icon(Icons.headphones_rounded, size: 18),
                     label: const Text('듣기 모드'),
                   ),
-                ),
-              ],
+                );
+                if (stack) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      watchBtn,
+                      const SizedBox(height: 8),
+                      listenBtn,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: watchBtn),
+                    const SizedBox(width: 8),
+                    listenBtn,
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
           ] else ...[
@@ -1254,7 +1272,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               }
             : null,
         child: Padding(
-          padding: const EdgeInsets.only(left: 12),
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
           child: Row(
             children: [
               Icon(Icons.campaign_rounded, size: 20, color: c.accent),
@@ -1262,9 +1280,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Expanded(
                 child: Text(
                   notice.text,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink),
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    height: 1.4,
+                    letterSpacing: 0,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
                 ),
               ),
               IconButton(
@@ -1435,14 +1459,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 const SizedBox(height: 6),
                 Text(
                   title,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 14.5,
+                    height: 1.35,
+                    letterSpacing: 0,
                     fontWeight: FontWeight.w700,
                     color: c.ink,
-                    letterSpacing: -0.3,
                   ),
                 ),
               ],
@@ -1466,10 +1491,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '설교 제목 · 찬양 · 키워드로 영상 찾기',
+              '설교나 찬양, 키워드로 영상 찾기',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14.5, color: c.tertiary),
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.4,
+                letterSpacing: 0,
+                color: c.secondary,
+              ),
             ),
           ),
           Icon(Icons.chevron_right_rounded, color: c.tertiary, size: 20),
@@ -1480,99 +1510,126 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildGuideRow(AppState state, LogosColors c) {
     final bulletinSubtitle = _bulletinError
-        ? '갱신 실패 · 다시 시도해 주세요'
+        ? '주보를 불러오지 못했어요. 다시 시도해 주세요.'
         : (_latestBulletin == null
             ? '최근 주보 보기'
             : ChurchGuideApi.bulletinHeading(_latestBulletin!.title));
-    return Row(
-      children: [
-        Expanded(
-          child: SanctuaryCard(
-            onTap: () => _push(
-              const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SanctuaryIconTile(icon: Icons.menu_book_rounded, size: 34),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        '교회 주보',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
-                        ),
-                      ),
-                    ),
-                    const ChurchUpdateBadge(kind: ChurchUpdateKind.bulletin),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  bulletinSubtitle,
+    final bulletinCard = SanctuaryCard(
+      onTap: () => _push(
+        const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SanctuaryIconTile(icon: Icons.menu_book_rounded, size: 34),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  '교회 주보',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
-                    color: _bulletinError ? c.accent : c.secondary,
-                    fontWeight: _bulletinError ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-                if (_bulletinError) ...[
-                  const SizedBox(height: 4),
-                  TextButton(
-                    key: const ValueKey('home-bulletin-retry'),
-                    onPressed: () => unawaited(_loadBulletins(state)),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(48, 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      alignment: Alignment.centerLeft,
-                    ),
-                    child: const Text('다시 시도'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: SanctuaryCard(
-            onTap: () => _push(
-              const ChurchGuideScreen(section: ChurchGuideSection.worship),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SanctuaryIconTile(icon: Icons.schedule_rounded, size: 34),
-                const SizedBox(height: 10),
-                Text(
-                  '예배안내',
-                  style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
+                    height: 1.35,
+                    letterSpacing: 0,
                     fontWeight: FontWeight.w700,
                     color: c.ink,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '예배 시간·장소 안내',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: c.secondary),
-                ),
-              ],
+              ),
+              const ChurchUpdateBadge(kind: ChurchUpdateKind.bulletin),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            bulletinSubtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              letterSpacing: 0,
+              color: _bulletinError ? c.accent : c.secondary,
+              fontWeight: _bulletinError ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
-        ),
-      ],
+          if (_bulletinError) ...[
+            const SizedBox(height: 4),
+            TextButton(
+              key: const ValueKey('home-bulletin-retry'),
+              onPressed: () => unawaited(_loadBulletins(state)),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                alignment: Alignment.centerLeft,
+              ),
+              child: const Text('다시 시도'),
+            ),
+          ],
+        ],
+      ),
+    );
+    final worshipCard = SanctuaryCard(
+      onTap: () => _push(
+        const ChurchGuideScreen(section: ChurchGuideSection.worship),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SanctuaryIconTile(icon: Icons.schedule_rounded, size: 34),
+          const SizedBox(height: 10),
+          Text(
+            '예배안내',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.35,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w700,
+              color: c.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '예배 시간·장소 안내',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              letterSpacing: 0,
+              color: c.secondary,
+            ),
+          ),
+        ],
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        if (constraints.maxWidth < 360 && scale >= 1.5) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              bulletinCard,
+              const SizedBox(height: 10),
+              worshipCard,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: bulletinCard),
+            const SizedBox(width: 10),
+            Expanded(child: worshipCard),
+          ],
+        );
+      },
     );
   }
 
@@ -1620,15 +1677,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           ),
           if (_newsError) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
+              runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  '교우소식 갱신 실패 · 다시 시도해 주세요',
+                  '교우소식을 불러오지 못했어요. 다시 시도해 주세요.',
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13.5,
+                    height: 1.45,
+                    letterSpacing: 0,
                     fontWeight: FontWeight.w600,
                     color: c.accent,
                   ),
@@ -1637,7 +1697,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   key: const ValueKey('home-news-retry'),
                   onPressed: () => unawaited(_loadNews(state)),
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 36),
+                    minimumSize: const Size(48, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -1768,15 +1828,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
           ),
           if (_newspaperError) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
+              runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  '연세뉴스 갱신 실패 · 다시 시도해 주세요',
+                  '연세뉴스를 불러오지 못했어요. 다시 시도해 주세요.',
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13.5,
+                    height: 1.45,
+                    letterSpacing: 0,
                     fontWeight: FontWeight.w600,
                     color: c.accent,
                   ),
@@ -1785,7 +1848,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   key: const ValueKey('home-newspaper-retry'),
                   onPressed: () => unawaited(_loadNewspaper(state)),
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 36),
+                    minimumSize: const Size(48, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),

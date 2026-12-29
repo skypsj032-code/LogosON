@@ -325,7 +325,7 @@ void main() {
     step = 3;
     await tester.drag(find.byType(ListView).first, const Offset(0, 300));
     await tester.pumpAndSettle();
-    expect(find.text('교우소식 갱신 실패 · 다시 시도해 주세요'), findsOneWidget);
+    expect(find.text('교우소식을 불러오지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-news-retry')), findsOneWidget);
 
     // Recover via retry button.
@@ -333,10 +333,53 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('home-news-retry')));
     await tester.tap(find.byKey(const ValueKey('home-news-retry')));
     await tester.pumpAndSettle();
-    expect(find.text('교우소식 갱신 실패 · 다시 시도해 주세요'), findsNothing);
+    expect(find.text('교우소식을 불러오지 못했어요. 다시 시도해 주세요.'), findsNothing);
     expect(find.textContaining('첫 번째 소식'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('Live and Home buttons stack cleanly on 320dp at 200% in $brightness',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 720);
+      addTearDown(tester.view.reset);
+      _mockChannels(tester);
+
+      final api = _FakeChurchApi(
+        onLive: () async => const LiveStatus(
+          open: true,
+          url: 'https://cdn.example.com/live.m3u8',
+          message: '09:00~13:30 매일 오전기도모임',
+        ),
+      );
+      final state = await _makeState(api: api, guideApi: _FakeGuideApi());
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(
+        AppStateScope(
+          state: state,
+          child: MaterialApp(
+            theme: LogosTheme.build(brightness),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: const Scaffold(body: LiveScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final watchBtn = find.text('생방송 보기');
+      final listenBtn = find.text('듣기 모드');
+      expect(watchBtn, findsOneWidget);
+      expect(listenBtn, findsOneWidget);
+      expect(tester.getTopLeft(listenBtn).dy, greaterThan(tester.getBottomLeft(watchBtn).dy));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('Bottom NavigationBar adds system gesture padding instead of squashing bar height',
       (tester) async {

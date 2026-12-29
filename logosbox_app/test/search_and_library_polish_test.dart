@@ -67,11 +67,12 @@ Widget _wrap(
   AppState state,
   Widget child, {
   double textScale = 1.0,
+  Brightness brightness = Brightness.light,
 }) =>
     AppStateScope(
       state: state,
       child: MaterialApp(
-        theme: LogosTheme.build(Brightness.light),
+        theme: LogosTheme.build(brightness),
         builder: (context, w) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -202,6 +203,47 @@ void main() {
   });
 
   group('VideoSearchScreen 2-stage UX', () {
+    for (final brightness in Brightness.values) {
+      testWidgets('320dp Korean search at 200% in $brightness', (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.reset);
+        final state = await _makeState(MockClient((req) async {
+          if (req.url.host == 'www.ybstv.com') {
+            return http.Response('<html></html>', 200);
+          }
+          if (req.url.toString().contains('v1/trends')) {
+            return _jsonOk({'terms': <String>[]});
+          }
+          return _jsonOk([]);
+        }));
+        addTearDown(state.dispose);
+        await tester.pumpWidget(_wrap(
+          state,
+          const VideoSearchScreen(),
+          textScale: 2,
+          brightness: brightness,
+        ));
+        await _settle(tester);
+        final input = find.byType(TextField);
+        final submit = find.widgetWithText(FilledButton, '검색');
+        expect(tester.getTopLeft(submit).dy,
+            greaterThanOrEqualTo(tester.getBottomLeft(input).dy));
+        expect(tester.getSize(submit).height, greaterThanOrEqualTo(48));
+        await tester.enterText(input, '함께 드리는 주일 예배');
+        await tester.tap(submit);
+        await _settle(tester);
+        expect(find.text('검색 결과가 없어요.'), findsOneWidget);
+        expect(find.text('다른 검색어로 찾아보세요.'), findsOneWidget);
+        await tester.tap(find.byTooltip('검색어 지우기'));
+        await _settle(tester);
+        expect(find.text('최근 검색어'), findsOneWidget);
+        expect(find.text('모두 지우기'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
     testWidgets('shows Stage 1 results immediately while Stage 2 expands archive', (tester) async {
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = const Size(384, 832);

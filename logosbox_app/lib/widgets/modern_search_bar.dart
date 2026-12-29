@@ -62,95 +62,121 @@ class _ModernSearchBarState extends State<ModernSearchBar> {
     final c = context.logos;
     final focused = _focus.hasFocus;
     final hasText = widget.controller.text.isNotEmpty;
-    return Row(
-      children: [
-        Expanded(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            height: 48,
-            decoration: BoxDecoration(
-              color: c.surfaceMuted,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: focused ? c.primaryFill : c.cardBorder,
-                width: focused ? 1.5 : 1,
+    final field = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(
+        color: c.surfaceMuted,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: focused ? c.primaryFill : c.cardBorder,
+          width: focused ? 1.5 : 1,
+        ),
+        boxShadow: focused
+            ? [
+                BoxShadow(
+                  color: c.primaryFill.withValues(alpha: 0.14),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 14),
+          Icon(
+            Icons.search_rounded,
+            size: 21,
+            color: focused ? c.primaryFill : c.tertiary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _focus,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => widget.onSubmit(),
+              onChanged: widget.onChanged,
+              style: TextStyle(
+                fontSize: 16,
+                height: 1.4,
+                letterSpacing: 0,
+                color: c.ink,
               ),
-              boxShadow: focused
-                  ? [
-                      BoxShadow(
-                        color: c.primaryFill.withValues(alpha: 0.14),
-                        blurRadius: 10,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              children: [
-                const SizedBox(width: 14),
-                Icon(
-                  Icons.search_rounded,
-                  size: 21,
-                  color: focused ? c.primaryFill : c.tertiary,
+              decoration: InputDecoration(
+                hintText: widget.hintText,
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                hintStyle: TextStyle(
+                  fontSize: 15,
+                  height: 1.4,
+                  letterSpacing: 0,
+                  color: c.secondary,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: widget.controller,
-                    focusNode: _focus,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => widget.onSubmit(),
-                    onChanged: widget.onChanged,
-                    style: TextStyle(fontSize: 14.5, color: c.ink),
-                    decoration: InputDecoration(
-                      hintText: widget.hintText,
-                      isDense: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                      hintStyle: TextStyle(fontSize: 14, color: c.tertiary),
-                    ),
-                  ),
-                ),
-                if (hasText)
-                  IconButton(
-                    key: const ValueKey('search-clear'),
-                    tooltip: '검색어 지우기',
-                    onPressed: () {
-                      widget.controller.clear();
-                      widget.onClear?.call();
-                      widget.onChanged?.call('');
-                    },
-                    icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
-                  )
-                else
-                  const SizedBox(width: 12),
-              ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: LogosButton.height),
-          child: FilledButton(
-            onPressed: widget.enabled ? widget.onSubmit : null,
-            style: FilledButton.styleFrom(
-              backgroundColor: c.primaryFill,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(LogosButton.radius),
-              ),
-              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-            child: const Text('검색'),
+          if (hasText)
+            IconButton(
+              key: const ValueKey('search-clear'),
+              tooltip: '검색어 지우기',
+              onPressed: () {
+                widget.controller.clear();
+                widget.onClear?.call();
+                widget.onChanged?.call('');
+              },
+              icon: Icon(Icons.close_rounded, size: 19, color: c.tertiary),
+            )
+          else
+            const SizedBox(width: 12),
+        ],
+      ),
+    );
+    final submit = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: LogosButton.height),
+      child: FilledButton(
+        onPressed: widget.enabled ? widget.onSubmit : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: c.primaryFill,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LogosButton.radius),
+          ),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0,
           ),
         ),
-      ],
+        child: const Text('검색'),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep enough room for Korean input even with the clear button visible.
+        final em = MediaQuery.textScalerOf(context).scale(15);
+        if (constraints.maxWidth < 132 + 11 * em) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [field, const SizedBox(height: 8), submit],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: field),
+            const SizedBox(width: 8),
+            submit,
+          ],
+        );
+      },
     );
   }
 }

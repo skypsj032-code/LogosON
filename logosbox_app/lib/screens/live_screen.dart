@@ -208,7 +208,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                     icon: const Icon(Icons.refresh_rounded, size: 17),
                                     label: const Text('지금 방송 확인'),
                                     style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 44),
+                                      minimumSize: const Size(48, 48),
                                     ),
                                   ),
                                 ],
@@ -223,6 +223,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                             : (_status?.message ?? '현재 정규 생방송 시간이 아닙니다'))),
                                 style: TextStyle(
                                   fontSize: 17,
+                                  height: 1.4,
+                                  letterSpacing: 0,
                                   fontWeight: FontWeight.w800,
                                   color: c.ink,
                                 ),
@@ -232,7 +234,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                 Text(
                                   '직전 확인 상태: ${_status!.open ? "방송 중" : "방송 대기"} · 현재 상태는 확인되지 않았어요.',
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 13.5,
+                                    height: 1.45,
+                                    letterSpacing: 0,
                                     fontWeight: FontWeight.w600,
                                     color: c.accent,
                                   ),
@@ -246,8 +250,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                         ? '${settings.liveIntervalSec}초마다 자동 확인해 방송이 시작되면 바로 입장해요.'
                                         : '방송이 시작되면 ‘지금 방송 확인’을 눌러 바로 입장할 수 있어요.'),
                                 style: TextStyle(
-                                  fontSize: 13.5,
-                                  height: 1.45,
+                                  fontSize: 15,
+                                  height: 1.5,
+                                  letterSpacing: 0,
                                   color: c.secondary,
                                 ),
                               ),
@@ -278,45 +283,59 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                               ],
                               if (open) ...[
                                 const SizedBox(height: 16),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: FilledButton.icon(
-                                        onPressed: () => openPlaybackScreen(
-                                          context,
-                                          VideoItem(
-                                            title: '연세중앙교회 생방송',
-                                            date: '',
-                                            url: _status!.url,
-                                            category: '생방송',
-                                          ),
-                                          isLive: true,
-                                          liveAudioSource: LiveAudioSource.church,
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final em = MediaQuery.textScalerOf(context).scale(15);
+                                    final stack = constraints.maxWidth < 130 + 11 * em;
+                                    final watchBtn = FilledButton.icon(
+                                      onPressed: () => openPlaybackScreen(
+                                        context,
+                                        VideoItem(
+                                          title: '연세중앙교회 생방송',
+                                          date: '',
+                                          url: _status!.url,
+                                          category: '생방송',
                                         ),
-                                        icon: const Icon(Icons.play_arrow_rounded),
-                                        label: const Text('생방송 보기'),
+                                        isLive: true,
+                                        liveAudioSource: LiveAudioSource.church,
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () => openPlaybackScreen(
-                                          context,
-                                          VideoItem(
-                                            title: '연세중앙교회 생방송',
-                                            date: '',
-                                            url: _status!.url,
-                                            category: '생방송',
-                                          ),
-                                          isLive: true,
-                                          liveAudioSource: LiveAudioSource.church,
-                                          audioOnly: true,
+                                      icon: const Icon(Icons.play_arrow_rounded),
+                                      label: const Text('생방송 보기'),
+                                    );
+                                    final listenBtn = OutlinedButton.icon(
+                                      onPressed: () => openPlaybackScreen(
+                                        context,
+                                        VideoItem(
+                                          title: '연세중앙교회 생방송',
+                                          date: '',
+                                          url: _status!.url,
+                                          category: '생방송',
                                         ),
-                                        icon: const Icon(Icons.headphones_rounded),
-                                        label: const Text('듣기 모드'),
+                                        isLive: true,
+                                        liveAudioSource: LiveAudioSource.church,
+                                        audioOnly: true,
                                       ),
-                                    ),
-                                  ],
+                                      icon: const Icon(Icons.headphones_rounded),
+                                      label: const Text('듣기 모드'),
+                                    );
+                                    if (stack) {
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          watchBtn,
+                                          const SizedBox(height: 8),
+                                          listenBtn,
+                                        ],
+                                      );
+                                    }
+                                    return Row(
+                                      children: [
+                                        Expanded(child: watchBtn),
+                                        const SizedBox(width: 10),
+                                        Expanded(child: listenBtn),
+                                      ],
+                                    );
+                                  },
                                 ),
                                 if (canCapture) ...[
                                   const SizedBox(height: 14),

@@ -156,19 +156,21 @@ class SanctuarySectionHeader extends StatelessWidget {
     final c = context.logos;
     return Padding(
       padding: EdgeInsets.only(top: compact ? 8 : 14, bottom: 8),
-      child: Row(
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.start,
+        spacing: 8,
         children: [
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: compact ? 13.5 : 16,
-                fontWeight: FontWeight.w700,
-                color: compact ? c.guideOnCanvas : c.ink,
-                letterSpacing: -0.2,
-              ),
+          Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: compact ? 14 : 16,
+              height: 1.35,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w700,
+              color: compact ? c.guideOnCanvas : c.ink,
             ),
           ),
           if (actionLabel != null && onAction != null)
@@ -185,7 +187,9 @@ class SanctuarySectionHeader extends StatelessWidget {
                       Text(
                         actionLabel!,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 13.5,
+                          height: 1.35,
+                          letterSpacing: 0,
                           fontWeight: FontWeight.w600,
                           color: c.secondary,
                         ),
@@ -342,19 +346,23 @@ class SanctuaryMenuRow extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
+                        height: 1.4,
+                        letterSpacing: 0,
                         fontWeight: FontWeight.w600,
                         color: c.ink,
                       ),
                     ),
                     if (subtitle != null && subtitle!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 3),
                       Text(
                         subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
+                          height: 1.45,
+                          letterSpacing: 0,
                           color: c.secondary,
                         ),
                       ),
@@ -808,11 +816,11 @@ class VideoPosterCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: compact ? 14 : 15,
+                      fontSize: compact ? 14.5 : 15,
                       fontWeight: FontWeight.w700,
-                      height: 1.32,
+                      height: 1.4,
+                      letterSpacing: 0,
                       color: c.ink,
-                      letterSpacing: -0.2,
                     ),
                   ),
                   const SizedBox(height: 6),

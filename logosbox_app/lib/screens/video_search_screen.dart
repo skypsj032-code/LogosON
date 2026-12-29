@@ -13,6 +13,48 @@ import '../widgets/confirm_dialog.dart';
 import 'playback_launcher.dart';
 import 'playlists_screen.dart';
 
+class _SearchHeading extends StatelessWidget {
+  const _SearchHeading({
+    required this.title,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final String title;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.logos;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.start,
+        spacing: 8,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.4,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w700,
+              color: c.ink,
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: onAction,
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class VideoSearchScreen extends StatefulWidget {
   const VideoSearchScreen({super.key});
 
@@ -371,7 +413,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                         children: [
                           ModernSearchBar(
                             controller: _ctrl,
-                            hintText: '설교 제목 · 찬양 · 키워드 입력',
+                            hintText: '설교나 찬양 찾기',
                             onSubmit: () => _submit(),
                             onClear: () => setState(() {
                               _searchSeq++;
@@ -416,9 +458,8 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                           const SizedBox(height: 14),
                           if (!_hasSearched) ...[
                             if (state.recentSearches.isNotEmpty) ...[
-                              SanctuarySectionHeader(
+                              _SearchHeading(
                                 title: '최근 검색어',
-                                compact: true,
                                 actionLabel: '모두 지우기',
                                 onAction: () async {
                                   final ok = await confirmDelete(
@@ -487,16 +528,17 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                 ),
                               ),
                             ] else if (_trendsError) ...[
-                              SanctuarySectionHeader(
+                              _SearchHeading(
                                 title: '실시간 인기 검색어',
-                                compact: true,
                                 actionLabel: '다시 불러오기',
                                 onAction: _loadTrends,
                               ),
                               Text(
-                                '인기 검색어를 불러오지 못했어요. 직접 검색은 바로 이용할 수 있어요.',
+                                '인기 검색어를 불러오지 못했어요.\n검색창에 직접 입력해 보세요.',
                                 key: const ValueKey('search-trends-error'),
-                                style: TextStyle(fontSize: 13, color: c.secondary),
+                                style: TextStyle(
+                                  fontSize: 15, height: 1.5, letterSpacing: 0, color: c.secondary,
+                                ),
                               ),
                             ],
                           ] else if (_searching)
@@ -521,10 +563,16 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                           else if (_error != null)
                             SanctuaryCard(
                               child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     _error!,
-                                    style: TextStyle(color: c.secondary),
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      height: 1.5,
+                                      letterSpacing: 0,
+                                      color: c.secondary,
+                                    ),
                                   ),
                                   const SizedBox(height: 12),
                                   FilledButton(
@@ -544,7 +592,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                     const CircularProgressIndicator(),
                                     const SizedBox(height: 12),
                                     Text(
-                                      'YBSTV 아카이브를 확인하는 중…',
+                                      'YBSTV에서 영상을 찾고 있어요.',
                                       style: TextStyle(
                                         fontSize: 13.5,
                                         color: c.secondary,
@@ -555,9 +603,33 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               )
                             else
                               SanctuaryCard(
-                                child: Text(
-                                  '‘$_submittedQuery’ 검색 결과가 없어요.',
-                                  style: TextStyle(color: c.secondary),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '‘$_submittedQuery’',
+                                      style: TextStyle(
+                                        fontSize: 15, height: 1.5, letterSpacing: 0,
+                                        color: c.secondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '검색 결과가 없어요.',
+                                      style: TextStyle(
+                                        fontSize: 16, height: 1.4, letterSpacing: 0,
+                                        fontWeight: FontWeight.w700, color: c.ink,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      '다른 검색어로 찾아보세요.',
+                                      style: TextStyle(
+                                        fontSize: 15, height: 1.5, letterSpacing: 0,
+                                        color: c.secondary,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               )
                           else ...[
@@ -601,15 +673,15 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               Padding(
                                 key: const ValueKey('search-archive-retry'),
                                 padding: const EdgeInsets.only(bottom: 8, left: 2),
-                                child: Row(
+                                child: Wrap(
+                                  spacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        '예전 설교 기록을 다 불러오지 못했어요.',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          color: c.tertiary,
-                                        ),
+                                    Text(
+                                      '지난 설교를 일부만 불러왔어요.',
+                                      style: TextStyle(
+                                        fontSize: 15, height: 1.5, letterSpacing: 0,
+                                        color: c.secondary,
                                       ),
                                     ),
                                     TextButton(

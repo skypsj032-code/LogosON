@@ -9,6 +9,7 @@
 - 직접 설치 APK ABI 규칙: `playstore`를 제외한 직접 설치(`direct`) 릴리스 빌드는 `packaging.jniLibs.excludes`로 `lib/armeabi-v7a/**`, `lib/x86_64/**`를 제외해 **`arm64-v8a` 단독 APK**로 유지한다.
 - 자동 회귀 테스트: `logosbox_app/test/home_preview_ux_test.dart`를 포함한 위젯·단위 테스트와 정적 분석, ARM64 APK, Play Store AAB, Wear OS APK 빌드를 `.github/workflows/logoson-android.yml`에서 검증한다.
 - 디자인·토큰: A안(따뜻한 성소 · 칸 대비 강화) 기준. 색/토큰/모서리는 `church-tv-mod/design/tokens.json`을 수정하고 `python3 church-tv-mod/design/design_sync.py`로 `ThemePalette`와 XML을 동기화한다.
+- Flutter 한글 화면·문구 기준: `docs/flutter-korean-ui.md`를 따른다(기존 Pretendard·테마·시스템 글자 배율 유지, 자연스러운 한글 줄바꿈·자간·행간과 상황+다음 행동 안내 문구, 48dp 터치 영역).
 - 서명 고정 규칙: 앞으로 모든 로고스박스 폰·워치 빌드는 **원래 키 `66280b273e979dda66da5fa96d3d1db9f04fdf075cde35e85ff034a7e1cac1aa` 단일 서명(v1/v2/v3)**으로만 만든다. 12월 9일 시험 키(`10b8a781…`)와 v3 서명 회전(proof-of-rotation/lineage)은 쓰지 않는다.
 - 2026-12-13 실기기 검증 (Galaxy S23+ 폰 + 워치 5.26.25):
   - 5.26.109 (서명 회전: v1/v2 `10b8a781…` → v3 `66280b27…`): 워치에 "휴대폰에 로고스박스를 설치하고 연결해 주세요."가 그대로 떠서 워치 연동 복구 **실패**.
