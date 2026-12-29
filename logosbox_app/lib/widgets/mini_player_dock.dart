@@ -6,6 +6,8 @@ import '../services/app_state.dart';
 import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
 import 'sanctuary_widgets.dart';
+import 'control_surface.dart';
+import 'logos_motion.dart';
 
 /// 5.26.195: repeating equalizer/pulse motion only while playing, and never in
 /// widget tests (an endless ticker would make pumpAndSettle hang).
@@ -94,6 +96,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
           }
 
           final compactCover = MediaQuery.sizeOf(context).width <= 360;
+          final reduceMotion = LogosMotion.reduceMotion(context);
           final status = _statusLine(playback);
           final durationMs = playback.duration.inMilliseconds;
           final progress = playback.isLive || durationMs <= 0
@@ -134,20 +137,20 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                 onVerticalDragCancel: _onVerticalDragCancel,
                 child: AnimatedContainer(
                   duration:
-                      _dragging ? Duration.zero : const Duration(milliseconds: 180),
+                      _dragging || reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,
                   transform: Matrix4.translationValues(0, _dragOffset, 0),
                   child: AnimatedOpacity(
-                    duration: _dragging
+                    duration: _dragging || reduceMotion
                         ? Duration.zero
                         : const Duration(milliseconds: 180),
                     opacity: (1 - (_dragOffset / 120)).clamp(0.45, 1.0),
                     child: AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
+                      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
                       alignment: Alignment.bottomRight,
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
+                        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
                         switchInCurve: Curves.easeOutCubic,
                         child: content,
                       ),
@@ -254,9 +257,13 @@ class _EqualizerBarsState extends State<_EqualizerBars>
   );
 
   @override
-  void initState() {
-    super.initState();
-    if (_allowRepeatingMotion()) _ctrl.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_allowRepeatingMotion() && !LogosMotion.reduceMotion(context)) {
+      if (!_ctrl.isAnimating) _ctrl.repeat();
+    } else {
+      _ctrl.stop();
+    }
   }
 
   @override
@@ -318,7 +325,8 @@ class _PulseDotState extends State<_PulseDot>
   );
 
   void _sync() {
-    final run = widget.active && _allowRepeatingMotion();
+    final run = widget.active && _allowRepeatingMotion() &&
+        !LogosMotion.reduceMotion(context);
     if (run && !_ctrl.isAnimating) {
       _ctrl.repeat(reverse: true);
     } else if (!run && _ctrl.isAnimating) {
@@ -328,8 +336,8 @@ class _PulseDotState extends State<_PulseDot>
   }
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _sync();
   }
 
@@ -387,8 +395,11 @@ class _ExpandedDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     final video = playback.currentVideo!;
-    return SanctuaryCard(
+    return ControlSurface(
+      radius: 18,
+      child: SanctuaryCard(
       padding: EdgeInsets.zero,
+      backgroundColor: Colors.transparent,
       radius: 18,
       onTap: onOpenPlayer,
       child: ClipRRect(
@@ -489,7 +500,7 @@ class _ExpandedDock extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

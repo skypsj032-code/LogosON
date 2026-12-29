@@ -16,6 +16,7 @@ import 'services/tab_scroll_to_top.dart';
 import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
 import 'widgets/cover_now_playing.dart';
+import 'widgets/control_surface.dart';
 import 'widgets/mini_player_dock.dart';
 import 'widgets/logos_motion.dart';
 import 'widgets/whats_new_dialog.dart';
@@ -522,9 +523,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           ),
         ],
       ),
-      bottomNavigationBar: Container(
+      bottomNavigationBar: ControlSurface(child: Container(
         decoration: BoxDecoration(
-          color: c.surface,
           border: Border(top: BorderSide(color: c.separator, width: 1)),
         ),
         child: _SlidingTabBar(
@@ -533,7 +533,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           onSelected: _selectTab,
           tabs: _tabs,
         ),
-      ),
+      )),
     );
 
     return TabScrollToTopScope(
@@ -682,7 +682,9 @@ class _SlidingTabBar extends StatelessWidget {
               icon: Icon(tabs[i].icon),
               selectedIcon: AnimatedScale(
                 scale: selectedIndex == i ? 1.08 : 1.0,
-                duration: const Duration(milliseconds: 220),
+                duration: LogosMotion.reduceMotion(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 child: Icon(tabs[i].activeIcon),
               ),

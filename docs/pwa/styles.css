@@ -225,6 +225,33 @@ a { color: var(--accent); }
   border-top: 1px solid var(--border);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
+:root[data-theme="dark"] .tabbar {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tabbar {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .tabbar {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 .tab {
   border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 2px; color: var(--tertiary); font-size: 0.78rem; font-weight: 600; cursor: pointer; min-height: 48px;
