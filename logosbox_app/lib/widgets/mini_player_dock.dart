@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
+import '../services/live_engine.dart';
 import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
 import 'sanctuary_widgets.dart';
@@ -167,7 +168,46 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
   }
 }
 
-/// 16:9 mini preview: live video surface when available, otherwise thumbnail.
+/// 5.26.221: the same video surface the full player uses, drawn small inside
+/// the mini player. It reuses the running controller (no second player, no
+/// reopen), so playback stays continuous. The full player route is opaque and
+/// is disposed when minimized, so only one visible view shows the texture at a
+/// time outside the sheet transition; textures can be drawn by several views.
+class MiniPlayerVideoSurface extends StatelessWidget {
+  const MiniPlayerVideoSurface({super.key, required this.playback});
+
+  final PlaybackController playback;
+
+  /// True when the mini player should draw the moving video instead of the
+  /// thumbnail (initialized controller, video mode, no error).
+  static bool showsVideo(PlaybackController playback) {
+    final ctrl = playback.controller;
+    return ctrl != null &&
+        ctrl.value.isInitialized &&
+        !ctrl.value.hasError &&
+        !playback.audioOnly &&
+        playback.errorMessage == null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = playback.controller!;
+    final size = ctrl.value.size;
+    return ClipRect(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: size.width > 0 ? size.width : 1280,
+          height: size.height > 0 ? size.height : 720,
+          child: playbackSurface(ctrl),
+        ),
+      ),
+    );
+  }
+}
+
+/// 16:9 mini preview: the playing video surface when available, otherwise thumbnail.
 class _MiniPreview extends StatelessWidget {
   const _MiniPreview({required this.playback, required this.width});
 
@@ -210,6 +250,13 @@ class _MiniPreview extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             base,
+            if (MiniPlayerVideoSurface.showsVideo(playback))
+              IgnorePointer(
+                child: MiniPlayerVideoSurface(
+                  key: const ValueKey('mini-player-video'),
+                  playback: playback,
+                ),
+              ),
             if (playback.isPlaying)
               const DecoratedBox(
                 decoration: BoxDecoration(

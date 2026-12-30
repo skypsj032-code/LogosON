@@ -95,7 +95,9 @@ String formatReminderTime213(DateTime at, DateTime now) {
       ? '오늘'
       : diff == 1
           ? '내일'
-          : '${names[at.weekday - 1]}요일';
+          : at.weekday == DateTime.sunday
+              ? '주일' // 5.26.221: not '주일요일'
+              : '${names[at.weekday - 1]}요일';
   final ampm = at.hour < 12 ? '오전' : '오후';
   final h12 = at.hour % 12 == 0 ? 12 : at.hour % 12;
   return '$dayLabel $ampm $h12:${_two(at.minute)}';

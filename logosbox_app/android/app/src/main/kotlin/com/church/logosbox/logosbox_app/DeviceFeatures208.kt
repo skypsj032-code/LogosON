@@ -1,6 +1,5 @@
 package com.church.logosbox.logosbox_app
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -14,13 +13,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -29,8 +24,8 @@ import kotlin.math.sqrt
 
 /**
  * 5.26.208: native side of the in-app updater (Direct flavor only), anonymous bug
- * report device info + shake detection, network type / change events, and the
- * built-in Korean short-form speech recognizer (no API key).
+ * report device info + shake detection, network type / change events.
+ * 5.26.221: the built-in short-form speech recognizer (microphone) was removed.
  */
 class DeviceFeatures208(
     private val activity: Activity,
@@ -237,135 +232,13 @@ class DeviceFeatures208(
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
-    // ---- local short-form speech recognition ---------------------------------
-    private var recognizer: SpeechRecognizer? = null
-    private var sttActive = false
-    private var micPermissionPending: MethodChannel.Result? = null
-
-    fun hasMicPermission(): Boolean =
-        activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-    fun requestMicPermission(result: MethodChannel.Result) {
-        if (hasMicPermission()) {
-            result.success(true)
-            return
-        }
-        if (micPermissionPending != null) {
-            result.success(false)
-            return
-        }
-        micPermissionPending = result
-        try {
-            activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_PERM_REQUEST)
-        } catch (_: Exception) {
-            micPermissionPending = null
-            result.success(false)
-        }
-    }
-
-    fun onRequestPermissionsResult(requestCode: Int) {
-        if (requestCode != MIC_PERM_REQUEST) return
-        val reply = micPermissionPending ?: return
-        micPermissionPending = null
-        reply.success(hasMicPermission())
-    }
-
-    private fun sendStt(method: String, args: Any?) {
-        main.post { channel.invokeMethod(method, args) }
-    }
-
-    /** Returns "started", "permission", or "unavailable". */
-    fun startLocalShortStt(): String {
-        if (!hasMicPermission()) return "permission"
-        if (!SpeechRecognizer.isRecognitionAvailable(activity)) return "unavailable"
-        stopRecognizer()
-        return try {
-            val r = SpeechRecognizer.createSpeechRecognizer(activity)
-            recognizer = r
-            sttActive = true
-            r.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val text = partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull().orEmpty()
-                    if (text.isNotBlank()) sendStt("localSttPartial", text)
-                }
-
-                override fun onResults(results: Bundle?) {
-                    val text = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull().orEmpty()
-                    sendStt("localSttFinal", text)
-                    // Keep listening for the 1–3 minute note until Dart stops it.
-                    if (sttActive) main.postDelayed({ if (sttActive) restartListening() }, 250L)
-                }
-
-                override fun onError(error: Int) {
-                    when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                        -> if (sttActive) main.postDelayed({ if (sttActive) restartListening() }, 300L)
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-                            sttActive = false
-                            sendStt("localSttError", "permission")
-                        }
-                        else -> {
-                            sttActive = false
-                            sendStt("localSttError", "error_$error")
-                        }
-                    }
-                }
-
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            restartListening()
-            "started"
-        } catch (_: Exception) {
-            sttActive = false
-            "unavailable"
-        }
-    }
-
-    private fun restartListening() {
-        val r = recognizer ?: return
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        runCatching { r.startListening(intent) }
-    }
-
-    fun stopLocalShortStt() {
-        sttActive = false
-        runCatching { recognizer?.stopListening() }
-        main.postDelayed({ if (!sttActive) stopRecognizer() }, 1500L)
-    }
-
-    private fun stopRecognizer() {
-        val r = recognizer ?: return
-        recognizer = null
-        runCatching { r.cancel() }
-        runCatching { r.destroy() }
-    }
-
     fun dispose() {
-        sttActive = false
-        stopRecognizer()
         stopNetworkWatch()
         shakeEnabled = false
         updateSensor()
-        micPermissionPending?.success(false)
-        micPermissionPending = null
     }
 
     companion object {
         const val PLAY_STORE_PACKAGE = "app.logoson.player"
-        const val MIC_PERM_REQUEST = 5208
     }
 }

@@ -20,7 +20,6 @@ import 'bible_sermon_finder_screen.dart';
 import 'bug_report_screen.dart';
 import 'category_browser_screen.dart';
 import 'church_guide_screen.dart';
-import 'local_short_stt_sheet.dart';
 import 'notebook_lm_screen.dart';
 import 'praise_hub_screen.dart';
 import 'sermon_browser_screen.dart';
@@ -94,16 +93,6 @@ class _MoreScreenState extends State<MoreScreen> {
                     onTap: () {
                       Navigator.of(sheet).pop();
                       _push(context, const SttSettingsScreen());
-                    },
-                  ),
-                  SanctuaryMenuRow(
-                    key: const ValueKey('more-local-short-stt'),
-                    icon: Icons.mic_none_rounded,
-                    title: '짧은 기도·메모 받아쓰기',
-                    subtitle: '무료 · 기기 내장 · API 키 없이 1~3분',
-                    onTap: () {
-                      Navigator.of(sheet).pop();
-                      showLocalShortSttSheet(context);
                     },
                   ),
                   SanctuaryMenuRow(

@@ -155,20 +155,15 @@ class NetworkGuard {
   }
 }
 
-/// Routes shake / local STT events from the shared native event channel.
+/// Routes shake events from the shared native event channel.
 class FeatureEvents {
   FeatureEvents._();
   static void Function()? onShake;
-  static void Function(String method, Object? args)? onLocalStt;
 
   static void dispatch(MethodCall call) {
     switch (call.method) {
       case 'shakeDetected':
         onShake?.call();
-      case 'localSttPartial':
-      case 'localSttFinal':
-      case 'localSttError':
-        onLocalStt?.call(call.method, call.arguments);
     }
   }
 }

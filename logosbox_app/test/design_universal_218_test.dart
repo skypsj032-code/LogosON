@@ -10,7 +10,6 @@ import 'package:logosbox_app/data/models.dart';
 import 'package:logosbox_app/screens/home_screen.dart';
 import 'package:logosbox_app/screens/library_screen.dart';
 import 'package:logosbox_app/screens/live_screen.dart';
-import 'package:logosbox_app/screens/local_short_stt_sheet.dart';
 import 'package:logosbox_app/screens/more_screen.dart';
 import 'package:logosbox_app/screens/player_screen.dart';
 import 'package:logosbox_app/screens/settings_screen.dart';
@@ -45,7 +44,7 @@ class _TestBridge extends NativeBridge {
       const PlaybackSettings(usageStatsSend: false, liveWait: false);
 
   @override
-  Future<String> getAppVersion() async => '5.26.220';
+  Future<String> getAppVersion() async => '5.26.221';
 
   @override
   Future<List<Map<Object?, Object?>>?> listRecordings() async => recordings;
@@ -117,7 +116,7 @@ Future<({AppState state, _TestBridge bridge})> _makeState({
 }) async {
   SharedPreferences.setMockInitialValues({
     'logoson.phone_options_imported_v1': true,
-    'logoson.whats_new_seen_version': '5.26.220',
+    'logoson.whats_new_seen_version': '5.26.221',
     'logoson.app_guide_seen': true,
     ...prefs,
   });
@@ -459,16 +458,6 @@ void main() {
     await tester.pumpWidget(_wrap(h.state, const VideoSearchScreen(), textScale: 2.0));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'VideoSearchScreen 320dp 200%');
-
-    // LocalShortSttPanel (M05)
-    await tester.pumpWidget(_wrap(h.state, const LocalShortSttPanel(), textScale: 2.0));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('local-short-stt-close')), findsOneWidget);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('local-short-stt-close'))).height,
-      greaterThanOrEqualTo(48),
-    );
-    expect(tester.takeException(), isNull, reason: 'LocalShortSttPanel 320dp 200%');
 
     // PlayerScreen portrait (P01-P06, P20)
     await h.state.playback.open(sampleVideo);

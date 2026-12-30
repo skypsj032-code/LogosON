@@ -18,8 +18,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- 5.26.208: short prayer/memo dictation with the built-in speech recognizer (asked only when used). -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application
         android:label="로고스온"
         android:name="com.church.recordmod.LogosApp"
@@ -334,10 +332,6 @@
         </receiver>
     </application>
     <queries>
-        <!-- 5.26.208: lets the app see the built-in speech recognition service on Android 11+. -->
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />

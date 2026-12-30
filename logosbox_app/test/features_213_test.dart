@@ -19,17 +19,17 @@ void main() {
 
   group('5.26.213 version and update.json', () {
     test('release is 5.26.213 (11070); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.220');
+      expect(kCurrentReleaseVersion, '5.26.221');
       final notes = kWhatsNewNotes['5.26.213']!.join(' ');
       expect(notes, contains('빠른 이어듣기'));
       expect(notes, contains('오늘·다음 예배'));
       expect(notes, contains('예배 10분 전 알림'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.220+11077'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.221+11078'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11077'));
-      expect(props, contains('versionName=5.26.220'));
+      expect(props, contains('versionCode=11078'));
+      expect(props, contains('versionName=5.26.221'));
       expect(props, contains('wearVersionName=5.26.27'));
-      expect(whatsNewVersionsSince('5.26.211'), ['5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
     });
 
     test('update.json publishes QA-verified 5.26.211 with unchanged keys', () {
@@ -167,6 +167,10 @@ void main() {
       expect(formatReminderTime213(DateTime(2026, 12, 27, 7, 40), now), '오늘 오전 7:40');
       expect(formatReminderTime213(DateTime(2026, 12, 28, 5, 0), now), '내일 오전 5:00');
       expect(formatReminderTime213(DateTime(2026, 12, 30, 19, 0), now), '수요일 오후 7:00');
+      // 5.26.221: a Sunday that is neither today nor tomorrow reads '주일'.
+      final thu = DateTime(2026, 12, 31, 6, 0);
+      expect(formatReminderTime213(DateTime(2027, 1, 3, 7, 40), thu), '주일 오전 7:40');
+      expect(formatReminderTime213(DateTime(2027, 1, 2, 19, 0), thu), '토요일 오후 7:00');
     });
   });
 

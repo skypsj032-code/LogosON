@@ -451,8 +451,8 @@ void main() {
       expect(_read('android/app/src/main/kotlin/com/church/logosbox/logosbox_app/DriveOAuthBridge214.kt'), contains('logoson/drive_backup_214'));
     });
 
-    test('short prayer dictation sheet remains untouched', () {
-      expect(_read('lib/screens/local_short_stt_sheet.dart'), isNot(contains('savePrayerMemo')));
+    test('5.26.221 short prayer dictation sheet is removed', () {
+      expect(File('lib/screens/local_short_stt_sheet.dart').existsSync(), isFalse);
     });
   });
 }

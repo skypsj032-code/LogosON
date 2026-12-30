@@ -44,6 +44,10 @@ class _FakeVideoController extends ValueNotifier<VideoPlayerValue>
           ),
         );
 
+  // 5.26.221: the mini player now draws VideoPlayer, which reads playerId.
+  @override
+  int get playerId => VideoPlayerController.kUninitializedPlayerId;
+
   void emitPosition(Duration pos) {
     value = value.copyWith(position: pos);
   }

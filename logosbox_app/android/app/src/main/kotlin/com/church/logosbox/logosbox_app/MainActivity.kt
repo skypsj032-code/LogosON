@@ -102,7 +102,6 @@ class MainActivity : FlutterActivity() {
             val granted = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
             reply.success(granted)
         }
-        features208?.onRequestPermissionsResult(requestCode)
         if (requestCode == LEGACY_MEDIA_PERM_REQUEST) {
             val reply = pendingLegacyMediaPermission ?: return
             pendingLegacyMediaPermission = null
@@ -518,7 +517,7 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        // 5.26.208: events (networkChanged · shakeDetected · localStt*) use their own channel.
+        // 5.26.208: events (networkChanged · shakeDetected) use their own channel.
         features208 = DeviceFeatures208(
             this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logoson/features208"),
@@ -688,16 +687,6 @@ class MainActivity : FlutterActivity() {
                 }
                 "setShakeReportEnabled" -> {
                     features208?.setShakeEnabled(call.argument<Boolean>("enabled") == true)
-                    result.success(true)
-                }
-                "hasMicPermission" -> result.success(features208?.hasMicPermission() ?: false)
-                "requestMicPermission" -> {
-                    val f = features208
-                    if (f == null) result.success(false) else f.requestMicPermission(result)
-                }
-                "startLocalShortStt" -> result.success(features208?.startLocalShortStt() ?: "unavailable")
-                "stopLocalShortStt" -> {
-                    features208?.stopLocalShortStt()
                     result.success(true)
                 }
                 // ----------------------------------------------------------------

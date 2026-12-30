@@ -22,7 +22,6 @@ import 'widgets/logos_motion.dart';
 import 'widgets/floating_tab_bar.dart';
 import 'widgets/tab_swipe_navigation.dart';
 import 'widgets/push_drawer_218.dart';
-import 'screens/local_short_stt_sheet.dart';
 import 'screens/timestamp_notes_screen.dart';
 import 'screens/bible_college_screen.dart';
 import 'screens/praise_hub_screen.dart';
@@ -542,11 +541,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         label: '영상 검색',
         icon: Icons.search_rounded,
         onTap: () => openIn(_tab, const VideoSearchScreen()),
-      ),
-      (
-        label: '짧은 기도·메모 받아쓰기',
-        icon: Icons.mic_none_rounded,
-        onTap: () => unawaited(showLocalShortSttSheet(context)),
       ),
       (
         label: '타임스탬프 메모',
