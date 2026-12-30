@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -75,7 +76,8 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
     final c = context.logos;
     final state = AppStateScope.of(context);
 
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -158,6 +160,7 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

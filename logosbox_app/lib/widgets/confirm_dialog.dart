@@ -1,3 +1,4 @@
+import 'logos_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 5.26.184 (UX audit M1–M4): ask before deleting user data.
@@ -9,7 +10,7 @@ Future<bool> confirmDelete(
   String confirmLabel = '삭제',
   Key? confirmKey,
 }) async {
-  final ok = await showDialog<bool>(
+  final ok = await showOriginAwareDialog<bool>(
     context: context,
     builder: (dialog) => AlertDialog(
       title: Text(title),

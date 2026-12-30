@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -90,7 +92,8 @@ class _BugReportScreenState extends State<BugReportScreen> {
   Widget build(BuildContext context) {
     final c = context.logos;
     final report = _report;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -152,7 +155,10 @@ class _BugReportScreenState extends State<BugReportScreen> {
                       child: FilledButton.icon(
                         key: const ValueKey('bug-report-send'),
                         onPressed: _sending ? null : _send,
-                        icon: const Icon(Icons.send_rounded),
+                        icon: MorphingIcon(
+                          busy: _sending,
+                          icon: const Icon(Icons.send_rounded),
+                        ),
                         label: Text(_sending ? '보내는 중…' : '제보 보내기'),
                       ),
                     ),
@@ -180,6 +186,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

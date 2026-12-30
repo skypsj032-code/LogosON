@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -113,7 +115,9 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(const SnackBar(content: Text('영상 주소를 불러오는 중입니다…')));
+    ResolvingItems218.start(item.pageUrl);
     final video = await _resolve(item);
+    ResolvingItems218.stop(item.pageUrl);
     if (!mounted) return;
     if (video == null) {
       ScaffoldMessenger.of(context)
@@ -221,7 +225,8 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
     final c = context.logos;
     final items = _items;
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -293,12 +298,13 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 
   Widget _praiseList(LogosColors c, List<YbsVideo> items, {required bool wide}) {
     if (_loading && items.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const SanctuaryVideoListSkeleton(count: 3);
     }
     if (_error != null && items.isEmpty) {
       return Center(
@@ -347,7 +353,7 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
         itemBuilder: (context, i) {
                               final item = items[i];
                               final isSel = wide && _paneSelected?.pageUrl == item.pageUrl;
-                              return InkWell(
+                              return StaggerIn(group: 'praise-list', index: i, child: ResolvingItemOverlay218(id: item.pageUrl, child: InkWell(
                                 onTap: () {
                                   if (wide) {
                                     setState(() => _paneSelected = item);
@@ -416,7 +422,7 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
                                     ],
                                   ),
                                 ),
-                              );
+                              )));
                             },
       ),
     );

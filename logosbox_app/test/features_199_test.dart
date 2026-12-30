@@ -372,7 +372,10 @@ void main() {
 
   group('5.26.199 bottom nav', () {
     test('no misaligned pill overlay and transparent tap overlay', () {
-      final src = File('lib/app.dart').readAsStringSync();
+      final app = File('lib/app.dart').readAsStringSync();
+      expect(app, contains('FloatingTabBar('));
+      final src = File('lib/widgets/floating_tab_bar.dart').readAsStringSync();
+      expect(app, isNot(contains('-0.42')));
       expect(src, isNot(contains('-0.42')));
       expect(src, contains('NoSplash.splashFactory'));
       expect(src, contains('overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent)'));
@@ -388,12 +391,12 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: s));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsOneWidget);
-      expect(find.textContaining('업데이트 안내 · 5.26.217'), findsOneWidget);
+      expect(find.textContaining('업데이트 안내 · 5.26.218'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('whats-new-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.217');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.218');
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -404,7 +407,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.217');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.218');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

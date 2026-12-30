@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -308,7 +309,8 @@ class _TimestampNotesScreenState extends State<TimestampNotesScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -386,6 +388,7 @@ class _TimestampNotesScreenState extends State<TimestampNotesScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

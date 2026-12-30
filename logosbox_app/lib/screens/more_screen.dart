@@ -11,6 +11,7 @@ import '../services/tab_scroll_to_top.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/church_update_badge.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import '../widgets/whats_new_dialog.dart';
 import 'app_update_screen.dart';
 import 'bible_college_quiz_screen.dart';
@@ -403,9 +404,10 @@ class _MoreScreenState extends State<MoreScreen> {
     final state = AppStateScope.of(context);
     final c = context.logos;
 
-    return Column(
+    return HeaderCollapse(
+      child: Column(
       children: [
-        const SanctuaryHeader(title: '더보기'),
+        const SanctuaryHeader(title: '더보기', collapsible: true),
         Expanded(
           child: ListView(
             controller: _tabScrollController,
@@ -589,6 +591,7 @@ class _MoreScreenState extends State<MoreScreen> {
           ),
         ),
       ],
+      ),
     );
   }
 }

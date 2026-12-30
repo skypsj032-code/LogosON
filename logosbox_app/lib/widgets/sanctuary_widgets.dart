@@ -1,4 +1,7 @@
+import 'logos_motion.dart';
+import 'tab_swipe_navigation.dart';
 import 'dart:async';
+import 'package:flutter/rendering.dart' show RenderOffstage;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -99,7 +102,7 @@ class SanctuaryCard extends StatelessWidget {
       side: side,
     );
 
-    return DecoratedBox(
+    final card = DecoratedBox(
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(radius),
@@ -117,6 +120,7 @@ class SanctuaryCard extends StatelessWidget {
               ),
       ),
     );
+    return onTap == null ? card : PressSquash(child: card);
   }
 }
 
@@ -126,11 +130,16 @@ class SanctuaryHeader extends StatelessWidget {
     required this.title,
     this.onBack,
     this.trailing,
+    this.collapsible = false,
   });
 
   final String title;
   final VoidCallback? onBack;
   final Widget? trailing;
+
+  /// 5.26.218: shrinks the title slightly as the list below scrolls.
+  /// The header height never grows.
+  final bool collapsible;
 
   @override
   Widget build(BuildContext context) {
@@ -166,16 +175,27 @@ class SanctuaryHeader extends StatelessWidget {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: c.ink,
-                      letterSpacing: -0.25,
-                    ),
+                  child: Builder(
+                    builder: (context) {
+                      final t = collapsible ? HeaderCollapse.of(context) : 0.0;
+                      return Transform.scale(
+                        scale: 1 - 0.12 * t,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          title,
+                          maxLines: collapsible ? 2 : 1,
+                          overflow: collapsible
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                            letterSpacing: -0.25,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -769,7 +789,8 @@ class VideoPosterCard extends StatelessWidget {
 
     // Separate thumbnail image from title/metadata/actions so baked-in thumbnail
     // text never collides with app overlays.
-    final Widget background = hasThumb
+    final Widget background = _ThumbTarget(
+      child: hasThumb
         ? Image.network(
             video.thumbnail,
             width: double.infinity,
@@ -796,9 +817,12 @@ class VideoPosterCard extends StatelessWidget {
                 colors: [c.posterFallbackStart, c.overlay],
               ),
             ),
-          );
+          ),
+    );
 
-    return LongPressVideoPreview(
+    return _ThumbOrigin(
+      thumbnail: video.thumbnail,
+      child: LongPressVideoPreview(
       source: PreviewSource.video(
         title: video.title,
         url: video.url,
@@ -1001,6 +1025,7 @@ class VideoPosterCard extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -1075,6 +1100,58 @@ class SanctuaryVideoCardSkeleton extends StatelessWidget {
   }
 }
 
+/// Keeps static placeholders from overflowing a short bounded area.
+class _SkeletonFit extends StatelessWidget {
+  const _SkeletonFit({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedHeight) return child;
+        return SingleChildScrollView(
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+/// 5.26.218: static text-line skeleton for article / transcript style screens.
+class SanctuaryTextSkeleton extends StatelessWidget {
+  const SanctuaryTextSkeleton({super.key, this.lines = 6});
+  final int lines;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '불러오는 중',
+      child: _SkeletonFit(child: Padding(
+        key: const ValueKey('text-skeleton'),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SanctuarySkeletonBox(width: 200, height: 20),
+            const SizedBox(height: 16),
+            for (var i = 0; i < lines; i++) ...[
+              SanctuarySkeletonBox(
+                height: 13,
+                width: i.isOdd ? 240 : double.infinity,
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      )),
+    );
+  }
+}
+
 /// 5.26.186: initial-loading placeholder list of [count] skeleton video cards.
 class SanctuaryVideoListSkeleton extends StatelessWidget {
   const SanctuaryVideoListSkeleton({super.key, this.count = 3});
@@ -1086,7 +1163,7 @@ class SanctuaryVideoListSkeleton extends StatelessWidget {
     return Semantics(
       label: '불러오는 중',
       child: ExcludeSemantics(
-        child: Column(
+        child: _SkeletonFit(child: Column(
           key: const ValueKey('video-list-skeleton'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1096,7 +1173,7 @@ class SanctuaryVideoListSkeleton extends StatelessWidget {
                 child: SanctuaryVideoCardSkeleton(),
               ),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -1189,4 +1266,100 @@ void showLogosSnackBar(
         duration: duration,
       ),
     );
+}
+
+
+/// 5.26.218: remembers the tapped card's thumbnail for the shared transition.
+class _ThumbOrigin extends StatefulWidget {
+  const _ThumbOrigin({required this.thumbnail, required this.child});
+  final String thumbnail;
+  final Widget child;
+
+  @override
+  State<_ThumbOrigin> createState() => _ThumbOriginState();
+}
+
+class _ThumbOriginState extends State<_ThumbOrigin> {
+  BuildContext? target;
+
+  Rect? locate() {
+    final t = target;
+    if (!mounted || t == null || !t.mounted) return null;
+    final route = ModalRoute.of(t);
+    if (route != null && (!route.isActive || !route.isCurrent)) return null;
+    final box = t.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final viewport = Scrollable.maybeOf(t);
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    if (viewport != null) {
+      final vp = viewport.context.findRenderObject();
+      if (vp is RenderBox && vp.attached && vp.hasSize) {
+        final area = vp.localToGlobal(Offset.zero) & vp.size;
+        if (!area.overlaps(rect)) return null;
+      }
+    }
+    RenderObject? parent = box.parent;
+    while (parent != null) {
+      if (parent is RenderOffstage && parent.offstage) return null;
+      parent = parent.parent;
+    }
+    return rect;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ThumbScope(
+      state: this,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (e) {
+          final rect = locate();
+          if (rect == null) return;
+          LastTap.pointer = e.pointer;
+          LastTap.rect = rect;
+          LastTap.thumbnail = widget.thumbnail;
+          final thumb = widget.thumbnail;
+          LastTap.locate = () =>
+              mounted && widget.thumbnail == thumb ? locate() : null;
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _ThumbScope extends InheritedWidget {
+  const _ThumbScope({required this.state, required super.child});
+  final _ThumbOriginState state;
+
+  @override
+  bool updateShouldNotify(_ThumbScope oldWidget) => false;
+}
+
+class _ThumbTarget extends StatefulWidget {
+  const _ThumbTarget({required this.child});
+  final Widget child;
+
+  @override
+  State<_ThumbTarget> createState() => _ThumbTargetState();
+}
+
+class _ThumbTargetState extends State<_ThumbTarget> {
+  _ThumbOriginState? _owner;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _owner = context.getInheritedWidgetOfExactType<_ThumbScope>()?.state;
+    _owner?.target = context;
+  }
+
+  @override
+  void dispose() {
+    if (_owner?.target == context) _owner?.target = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

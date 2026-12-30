@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -600,7 +602,8 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
       });
     }
 
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -815,9 +818,11 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                               children: [
                                 const CircularProgressIndicator(),
                                 const SizedBox(height: 12),
-                                Text(
+                                StageSwitcher(
+                                  child: Text(
                                   '이전 설교 영상을 불러오는 중…',
                                   style: TextStyle(color: c.secondary),
+                                )
                                 ),
                               ],
                             ),
@@ -841,36 +846,40 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
                             ),
                           )
                         else
-                          ...visibleEntries.map(
-                            (e) => Padding(
+                          ...visibleEntries.indexed.map(
+                            (entry) => StaggerIn(
+                              group: 'sermon-list',
+                              index: entry.$1,
+                              child: Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: e.isSeries
+                              child: entry.$2.isSeries
                                   ? SermonSeriesCard(
-                                      group: e.group!,
+                                      group: entry.$2.group!,
                                       onOpen: () => Navigator.of(context).push<void>(
                                         MaterialPageRoute<void>(
-                                          builder: (_) => SermonSeriesScreen(group: e.group!),
+                                          builder: (_) => SermonSeriesScreen(group: entry.$2.group!),
                                         ),
                                       ),
                                     )
                                   : VideoPosterCard(
-                                      video: e.video!,
+                                      video: entry.$2.video!,
                                       slimActions: true,
                                       onAddToPlaylist: () =>
-                                          showAddToPlaylistSheet(context, e.video!),
-                                      resume: state.resumeFor(e.video!),
+                                          showAddToPlaylistSheet(context, entry.$2.video!),
+                                      resume: state.resumeFor(entry.$2.video!),
                                       onPlay: () => openPlaybackScreen(
                                         context,
-                                        e.video!,
+                                        entry.$2.video!,
                                         playlist: items,
                                       ),
                                       onListen: () => openPlaybackScreen(
                                         context,
-                                        e.video!,
+                                        entry.$2.video!,
                                         audioOnly: true,
                                         playlist: items,
                                       ),
                                     ),
+                              ),
                             ),
                           ),
                         if (items.isNotEmpty &&
@@ -896,6 +905,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -925,7 +935,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
             ),
             const SizedBox(width: 8),
           ],
-          Text(
+          RollingNumberText(
             busy ? '$label · 불러오는 중…' : label,
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.secondary),
           ),

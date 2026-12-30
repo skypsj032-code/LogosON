@@ -34,7 +34,7 @@ class _TestBridge extends NativeBridge {
       const PlaybackSettings(usageStatsSend: false, liveWait: false);
 
   @override
-  Future<String> getAppVersion() async => '5.26.217';
+  Future<String> getAppVersion() async => '5.26.218';
 }
 
 class _FakeChurchApi extends ChurchApi {
@@ -100,7 +100,7 @@ Future<AppState> _makeState({
 }) async {
   SharedPreferences.setMockInitialValues({
     'logoson.phone_options_imported_v1': true,
-    'logoson.whats_new_seen_version': '5.26.217',
+    'logoson.whats_new_seen_version': '5.26.218',
     'logoson.app_guide_seen': true,
   });
   final store = await LocalStore.open();
@@ -407,8 +407,12 @@ void main() {
 
     final navBar = find.byKey(const ValueKey('tab-sliding-pill'));
     expect(navBar, findsOneWidget);
-    // 68dp bar content + 34dp gesture inset = 102dp total height.
-    expect(tester.getSize(navBar).height, greaterThanOrEqualTo(68 + 34));
+    // 5.26.218: the system gesture inset is reserved outside the floating bar,
+    // so the bar itself keeps its full content height (not squashed).
+    expect(tester.getSize(navBar).height, greaterThanOrEqualTo(56));
+    final pill = find.byKey(const ValueKey('floating-tab-pill'));
+    expect(tester.getBottomLeft(pill).dy, lessThanOrEqualTo(844 - 34));
+    expect(tester.getSize(pill).height, greaterThanOrEqualTo(56));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

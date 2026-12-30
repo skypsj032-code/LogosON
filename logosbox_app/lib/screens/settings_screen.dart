@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import '../services/auto_download_service.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -183,7 +184,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final c = context.logos;
     final isAndroid = state.capabilities.sdkInt >= 24;
 
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -799,6 +801,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

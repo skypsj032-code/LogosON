@@ -1,3 +1,4 @@
+import '../widgets/logos_motion.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -174,6 +175,7 @@ class _CoverNowPlayingScreenState extends State<CoverNowPlayingScreen> {
               ),
               _CoverButton(
                 icon: playback.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                morphPlaying: playback.isPlaying,
                 tooltip: playback.isPlaying ? '일시정지' : '재생',
                 primary: true,
                 onPressed: () => unawaited(playback.togglePlayPause()),
@@ -293,9 +295,13 @@ class _CoverButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.primary = false,
+    this.morphPlaying,
   });
 
   final IconData icon;
+
+  /// 5.26.218: when set, the play/pause icon morphs between shapes.
+  final bool? morphPlaying;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool primary;
@@ -314,7 +320,13 @@ class _CoverButton extends StatelessWidget {
           backgroundColor: primary ? c.accent : null,
           foregroundColor: primary ? Colors.white : c.ink,
         ),
-        icon: Icon(icon),
+        icon: morphPlaying == null
+            ? Icon(icon)
+            : MorphPlayPauseIcon(
+                playing: morphPlaying!,
+                size: primary ? 36 : 28,
+                color: primary ? Colors.white : c.ink,
+              ),
       ),
     );
   }

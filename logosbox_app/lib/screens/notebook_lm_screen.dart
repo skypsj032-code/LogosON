@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -228,7 +229,8 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
         items.where((item) => _selectedIds.contains(item.id)).toList(growable: false);
     final allSelected = items.isNotEmpty && selected.length == items.length;
 
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -503,6 +505,7 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

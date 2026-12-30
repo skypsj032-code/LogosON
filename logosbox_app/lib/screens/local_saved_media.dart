@@ -1,3 +1,4 @@
+import '../widgets/logos_motion.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -728,11 +729,8 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                                                   tooltip: value.isPlaying
                                                       ? '일시정지'
                                                       : '재생',
-                                                  icon: Icon(
-                                                    value.isPlaying
-                                                        ? Icons.pause_rounded
-                                                        : Icons
-                                                              .play_arrow_rounded,
+                                                  icon: MorphPlayPauseIcon(
+                                                    playing: value.isPlaying,
                                                     size: 32,
                                                   ),
                                                   onPressed: () async {
@@ -1189,10 +1187,8 @@ class _LocalSavedMediaState extends State<LocalSavedMedia> {
                               }
                               _syncMediaSession(force: true);
                             },
-                            icon: Icon(
-                              value.isPlaying
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
+                            icon: MorphPlayPauseIcon(
+                              playing: value.isPlaying,
                               color: Colors.white,
                               size: 36,
                             ),

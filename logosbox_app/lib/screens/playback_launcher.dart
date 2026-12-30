@@ -40,6 +40,10 @@ Future<void> openPlaybackScreen(
       on MissingPluginException { effectiveStart = null; }
     if (!context.mounted) return;
   }
+  // 5.26.218: the tapped card thumbnail travels to the player video area.
+  if (!audioOnly && !isLive) {
+    SharedThumbTransition.run(context, thumbnail: video.thumbnail);
+  }
   // Open route immediately so feedback feels instant while stream loads.
   final navigator = Navigator.of(context, rootNavigator: true);
   // Full playback always has sound, even if a muted live preview is running.

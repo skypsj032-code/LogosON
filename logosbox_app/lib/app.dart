@@ -17,9 +17,19 @@ import 'services/tab_scroll_to_top.dart';
 import 'theme/logos_theme.dart';
 import 'theme/logos_tokens.dart';
 import 'widgets/cover_now_playing.dart';
-import 'widgets/control_surface.dart';
 import 'widgets/mini_player_dock.dart';
 import 'widgets/logos_motion.dart';
+import 'widgets/floating_tab_bar.dart';
+import 'widgets/tab_swipe_navigation.dart';
+import 'widgets/push_drawer_218.dart';
+import 'screens/local_short_stt_sheet.dart';
+import 'screens/timestamp_notes_screen.dart';
+import 'screens/bible_college_screen.dart';
+import 'screens/praise_hub_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/video_search_screen.dart';
+import 'screens/sermon_browser_screen.dart';
+import 'screens/playlists_screen.dart';
 import 'widgets/whats_new_dialog.dart';
 import 'widgets/app_guide_screen.dart';
 import 'dart:async';
@@ -74,6 +84,7 @@ class LogosBoxApp extends StatelessWidget {
               return MaterialApp(
                 title: '로고스온',
                 debugShowCheckedModeBanner: false,
+                scrollBehavior: const LogosScrollBehavior(),
                 theme: hc ? _lightHighContrastTheme : _lightTheme,
                 darkTheme: oled
                     ? (hc ? _oledHighContrastTheme : _oledTheme)
@@ -95,7 +106,19 @@ class LogosBoxApp extends StatelessWidget {
                         highContrast: hc || mq.highContrast,
                         disableAnimations: UniversalPreferences.reduceMotion.value || mq.disableAnimations,
                       ),
-                      child: _PipSurface(state: appState, child: child!),
+                      child: Listener(
+                        onPointerDown: (e) {
+                          LastTap.position = e.position;
+                          // Children receive the event first; a new pointer
+                          // outside every card clears the previous origin.
+                          if (LastTap.pointer != e.pointer) {
+                            LastTap.rect = null;
+                            LastTap.locate = null;
+                            LastTap.thumbnail = '';
+                          }
+                        },
+                        child: _PipSurface(state: appState, child: child!),
+                      ),
                     );
                   },
                 ),
@@ -121,6 +144,10 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   static const _deepLink = MethodChannel('logoson/deep-link');
   int _tab = 0;
+  int _tabDirection = 1;
+  final TabBarCompactController _tabCompact = TabBarCompactController();
+  final TabMenuController _tabMenu = TabMenuController();
+  final GlobalKey<PushDrawerHostState> _drawerKey = GlobalKey<PushDrawerHostState>();
   final TabScrollToTop _tabScroll = TabScrollToTop();
   // 5.26.195: one nested Navigator per tab so list/search sub-screens keep the
   // bottom tab bar and the mini player visible. Full playback stays on the root.
@@ -138,9 +165,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }),
   );
 
+  void _onOverlayChanged218() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _tabMenu.addListener(_onOverlayChanged218);
     WidgetsBinding.instance.addObserver(this);
     // 5.26.208: network watch (Wi-Fi <-> LTE reconnect), shake-to-report, easy mode.
     NetworkGuard.instance.start();
@@ -389,6 +421,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tabScroll.dispose();
+    _tabMenu.removeListener(_onOverlayChanged218);
+    _drawerKey.currentState?.openState.removeListener(_onOverlayChanged218);
+    _tabMenu.dispose();
+    _tabCompact.dispose();
     _deepLink.setMethodCallHandler(null);
     super.dispose();
   }
@@ -407,8 +443,172 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       return;
     }
     HapticFeedback.selectionClick();
-    setState(() => _tab = idx);
+    setState(() {
+      _tabDirection = idx > _tab ? 1 : -1;
+      _tab = idx;
+    });
+    _tabCompact.setCompact(false);
     CurrentScreenTracker.setTab(idx);
+  }
+
+  /// 5.26.218: long-press shortcuts on the floating tab bar. Only existing
+  /// screens are opened, inside the tab that owns the shortcut.
+  List<TabShortcut> _shortcutsFor(int tab) {
+    void openIn(int target, Widget page) {
+      _selectTab(target);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _tabNavKeys[target].currentState?.push<void>(
+          MaterialPageRoute<void>(builder: (_) => page),
+        );
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+
+    switch (tab) {
+      case 0:
+        return [
+          (
+            label: '영상 검색',
+            icon: Icons.search_rounded,
+            onTap: () => openIn(0, const VideoSearchScreen()),
+          ),
+          (
+            label: '설교 다시보기',
+            icon: Icons.video_library_outlined,
+            onTap: () => openIn(0, const SermonBrowserScreen()),
+          ),
+        ];
+      case 1:
+        return [
+          (
+            label: '예약 관리',
+            icon: Icons.alarm_rounded,
+            onTap: () => unawaited(manageLiveAlarm(context)),
+          ),
+        ];
+      case 2:
+        return [
+          (
+            label: '기록',
+            icon: Icons.history_rounded,
+            onTap: () {
+              _selectTab(2);
+              LibraryShortcut218.showHistory();
+            },
+          ),
+          (
+            label: '재생목록',
+            icon: Icons.playlist_play_rounded,
+            onTap: () => openIn(2, const PlaylistsScreen()),
+          ),
+          (
+            label: '예약 관리',
+            icon: Icons.alarm_rounded,
+            onTap: () => unawaited(manageLiveAlarm(context)),
+          ),
+        ];
+      default:
+        return [
+          (
+            label: '설정',
+            icon: Icons.settings_outlined,
+            onTap: () => openIn(3, const SettingsScreen()),
+          ),
+        ];
+    }
+  }
+
+  /// 5.26.218: on the video search screen the search field sits just above
+  /// the keyboard, so the tab bar and mini player step aside while typing.
+  bool _hideBottomForSearchKeyboard(BuildContext context) =>
+      MediaQuery.viewInsetsOf(context).bottom > 0 &&
+      CurrentScreenTracker.current == '영상 검색';
+
+  List<TabShortcut> _quickMenu() {
+    void openIn(int target, Widget page) {
+      _selectTab(target);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _tabNavKeys[target].currentState?.push<void>(
+          MaterialPageRoute<void>(builder: (_) => page),
+        );
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+
+    return [
+      (
+        label: '영상 검색',
+        icon: Icons.search_rounded,
+        onTap: () => openIn(_tab, const VideoSearchScreen()),
+      ),
+      (
+        label: '짧은 기도·메모 받아쓰기',
+        icon: Icons.mic_none_rounded,
+        onTap: () => unawaited(showLocalShortSttSheet(context)),
+      ),
+      (
+        label: '타임스탬프 메모',
+        icon: Icons.add_location_alt_outlined,
+        onTap: () => unawaited(openTimestampNotesScreen(context)),
+      ),
+      (
+        label: '예약 관리',
+        icon: Icons.alarm_rounded,
+        onTap: () => unawaited(manageLiveAlarm(context)),
+      ),
+    ];
+  }
+
+  List<DrawerItem218> _drawerItems() {
+    void openInHome(Widget page) {
+      _selectTab(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _tabNavKeys[0].currentState?.push<void>(
+          MaterialPageRoute<void>(builder: (_) => page),
+        );
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+
+    return [
+      (
+        label: '설교 다시보기',
+        icon: Icons.play_circle_outline_rounded,
+        onTap: () => openInHome(const SermonBrowserScreen()),
+      ),
+      (
+        label: '성경대학',
+        icon: Icons.school_outlined,
+        onTap: () => openInHome(const BibleCollegeScreen()),
+      ),
+      (
+        label: '찬양',
+        icon: Icons.music_note_rounded,
+        onTap: () => openInHome(const PraiseHubScreen()),
+      ),
+      (
+        label: '교회 주보',
+        icon: Icons.menu_book_rounded,
+        onTap: () => openInHome(
+          const ChurchGuideScreen(section: ChurchGuideSection.bulletins),
+        ),
+      ),
+      (
+        label: '교우소식',
+        icon: Icons.people_outline_rounded,
+        onTap: () => openInHome(
+          const ChurchGuideScreen(section: ChurchGuideSection.news),
+        ),
+      ),
+      (
+        label: '앱 설정',
+        icon: Icons.settings_outlined,
+        onTap: () => openInHome(const SettingsScreen()),
+      ),
+    ];
   }
 
   static const _tabs = [
@@ -440,6 +640,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _drawerKey.currentState?.openState.removeListener(_onOverlayChanged218);
+      _drawerKey.currentState?.openState.addListener(_onOverlayChanged218);
+    });
     final c = context.logos;
     // 5.26.185: status/navigation bars follow the light/dark canvas.
     // The player keeps its own SystemUiOverlayStyle.light (player_screen.dart).
@@ -473,7 +677,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       const _LibraryTabRoot(),
       const MoreScreen(),
     ];
-    final body = _ActiveTabScope(
+    final body = TabSwipeNavigation(
+      isRoot: () => !(_tabNavKeys[_tab].currentState?.canPop() ?? false),
+      tabIndex: () => _tab,
+      tabCount: 4,
+      onSwitchTab: _selectTab,
+      allowBack: SwipeBackRegion.anyCurrentAllowed,
+      onBack: () => _tabNavKeys[_tab].currentState?.maybePop(),
+      onOpenDrawer: () {
+        if (!isWide && _tab == 0) _drawerKey.currentState?.openDrawer();
+      },
+      child: NotificationListener<ScrollNotification>(
+      onNotification: _tabCompact.handleScroll,
+      child: _ActiveTabScope(
       tab: _tab,
       // 5.26.206: keep every tab navigator alive (like IndexedStack) while
       // cross-fading the selected tab over 160ms with a 4px upward settle.
@@ -485,6 +701,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           index: i,
           child: _TabFade(
             active: _tab == i,
+            direction: _tabDirection,
             child: NavigatorPopHandler<void>(
             enabled: _tab == i,
             onPopWithResult: (_) => _tabNavKeys[i].currentState?.maybePop(),
@@ -500,6 +717,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           ),
           ),
       ],
+    ),
+    ),
     ),
     );
 
@@ -545,22 +764,24 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       body: Column(
         children: [
           Expanded(child: body),
-          MiniPlayerDock(
-            onOpenPlayer: () => openCurrentPlayerScreen(context),
-          ),
+          if (!_hideBottomForSearchKeyboard(context))
+            MiniPlayerDock(
+              onOpenPlayer: () => openCurrentPlayerScreen(context),
+            ),
         ],
       ),
-      bottomNavigationBar: ControlSurface(child: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: c.separator, width: 1)),
-        ),
-        child: _SlidingTabBar(
-          selectedIndex: _tab,
-          height: isCompactCover ? 58 : 68,
-          onSelected: _selectTab,
-          tabs: _tabs,
-        ),
-      )),
+      bottomNavigationBar: _hideBottomForSearchKeyboard(context)
+          ? null
+          : FloatingTabBar(
+        selectedIndex: _tab,
+        onSelected: _selectTab,
+        tabs: _tabs,
+        compactController: _tabCompact,
+        shortcutsFor: _shortcutsFor,
+        compactScreen: isCompactCover,
+        quickMenu: _quickMenu(),
+        menuController: _tabMenu,
+      ),
     );
 
     return TabScrollToTopScope(
@@ -571,9 +792,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       // 5.26.206: system back first closes a sub-screen inside the current tab;
       // only when the tab is at its root does back return to 홈 (other tabs)
       // or leave the app (홈).
-      canPop: _tab == 0 && !_tabCanPop[_tab],
+      canPop: _tab == 0 &&
+          !_tabCanPop[_tab] &&
+          !_tabMenu.isOpen &&
+          !(_drawerKey.currentState?.openState.value ?? false),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (_tabMenu.isOpen) {
+          _tabMenu.close();
+          return;
+        }
+        final drawer = _drawerKey.currentState;
+        if (drawer != null && drawer.isOpen) {
+          drawer.closeDrawer();
+          return;
+        }
         final nav = _tabNavKeys[_tab].currentState;
         if (nav != null && nav.canPop()) {
           nav.pop();
@@ -583,7 +816,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           setState(() => _tab = 0); CurrentScreenTracker.setTab(0);
         }
       },
-      child: shell,
+      child: isWide
+          ? shell
+          : PushDrawerHost(
+              key: _drawerKey,
+              enabled: true,
+              items: _drawerItems(),
+              child: shell,
+            ),
       ),
       ),
     );
@@ -618,8 +858,15 @@ class _TabStackObserver extends NavigatorObserver {
 /// Inactive tabs stay mounted (state preserved) but are hidden, not tappable,
 /// and excluded from semantics. Honors the reduce-motion setting.
 class _TabFade extends StatefulWidget {
-  const _TabFade({required this.active, required this.child});
+  const _TabFade({
+    required this.active,
+    required this.child,
+    this.direction = 1,
+  });
   final bool active;
+
+  /// 5.26.218: +1 when moving to a tab on the right, -1 to the left.
+  final int direction;
   final Widget child;
 
   @override
@@ -658,65 +905,15 @@ class _TabFadeState extends State<_TabFade> {
               }
             },
             child: AnimatedSlide(
-              offset: active || reduce ? Offset.zero : const Offset(0, 0.006),
+              offset: active || reduce
+                  ? Offset.zero
+                  : Offset(-0.03 * widget.direction, 0),
               duration: duration,
               curve: LogosMotion.curve,
               child: TickerMode(enabled: active, child: widget.child),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SlidingTabBar extends StatelessWidget {
-  const _SlidingTabBar({
-    required this.selectedIndex,
-    required this.height,
-    required this.onSelected,
-    required this.tabs,
-  });
-
-  final int selectedIndex;
-  final double height;
-  final ValueChanged<int> onSelected;
-  final List<({String label, IconData icon, IconData activeIcon, String tooltip})> tabs;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.logos;
-    final count = tabs.length;
-    return Theme(
-      data: Theme.of(context).copyWith(splashFactory: NoSplash.splashFactory),
-      child: NavigationBar(
-        key: const ValueKey('tab-sliding-pill'),
-        height: height,
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        shadowColor: Colors.transparent,
-        elevation: 0,
-        indicatorColor: c.softRed,
-        indicatorShape: const StadiumBorder(),
-        overlayColor: const WidgetStatePropertyAll<Color>(Colors.transparent),
-        selectedIndex: selectedIndex,
-        onDestinationSelected: onSelected,
-        destinations: [
-          for (var i = 0; i < count; i++)
-            NavigationDestination(
-              icon: Icon(tabs[i].icon),
-              selectedIcon: AnimatedScale(
-                scale: selectedIndex == i ? 1.08 : 1.0,
-                duration: LogosMotion.reduceMotion(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: Icon(tabs[i].activeIcon),
-              ),
-              label: tabs[i].label,
-              tooltip: tabs[i].tooltip,
-            ),
-        ],
       ),
     );
   }

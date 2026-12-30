@@ -10,6 +10,7 @@ import '../services/tab_scroll_to_top.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import '../widgets/video_preview_overlay.dart';
 import '../widgets/confirm_dialog.dart';
 import 'live_alarm.dart';
@@ -124,6 +125,24 @@ List<Map<Object?, Object?>> findCompletedSavedRows(
     if (done) out.add(row);
   }
   return out;
+}
+
+/// 5.26.218: tab-bar shortcut `기록` asks the library to show the 기록 filter.
+class LibraryShortcut218 extends ChangeNotifier {
+  LibraryShortcut218._();
+  static final LibraryShortcut218 instance = LibraryShortcut218._();
+  bool _pendingHistory = false;
+
+  static void showHistory() {
+    instance._pendingHistory = true;
+    instance.notifyListeners();
+  }
+
+  bool takeHistory() {
+    final v = _pendingHistory;
+    _pendingHistory = false;
+    return v;
+  }
 }
 
 class LibraryScreen extends StatefulWidget {
@@ -273,6 +292,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   @override
   void initState() {
     super.initState();
+    LibraryShortcut218.instance.addListener(_onShortcut218);
     WidgetsBinding.instance.addObserver(this);
     _updates.setMethodCallHandler((call) async {
       if (call.method == 'changed' && mounted && _visible) _reload();
@@ -521,8 +541,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     }
   }
 
+  void _onShortcut218() {
+    if (!LibraryShortcut218.instance.takeHistory() || !mounted) return;
+    setState(() => _filter = _LibraryFilter.resume);
+  }
+
   @override
   void dispose() {
+    LibraryShortcut218.instance.removeListener(_onShortcut218);
     _tabScrollBus?.removeListener(_onTabRetap);
     _tabScrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -625,10 +651,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     final showOffline =
         _filter != _LibraryFilter.resume && _filter != _LibraryFilter.bookmarks;
 
-    final column = Column(
+    final column = HeaderCollapse(
+      child: Column(
       children: [
         SanctuaryHeader(
           title: '보관함',
+          collapsible: true,
           trailing: Row(
             key: const ValueKey('library-top-actions'),
             mainAxisSize: MainAxisSize.min,
@@ -1916,6 +1944,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
           ),
         ),
       ],
+      ),
     );
     // 5.26.210: foldables / tablets (>= 900dp) show the list beside a detail pane.
     return LayoutBuilder(

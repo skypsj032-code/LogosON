@@ -1,3 +1,4 @@
+import '../widgets/logos_motion.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,10 +48,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
     Navigator.of(context).maybePop();
   }
 
+  /// 5.26.218: past 240dp the pull meets resistance (rubber band).
+  double _resistDismiss218(double raw) {
+    if (raw <= 0) return 0;
+    if (raw <= 240) return raw;
+    return 240 + (raw - 240) * 0.35;
+  }
+
   void _onHeaderDragUpdate(DragUpdateDetails d) {
     if (_fullscreen || _locked) return;
     _headerDrag += d.delta.dy;
-    final dy = _headerDrag.clamp(0.0, 240.0);
+    final dy = _resistDismiss218(_headerDrag);
     if (dy != _dismissDy) setState(() => _dismissDy = dy);
   }
 
@@ -2259,7 +2267,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _vertical += d.delta.dy;
         if (!_fullscreen && _centerDrag) {
           _dismissDrag = _vertical;
-          final dy = _vertical.clamp(0.0, 240.0);
+          final dy = _resistDismiss218(_vertical);
           if (dy != _dismissDy) setState(() => _dismissDy = dy);
         }
         if (_centerDrag || !ready) return;
@@ -2381,10 +2389,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         tooltip: failed ? '다시 시도' : playback.isPlaying
                             ? '일시정지'
                             : '재생',
-                        icon: Icon(
-                          failed ? Icons.refresh : playback.isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
+                        icon: MorphPlayPauseIcon(
+                          failed: failed,
+                          retryIcon: Icons.refresh,
+                          playing: playback.isPlaying,
                           color: Colors.white,
                           size: 36,
                         ),
@@ -2926,6 +2934,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return PopScope<void>(
       canPop: !_fullscreen,
       onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          final closing = AppStateScope.of(context).playback.currentVideo;
+          if (closing != null && !_fullscreen) {
+            SharedThumbTransition.runReverse(context, thumbnail: closing.thumbnail);
+          }
+        }
         if (!didPop && _fullscreen) {
           if (_locked) {
             setState(() { _locked = false; _showOverlay = true; });
@@ -2940,8 +2954,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Scaffold(
           backgroundColor: Colors.black,
           body: SafeArea(
-            child: Transform.translate(
-              offset: Offset(0, _fullscreen ? 0 : _dismissDy),
+            // 5.26.218: a cancelled pull-down springs back instead of snapping.
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: _fullscreen ? 0 : _dismissDy),
+              duration: _dismissDy != 0 || LogosMotion.reduceMotion(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              builder: (context, dy, child) => Transform.translate(
+                offset: Offset(0, dy),
+                child: child,
+              ),
               child: _fullscreen
               ? Stack(fit: StackFit.expand, children: [
                   GestureDetector(
@@ -3178,7 +3201,18 @@ class _ListenStage extends StatelessWidget {
               ),
             ),
             clipBehavior: Clip.antiAlias,
-            child: thumbnail.isNotEmpty
+            // 5.26.218: the thumbnail settles with a slight overshoot when the
+            // next video (or listen item) replaces it.
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey('listen-thumb-$thumbnail'),
+              tween: Tween<double>(begin: 0.9, end: 1),
+              duration: LogosMotion.reduceMotion(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 320),
+              curve: const CappedOvershootCurve(),
+              builder: (context, scale, child) =>
+                  Transform.scale(scale: scale, child: child),
+              child: thumbnail.isNotEmpty
                 ? Image.network(
                     thumbnail,
                     cacheWidth: 240,
@@ -3194,6 +3228,7 @@ class _ListenStage extends StatelessWidget {
                     color: Colors.white,
                     size: 38,
                   ),
+            ),
           ),
           const SizedBox(width: 16),
           Flexible(

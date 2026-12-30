@@ -1,3 +1,4 @@
+import '../widgets/logos_motion.dart';
 import 'dart:async';
 
 import 'package:url_launcher/url_launcher.dart';
@@ -24,6 +25,7 @@ import '../services/playback_controller.dart' show liveCaptureActiveForPlayback;
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/push_drawer_218.dart';
 import 'bible_college_screen.dart';
 import 'praise_hub_screen.dart';
 import 'category_browser_screen.dart';
@@ -627,7 +629,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       _buildFeaturedEntries(c),
                                       const SizedBox(height: 14),
                                       if (state.sortedResumeList.isNotEmpty) ...[
-                                        _buildResumeShortcutCard(context, state.sortedResumeList.first, c),
+                                        _buildResumeShortcutCard(context, state.sortedResumeList.first, c, featured: !promoteLiveTop),
                                         const SizedBox(height: 14),
                                       ],
                                       for (final setting in visibleCards)
@@ -665,6 +667,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
             child: Row(
               children: [
+                if (MediaQuery.sizeOf(context).width < 600)
+                  IconButton(
+                    key: const ValueKey('home-menu-button'),
+                    tooltip: '메뉴 열기',
+                    onPressed: () => PushDrawer218.instance.open?.call(),
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    icon: Icon(Icons.menu_rounded, color: c.ink),
+                  ),
                 const Expanded(child: LogosWordmark()),
                 IconButton(
                   onPressed: state.cycleThemeMode,
@@ -707,8 +717,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildResumeShortcutCard(
     BuildContext context,
     ResumeRecord record,
-    LogosColors c,
-  ) {
+    LogosColors c, {
+    bool featured = true,
+  }) {
     final completed = record.progress >= 0.9;
     final audio = record.audioOnly;
     final headerLabel = audio
@@ -722,7 +733,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         : _formatResumeMs(record.positionMs);
     return SanctuaryCard(
       key: const ValueKey('home-resume-shortcut-card'),
-      tone: SanctuaryCardTone.featured,
+      // 5.26.218: only the most important card is featured (live first).
+      tone: featured ? SanctuaryCardTone.featured : SanctuaryCardTone.standard,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -864,7 +876,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           SanctuaryCard(
             key: const ValueKey('home-live-waiting-bar'),
-            tone: SanctuaryCardTone.featured,
+            tone: state.sortedResumeList.isEmpty
+                ? SanctuaryCardTone.featured
+                : SanctuaryCardTone.standard,
             borderColor: _liveError ? c.softAccentBorder : null,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
@@ -2012,8 +2026,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),
-          child: SingleChildScrollView(
+          child: SnapChipRow(
+          builder: (context, snapController, snapPhysics) => SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            controller: snapController,
+            physics: snapPhysics,
             child: Row(
               children: [
                 for (var idx = 0; idx < previewTopics.length; idx++) ...[
@@ -2029,6 +2046,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ],
             ),
           ),
+        ),
         ),
       ],
     );
@@ -2202,7 +2220,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                       itemBuilder: (_, i) {
                         final video = section.videos[i];
-                        return VideoPosterCard(
+                        return StaggerIn(group: 'home-feed', index: i, child: VideoPosterCard(
                           video: video,
                           compact: true,
                           resume: state.resumeFor(video),
@@ -2217,7 +2235,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           onDownloadVideo: () => queueDirectDownload(context, video, audio: false),
                           onDownloadAudio: () => queueDirectDownload(context, video, audio: true),
                           onAddToPlaylist: () => showAddToPlaylistSheet(context, video),
-                        );
+                        ));
                       },
                     );
                   },

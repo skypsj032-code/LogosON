@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import '../services/calendar_bridge_210.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
@@ -242,7 +244,9 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     final state = AppStateScope.of(context);
     final c = context.logos;
 
-    return PopScope(
+    return SwipeBackRegion(
+      enabled: _openedEntry == null,
+      child: PopScope(
       canPop: _openedEntry == null ||
           (widget.initialEntry != null && !widget.returnToList),
       onPopInvokedWithResult: (didPop, _) {
@@ -300,6 +304,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -340,9 +345,9 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                   const SizedBox(height: 14),
                 ],
                 if (_loading)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: const SanctuaryVideoListSkeleton(count: 3),
                   )
                 else if (_error != null)
                   SanctuaryCard(
@@ -505,8 +510,11 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     return ConstrainedBox(
       key: const ValueKey('news-topic-filter'),
       constraints: const BoxConstraints(minHeight: 44),
-      child: SingleChildScrollView(
+      child: SnapChipRow(
+          builder: (context, snapController, snapPhysics) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+            controller: snapController,
+            physics: snapPhysics,
         child: Row(
           children: [
             for (var idx = 0; idx < options.length; idx++) ...[
@@ -520,6 +528,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
           ],
         ),
       ),
+        ),
     );
   }
 
@@ -736,9 +745,9 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                   ],
                   Divider(height: 24, color: c.separator),
                   if (_articleLoading)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 30),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: const SanctuaryTextSkeleton(),
                     )
                   else if (_articleError != null)
                     Column(

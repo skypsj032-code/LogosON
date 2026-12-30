@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'playlist_share_sheet.dart';
 import 'dart:math';
 
@@ -327,10 +329,19 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
                 if (name == null || !context.mounted) return;
                 await state.createPlaylist(name, initialVideo: video);
                 if (!context.mounted) return;
+                FlyToLibrary.fly(context);
                 ScaffoldMessenger.of(context)
                   ..clearSnackBars()
                   ..showSnackBar(
-                    SnackBar(content: Text('‘$name’ 재생목록에 추가했어요.')),
+                    SnackBar(
+                      content: Row(
+                        children: [
+                          const DrawnCheck(size: 22, color: Colors.white),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text('‘$name’ 재생목록에 추가했어요.')),
+                        ],
+                      ),
+                    ),
                   );
               },
               icon: const Icon(Icons.playlist_add_rounded, size: 18),
@@ -378,6 +389,7 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
                       final added =
                           await state.toggleVideoInPlaylist(playlist.id, video);
                       if (!context.mounted) return;
+                      if (added) FlyToLibrary.fly(context);
                       ScaffoldMessenger.of(context)
                         ..clearSnackBars()
                         ..showSnackBar(
@@ -410,7 +422,8 @@ class PlaylistsScreen extends StatelessWidget {
     final c = context.logos;
     final playlists = state.userPlaylists;
 
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -525,6 +538,7 @@ class PlaylistsScreen extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -555,7 +569,7 @@ class _PlaylistRow extends StatelessWidget {
           color: c.ink,
         ),
       ),
-      subtitle: Text(
+      subtitle: RollingNumberText(
         '영상 ${playlist.videos.length}개',
         style: TextStyle(fontSize: 12.5, color: c.secondary),
       ),

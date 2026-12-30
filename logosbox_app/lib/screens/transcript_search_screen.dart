@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/sermon_ai.dart';
@@ -113,7 +114,8 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
     final c = context.logos;
     final q = _query.text.trim();
     final hits = searchTranscripts(_docs, q);
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -145,7 +147,7 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const SanctuaryVideoListSkeleton(count: 3)
                 : _error != null
                     ? Center(
                         child: Padding(
@@ -260,6 +262,7 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

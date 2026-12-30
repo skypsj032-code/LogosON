@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
@@ -170,7 +171,8 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
     final preset = _settings.preset;
     final keyStatus = _keyStatuses[preset.id.wireId] ?? SttKeyStatus.empty;
 
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -511,6 +513,7 @@ class _SttSettingsScreenState extends State<SttSettingsScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

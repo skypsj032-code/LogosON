@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -137,7 +139,8 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   Widget build(BuildContext context) {
     final c = context.logos;
     final m = _manifest;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -209,14 +212,20 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                   FilledButton.icon(
                     key: const ValueKey('update-download-install'),
                     onPressed: _downloading ? null : _update,
-                    icon: const Icon(Icons.system_update_alt_rounded),
+                    icon: MorphingIcon(
+                      busy: _downloading,
+                      icon: const Icon(Icons.system_update_alt_rounded),
+                    ),
                     label: Text(_downloading ? '받는 중…' : '업데이트'),
                   )
                 else
                   OutlinedButton.icon(
                     key: const ValueKey('update-recheck'),
                     onPressed: _checking || _downloading ? null : _check,
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: MorphingIcon(
+                      busy: _checking,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
                     label: const Text('다시 확인'),
                   ),
                 if (_downloading)
@@ -236,6 +245,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

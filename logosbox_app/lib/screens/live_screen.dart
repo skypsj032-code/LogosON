@@ -11,6 +11,7 @@ import '../services/native_bridge.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/live_capture_control.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'playback_launcher.dart';
 
 class LiveScreen extends StatefulWidget {
@@ -154,10 +155,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       _ => '사용 안 함',
     };
 
-    return Column(
+    return HeaderCollapse(
+      child: Column(
       children: [
         const SanctuaryHeader(
           title: '라이브',
+          collapsible: true,
           trailing: AddToCalendarButton(
             key: ValueKey('live-add-calendar'),
             title: '연세중앙교회 예배',
@@ -502,6 +505,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ),
         ),
       ],
+      ),
     );
   }
 

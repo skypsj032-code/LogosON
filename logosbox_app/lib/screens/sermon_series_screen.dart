@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -174,7 +175,8 @@ class SermonSeriesScreen extends StatelessWidget {
     final c = context.logos;
     final state = AppStateScope.of(context);
     final items = group.items;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       key: const ValueKey('sermon-series-screen'),
       backgroundColor: c.canvas,
       body: Column(
@@ -251,6 +253,7 @@ class SermonSeriesScreen extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import '../services/calendar_bridge_210.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -246,7 +247,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
     if (mounted) await refresh();
   }
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SwipeBackRegion(child: Scaffold(
     backgroundColor: context.logos.canvas,
     body: Column(children: [
       SanctuaryHeader(
@@ -270,7 +271,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
       else for (final row in items!) _tile(row),
     ])),
     ]),
-  );
+  ));
   Widget _tile(Map<String,dynamic> row) {
     final at = row['at'] as int?;
     final date = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);

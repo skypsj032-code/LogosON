@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -219,7 +221,8 @@ class _ApiKeyWizardScreenState extends State<ApiKeyWizardScreen> with WidgetsBin
   Widget build(BuildContext context) {
     final c = context.logos;
     final preset = SttProviderPresets.byId(_provider);
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -333,7 +336,11 @@ class _ApiKeyWizardScreenState extends State<ApiKeyWizardScreen> with WidgetsBin
                               OutlinedButton.icon(
                                 key: const ValueKey('wizard-test-connection'),
                                 onPressed: _testing ? null : _test,
-                                icon: const Icon(Icons.wifi_tethering_rounded, size: 18),
+                                icon: MorphingIcon(
+                                  busy: _testing,
+                                  size: 18,
+                                  icon: const Icon(Icons.wifi_tethering_rounded, size: 18),
+                                ),
                                 label: Text(_testing ? '확인 중…' : '연결 테스트'),
                               ),
                               if (_testResult != null) ...[
@@ -427,6 +434,7 @@ class _ApiKeyWizardScreenState extends State<ApiKeyWizardScreen> with WidgetsBin
           ),
         ],
       ),
+    ),
     );
   }
 }

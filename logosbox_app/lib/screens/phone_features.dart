@@ -1,3 +1,4 @@
+import '../widgets/logos_motion.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
@@ -77,6 +78,9 @@ Future<void> queueMedia(BuildContext context, VideoItem video) async {
         {..._metadata(video), 'audio': choice == 'audio'});
   } on PlatformException { message = null; }
   if (context.mounted) {
+    if (message != null && !message.contains('못했어요') && !message.contains('이용할 수 있어요')) {
+      FlyToLibrary.fly(context, icon: Icons.download_done_rounded);
+    }
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
@@ -104,6 +108,9 @@ Future<void> queueDirectDownload(
     message = null;
   }
   if (context.mounted) {
+    if (message != null && !message.contains('못했어요') && !message.contains('이용할 수 있어요')) {
+      FlyToLibrary.fly(context, icon: Icons.download_done_rounded);
+    }
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(

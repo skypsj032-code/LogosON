@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'local_short_stt_sheet.dart';
 import 'dart:async';
 
@@ -439,7 +440,8 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
     final c = context.logos;
     final current = _currentTranscript();
 
-    return PopScope(
+    return SwipeBackRegion(
+      child: PopScope(
       canPop: !_transcribing && !_edited,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
@@ -461,7 +463,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
           ),
           Expanded(
             child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const SanctuaryTextSkeleton()
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -711,6 +713,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
         ],
       ),
       ),
+    ),
     );
   }
 }

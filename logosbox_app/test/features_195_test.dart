@@ -187,12 +187,23 @@ void main() {
         final w = e.widget as AnimatedAlign;
         return w.alignment is Alignment && (w.alignment as Alignment).y == -0.42;
       }), isEmpty);
-      expect(bar().indicatorColor, isNot(Colors.transparent));
+      // 5.26.218: Material's icon-only indicator is transparent; the floating
+      // bar draws its own pill that wraps the icon and the label together.
+      expect(bar().indicatorColor, Colors.transparent);
+      final indicator = find.byKey(const ValueKey('tab-selection-indicator'));
+      expect(indicator, findsOneWidget);
+      final homeTab = find.descendant(of: find.byType(NavigationBar), matching: find.text('홈'));
+      expect(tester.getCenter(indicator).dx, closeTo(tester.getCenter(homeTab).dx, 1.0));
       expect(bar().overlayColor?.resolve(<WidgetState>{WidgetState.pressed}), Colors.transparent);
 
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('보관함')));
       await _settle(tester);
       expect(bar().selectedIndex, 2);
+      final libraryTab = find.descendant(of: find.byType(NavigationBar), matching: find.text('보관함'));
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('tab-selection-indicator'))).dx,
+        closeTo(tester.getCenter(libraryTab).dx, 1.0),
+      );
 
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('더보기')));
       await _settle(tester);

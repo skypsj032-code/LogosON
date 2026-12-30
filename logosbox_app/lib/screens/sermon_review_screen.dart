@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -356,7 +357,8 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
     final c = context.logos;
     final note = _note;
     final chapters = _chapters;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -366,7 +368,7 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const SanctuaryTextSkeleton()
                 : _loadError != null
                     ? Center(
                         child: Padding(
@@ -678,6 +680,7 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

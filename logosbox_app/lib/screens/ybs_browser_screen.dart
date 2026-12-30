@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -109,7 +111,13 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
   Future<void> _withYbsVideo(YbsVideo item, Future<void> Function(VideoItem) action) async {
     final state = AppStateScope.of(context);
     try {
-      final stream = await state.api.resolveYbsStream(item.pageUrl);
+      ResolvingItems218.start(item.pageUrl);
+      late final String stream;
+      try {
+        stream = await state.api.resolveYbsStream(item.pageUrl);
+      } finally {
+        ResolvingItems218.stop(item.pageUrl);
+      }
       if (!mounted) return;
       await action(VideoItem(
         title: item.title,
@@ -168,7 +176,8 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
   Widget build(BuildContext context) {
     final c = context.logos;
 
-    return PopScope(
+    return SwipeBackRegion(
+      child: PopScope(
       canPop: _searchQuery.isEmpty &&
           _selectedSection == null &&
           (_selectedGroup == null || widget.initialGroupKey != null),
@@ -296,6 +305,7 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -304,7 +314,7 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
       return const [
         Padding(
           padding: EdgeInsets.symmetric(vertical: 32),
-          child: Center(child: CircularProgressIndicator()),
+          child: SanctuaryVideoListSkeleton(count: 3),
         ),
       ];
     }
@@ -342,6 +352,8 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
       ..._videos.map(
         (v) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
+          child: ResolvingItemOverlay218(
+          id: v.pageUrl,
           child: VideoPosterCard(
             video: VideoItem(
               title: v.title,
@@ -356,6 +368,7 @@ class _YbsBrowserScreenState extends State<YbsBrowserScreen> {
               v,
               (video) => showAddToPlaylistSheet(context, video),
             ),
+          ),
           ),
         ),
       ),

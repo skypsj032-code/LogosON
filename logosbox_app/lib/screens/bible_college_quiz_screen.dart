@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
@@ -33,7 +35,8 @@ class BibleCollegeQuizPickerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     final notes = _loadLectureNotes(context);
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -80,6 +83,7 @@ class BibleCollegeQuizPickerScreen extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -102,7 +106,8 @@ class _BibleCollegeQuizScreenState extends State<BibleCollegeQuizScreen> {
   Widget build(BuildContext context) {
     final c = context.logos;
     final hasQuiz = _quiz.questions.isNotEmpty;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -160,7 +165,7 @@ class _BibleCollegeQuizScreenState extends State<BibleCollegeQuizScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
+                                RollingNumberText(
                                   '복습 결과: ${_session.total}문제 중 ${_session.correct}문제 정답',
                                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: c.ink),
                                 ),
@@ -190,6 +195,7 @@ class _BibleCollegeQuizScreenState extends State<BibleCollegeQuizScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -230,10 +236,13 @@ class _BibleCollegeQuizScreenState extends State<BibleCollegeQuizScreen> {
             ),
           if (_session.checked) ...[
             const SizedBox(height: 6),
-            Text(
+            PulseOnChange(
+              trigger: _session.results.last ? _session.results.length : null,
+              child: Text(
               _session.results.last ? '정답이에요!' : '아쉬워요. 정답은 ${q.choices[q.answerIndex]}',
               key: const ValueKey('bible-quiz-feedback'),
               style: TextStyle(fontWeight: FontWeight.w800, color: _session.results.last ? c.green : c.liveDot),
+            ),
             ),
             const SizedBox(height: 4),
             Text(q.explanation, style: TextStyle(fontSize: 13, height: 1.5, color: c.secondary)),

@@ -1,3 +1,5 @@
+import '../widgets/logos_motion.dart';
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -391,7 +393,8 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
         _hasSearched && !_searching && _error == null && (_results.isNotEmpty || _ybsResults.isNotEmpty);
     final useLazyLists = _results.length + _ybsResults.length > 20;
 
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -409,23 +412,24 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (MediaQuery.sizeOf(context).width >= 600)
                           ModernSearchBar(
-                            controller: _ctrl,
-                            hintText: '설교나 찬양 찾기',
-                            onSubmit: () => _submit(),
-                            onClear: () => setState(() {
-                              _searchSeq++;
-                              _submittedQuery = '';
-                              _searching = false;
-                              _expandingArchive = false;
-                              _archiveExpandFailed = false;
-                              _searchingYbs = false;
-                              _hasSearched = false;
-                              _results = const [];
-                              _ybsResults = const [];
-                              _error = null;
-                            }),
-                          ),
+                              controller: _ctrl,
+                              hintText: '설교나 찬양 찾기',
+                              onSubmit: () => _submit(),
+                              onClear: () => setState(() {
+                                _searchSeq++;
+                                _submittedQuery = '';
+                                _searching = false;
+                                _expandingArchive = false;
+                                _archiveExpandFailed = false;
+                                _searchingYbs = false;
+                                _hasSearched = false;
+                                _results = const [];
+                                _ybsResults = const [];
+                                _error = null;
+                              }),
+                            ),
                           const SizedBox(height: 12),
                           ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 44),
@@ -549,12 +553,15 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                 children: [
                                   const CircularProgressIndicator(),
                                   const SizedBox(height: 12),
-                                  Text(
+                                  StageSwitcher(
+                                    child: Text(
+                                    key: ValueKey(_expandingArchive),
                                     _expandingArchive ? '전체 설교 기록을 찾는 중…' : '검색 결과를 불러오는 중…',
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       color: c.secondary,
                                     ),
+                                  )
                                   ),
                                 ],
                               ),
@@ -767,8 +774,40 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
               ],
             ),
           ),
+          if (MediaQuery.sizeOf(context).width < 600)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.surface,
+                border: Border(top: BorderSide(color: c.separator)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: ModernSearchBar(
+                    key: const ValueKey('video-search-bottom-bar'),
+                    controller: _ctrl,
+                    hintText: '설교나 찬양 찾기',
+                    onSubmit: () => _submit(),
+                    onClear: () => setState(() {
+                      _searchSeq++;
+                      _submittedQuery = '';
+                      _searching = false;
+                      _expandingArchive = false;
+                      _archiveExpandFailed = false;
+                      _searchingYbs = false;
+                      _hasSearched = false;
+                      _results = const [];
+                      _ybsResults = const [];
+                      _error = null;
+                    }),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
+    ),
     );
   }
 }

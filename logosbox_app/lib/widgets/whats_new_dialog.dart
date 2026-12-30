@@ -6,10 +6,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.217';
+const String kCurrentReleaseVersion = '5.26.218';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.218': [
+    '아래쪽 탭을 둥근 디자인으로 바꾸고, 탭바를 옆으로 밀거나 화면을 넘겨 다른 탭으로 이동할 수 있게 했어요.',
+    '탭바의 빠른 메뉴와 홈의 메뉴 버튼을 추가했고, 탭을 길게 누르면 자주 쓰는 화면으로 바로 갈 수 있어요.',
+    '휴대폰에서 영상 검색창을 아래쪽으로 옮겼고, 목록이나 설정 화면에서 오른쪽으로 밀어 이전 화면으로 돌아갈 수 있게 했어요.',
+    '버튼을 누르거나 영상을 열 때 자연스러운 움직임을 추가했어요. 동작 줄이기를 켜면 움직임 없이 바로 바뀌어요.',
+  ],
   '5.26.217': [
     '인앱 업데이트에서 로그인·권한 화면이 내려올 때 원인과 ‘브라우저로 받기’ 안내를 개선하고, 최신 버전일 때는 불필요한 다운로드 버튼을 숨겼어요.',
     '재생 오류 배너 안에 바로 누를 수 있는 ‘다시 시도’ 버튼을 추가했고, 영상 검색 중 요청이 겹칠 때 이전 결과가 나중 검색을 덮어쓰지 않도록 바로잡았어요.',

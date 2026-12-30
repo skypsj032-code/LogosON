@@ -373,16 +373,16 @@ void main() {
 
   group('5.26.210 version', () {
     test('release is 5.26.210 (11068) with notes; wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.217');
+      expect(kCurrentReleaseVersion, '5.26.218');
       expect(kWhatsNewNotes['5.26.210'], isNotEmpty);
       expect(kWhatsNewNotes['5.26.210']!.join(' '), contains('타임스탬프 메모'));
       expect(kWhatsNewNotes['5.26.210']!.join(' '), contains('성경 66권'));
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.217+11074'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.218+11075'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11074'));
-      expect(props, contains('versionName=5.26.217'));
+      expect(props, contains('versionCode=11075'));
+      expect(props, contains('versionName=5.26.218'));
       expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.209'), ['5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210']);
+      expect(whatsNewVersionsSince('5.26.209'), ['5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210']);
     });
   });
 }

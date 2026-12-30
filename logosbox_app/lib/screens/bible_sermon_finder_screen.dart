@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -225,7 +226,8 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
 
   Widget _bookList(LogosColors c) {
     final books = _visibleBooks;
-    return Column(
+    return SwipeBackRegion(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -300,6 +302,7 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
                 ),
         ),
       ],
+    ),
     );
   }
 
@@ -312,7 +315,8 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
     }
     final results = _shownResults;
     final chapters = _chapters.toList()..sort();
-    return Column(
+    return SwipeBackRegion(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -370,7 +374,7 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
           ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const SanctuaryVideoListSkeleton(count: 3)
               : _error != null
                   ? Center(child: Text(_error!))
                   : results.isEmpty
@@ -404,13 +408,15 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
                         ),
         ),
       ],
+    ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
-    return Scaffold(
+    return SwipeBackRegion(
+      child: Scaffold(
       backgroundColor: c.canvas,
       body: Column(
         children: [
@@ -436,6 +442,7 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

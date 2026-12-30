@@ -1,3 +1,4 @@
+import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -161,7 +162,8 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
   Widget build(BuildContext context) {
     final c = context.logos;
     final selected = _selected;
-    return Column(
+    return SwipeBackRegion(
+      child: Column(
       children: [
         SanctuaryHeader(
           title: '성경대학',
@@ -263,6 +265,7 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
           ),
         ),
       ],
+    ),
     );
   }
 
@@ -312,7 +315,7 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
 
     Widget body;
     if (all == null && loading) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const SanctuaryVideoListSkeleton(count: 3);
     } else if (all == null && error != null) {
       body = Center(
         child: Column(
@@ -349,17 +352,18 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
           separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (_, i) {
             final (number, v) = items[i];
-            return _LectureCard(
+            return StaggerIn(group: 'bible-college', index: i, child: _LectureCard(
               number: number,
               video: v,
               onTap: () => _playLecture(playlist, source, v),
-            );
+            ));
           },
         );
       }
     }
 
-    return Column(
+    return SwipeBackRegion(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -391,6 +395,7 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
         ),
         Expanded(child: body),
       ],
+    ),
     );
   }
 }

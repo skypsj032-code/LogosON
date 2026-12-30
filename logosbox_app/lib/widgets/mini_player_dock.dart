@@ -7,6 +7,7 @@ import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
 import 'sanctuary_widgets.dart';
 import 'control_surface.dart';
+import 'floating_tab_bar.dart';
 import 'logos_motion.dart';
 
 /// 5.26.195: repeating equalizer/pulse motion only while playing, and never in
@@ -395,15 +396,19 @@ class _ExpandedDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.logos;
     final video = playback.currentVideo!;
-    return ControlSurface(
-      radius: 18,
+    // 5.26.218: phones match the floating tab bar (24dp, same border/shadow).
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    final radius = phone ? FloatingChrome218.radius : 18.0;
+    final dock = ControlSurface(
+      radius: radius,
       child: SanctuaryCard(
       padding: EdgeInsets.zero,
       backgroundColor: Colors.transparent,
-      radius: 18,
+      radius: radius,
+      borderColor: phone ? FloatingChrome218.borderColor(context) : null,
       onTap: onOpenPlayer,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(radius),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -465,14 +470,10 @@ class _ExpandedDock extends StatelessWidget {
                         ? playback.retry
                         : playback.togglePlayPause,
                     tooltip: playback.isPlaying ? '일시정지' : '재생',
-                    icon: Icon(
-                      playback.errorMessage != null
-                          ? Icons.refresh_rounded
-                          : playback.isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                      color: c.ink,
-                    ),
+                    icon: MorphPlayPauseIcon(
+    failed: playback.errorMessage != null,
+    playing: playback.isPlaying,
+),
                   ),
                   IconButton(
                     onPressed: playback.stop,
@@ -506,6 +507,19 @@ class _ExpandedDock extends StatelessWidget {
         ),
       ),
     ));
+    if (!phone) return dock;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: FloatingChrome218.maxWidth),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: FloatingChrome218.shadow(context),
+          ),
+          child: dock,
+        ),
+      ),
+    );
   }
 }
 
@@ -558,14 +572,10 @@ class _CompactPill extends StatelessWidget {
                       ? playback.retry
                       : playback.togglePlayPause,
                   tooltip: playback.isPlaying ? '일시정지' : '재생',
-                  icon: Icon(
-                    playback.errorMessage != null
-                        ? Icons.refresh_rounded
-                        : playback.isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                    color: c.ink,
-                  ),
+                  icon: MorphPlayPauseIcon(
+    failed: playback.errorMessage != null,
+    playing: playback.isPlaying,
+),
                 ),
                 IconButton(
                   onPressed: playback.stop,
