@@ -83,6 +83,19 @@ test('heartbeat and admin stats stay compatible with trends', async () => {
     const payload = await stats.json();
     assert.ok(Array.isArray(payload.series));
     assert.ok(Array.isArray(payload.searchTerms));
+    const accessHeaders = { 'Cf-Access-Authenticated-User-Email': 'admin@example.com' };
+    const noSecret = await worker.fetch(new Request('https://test.example/v1/admin/stats?period=7', {
+        headers: accessHeaders,
+    }), env, context);
+    assert.equal(noSecret.status, 401);
+    const withSecret = await worker.fetch(new Request('https://test.example/v1/admin/stats?period=7', {
+        headers: accessHeaders,
+    }), { ...env, ADMIN_EMAIL: 'Admin@Example.com' }, context);
+    assert.equal(withSecret.status, 200);
+    const otherUser = await worker.fetch(new Request('https://test.example/v1/admin/stats?period=7', {
+        headers: { 'Cf-Access-Authenticated-User-Email': 'other@example.com' },
+    }), { ...env, ADMIN_EMAIL: 'admin@example.com' }, context);
+    assert.equal(otherUser.status, 401);
     delete globalThis.caches;
     db.close();
 });

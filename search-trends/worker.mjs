@@ -4,7 +4,6 @@ const REPEAT_WINDOW = 30 * 60 * 1000;
 const TERMS = /^[\p{L} ]{2,36}$/u;
 const CLIENT = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z._-]{0,31}$/;
-const ADMIN_EMAIL = 'skypsj032@gmail.com';
 const fold = value => value.replace(/\s+/gu, '').toLowerCase();
 
 const kstDay = (ts = Date.now()) =>
@@ -72,7 +71,9 @@ async function isPublicTitle(label, key) {
 
 function adminAuthorized(request, env) {
     const email = request.headers.get('Cf-Access-Authenticated-User-Email');
-    if (email && email.toLowerCase() === ADMIN_EMAIL) return 'access';
+    // The allowed admin address lives only in the ADMIN_EMAIL Worker secret.
+    const adminEmail = (env.ADMIN_EMAIL ?? '').trim().toLowerCase();
+    if (email && adminEmail && email.trim().toLowerCase() === adminEmail) return 'access';
     const auth = request.headers.get('Authorization') ?? '';
     if (auth.startsWith('Bearer ') && env.ADMIN_TOKEN && auth.slice(7) === env.ADMIN_TOKEN) return 'token';
     return null;

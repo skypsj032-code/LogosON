@@ -36,7 +36,7 @@ APK는 운영 주소를 기본으로 사용한다. 다른 서버를 연결할 �
 
 ### 관리자 인증
 
-1. **권장:** Cloudflare Zero Trust Access로 Worker 경로 `/admin`, `/v1/admin/*` 보호. 허용 이메일 `skypsj032@gmail.com`(Google 로그인).
+1. **권장:** Cloudflare Zero Trust Access로 Worker 경로 `/admin`, `/v1/admin/*` 보호. 허용 이메일(Google 로그인 계정 1개)은 Access 정책과 Worker 비밀값 `ADMIN_EMAIL`(`npx wrangler secret put ADMIN_EMAIL`)에만 넣고 코드·문서에는 적지 않는다.
 2. **대체:** `npx wrangler secret put ADMIN_TOKEN` 로 토큰 설정 후 `Authorization: Bearer <토큰>` (토큰 값은 문서·로그에 출력하지 않음).
 
 원격 D1 마이그레이션(기존 vote 데이터 유지, additive):
