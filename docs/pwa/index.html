@@ -15,13 +15,13 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./guide.css">
 </head>
 <body>
   <header class="topbar">
     <img class="topbar-icon" src="./icon-192.png" alt="" width="28" height="28">
     <h1 class="topbar-title" id="screen-title">홈</h1>
   </header>
-
   <main id="main" class="main" tabindex="-1">
     <!-- 홈 -->
     <section class="screen" id="screen-home" data-screen="home" aria-labelledby="screen-title">
@@ -68,6 +68,7 @@
         <div class="row wrap" id="now-actions"></div>
       </div>
       <p class="status" id="player-status" role="status"></p>
+      <div class="guide-entry" data-ios-guide hidden><button type="button" class="btn guide-btn" data-screen-capture></button></div>
 
       <div class="card" id="live-card">
         <div class="row between">
@@ -95,6 +96,7 @@
       <div class="player-wrap praise-player">
         <video id="player-slot-praise" class="player-slot" playsinline></video>
       </div>
+      <div class="guide-entry" data-ios-guide hidden><button type="button" class="btn guide-btn" data-screen-capture></button></div>
       <div class="card">
         <div class="row between">
           <h3 class="section-title tight">찬양</h3>
@@ -110,6 +112,9 @@
 
     <!-- 더보기 -->
     <section class="screen" id="screen-more" data-screen="more" hidden>
+      <div class="card guide-more-card" data-ios-guide hidden>
+        <button type="button" class="btn guide-btn" data-screen-capture></button>
+      </div>
       <div class="card" id="church-guide-card">
         <h3 class="section-title tight">교회 안내 · 다음 예배</h3>
         <p class="eyebrow" id="worship-next">다음 예배 시간을 계산하고 있어요…</p>
@@ -203,6 +208,9 @@
             <button type="button" data-font-choice="large">크게</button>
           </div>
         </div>
+        <div class="setting guide-setting" data-ios-guide hidden>
+          <button type="button" class="btn guide-btn" id="guide-open" aria-haspopup="dialog"></button>
+        </div>
       </div>
 
       <div class="card" id="pwa-backup-card">
@@ -216,14 +224,13 @@
         <p class="muted small" id="pwa-backup-status" role="status"></p>
       </div>
 
-      <div class="card">
+      <div class="card" id="legacy-install-card">
         <h3 class="section-title tight">홈 화면에 추가</h3>
         <p class="muted small">하단 공유(↑) → '홈 화면에 추가'를 누르면 앱처럼 바로 열려요.</p>
       </div>
 
       <div class="card">
         <h3 class="section-title tight">안내</h3>
-        <p class="muted small">아이폰 웹에서는 녹음과 워치 연동을 지원하지 않아요.</p>
         <p class="muted small">북마크·최근 본 항목·재생목록·설정은 이 기기의 브라우저에만 저장되고 어디로도 전송되지 않아요.</p>
         <div class="row wrap">
           <a class="btn" href="https://www.ybstv.com/main/main.html" target="_blank" rel="noopener">YBS 홈페이지</a>
@@ -231,13 +238,9 @@
         </div>
         <p class="muted small">LogosON 아이폰 웹앱 5.26.219</p>
       </div>
+      <div class="card guide-more-trouble" id="guide-troubleshooting" data-ios-guide hidden></div>
     </section>
   </main>
-
-  <div class="install-banner" id="install-banner" role="note" hidden>
-    <p>하단 공유(↑) → '홈 화면에 추가'를 누르면 앱처럼 바로 열려요.</p>
-    <button type="button" class="btn small" data-action="dismiss-install">닫기</button>
-  </div>
 
   <nav class="tabbar" aria-label="주요 메뉴">
     <span class="tab-indicator" aria-hidden="true"></span>
@@ -248,7 +251,7 @@
   </nav>
 
   <noscript><p class="card">이 웹앱은 JavaScript가 켜져 있어야 동작해요. <a href="https://www.ybstv.com/main/main.html">YBS 홈페이지</a>에서 바로 보실 수 있어요.</p></noscript>
-
+  <script src="./guide.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

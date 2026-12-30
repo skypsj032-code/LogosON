@@ -43,7 +43,6 @@
     playlist: 'logoson.pwa.playlist',
     theme: 'logoson.pwa.theme',
     font: 'logoson.pwa.font',
-    installDismissed: 'logoson.pwa.installDismissed',
     praiseContinuous: 'logoson.pwa.praiseContinuous',
     positions: 'logoson.pwa.positions'
   };
@@ -526,18 +525,11 @@
     actions.appendChild(open);
   }
 
-  function isRecordingActive() {
-    return !!(window.LogosRecorder && window.LogosRecorder.isActive());
-  }
   function motionReduced() {
-    return isRecordingActive() || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
   function playItem(item, queue, index, queueKind, targetTab) {
     if (!item || !isHttp(item.url)) return;
-    if (isRecordingActive()) {
-      $('rec-status').textContent = '녹음을 멈춘 뒤 재생해 주세요.';
-      return;
-    }
     state.current = item;
     state.queue = queue || [item];
     state.queueIndex = typeof index === 'number' ? index : 0;
@@ -832,7 +824,6 @@
     var p = BIBLE_PLAYLISTS.filter(function (x) { return x[0] === listId; })[0];
     if (!p) return;
     $('bible-player-title').textContent = p[1];
-    if (isRecordingActive()) return;
     $('bible-frame').src = YOUTUBE_EMBED_LIST + encodeURIComponent(p[0]) + '&enablejsapi=1';
     $('bible-open').href = YOUTUBE_PLAYLIST + encodeURIComponent(p[0]);
     $('bible-player-card').hidden = false;
@@ -873,7 +864,7 @@
     clearSleepTick();
     if (!sleepEnd) return;
     // 백그라운드에서도 재생은 정한 시각에 끝나야 하므로 한 번만 예약한다.
-    if (document.hidden || isRecordingActive()) {
+    if (document.hidden) {
       sleepTick = setTimeout(function () {
         sleepTick = null;
         checkSleep();
@@ -905,20 +896,6 @@
     }
     startSleep(minutes);
   });
-
-  // ---------- 홈 화면 추가 안내 ----------
-  function isIos() {
-    var ua = navigator.userAgent || '';
-    return /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  }
-  function isStandalone() {
-    return navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-  }
-  function setupInstallBanner() {
-    if (isIos() && !isStandalone() && load(KEYS.installDismissed, false) !== true) {
-      $('install-banner').hidden = false;
-    }
-  }
 
   // ---------- 이벤트 ----------
   document.querySelectorAll('.tab').forEach(function (b) {
@@ -1042,10 +1019,6 @@
       case 'export-backup':
         exportPwaBackup();
         break;
-      case 'dismiss-install':
-        $('install-banner').hidden = true;
-        save(KEYS.installDismissed, true);
-        break;
     }
   });
 
@@ -1060,7 +1033,7 @@
   renderBible66();
   var worshipTick = null;
   function syncUiTimers() {
-    var quiet = document.hidden || (window.LogosRecorder && window.LogosRecorder.isActive());
+    var quiet = document.hidden;
     if (quiet) {
       if (worshipTick) clearInterval(worshipTick);
       worshipTick = null;
@@ -1072,74 +1045,16 @@
   renderNextWorship();
   syncUiTimers();
   renderSaved();
-  setupInstallBanner();
   showTab('home');
   loadLive();
   loadSermons();
   loadPraise();
 
 
-  // ---------- 녹음 화면과 절전 ----------
-  var recorder = window.LogosRecorder;
-  if (recorder) recorder.setTabProvider(function () { return state.tab; });
-
-  function pauseYoutube() {
-    var frame = $('bible-frame');
-    if (!frame || !frame.getAttribute('src') || frame.getAttribute('src') === 'about:blank') return;
-    if (isRecordingActive() || (window.LogosRecorder && window.LogosRecorder.isRecording())) {
-      // 브라우저별 YouTube 제어 차이와 관계없이 녹음 중에는 임베드 재생을 확실히 멈춘다.
-      closeBible();
-      return;
-    }
-    try {
-      frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [], id: 1, channel: 'widget' }), 'https://www.youtube.com');
-    } catch (e) { closeBible(); }
-  }
-  $('bible-frame').addEventListener('load', function () {
-    var frame = $('bible-frame');
-    if (!frame.src || frame.src.indexOf('https://www.youtube.com/embed/') !== 0) return;
-    try {
-      frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube.com');
-    } catch (e) { /* 무시 */ }
-  });
-  var lastRecordingState = false;
-  document.addEventListener('logoson:recording-start', function () {
-    player.pause();
-    pauseYoutube();
-    if (!$('screen-record').hidden) window.scrollTo(0, 0);
-  });
-  document.addEventListener('logoson:recording', function () {
-    var active = isRecordingActive();
-    if (active === lastRecordingState) return;
-    lastRecordingState = active;
-    if (active) { player.pause(); pauseYoutube(); }
-    syncUiTimers();
-    scheduleSleep();
-  });
-  document.addEventListener('logoson:recording-playback', function () {
-    player.pause();
-    pauseYoutube();
-  });
   player.addEventListener('play', function () {
-    if (isRecordingActive()) { player.pause(); return; }
     document.dispatchEvent(new CustomEvent('logoson:video-play'));
   });
 
-  document.addEventListener('logoson:open-recording', function (e) {
-    var wasOpen = !$('screen-record').hidden;
-    if (!wasOpen) {
-      showTab('more', { keepScroll: true });
-      $('screen-more').hidden = true;
-      $('screen-record').hidden = false;
-      $('screen-title').textContent = '녹음';
-    }
-  });
-  document.addEventListener('logoson:close-recording', function (e) {
-    var d = e.detail || { tab: 'more', y: 0 };
-    showTab(d.tab, { keepScroll: true });
-    window.scrollTo(0, d.y || 0);
-    lastScrollY = window.scrollY || 0;
-  });
   // 일반 백그라운드에서는 미리보기와 화면 갱신만 멈추고, 사용자가 듣는 재생은 유지한다.
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
