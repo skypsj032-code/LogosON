@@ -1,10 +1,11 @@
-/* LogosON 5.26.215 PWA 서비스 워커 — 앱 셸 캐시 + 네트워크 우선 */
-var CACHE = 'logoson-pwa-5.26.215-v3';
+/* LogosON 5.26.219 PWA 서비스 워커 — 앱 셸 캐시 + 네트워크 우선 */
+var CACHE = 'logoson-pwa-5.26.219-v4';
 var SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './recording.js',
   './manifest.webmanifest',
   './apple-touch-icon.png',
   './icon-192.png',
