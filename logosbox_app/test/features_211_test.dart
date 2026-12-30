@@ -28,17 +28,17 @@ void main() {
 
   group('5.26.211 version and update.json', () {
     test('release is 5.26.213 (11070); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.218');
+      expect(kCurrentReleaseVersion, '5.26.219');
       final notes = kWhatsNewNotes['5.26.211']!.join(' ');
       expect(notes, contains('Android Auto'));
       expect(notes, contains('TV로 보기(화면 전송)'));
       expect(notes, contains('타임스탬프 메모'));
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.218+11075'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.219+11076'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11075'));
-      expect(props, contains('versionName=5.26.218'));
-      expect(props, contains('wearVersionName=5.26.26'));
-      expect(whatsNewVersionsSince('5.26.211'), ['5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
+      expect(props, contains('versionCode=11076'));
+      expect(props, contains('versionName=5.26.219'));
+      expect(props, contains('wearVersionName=5.26.27'));
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
     });
 
     test('update.json publishes QA-verified 5.26.211', () {

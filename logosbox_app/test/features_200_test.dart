@@ -258,7 +258,7 @@ void main() {
 
   group('5.26.200 업데이트 안내', () {
     test('release notes entry present', () {
-      expect(kCurrentReleaseVersion, '5.26.218');
+      expect(kCurrentReleaseVersion, '5.26.219');
       final notes = kWhatsNewNotes['5.26.200'];
       expect(notes, isNotNull);
       expect(notes!.join(' '), contains('보관함'));
@@ -283,11 +283,11 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: s));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsOneWidget);
-      expect(find.textContaining('업데이트 안내 · 5.26.218'), findsOneWidget);
+      expect(find.textContaining('업데이트 안내 · 5.26.219'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('whats-new-close')));
       await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.218');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.219');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

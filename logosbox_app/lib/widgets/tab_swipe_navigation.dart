@@ -11,11 +11,16 @@ class SwipeBackRegion extends StatefulWidget {
 
   static final Set<_SwipeBackRegionState> _mounted = <_SwipeBackRegionState>{};
 
-  /// True when an enabled region belongs to the currently visible route.
-  static bool anyCurrentAllowed() {
+  /// True when an enabled region belongs to the top route of [navigator].
+  /// Other tabs keep their navigators alive, so their routes must be ignored.
+  static bool anyCurrentAllowed(NavigatorState? navigator) {
+    if (navigator == null) return false;
     for (final s in _mounted) {
       if (!s.mounted || !s.widget.enabled) continue;
-      if (s._route?.isCurrent ?? false) return true;
+      final route = s._route;
+      if (route != null && route.navigator == navigator && route.isCurrent) {
+        return true;
+      }
     }
     return false;
   }

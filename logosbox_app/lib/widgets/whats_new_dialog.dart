@@ -6,10 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.218';
+const String kCurrentReleaseVersion = '5.26.219';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.219': [
+    '다른 탭에 열어 둔 화면 때문에, 지금 보는 화면에서 오른쪽으로 밀었을 때 화면이 잘못 닫히던 문제를 고쳤어요.',
+  ],
   '5.26.218': [
     '아래쪽 탭을 둥근 디자인으로 바꾸고, 탭바를 옆으로 밀거나 화면을 넘겨 다른 탭으로 이동할 수 있게 했어요.',
     '탭바의 빠른 메뉴와 홈의 메뉴 버튼을 추가했고, 탭을 길게 누르면 자주 쓰는 화면으로 바로 갈 수 있어요.',

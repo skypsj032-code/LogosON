@@ -358,13 +358,13 @@ void main() {
     });
 
     test('version 5.26.209 (11067) and watch 5.26.26 (11067) keep the package name', () {
-      expect(kCurrentReleaseVersion, '5.26.218');
+      expect(kCurrentReleaseVersion, '5.26.219');
       expect(kWhatsNewNotes['5.26.209'], isNotEmpty);
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.218+11075'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.219+11076'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11075'));
-      expect(props, contains('versionName=5.26.218'));
-      expect(props, contains('wearVersionName=5.26.26'));
+      expect(props, contains('versionCode=11076'));
+      expect(props, contains('versionName=5.26.219'));
+      expect(props, contains('wearVersionName=5.26.27'));
       final wear = File('../church-tv-mod/wear/build.gradle').readAsStringSync();
       expect(wear, contains("applicationId 'yonsei_church.yonsei.tv.mod'"));
       expect(wear, contains("getProperty('versionCode')"));

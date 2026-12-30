@@ -682,7 +682,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       tabIndex: () => _tab,
       tabCount: 4,
       onSwitchTab: _selectTab,
-      allowBack: SwipeBackRegion.anyCurrentAllowed,
+      allowBack: () => SwipeBackRegion.anyCurrentAllowed(
+        _tabNavKeys[_tab].currentState,
+      ),
       onBack: () => _tabNavKeys[_tab].currentState?.maybePop(),
       onOpenDrawer: () {
         if (!isWide && _tab == 0) _drawerKey.currentState?.openDrawer();
