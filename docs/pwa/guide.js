@@ -1,8 +1,7 @@
-/* LogosON 5.26.219 — 아이폰에서 쓰는 법 */
+/* LogosON 5.26.220 — 아이폰에서 쓰는 법 (화면 기록 안내 · 인앱/Safari 배너 · 공유) */
 (function () {
   'use strict';
 
-  // 안내 문구는 모두 여기에 모아 둡니다.
   var TEXT = {
     title: '아이폰에서 쓰는 법',
     menu: '아이폰에서 쓰는 법',
@@ -18,29 +17,36 @@
     openSafari: 'Safari로 열어 주세요',
     otherBrowserStep: '카카오톡·네이버 앱 안에서 열었다면 ~⋯~ → ~Safari로 열기~',
     otherBrowserCopy: '주소를 복사한 뒤 Safari 주소창에 붙여 넣어 주세요.',
+    inAppBanner: '지금은 앱 안 브라우저예요. 오른쪽 아래 ⋯ → Safari로 열기를 누르면 홈 화면에 추가할 수 있어요.',
+    safariBanner: '홈 화면에 추가하면 앱처럼 크게 바로 열려요.',
+    howToAdd: '추가 방법 보기',
     copy: '주소 복사',
     copied: '주소를 복사했어요. Safari에 붙여 넣어 주세요.',
     copyFailed: '복사하지 못했어요. 아래 주소를 길게 눌러 복사해 주세요.',
     address: '로고스온 주소',
-    captureTitle: '화면 기록으로 녹음하기',
+    captureTitle: '화면 기록으로 소리 저장하기',
     captureSheetTitle: '아이폰에서는 화면 기록으로 앱 소리를 저장해요',
     captureButton: '화면 기록',
     captureSteps: [
       { text: '화면 오른쪽 위를 아래로 쓸어 제어 센터를 열어요.', icons: ['down'] },
-      { text: '동그라미 ~화면 기록~ 버튼을 **길게** 눌러 아래 ~마이크~가 꺼짐(회색)인지 확인하고 ~기록 시작~을 눌러요. 마이크가 켜져 있으면 주변 소리가 같이 녹음되니 꼭 꺼 주세요. 3초 뒤 시작돼요. (버튼이 없으면 설정 → 제어 센터에서 추가)', icons: ['record'] },
+      { text: '동그라미 ~화면 기록~ 버튼을 **길게** 눌러 아래 ~마이크~가 꺼짐(회색)인지 확인하고 ~기록 시작~을 눌러요. 마이크가 켜져 있으면 주변 소리가 같이 들어가니 꼭 꺼 주세요. 3초 뒤 시작돼요. (버튼이 없으면 설정 → 제어 센터에서 추가)', icons: ['record'] },
       { text: '끝나면 왼쪽 위 빨간 표시를 눌러 멈춰요. 사진 앱에 저장돼요.', icons: ['stop'] }
     ],
     captureNotes: [
-      '녹화하는 동안에는 화면을 켜 두세요.',
-      '일부 영상은 소리가 담기지 않을 수 있어요.'
+      '화면 기록을 하는 동안에는 화면을 켜 두세요.',
+      '일부 영상이나 저작권 제한이 걸린 화면은 소리가 담기지 않을 수 있어요.'
     ],
-    updateTitle: '업데이트는 자동',
-    updateText: '새 버전은 앱을 다시 열 때 저절로 적용돼요. 따로 설치할 필요 없어요.',
-    firstCaptureTitle: '녹음은 아이폰 화면 기록으로',
-    troubleTitle: '안 될 때 해 볼 것',
+    updateTitle: '업데이트는 안전하게 자동 준비',
+    updateText: '새 버전이 준비되면 화면 아래에 안내가 떠요. 보고 있던 영상이 끊기지 않도록 원하실 때 "지금 업데이트"를 누르거나 앱을 다시 열면 적용돼요.',
+    firstCaptureTitle: '소리 저장은 아이폰 화면 기록으로',
+    troubleTitle: '안 될 때 · 아이폰 사용 팁',
     trouble: [
-      { q: '홈 화면에 추가가 안 보여요', a: 'Safari로 열었는지 확인해 주세요. 카카오톡·네이버 앱 안에서는 추가할 수 없어요.' },
-      { q: '새 기능이 안 보여요', a: '앱을 완전히 닫았다가 다시 열어 주세요.' }
+      { q: '홈 화면에 추가가 안 보여요', a: 'Safari로 열었는지 확인해 주세요. 카카오톡·네이버·인스타그램 앱 안 브라우저에서는 홈 화면에 추가할 수 없어요.' },
+      { q: '새 기능이 안 보여요', a: '화면 아래에 뜬 "지금 업데이트" 버튼을 누르거나, 홈 화면 앱을 완전히 닫았다가 다시 열어 주세요.' },
+      { q: '소리가 안 나거나 화면이 잠기면 멈춰요', a: '아이폰 왼쪽 무음 스위치와 음량을 먼저 확인해 주세요. 화면이 잠겨 재생이 잠시 멈추면 잠금화면 재생 컨트롤에서 ▶ 버튼을 눌러 이어서 들을 수 있어요.' },
+      { q: '백업 파일은 어디에 저장되나요?', a: '더보기 → 데이터 백업에서 "백업 파일 저장"을 누른 뒤 공유 시트에서 "파일에 저장"을 선택하면 아이폰 파일 앱(나의 iPhone 또는 iCloud Drive)에 보관돼요.' },
+      { q: '성경대학 강의에서 배속·이어보기·미니 플레이어가 안 돼요', a: '성경대학은 YouTube 플레이어로 열리기 때문에 배속·화질·자막 등은 YouTube 화면 안의 버튼을 사용해 주세요.' },
+      { q: '아이폰 웹앱에서 지원되지 않는 기능은 무엇인가요?', a: 'iOS 웹 구조상 백그라운드 앱 내부 녹음은 지원되지 않아 아이폰 화면 기록(마이크 끄기)을 안내해요. 또한 Apple Watch 연동과 대용량 MP4 영상의 오프라인 기기 저장은 지원되지 않으며, 앱 화면·북마크·재생목록·메모·JSON 백업만 기기에 보관돼요. 화면 잠금 상태에서는 iOS 절전 정책으로 취침 타이머 종료가 다소 늦어질 수 있어요.' }
     ],
     later: '나중에',
     ok: '알겠어요',
@@ -50,6 +56,10 @@
     start: '시작하기',
     openApp: '로고스온 열기',
     share: '안내 페이지 보기',
+    shareGuideButton: '이 안내 공유하기',
+    shareGuideDone: '안내 주소를 공유했어요.',
+    shareGuideCopied: '안내 주소를 복사했어요. 카카오톡이나 문자로 붙여 넣어 보세요.',
+    shareGuideFailed: '공유하지 못했어요. 주소창의 링크를 복사해 전달해 주세요.',
     pageCount: function (n, total) { return n + ' / ' + total; }
   };
 
@@ -62,8 +72,10 @@
   var sharedPage = document.body.getAttribute('data-guide-page') === 'shared';
   var LATER_KEY = 'logoson.pwa.guideLaterUntil';
   var FIRST_KEY = 'logoson.pwa.guideFirstSeen';
+  var INAPP_DISMISS_KEY = 'logoson.pwa.inAppBannerDismissed';
   var WEEK = 7 * 24 * 60 * 60 * 1000;
   var APP_URL = 'https://logoson.pages.dev/pwa/';
+  var GUIDE_URL = 'https://logoson.pages.dev/iphone/';
 
   var paths = {
     safari: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/>',
@@ -123,6 +135,37 @@
   function set(key, value) {
     try { localStorage.setItem(key, String(value)); } catch (e) { /* 이번 화면에서만 기억 */ }
   }
+  function getSession(key) {
+    try { return sessionStorage.getItem(key); } catch (e) { return null; }
+  }
+  function setSession(key, value) {
+    try { sessionStorage.setItem(key, String(value)); } catch (e) { /* noop */ }
+  }
+
+  function copyText(text, onDone, onFail) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        navigator.clipboard.writeText(text).then(onDone, function () { execCopyFallback(text, onDone, onFail); });
+        return;
+      } catch (e) { /* fallback */ }
+    }
+    execCopyFallback(text, onDone, onFail);
+  }
+  function execCopyFallback(text, onDone, onFail) {
+    var ta = node('textarea', 'guide-copy-temp');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    document.body.appendChild(ta);
+    var ok = false;
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      ok = document.execCommand('copy');
+    } catch (e) { ok = false; }
+    ta.remove();
+    if (ok) onDone(); else onFail();
+  }
 
   function steps(items) {
     var ol = node('ol', 'guide-steps');
@@ -148,24 +191,13 @@
   function copyPanel(container) {
     var status = node('p', 'guide-copy-status');
     status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
     var actions = node('div', 'guide-copy');
     var copy = button('copy', TEXT.copy, function () {
-      function done() { status.textContent = TEXT.copied; }
-      function fallback() {
-        var ta = node('textarea', 'guide-copy-temp');
-        ta.value = APP_URL;
-        ta.setAttribute('readonly', '');
-        container.appendChild(ta);
-        var ok = false;
-        try {
-          ta.focus({ preventScroll: true });
-          ta.select();
-          ta.setSelectionRange(0, ta.value.length);
-          ok = document.execCommand('copy');
-        } catch (e) { ok = false; }
-        ta.remove();
-        copy.focus({ preventScroll: true });
-        if (ok) { done(); return; }
+      copyText(APP_URL, function () {
+        status.textContent = TEXT.copied;
+      }, function () {
         status.textContent = TEXT.copyFailed;
         var input = container.querySelector('.guide-copy-manual input');
         if (!input) {
@@ -179,11 +211,7 @@
         }
         input.focus({ preventScroll: true });
         input.select();
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        try { navigator.clipboard.writeText(APP_URL).then(done, fallback); }
-        catch (e) { fallback(); }
-      } else fallback();
+      });
     }, 'primary');
     actions.appendChild(copy);
     container.appendChild(actions);
@@ -231,7 +259,7 @@
   }
 
   function section(title, content) {
-    var s = node('section', sharedPage ? 'card guide-section' : 'guide-section');
+    var s = node('section', sharedPage ? 'card surface-standard guide-section' : 'guide-section');
     s.appendChild(node('h3', '', title));
     s.appendChild(content);
     return s;
@@ -243,17 +271,60 @@
     target.appendChild(section(TEXT.troubleTitle, troubles()));
   }
 
+  function syncSharedThemeMeta(theme) {
+    var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var isDark = theme === 'dark' || (theme !== 'light' && prefersDark);
+    var statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (statusMeta) statusMeta.setAttribute('content', isDark ? 'black' : 'default');
+  }
+
   if (sharedPage) {
+    var savedTheme = 'system';
     try {
-      var theme = JSON.parse(get('logoson.pwa.theme') || 'null');
-      if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
+      savedTheme = JSON.parse(get('logoson.pwa.theme') || '"system"');
+      if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
       if (JSON.parse(get('logoson.pwa.font') || 'null') === 'large') document.documentElement.setAttribute('data-font', 'large');
     } catch (e) { /* 기기 설정을 따름 */ }
+    syncSharedThemeMeta(savedTheme);
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', function () { syncSharedThemeMeta(savedTheme); });
+    }
     document.title = TEXT.sharePageTitle;
     $('shared-title').textContent = TEXT.title;
     $('shared-intro').textContent = TEXT.shareIntro;
     fullGuide($('shared-content'));
     fill($('shared-open'), 'next', TEXT.openApp);
+
+    var shareBtn = $('shared-share');
+    var shareStatus = $('shared-share-status');
+    if (shareBtn) {
+      fill(shareBtn, 'share', TEXT.shareGuideButton);
+      shareBtn.addEventListener('click', function () {
+        if (navigator.share) {
+          navigator.share({
+            title: TEXT.sharePageTitle,
+            text: '아이폰에서 LogosON을 홈 화면에 추가하고 사용하는 방법입니다.',
+            url: GUIDE_URL
+          }).then(function () {
+            if (shareStatus) shareStatus.textContent = TEXT.shareGuideDone;
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            copyText(GUIDE_URL, function () {
+              if (shareStatus) shareStatus.textContent = TEXT.shareGuideCopied;
+            }, function () {
+              if (shareStatus) shareStatus.textContent = TEXT.shareGuideFailed;
+            });
+          });
+        } else {
+          copyText(GUIDE_URL, function () {
+            if (shareStatus) shareStatus.textContent = TEXT.shareGuideCopied;
+          }, function () {
+            if (shareStatus) shareStatus.textContent = TEXT.shareGuideFailed;
+          });
+        }
+      });
+    }
     return;
   }
 
@@ -415,7 +486,6 @@
       slideHeights();
     }
     function slideHeights() {
-      // 현재 카드의 내용에 맞춰 높이를 바꿔 짧은 카드 아래가 비지 않게 합니다.
       track.style.height = '';
       track.style.overflow = 'hidden';
       var height = slides[index].offsetHeight;
@@ -443,17 +513,84 @@
     update(0);
   }
 
+  function renderHomeBanner() {
+    var slot = $('ios-home-banner');
+    if (!slot || standalone) return;
+    slot.textContent = '';
+
+    if (otherBrowser) {
+      if (getSession(INAPP_DISMISS_KEY) === 'true') { slot.hidden = true; return; }
+      var inAppCard = node('div', 'card surface-featured guide-home-banner');
+      inAppCard.appendChild(node('p', 'eyebrow', TEXT.openSafari));
+      inAppCard.appendChild(node('p', 'guide-home-banner-text', TEXT.inAppBanner));
+      var status = node('p', 'guide-home-banner-status');
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      status.setAttribute('aria-atomic', 'true');
+      var actions = node('div', 'guide-home-banner-actions');
+      actions.appendChild(button('copy', TEXT.copy, function () {
+        copyText(APP_URL, function () {
+          status.textContent = TEXT.copied;
+        }, function () {
+          status.textContent = TEXT.copyFailed;
+        });
+      }, 'primary'));
+      actions.appendChild(button('close', TEXT.close, function () {
+        setSession(INAPP_DISMISS_KEY, 'true');
+        slot.hidden = true;
+      }));
+      inAppCard.appendChild(actions);
+      inAppCard.appendChild(status);
+      slot.appendChild(inAppCard);
+      slot.hidden = false;
+      return;
+    }
+
+    if (safari) {
+      var until = Number(get(LATER_KEY)) || 0;
+      if (Date.now() < until) { slot.hidden = true; return; }
+      var safariCard = node('div', 'card surface-tonal guide-home-banner');
+      safariCard.appendChild(node('p', 'guide-home-banner-text', TEXT.safariBanner));
+      var sActions = node('div', 'guide-home-banner-actions');
+      sActions.appendChild(button('add', TEXT.howToAdd, openInstall, 'primary'));
+      sActions.appendChild(button('clock', TEXT.later, function () {
+        rememberLater();
+        slot.hidden = true;
+      }));
+      safariCard.appendChild(sActions);
+      slot.appendChild(safariCard);
+      slot.hidden = false;
+    }
+  }
+
   var menu = $('guide-open');
-  fill(menu, 'book', TEXT.menu);
-  menu.addEventListener('click', openFull);
+  if (menu) {
+    fill(menu, 'book', TEXT.menu);
+    menu.addEventListener('click', openFull);
+  }
   Array.prototype.forEach.call(document.querySelectorAll('[data-screen-capture]'), function (b) {
     fill(b, 'record', TEXT.captureButton);
-    b.addEventListener('click', openCapture);
+  });
+  document.addEventListener('click', function (e) {
+    var captureBtn = e.target && e.target.closest ? e.target.closest('[data-screen-capture]') : null;
+    if (captureBtn) openCapture();
   });
 
   var bottom = $('guide-troubleshooting');
-  bottom.appendChild(node('h3', 'section-title tight', TEXT.troubleTitle));
-  bottom.appendChild(troubles());
+  if (bottom) {
+    bottom.appendChild(node('h3', 'section-title tight', TEXT.troubleTitle));
+    bottom.appendChild(troubles());
+  }
+
+  renderHomeBanner();
+
+  window.__LOGOSON_GUIDE__ = {
+    openCapture: openCapture,
+    openInstall: openInstall,
+    openFull: openFull,
+    isIos: ios,
+    isStandalone: standalone
+  };
 
   if (standalone) {
     if (get(FIRST_KEY) !== 'true') openFirst();

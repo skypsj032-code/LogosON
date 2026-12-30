@@ -1,5 +1,5 @@
-/* LogosON 5.26.219 PWA 서비스 워커 — 앱 셸 캐시 + 네트워크 우선 */
-var CACHE = 'logoson-pwa-5.26.219-v7';
+/* LogosON 5.26.220 PWA 서비스 워커 — 앱 셸 캐시 + 안전한 업데이트 전환 */
+var CACHE = 'logoson-pwa-5.26.220-v8';
 var SHELL = [
   './',
   './index.html',
@@ -15,11 +15,17 @@ var SHELL = [
 ];
 
 self.addEventListener('install', function (event) {
+  // 이미 실행 중인 서비스 워커가 있을 때 재생을 끊지 않도록 대기 상태를 유지하고
+  // 사용자 승인(SKIP_WAITING 메시지) 후 전환합니다.
   event.waitUntil(
-    caches.open(CACHE).then(function (cache) { return cache.addAll(SHELL); }).then(function () {
-      return self.skipWaiting();
-    })
+    caches.open(CACHE).then(function (cache) { return cache.addAll(SHELL); })
   );
+});
+
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', function (event) {

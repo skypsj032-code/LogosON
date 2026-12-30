@@ -1,4 +1,4 @@
-/* LogosON — 아이폰에서 쓰는 법 */
+/* LogosON 5.26.220 — 아이폰에서 쓰는 법 */
 html.guide-open, html.guide-open body { overflow: hidden; }
 .guide-icon { width: 1.25em; height: 1.25em; flex: none; vertical-align: middle; }
 .guide-btn {
@@ -12,6 +12,30 @@ html.guide-open, html.guide-open body { overflow: hidden; }
 .guide-more-card, .guide-setting { display: flex; }
 .guide-more-card .guide-btn, .guide-setting .guide-btn { width: 100%; justify-content: flex-start; }
 .guide-setting { margin-top: 16px; }
+
+/* 홈 상단 iOS 인앱 / Safari 안내 배너 */
+.guide-home-banner {
+  margin: 0 0 12px;
+  word-break: keep-all;
+}
+.guide-home-banner-text {
+  margin: 0 0 10px;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.guide-home-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.guide-home-banner-actions .btn { flex: 1 1 130px; }
+.guide-home-banner-status {
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  color: var(--accent);
+}
+.guide-home-banner-status:empty { display: none; }
 
 .guide-overlay {
   position: fixed; inset: 0; z-index: 100;
@@ -60,7 +84,7 @@ html.guide-open, html.guide-open body { overflow: hidden; }
 .guide-step .guide-copy-status:empty { display: none; }
 .guide-copy-temp { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
 .guide-copy-manual { display: block; margin-top: 8px; }
-.guide-copy-manual input { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px; font-size: 16px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 10px; }
+.guide-copy-manual input { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px; font-size: max(1rem, 16px); background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 10px; }
 
 .guide-notes { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-muted); color: var(--ink); }
 .guide-notes p + p { margin-top: 4px; }
@@ -88,7 +112,8 @@ html.guide-open, html.guide-open body { overflow: hidden; }
 .guide-shared-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; font-weight: 700; }
 .guide-shared-brand img { border-radius: 9px; }
 .guide-shared-intro { margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--soft-red); color: var(--ink); font-size: 1.1rem; font-weight: 700; }
-.guide-shared-open { margin-top: 18px; font-size: 1.1rem; min-height: 56px; width: 100%; }
+.guide-shared-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.guide-shared-open, .guide-shared-share { font-size: 1.05rem; min-height: 54px; width: 100%; }
 
 @keyframes guide-up {
   from { transform: translateY(100%); }

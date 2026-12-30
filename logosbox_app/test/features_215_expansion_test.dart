@@ -424,11 +424,21 @@ void main() {
       expect(html, contains('id="bible66-card"'));
       expect(html, contains('id="church-guide-card"'));
       expect(html, contains('id="pwa-backup-card"'));
-      expect(html, contains('5.26.219'));
+      expect(html, contains('id="player-stage"'));
+      expect(html, contains('id="mini-player"'));
+      expect(html, contains('id="oled-overlay"'));
+      expect(html, contains('id="confirm-dialog"'));
+      expect(html, contains('5.26.220'));
+      expect(html, isNot(contains('player-slot-praise')));
+      expect(html, isNot(contains('getUserMedia')));
       expect(js, contains('BIBLE_BOOKS'));
       expect(js, contains('exportPwaBackup'));
       expect(js, contains('renderNextWorship'));
-      expect(sw, contains('logoson-pwa-5.26.219-v7'));
+      expect(js, contains('mediaSession'));
+      expect(js, isNot(contains('getUserMedia')));
+      expect(js, isNot(contains('MediaRecorder')));
+      expect(sw, contains('logoson-pwa-5.26.220-v8'));
+      expect(sw, contains('SKIP_WAITING'));
     });
 
     test('Wear OS and native Kotlin sources include speed/volume, worship tile, VOD STT, Drive stub', () {

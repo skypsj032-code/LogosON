@@ -4,9 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>로고스온 아이폰에서 쓰는 법</title>
-  <meta name="theme-color" content="#A61B34">
+  <meta name="description" content="아이폰 Safari에서 LogosON을 홈 화면에 추가하고 예배 생방송·설교·찬양·화면 기록을 사용하는 방법을 안내합니다.">
+  <meta name="theme-color" content="#F7F5F2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="LogosON">
   <meta property="og:type" content="website">
   <meta property="og:title" content="로고스온 아이폰에서 쓰는 법">
+  <meta property="og:description" content="아이폰 Safari 홈 화면 추가, 화면 기록(마이크 끄기), 잠금화면 재생 및 자주 묻는 질문을 한눈에 확인하세요.">
   <meta property="og:url" content="https://logoson.pages.dev/iphone/">
   <meta property="og:image" content="https://logoson.pages.dev/pwa/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="../pwa/icon-192.png">
@@ -21,7 +27,11 @@
     <div class="guide-shared-brand"><img src="../pwa/icon-192.png" alt="" width="40" height="40"><span>LogosON</span></div>
     <h1 id="shared-title">아이폰에서 쓰는 법</h1>
     <div id="shared-content"></div>
-    <a class="btn primary guide-btn guide-shared-open" id="shared-open" href="../pwa/"></a>
+    <div class="guide-shared-actions">
+      <a class="btn primary guide-btn guide-shared-open" id="shared-open" href="../pwa/"></a>
+      <button type="button" class="btn guide-btn guide-shared-share" id="shared-share"></button>
+    </div>
+    <p class="status" id="shared-share-status" role="status" aria-live="polite" aria-atomic="true"></p>
   </main>
   <script src="../pwa/guide.js" defer></script>
 </body>

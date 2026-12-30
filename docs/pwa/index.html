@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LogosON</title>
   <meta name="description" content="LogosON — 연세중앙교회 예배 생방송 · 설교 다시보기 · 찬양 · 성경대학">
-  <meta name="theme-color" content="#A61B34">
+  <meta name="theme-color" content="#F7F5F2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -20,70 +20,173 @@
 <body>
   <header class="topbar">
     <img class="topbar-icon" src="./icon-192.png" alt="" width="28" height="28">
-    <h1 class="topbar-title" id="screen-title">홈</h1>
+    <h1 class="topbar-title" id="screen-title" tabindex="-1">홈</h1>
   </header>
+
+  <div class="offline-banner" id="offline-banner" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
   <main id="main" class="main" tabindex="-1">
+    <!-- 단일 상시 플레이어 스테이지 (DOM reparenting / display:none 없이 iOS 재생 유지) -->
+    <div class="player-stage" id="player-stage" data-stage="hidden" aria-hidden="true" inert>
+      <div class="player-wrap">
+        <video id="player" controls playsinline webkit-playsinline preload="metadata"></video>
+      </div>
+      <div class="now card surface-featured" id="now-playing" hidden>
+        <div class="now-header">
+          <p class="eyebrow" id="now-kind"></p>
+          <p class="now-title" id="now-title"></p>
+          <p class="muted small" id="now-sub"></p>
+          <p class="muted small now-time" id="now-time-line"></p>
+        </div>
+
+        <!-- 1행: 핵심 조작 -->
+        <div class="player-core-controls" role="group" aria-label="핵심 재생 조작">
+          <button type="button" class="btn core-btn" id="btn-seek-back" data-action="seek-back" aria-label="10초 뒤로">
+            <span class="core-ico" aria-hidden="true">↺</span>
+            <span>10초</span>
+          </button>
+          <button type="button" class="btn primary core-btn" id="btn-play-toggle" data-action="toggle-play" aria-pressed="false" aria-label="재생">
+            <span class="core-ico" aria-hidden="true">▶</span>
+            <span id="btn-play-label">재생</span>
+          </button>
+          <button type="button" class="btn core-btn" id="btn-seek-forward" data-action="seek-forward" aria-label="10초 앞으로">
+            <span class="core-ico" aria-hidden="true">↻</span>
+            <span>10초</span>
+          </button>
+          <button type="button" class="btn core-btn" id="btn-speed" data-action="toggle-speed-panel" aria-expanded="false" aria-controls="speed-picker" aria-label="재생 속도 선택">
+            <span class="core-ico" aria-hidden="true">⚡</span>
+            <span id="btn-speed-label">1.0x</span>
+          </button>
+        </div>
+
+        <!-- 배속 선택 바 -->
+        <div class="speed-picker" id="speed-picker" role="group" aria-label="재생 속도" hidden>
+          <button type="button" class="chip speed-chip" data-speed="0.75" aria-pressed="false">0.75x</button>
+          <button type="button" class="chip speed-chip" data-speed="1" aria-pressed="true">1.0x</button>
+          <button type="button" class="chip speed-chip" data-speed="1.25" aria-pressed="false">1.25x</button>
+          <button type="button" class="chip speed-chip" data-speed="1.5" aria-pressed="false">1.5x</button>
+          <button type="button" class="chip speed-chip" data-speed="1.75" aria-pressed="false">1.75x</button>
+          <button type="button" class="chip speed-chip" data-speed="2" aria-pressed="false">2.0x</button>
+        </div>
+
+        <!-- 2행: 빠른 동작 -->
+        <div class="row wrap now-actions" id="now-actions"></div>
+
+        <!-- 3행: 재생 도구 더보기 -->
+        <details class="player-tools-details" id="player-tools-details">
+          <summary class="player-tools-summary">재생 도구 더보기 (구간 반복 · 메모 · 화면 유지 · 절전 듣기)</summary>
+          <div class="player-tools-body">
+            <!-- A-B 구간 반복 -->
+            <div class="tool-block" id="ab-section">
+              <h4 class="tool-title">A-B 구간 반복</h4>
+              <p class="muted small" id="ab-status" role="status" aria-live="polite" aria-atomic="true">원하는 시작(A)과 끝(B) 지점을 지정해 반복해 들을 수 있어요.</p>
+              <div class="row wrap">
+                <button type="button" class="btn small" id="btn-ab-a" data-action="ab-set-a">A 지정</button>
+                <button type="button" class="btn small" id="btn-ab-b" data-action="ab-set-b">B 지정</button>
+                <button type="button" class="btn small" id="btn-ab-clear" data-action="ab-clear">해제</button>
+              </div>
+            </div>
+
+            <!-- 타임스탬프 메모 -->
+            <div class="tool-block" id="notes-section">
+              <h4 class="tool-title">타임스탬프 메모</h4>
+              <p class="muted small">현재 시각 <strong id="note-current-time">00:00</strong>에 짧은 메모를 이 기기에만 저장해요.</p>
+              <form class="row search-row" id="note-form" autocomplete="off">
+                <label class="sr-only" for="note-input">타임스탬프 메모 입력</label>
+                <input class="input" id="note-input" type="text" maxlength="200" placeholder="은혜받은 구절이나 요점을 적어 두세요">
+                <button type="submit" class="btn primary small" id="btn-note-save">메모 저장</button>
+              </form>
+              <ul class="plain-list note-list" id="note-list"></ul>
+            </div>
+
+            <!-- 화면 켜짐 유지 & OLED 절전 듣기 -->
+            <div class="tool-block" id="wakelock-section">
+              <h4 class="tool-title">듣기 보조</h4>
+              <div class="row wrap">
+                <button type="button" class="btn small" id="btn-wakelock" data-action="toggle-wakelock" aria-pressed="false">화면 켜짐 유지</button>
+                <button type="button" class="btn small" id="btn-oled-open" data-action="open-oled">절전 듣기</button>
+              </div>
+              <p class="muted small" id="wakelock-status" role="status" aria-live="polite" aria-atomic="true">재생 중 화면이 꺼지지 않도록 유지하거나, 검은 OLED 절전 화면으로 들을 수 있어요.</p>
+            </div>
+          </div>
+        </details>
+      </div>
+      <p class="status" id="player-status" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div class="guide-entry" id="stage-guide-entry" data-ios-guide hidden><button type="button" class="btn guide-btn" data-screen-capture></button></div>
+    </div>
+
     <!-- 홈 -->
     <section class="screen" id="screen-home" data-screen="home" aria-labelledby="screen-title">
-      <div class="hero card">
-        <p class="eyebrow">연세중앙교회</p>
-        <h2 class="hero-title">말씀과 찬양을<br>언제 어디서나</h2>
-        <button type="button" class="btn primary big" data-action="open-live">실시간 예배 보기</button>
+      <div id="ios-home-banner" hidden></div>
+
+      <div class="hero card surface-featured" id="home-hero">
+        <p class="eyebrow hero-badge" id="hero-badge">다음 예배</p>
+        <h2 class="hero-title" id="hero-title">말씀과 찬양을<br>언제 어디서나</h2>
+        <p class="muted small hero-sub" id="hero-sub">다음 예배 시간을 계산하고 있어요…</p>
+        <div class="hero-actions" id="hero-actions">
+          <button type="button" class="btn primary big" id="hero-primary-btn" data-action="open-live">실시간 예배 보기</button>
+          <button type="button" class="btn" id="hero-refresh-btn" data-action="refresh-live">새로고침</button>
+        </div>
       </div>
 
       <h3 class="section-title">바로가기</h3>
       <div class="shortcuts">
-        <button type="button" class="shortcut" data-action="open-live"><span class="shortcut-ico" aria-hidden="true">●</span><span>예배 생방송</span></button>
-        <button type="button" class="shortcut" data-action="open-sermons"><span class="shortcut-ico" aria-hidden="true">▶</span><span>설교 다시보기</span></button>
-        <button type="button" class="shortcut" data-action="open-praise"><span class="shortcut-ico" aria-hidden="true">♪</span><span>찬양</span></button>
-        <button type="button" class="shortcut" data-action="open-bible"><span class="shortcut-ico" aria-hidden="true">✝</span><span>성경대학</span></button>
+        <button type="button" class="shortcut surface-tonal" data-action="open-live"><span class="shortcut-ico" aria-hidden="true">●</span><span>예배 생방송</span></button>
+        <button type="button" class="shortcut surface-tonal" data-action="open-sermons"><span class="shortcut-ico" aria-hidden="true">▶</span><span>설교 다시보기</span></button>
+        <button type="button" class="shortcut surface-tonal" data-action="open-praise"><span class="shortcut-ico" aria-hidden="true">♪</span><span>찬양</span></button>
+        <button type="button" class="shortcut surface-tonal" data-action="open-bible"><span class="shortcut-ico" aria-hidden="true">✝</span><span>성경대학</span></button>
       </div>
 
       <div id="home-continue"></div>
 
-      <div class="card" id="search-card">
+      <div class="card surface-tonal" id="search-card">
         <h3 class="section-title tight">영상 검색</h3>
         <form class="row search-row" id="search-form" autocomplete="off">
           <label class="sr-only" for="search-input">검색어</label>
-          <input class="input" id="search-input" type="search" placeholder="설교 제목 · 찬양 · 키워드 검색">
+          <input class="input" id="search-input" type="search" enterkeyhint="search" placeholder="설교 제목 · 찬양 · 키워드 검색">
           <button type="submit" class="btn primary small">검색</button>
           <button type="button" class="btn small" data-action="clear-search">지우기</button>
         </form>
+        <div class="recent-searches" id="recent-searches" hidden></div>
+        <div class="search-controls" id="search-controls" hidden>
+          <p class="muted small search-count" id="search-count" role="status" aria-live="polite" aria-atomic="true"></p>
+          <div class="filter-bar" role="group" aria-label="검색 유형 필터">
+            <button type="button" class="chip" data-search-type="all" aria-pressed="true">전체</button>
+            <button type="button" class="chip" data-search-type="sermon" aria-pressed="false">설교</button>
+            <button type="button" class="chip" data-search-type="praise" aria-pressed="false">찬양</button>
+          </div>
+          <div class="filter-bar" role="group" aria-label="검색 정렬">
+            <button type="button" class="chip" data-search-sort="newest" aria-pressed="true">최신순</button>
+            <button type="button" class="chip" data-search-sort="oldest" aria-pressed="false">오래된순</button>
+          </div>
+        </div>
         <div id="search-results" class="list"></div>
       </div>
 
-      <h3 class="section-title">최근 설교</h3>
-      <div id="home-sermons" class="list"><p class="muted">불러오는 중…</p></div>
-
-      <div class="card" id="home-sermon-replays">
+      <div class="card surface-standard" id="home-sermon-replays">
         <div class="row between">
           <h3 class="section-title tight">설교 다시보기</h3>
           <button type="button" class="btn small" data-action="refresh-sermons">새로고침</button>
         </div>
+        <div class="filter-section" aria-label="설교 필터">
+          <div class="filter-bar" id="sermon-year-filters" role="group" aria-label="연도 필터"></div>
+          <div class="filter-bar" id="sermon-category-filters" role="group" aria-label="예배 분류 필터"></div>
+        </div>
         <div id="sermon-list" class="list"><p class="muted">불러오는 중…</p></div>
+        <div class="more-wrap" id="sermon-more-wrap" hidden>
+          <button type="button" class="btn full-btn" id="sermon-more-btn" data-action="more-sermons">더 보기</button>
+        </div>
       </div>
     </section>
 
     <!-- 라이브 -->
-    <section class="screen" id="screen-live" data-screen="live" hidden>
-      <div class="player-wrap">
-        <video id="player" controls playsinline webkit-playsinline preload="metadata"></video>
-      </div>
-      <div class="now card" id="now-playing" hidden>
-        <p class="eyebrow" id="now-kind"></p>
-        <p class="now-title" id="now-title"></p>
-        <p class="muted small" id="now-sub"></p>
-        <div class="row wrap" id="now-actions"></div>
-      </div>
-      <p class="status" id="player-status" role="status"></p>
-      <div class="guide-entry" data-ios-guide hidden><button type="button" class="btn guide-btn" data-screen-capture></button></div>
-
-      <div class="card" id="live-card">
+    <section class="screen" id="screen-live" data-screen="live" aria-labelledby="screen-title" hidden>
+      <div class="card surface-standard" id="live-card">
         <div class="row between">
           <h3 class="section-title tight">예배 생방송</h3>
           <button type="button" class="btn small" data-action="refresh-live">새로고침</button>
         </div>
-        <p id="live-state" class="muted">생방송 상태를 확인하고 있어요…</p>
+        <p id="live-state" class="muted" role="status" aria-live="polite" aria-atomic="true">생방송 상태를 확인하고 있어요…</p>
         <p id="live-next-worship" class="muted" hidden></p>
         <div class="row wrap">
           <button type="button" class="btn primary" id="live-play" data-action="play-live" hidden>생방송 재생</button>
@@ -93,15 +196,12 @@
     </section>
 
     <!-- 찬양 -->
-    <section class="screen" id="screen-praise" data-screen="praise" hidden>
-      <div class="player-wrap praise-player">
-        <video id="player-slot-praise" class="player-slot" playsinline></video>
-      </div>
-      <div class="guide-entry" data-ios-guide hidden><button type="button" class="btn guide-btn" data-screen-capture></button></div>
-      <div class="card">
-        <div class="row between">
+    <section class="screen" id="screen-praise" data-screen="praise" aria-labelledby="screen-title" hidden>
+      <div class="guide-entry" id="praise-guide-entry" data-ios-guide hidden><button type="button" class="btn guide-btn" data-screen-capture></button></div>
+      <div class="card surface-standard">
+        <div class="row between wrap">
           <h3 class="section-title tight">찬양</h3>
-          <div class="row">
+          <div class="row wrap">
             <button type="button" class="btn small" data-action="praise-continuous" id="praise-continuous" aria-pressed="true">연속 재생 켜짐</button>
             <button type="button" class="btn small" data-action="refresh-praise">새로고침</button>
           </div>
@@ -112,11 +212,11 @@
     </section>
 
     <!-- 더보기 -->
-    <section class="screen" id="screen-more" data-screen="more" hidden>
-      <div class="card guide-more-card" data-ios-guide hidden>
+    <section class="screen" id="screen-more" data-screen="more" aria-labelledby="screen-title" hidden>
+      <div class="card surface-tonal guide-more-card" data-ios-guide hidden>
         <button type="button" class="btn guide-btn" data-screen-capture></button>
       </div>
-      <div class="card" id="church-guide-card">
+      <div class="card surface-tonal" id="church-guide-card">
         <h3 class="section-title tight">교회 안내 · 다음 예배</h3>
         <p class="eyebrow" id="worship-next">다음 예배 시간을 계산하고 있어요…</p>
         <div class="row wrap">
@@ -126,7 +226,7 @@
         </div>
       </div>
 
-      <div class="card" id="bible66-card">
+      <div class="card surface-tonal" id="bible66-card">
         <h3 class="section-title tight">성경 66권 설교 찾기</h3>
         <div class="segment bible66-tabs" role="group" aria-label="성경 구분">
           <button type="button" data-testament="ot" aria-pressed="true">구약 39권</button>
@@ -134,13 +234,13 @@
         </div>
         <div class="row search-row">
           <label class="sr-only" for="bible66-filter">성경 이름 검색</label>
-          <input class="input" id="bible66-filter" type="search" placeholder="예: 로마서, 롬, 시편">
+          <input class="input" id="bible66-filter" type="search" enterkeyhint="search" placeholder="예: 로마서, 롬, 시편">
         </div>
         <div id="bible66-grid" class="chip-grid" aria-label="성경 66권 목록"></div>
         <div id="bible66-results" class="list"></div>
       </div>
 
-      <div class="card" id="bible-card">
+      <div class="card surface-standard" id="bible-card">
         <h3 class="section-title tight">성경대학</h3>
         <p class="muted small">NOKEAD 성경대학 강의는 YouTube 재생목록으로 열려요. 목록에서 강의를 고르면 이 화면 안에서 재생돼요.</p>
         <div class="row wrap">
@@ -149,7 +249,7 @@
         <ul class="plain-list" id="bible-list"></ul>
       </div>
 
-      <div class="card" id="bible-player-card" hidden>
+      <div class="card surface-standard" id="bible-player-card" hidden>
         <div class="row between">
           <h3 class="section-title tight" id="bible-player-title">성경대학</h3>
           <button type="button" class="btn small" data-action="close-bible">닫기</button>
@@ -158,7 +258,7 @@
         <a class="btn" id="bible-open" href="https://www.youtube.com/@jeesfather/playlists" target="_blank" rel="noopener">YouTube에서 열기</a>
       </div>
 
-      <div class="card">
+      <div class="card surface-standard">
         <h3 class="section-title tight">내 재생목록</h3>
         <div class="row wrap">
           <button type="button" class="btn primary small" data-action="play-playlist">처음부터 연속 재생</button>
@@ -167,12 +267,12 @@
         <ul class="plain-list" id="playlist-list"></ul>
       </div>
 
-      <div class="card">
+      <div class="card surface-standard">
         <h3 class="section-title tight">내 북마크</h3>
         <ul class="plain-list" id="bookmark-list"></ul>
       </div>
 
-      <div class="card">
+      <div class="card surface-standard">
         <div class="row between">
           <h3 class="section-title tight">최근 본 항목</h3>
           <button type="button" class="btn small" data-action="clear-recent">전체 삭제</button>
@@ -180,33 +280,40 @@
         <ul class="plain-list" id="recent-list"></ul>
       </div>
 
-      <div class="card">
+      <div class="card surface-standard" id="sleep-card">
         <h3 class="section-title tight">취침 타이머</h3>
-        <p class="muted small" id="sleep-state">타이머가 꺼져 있어요.</p>
+        <p class="muted small" id="sleep-state" role="status" aria-live="polite" aria-atomic="true">타이머가 꺼져 있어요.</p>
+        <div class="filter-bar sleep-presets" id="sleep-presets" role="group" aria-label="취침 타이머 빠른 설정">
+          <button type="button" class="chip" data-sleep-preset="15" aria-pressed="false">15분</button>
+          <button type="button" class="chip" data-sleep-preset="30" aria-pressed="false">30분</button>
+          <button type="button" class="chip" data-sleep-preset="45" aria-pressed="false">45분</button>
+          <button type="button" class="chip" data-sleep-preset="60" aria-pressed="false">60분</button>
+          <button type="button" class="chip" id="sleep-end-video-btn" data-sleep-preset="end_of_video" aria-pressed="false">이번 영상 끝나면 종료</button>
+        </div>
         <form class="row wrap" id="sleep-form" autocomplete="off">
           <label class="sr-only" for="sleep-minutes">취침 타이머 시간(분)</label>
-          <input class="input" id="sleep-minutes" name="minutes" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="600" step="1" placeholder="분 단위로 직접 입력">
+          <input class="input" id="sleep-minutes" name="minutes" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="600" step="1" placeholder="분 단위로 직접 입력 (1~600)">
           <button type="submit" class="btn primary">시작</button>
           <button type="button" class="btn" data-action="sleep-cancel">취소</button>
         </form>
-        <p class="muted small">원하는 시간을 분 단위로 직접 입력해 주세요. 시간이 되면 재생을 멈춰요.</p>
+        <p class="muted small">아이폰 화면 잠금·백그라운드 상태에서는 브라우저 절전 정책에 따라 종료가 다소 늦어질 수 있어요.</p>
       </div>
 
-      <div class="card">
+      <div class="card surface-standard">
         <h3 class="section-title tight">화면 설정</h3>
         <div class="setting">
           <span>화면 모드</span>
           <div class="segment" role="group" aria-label="화면 모드">
-            <button type="button" data-theme-choice="system">자동</button>
-            <button type="button" data-theme-choice="light">라이트</button>
-            <button type="button" data-theme-choice="dark">OLED 다크</button>
+            <button type="button" data-theme-choice="system" aria-pressed="true">자동</button>
+            <button type="button" data-theme-choice="light" aria-pressed="false">라이트</button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false">OLED 다크</button>
           </div>
         </div>
         <div class="setting">
           <span>글자 크기</span>
           <div class="segment" role="group" aria-label="글자 크기">
-            <button type="button" data-font-choice="normal">보통</button>
-            <button type="button" data-font-choice="large">크게</button>
+            <button type="button" data-font-choice="normal" aria-pressed="true">보통</button>
+            <button type="button" data-font-choice="large" aria-pressed="false">크게</button>
           </div>
         </div>
         <div class="setting guide-setting" data-ios-guide hidden>
@@ -214,34 +321,94 @@
         </div>
       </div>
 
-      <div class="card" id="pwa-backup-card">
+      <div class="card surface-standard" id="pwa-backup-card">
         <h3 class="section-title tight">데이터 백업 · 복원</h3>
-        <p class="muted small">북마크 · 재생목록 · 최근 본 항목 · 이어보기 위치 · 화면 설정을 파일로 저장하거나 불러와요.</p>
+        <p class="muted small">북마크 · 재생목록 · 최근 본 항목 · 이어보기 위치 · 타임스탬프 메모 · 배속 · 화면 설정을 파일로 저장하거나 불러와요.</p>
         <div class="row wrap">
           <button type="button" class="btn primary small" data-action="export-backup">백업 파일 저장</button>
           <label class="btn small file-btn" for="backup-file-input">백업 불러오기</label>
           <input class="sr-only" id="backup-file-input" type="file" accept="application/json,.json">
         </div>
-        <p class="muted small" id="pwa-backup-status" role="status"></p>
+        <p class="muted small" id="pwa-backup-status" role="status" aria-live="polite" aria-atomic="true"></p>
       </div>
 
-      <div class="card" id="legacy-install-card">
+      <div class="card surface-tonal" id="legacy-install-card">
         <h3 class="section-title tight">홈 화면에 추가</h3>
         <p class="muted small">하단 공유(↑) → '홈 화면에 추가'를 누르면 앱처럼 바로 열려요.</p>
       </div>
 
-      <div class="card">
+      <div class="card surface-standard">
         <h3 class="section-title tight">안내</h3>
-        <p class="muted small">북마크·최근 본 항목·재생목록·설정은 이 기기의 브라우저에만 저장되고 어디로도 전송되지 않아요.</p>
+        <p class="muted small">북마크·최근 본 항목·재생목록·메모·설정은 이 기기의 브라우저에만 저장되고 어디로도 전송되지 않아요.</p>
         <div class="row wrap">
           <a class="btn" href="https://www.ybstv.com/main/main.html" target="_blank" rel="noopener">YBS 홈페이지</a>
           <a class="btn" href="../privacy-policy.html">개인정보처리방침</a>
         </div>
-        <p class="muted small">LogosON 아이폰 웹앱 5.26.219</p>
+        <p class="muted small">LogosON 아이폰 웹앱 5.26.220</p>
       </div>
-      <div class="card guide-more-trouble" id="guide-troubleshooting" data-ios-guide hidden></div>
+      <div class="card surface-standard guide-more-trouble" id="guide-troubleshooting" data-ios-guide hidden></div>
     </section>
   </main>
+
+  <!-- 새 버전 업데이트 토스트 -->
+  <div class="update-toast" id="update-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <span class="update-toast-text">새 버전이 준비됐어요.</span>
+    <div class="row update-toast-actions">
+      <button type="button" class="btn primary small" id="btn-sw-update" data-action="sw-update">지금 업데이트</button>
+      <button type="button" class="btn small" id="btn-sw-later" data-action="sw-later">나중에</button>
+    </div>
+  </div>
+
+  <!-- 상시 미니 플레이어 독 -->
+  <aside class="mini-player" id="mini-player" role="region" aria-label="미니 플레이어" hidden>
+    <div class="mini-progress" aria-hidden="true"><span class="mini-progress-fill" id="mini-progress-fill"></span></div>
+    <div class="mini-body">
+      <button type="button" class="mini-info" data-action="mini-expand" aria-label="재생 화면으로 돌아가기">
+        <span class="mini-thumb-wrap" id="mini-thumb-wrap" aria-hidden="true"></span>
+        <span class="mini-text">
+          <span class="mini-title" id="mini-title"></span>
+          <span class="mini-sub" id="mini-sub"></span>
+        </span>
+      </button>
+      <div class="mini-controls">
+        <button type="button" class="btn icon mini-back" id="mini-back" data-action="seek-back" aria-label="10초 뒤로"><span aria-hidden="true">↺10</span></button>
+        <button type="button" class="btn primary icon" id="mini-toggle" data-action="toggle-play" aria-pressed="false" aria-label="재생"><span aria-hidden="true">▶</span></button>
+        <button type="button" class="btn icon" id="mini-close" data-action="stop-player" aria-label="재생 멈추고 닫기"><span aria-hidden="true">✕</span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- OLED 절전 듣기 전체 화면 덮개 -->
+  <div class="oled-overlay" id="oled-overlay" role="dialog" aria-modal="true" aria-labelledby="oled-title" tabindex="-1" hidden>
+    <div class="oled-inner">
+      <div class="oled-top">
+        <p class="oled-badge" id="oled-badge">OLED 절전 듣기</p>
+        <h2 class="oled-title" id="oled-title">재생 중인 영상 없음</h2>
+        <p class="oled-time" id="oled-time">00:00 / 00:00</p>
+      </div>
+      <div class="oled-controls">
+        <button type="button" class="oled-btn oled-seek" id="oled-back" data-action="seek-back" aria-label="10초 뒤로"><span aria-hidden="true">↺ 10초</span></button>
+        <button type="button" class="oled-btn oled-play" id="oled-toggle" data-action="toggle-play" aria-pressed="false" aria-label="재생"><span id="oled-toggle-label">재생</span></button>
+        <button type="button" class="oled-btn oled-seek" id="oled-forward" data-action="seek-forward" aria-label="10초 앞으로"><span aria-hidden="true">↻ 10초</span></button>
+      </div>
+      <div class="oled-bottom">
+        <p class="oled-sleep" id="oled-sleep" role="status" aria-live="polite" aria-atomic="true">취침 타이머 꺼짐</p>
+        <button type="button" class="oled-exit-btn" id="oled-exit" data-action="close-oled">절전 해제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 접근 가능한 커스텀 확인 대화상자 (alertdialog) -->
+  <div class="confirm-overlay" id="confirm-overlay" hidden>
+    <div class="confirm-dialog" id="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" tabindex="-1">
+      <h2 class="confirm-title" id="confirm-title">확인</h2>
+      <p class="confirm-desc" id="confirm-desc"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn confirm-cancel" id="confirm-cancel">취소</button>
+        <button type="button" class="btn primary confirm-ok" id="confirm-ok">확인</button>
+      </div>
+    </div>
+  </div>
 
   <nav class="tabbar" aria-label="주요 메뉴">
     <span class="tab-indicator" aria-hidden="true"></span>
