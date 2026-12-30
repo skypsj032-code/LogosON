@@ -16,6 +16,7 @@ import '../services/live_engine.dart';
 
 import '../data/models.dart';
 import '../data/sermon_filters.dart';
+import '../data/sermon_classifier.dart';
 import '../services/app_state.dart';
 import '../services/playback_controller.dart';
 import '../services/audio_preferences_209.dart';
@@ -259,6 +260,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final currentSign = SermonFilters.isSignLanguageSermon(current);
     void addIfNew(VideoItem item) {
       if (item.url.isEmpty) return;
+      if (!SermonClassifier.canFollow(current, item)) return;
       if (!currentChinese && SermonFilters.isChineseSermon(item)) return;
       if (!currentSign && SermonFilters.isSignLanguageSermon(item)) return;
       if (seenKeys.contains(item.resumeKey) || seenUrls.contains(item.url)) return;
@@ -921,8 +923,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             icon: Icon(icon, size: 18),
             label: Text(label),
             style: FilledButton.styleFrom(
-              backgroundColor: active ? c.accent.withValues(alpha: 0.14) : c.surfaceMuted,
+              backgroundColor: active ? c.softRed : c.buttonFill,
               foregroundColor: active ? c.accent : c.ink,
+              side: c.buttonSide(selected: active),
               minimumSize: const Size(48, 48),
               padding: pillPadding,
               shape: RoundedRectangleBorder(

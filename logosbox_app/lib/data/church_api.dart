@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'sermon_classifier.dart';
 import 'sermon_topics.dart';
 import 'video_search_utils.dart';
 import 'ybs_catalog.dart';
@@ -143,22 +144,33 @@ class ChurchApi {
     final b139Idx = sections.indexWhere((s) => s.key == 'B139');
     if (b139Idx >= 0) {
       final b139 = sections[b139Idx];
-      final movedPraise = <VideoItem>[];
-      var worshipOnly = <VideoItem>[];
-      for (final v in b139.videos) {
-        if (SermonTopics.isPraise(v)) {
-          movedPraise.add(v);
-        } else {
-          worshipOnly.add(v);
-        }
-      }
-      if (movedPraise.isNotEmpty) {
-        if (worshipOnly.isEmpty) {
+      var source = b139.videos;
+      bool isPraise(VideoItem v) =>
+          SermonTopics.isPraise(v) || SermonClassifier.isPraiseHubVideo(v);
+      final movedPraise = <VideoItem>[...b139.videos.where(isPraise)];
+      var worshipOnly = <VideoItem>[
+        ...b139.videos.where(
+          (v) => !isPraise(v) && SermonClassifier.isGeneralSermon(v),
+        ),
+      ];
+      final removedSome = worshipOnly.length != b139.videos.length;
+      if (removedSome && worshipOnly.length < 6) {
           try {
-            final fallback = await fetchCategoryPage('B139', page: 1, size: 50);
-            worshipOnly = fallback.where((v) => !SermonTopics.isPraise(v)).toList(growable: false);
-          } catch (_) {}
+            final fallback = await fetchCategoryPage('B139', page: 1, size: 100);
+          source = [...b139.videos, ...fallback];
+          for (final v in fallback.where(SermonClassifier.isSun5)) {
+            movedPraise.add(v);
+          }
+          final combined = _dedupeVideos([...worshipOnly, ...fallback]);
+          final filtered = combined
+              .where((v) => !isPraise(v) && SermonClassifier.isGeneralSermon(v)).toList(growable: false);
+          // Keep the home section to a recent-sized list.
+          worshipOnly = filtered.length > 10 && b139.videos.length <= 10
+              ? filtered.take(10).toList(growable: false)
+              : filtered;
+        } catch (_) {}
         }
+      if (removedSome) {
         if (worshipOnly.isNotEmpty) {
           sections[b139Idx] = HomeSection(
             key: b139.key,
@@ -168,22 +180,37 @@ class ChurchApi {
         } else {
           sections.removeAt(b139Idx);
         }
+      }
+      if (movedPraise.isNotEmpty) {
         final b140Idx = sections.indexWhere((s) => s.key == 'B140');
+        final existing = b140Idx >= 0
+            ? sections[b140Idx].videos
+            : const <VideoItem>[];
+        final urls = existing.map((v) => v.url).toSet();
+        final otherPraise = movedPraise.where(
+          (v) => !SermonClassifier.isSun5(v),
+        );
+        final withOther = _dedupeVideos([...existing, ...otherPraise]);
+        final unique = SermonClassifier.mergePraise(
+          <VideoItem>[...withOther],
+          source.where(
+            (v) => SermonClassifier.isSun5(v) && !urls.contains(v.url),
+          ),
+          sort: false,
+        );
         if (b140Idx >= 0) {
           final b140 = sections[b140Idx];
           sections[b140Idx] = HomeSection(
             key: b140.key,
             title: b140.title,
-            videos: _dedupeVideos([...b140.videos, ...movedPraise]),
+            videos: unique,
           );
         } else {
           sections.add(
             HomeSection(
               key: 'B140',
               title: '찬양',
-              videos: _dedupeVideos(movedPraise),
-            ),
-          );
+              videos: unique));
         }
       }
     }
@@ -212,6 +239,20 @@ class ChurchApi {
     final decoded = jsonDecode(text);
     if (decoded is! List) return const [];
     return _parseVideoList(decoded);
+  }
+
+  /// 5.26.220: B140 does not contain every sun5 video from B139, so add the
+  /// missing ones. A failed B139 request leaves the B140 page usable.
+  Future<List<VideoItem>> fetchPraisePage({int page = 1, int size = 50}) async {
+    final sermonFeed = () async {
+      try {
+        return await fetchCategoryPage('B139', page: page, size: 100);
+      } catch (_) {
+        return const <VideoItem>[];
+      }
+    }();
+    final praise = await fetchCategoryPage('B140', page: page, size: size);
+    return SermonClassifier.mergePraise(praise, await sermonFeed);
   }
 
   Future<List<VideoItem>> fetchReplay({int page = 1, int size = 50}) async {
@@ -286,7 +327,9 @@ class ChurchApi {
     required bool isWorship,
     required bool isPraiseCat,
   }) {
-    if (isSermon || isWorship) return isSermonCandidate(v);
+    if (isSermon || isWorship) {
+      return isSermonCandidate(v) && SermonClassifier.isGeneralSermon(v);
+    }
     if (isPraiseCat) return SermonTopics.isPraise(v) || _praiseUrl.hasMatch(v.url);
     return true;
   }
@@ -409,7 +452,11 @@ class ChurchApi {
         results.addAll(
           rawCat.where((v) {
             if (!VideoSearchUtils.matches(v.title, cleaned)) return false;
-            if (isWorship && SermonTopics.isPraise(v)) return false;
+            if (isWorship &&
+                (SermonTopics.isPraise(v) ||
+                    !SermonClassifier.isGeneralSermon(v))) {
+              return false;
+            }
             return true;
           }),
         );

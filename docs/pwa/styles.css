@@ -12,6 +12,8 @@
   --primary-fill: #A61B34;
   --on-primary: #FFFFFF;
   --soft-red: #FCEBEF;
+  --button-fill: #F1EDE8;
+  --button-border: #948B82;
   --live: #D92643;
   --tabbar: rgba(255, 255, 255, 0.94);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -34,6 +36,8 @@
     --accent: #F26B83;
     --primary-fill: #C82846;
     --soft-red: #381B22;
+  --button-fill: #262626;
+  --button-border: #837A70;
     --live: #FF5A75;
     --tabbar: rgba(10, 10, 10, 0.94);
     color-scheme: dark;
@@ -51,6 +55,8 @@
   --accent: #F26B83;
   --primary-fill: #C82846;
   --soft-red: #381B22;
+  --button-fill: #262626;
+  --button-border: #837A70;
   --live: #FF5A75;
   --tabbar: rgba(10, 10, 10, 0.94);
   color-scheme: dark;
@@ -115,8 +121,8 @@ a { color: var(--accent); }
 .shortcuts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 8px; }
 .shortcut {
   word-break: keep-all;
-  min-height: 72px; border-radius: 16px; border: 1px solid var(--border);
-  background: var(--surface); display: flex; align-items: center; gap: 10px;
+  min-height: 72px; border-radius: 16px; border: 1px solid var(--button-border);
+  background: var(--button-fill); display: flex; align-items: center; gap: 10px;
   padding: 12px 14px; font-weight: 600; text-align: left; cursor: pointer;
 }
 .shortcut-ico {
@@ -127,7 +133,7 @@ a { color: var(--accent); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 48px; padding: 8px 14px; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--surface-muted);
+  border: 1px solid var(--button-border); background: var(--button-fill);
   color: var(--ink); text-decoration: none; cursor: pointer; font-weight: 600;
   -webkit-tap-highlight-color: transparent;
 }
@@ -136,6 +142,7 @@ a { color: var(--accent); }
 .btn.small { min-height: 40px; padding: 6px 10px; font-size: 0.88rem; }
 .btn.icon { min-width: 44px; min-height: 44px; padding: 4px 8px; }
 .btn:active { opacity: 0.8; }
+.btn:disabled, .chip:disabled { opacity: 0.38; cursor: default; }
 
 .row { display: flex; align-items: center; gap: 8px; }
 .row.wrap { flex-wrap: wrap; margin-top: 8px; }
@@ -195,11 +202,11 @@ a { color: var(--accent); }
 }
 
 .setting { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-weight: 600; }
-.segment { display: flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.segment { display: flex; border: 1px solid var(--button-border); border-radius: 12px; overflow: hidden; }
 .segment button {
-  flex: 1; min-height: 48px; border: 0; background: var(--surface-muted); cursor: pointer; font-weight: 600;
+  flex: 1; min-height: 48px; border: 0; background: var(--button-fill); cursor: pointer; font-weight: 600;
 }
-.segment button + button { border-left: 1px solid var(--border); }
+.segment button + button { border-left: 1px solid var(--button-border); }
 .segment button[aria-pressed="true"] { background: var(--primary-fill); color: var(--on-primary); }
 
 .embed-wrap { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; margin: 8px 0; }
@@ -258,11 +265,11 @@ a { color: var(--accent); }
 }
 .chip {
   min-height: 44px; padding: 6px 8px; border-radius: 10px;
-  border: 1px solid var(--border); background: var(--surface-muted);
+  border: 1px solid var(--button-border); background: var(--button-fill);
   color: var(--ink); font-size: 0.85rem; font-weight: 600; cursor: pointer;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chip[aria-pressed="true"] { background: var(--primary-fill); border-color: var(--primary-fill); color: var(--on-primary); }
+.chip[aria-pressed="true"] { background: var(--soft-red); border-color: var(--accent); color: var(--accent); }
 .file-btn { position: relative; }
 
 @media (min-width: 700px) {

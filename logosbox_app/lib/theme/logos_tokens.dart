@@ -124,6 +124,31 @@ class LogosColors extends ThemeExtension<LogosColors> {
     switchOffTrack: Color(0xFF524C45),
   );
 
+  /// 5.26.220: shared secondary button and chip colors.
+  bool get _isHighContrastPalette =>
+      cardBorder == const Color(0xFFB3B3B3) ||
+      cardBorder == const Color(0xFF555555);
+
+  Color get buttonFill {
+    if (_isHighContrastPalette) return surfaceMuted;
+    if (canvas.toARGB32() == 0xFF000000) return const Color(0xFF262626);
+    return canvas.computeLuminance() < 0.5 ? control : surfaceMuted;
+  }
+
+  Color get buttonBorder {
+    if (_isHighContrastPalette) return cardBorder;
+    if (canvas.toARGB32() == 0xFF000000) return const Color(0xFF5C5C5C);
+    return controlBorder;
+  }
+
+  BorderSide buttonSide({bool selected = false, bool disabled = false}) {
+    final color = selected ? accent : buttonBorder;
+    return BorderSide(
+      color: disabled ? color.withValues(alpha: 0.38) : color,
+      width: 1,
+    );
+  }
+
   Color get softAccentBorder => accent.withValues(alpha: 0.24);
 
   @override

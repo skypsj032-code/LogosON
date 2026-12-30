@@ -79,8 +79,13 @@ class LogosSecondaryButton extends StatelessWidget {
     final c = context.logos;
     final h = compact ? LogosButton.compactHeight : LogosButton.height;
     final style = FilledButton.styleFrom(
-      backgroundColor: selected ? c.softRed : c.surfaceMuted,
+      backgroundColor: selected ? c.softRed : c.buttonFill,
+      disabledBackgroundColor: selected ? c.softRed : c.buttonFill,
       foregroundColor: selected ? c.accent : c.ink,
+      disabledForegroundColor: (selected ? c.accent : c.ink).withValues(
+        alpha: 0.38,
+      ),
+      side: c.buttonSide(selected: selected, disabled: onPressed == null),
       elevation: 0,
       shadowColor: Colors.transparent,
       minimumSize: Size(expand ? double.infinity : 0, h),
@@ -186,8 +191,11 @@ class LogosIconButton extends StatelessWidget {
       style: IconButton.styleFrom(
         backgroundColor: selected
             ? c.softRed
-            : (tonal ? c.surfaceMuted : Colors.transparent),
+            : (tonal ? c.buttonFill : Colors.transparent),
         foregroundColor: color ?? (selected ? c.accent : c.secondary),
+        side: (selected || tonal)
+            ? c.buttonSide(selected: selected, disabled: onPressed == null)
+            : null,
         shape: const CircleBorder(),
       ),
       icon: Icon(icon, size: 20),

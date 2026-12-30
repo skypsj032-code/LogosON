@@ -332,7 +332,7 @@ class _MoreScreenState extends State<MoreScreen> {
                     subtitle: '앱이 다루는 정보와 권한 안내 보기',
                     onTap: () async {
                       final uri = Uri.parse(
-                        'https://skypsj032-code.github.io/LogosON/privacy-policy.html',
+                        'https://logoson.pages.dev/privacy-policy.html',
                       );
                       final ok = await launchUrl(
                         uri,

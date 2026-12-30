@@ -118,23 +118,33 @@ abstract final class LogosTheme {
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        // 5.26.215: Secondary (Tonal) button — borderless, elevation 0, 14dp radius.
+        // 5.26.220: Secondary (Tonal) button — tonal fill, 1dp border, 14dp radius.
         style: OutlinedButton.styleFrom(
-          backgroundColor: colors.surfaceMuted,
+          backgroundColor: colors.buttonFill,
+              disabledBackgroundColor: colors.buttonFill,
           foregroundColor: colors.ink,
+              disabledForegroundColor: colors.ink.withValues(alpha: 0.38),
           elevation: 0,
           shadowColor: Colors.transparent,
           minimumSize: const Size(0, LogosButton.height),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          side: BorderSide.none,
-          shape: RoundedRectangleBorder(
+              shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(LogosButton.radius),
           ),
           textStyle: const TextStyle(
             fontFamily: 'Pretendard',
             fontSize: 15,
             fontWeight: FontWeight.w600,
-          ),
+              ),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith<BorderSide?>((states) {
+                if (states.contains(WidgetState.disabled)) {
+                  return colors.buttonSide(disabled: true);
+                }
+                return colors.buttonSide(
+                  selected: states.contains(WidgetState.selected),
+                );
+              }),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -154,10 +164,41 @@ abstract final class LogosTheme {
           ),
         ),
       ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith<Color?>(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.softRed
+                : colors.buttonFill,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
+            final color = states.contains(WidgetState.selected)
+                ? colors.accent
+                : colors.ink;
+            return states.contains(WidgetState.disabled)
+                ? color.withValues(alpha: 0.38)
+                : color;
+          }),
+          side: WidgetStateProperty.resolveWith<BorderSide?>(
+            (states) => colors.buttonSide(
+              selected: states.contains(WidgetState.selected),
+              disabled: states.contains(WidgetState.disabled),
+            ),
+          ),
+        ),
+      ),
       chipTheme: ChipThemeData(
-        backgroundColor: colors.surfaceMuted,
+        backgroundColor: colors.buttonFill,
         selectedColor: colors.softRed,
-        side: BorderSide.none,
+        disabledColor: colors.buttonFill,
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => colors.buttonSide(
+            disabled: states.contains(WidgetState.disabled),
+            selected:
+                states.contains(WidgetState.selected) &&
+                !states.contains(WidgetState.disabled),
+          ),
+        ),
         elevation: 0,
         pressElevation: 0,
         shape: const StadiumBorder(),

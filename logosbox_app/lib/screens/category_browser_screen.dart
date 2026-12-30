@@ -2,6 +2,7 @@ import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/sermon_classifier.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -26,6 +27,7 @@ class CategoryBrowserScreen extends StatefulWidget {
 
 class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
   final List<VideoItem> _items = [];
+  final Set<String> _sermonRawUrls = {};
   int _page = 1;
   bool _loading = false;
   bool _hasMore = true;
@@ -43,6 +45,7 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
     setState(() {
       if (reset) {
         _items.clear();
+        _sermonRawUrls.clear();
         _page = 1;
         _hasMore = true;
       }
@@ -50,16 +53,38 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
       _error = null;
     });
     try {
+      final isSermons = !widget.isReplay && widget.categoryKey == 'B139';
+      final isPraise = !widget.isReplay && widget.categoryKey == 'B140';
       final batch = widget.isReplay
           ? await state.api.fetchReplay(page: _page)
+          : isSermons
+          ? await state.api.fetchCategoryPage(
+              widget.categoryKey,
+              page: _page,
+              size: 100,
+            )
+          : isPraise
+          ? await state.api.fetchPraisePage(page: _page)
           : await state.api.fetchCategoryPage(widget.categoryKey, page: _page);
       if (!mounted) return;
       final seen = _items.map((e) => e.url).toSet();
-      final fresh = batch.where((e) => !seen.contains(e.url)).toList();
+      final seenSeqs = <String>{
+        for (final e in _items)
+          if (e.seq.isNotEmpty) e.seq,
+      };
+      final visible = isSermons ? SermonClassifier.sermons(batch) : batch;
+      final fresh = visible
+          .where((e) => !seen.contains(e.url) &&
+                !(isPraise && e.seq.isNotEmpty && seenSeqs.contains(e.seq)),
+          ).toList();
       setState(() {
         _items.addAll(fresh);
         _page++;
-        _hasMore = !widget.isReplay && batch.isNotEmpty && fresh.isNotEmpty;
+        final hasNewRaw = isSermons
+            ? batch.any((e) => !_sermonRawUrls.contains(e.url))
+            : fresh.isNotEmpty;
+        if (isSermons) _sermonRawUrls.addAll(batch.map((e) => e.url));
+        _hasMore = !widget.isReplay && batch.isNotEmpty && hasNewRaw;
         _loading = false;
       });
     } catch (_) {

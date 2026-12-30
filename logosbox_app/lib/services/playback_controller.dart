@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding,
 import 'package:video_player/video_player.dart';
 
 import '../data/models.dart';
+import '../data/sermon_classifier.dart';
 import 'local_store.dart';
 import 'media_session_router.dart';
 import 'network_guard.dart';
@@ -306,11 +307,16 @@ class PlaybackController extends ChangeNotifier {
     _fallbackPlaylist = List<VideoItem>.unmodifiable(items);
   }
 
-  VideoItem? _nextInList(List<VideoItem> list, String currentUrl, {int? startAfter}) {
+  VideoItem? _nextInList(List<VideoItem> list, String currentUrl, {int? startAfter,
+    bool sermonOnly = false,
+  }) {
     if (list.isEmpty) return null;
     final start = startAfter != null ? startAfter + 1 : 0;
     for (var i = start; i < list.length; i++) {
       final candidate = list[i];
+      if (sermonOnly && !SermonClassifier.canFollow(_currentVideo, candidate)) {
+        continue;
+      }
       if (_isOnlinePlayable(candidate.url) && candidate.url != currentUrl) {
         return candidate;
       }
@@ -333,6 +339,7 @@ class PlaybackController extends ChangeNotifier {
         _fallbackPlaylist,
         currentUrl,
         startAfter: fallbackIdx >= 0 ? fallbackIdx : null,
+        sermonOnly: true,
       );
       if (fromFallback != null) return fromFallback;
     }

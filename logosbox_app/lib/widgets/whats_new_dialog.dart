@@ -6,10 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.219';
+const String kCurrentReleaseVersion = '5.26.220';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.220': ['설교 목록에서 찬양 영상을 분리했고, 보조 버튼과 선택 칩을 더 잘 구분되도록 바꿨어요.'],
   '5.26.219': [
     '다른 탭에 열어 둔 화면 때문에, 지금 보는 화면에서 오른쪽으로 밀었을 때 화면이 잘못 닫히던 문제를 고쳤어요.',
   ],

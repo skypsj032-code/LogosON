@@ -81,7 +81,7 @@ void main() {
   group('5.26.215 P0 privacy link & doc alignment', () {
     test('more_screen uses privacy-policy.html instead of broken privacy.html', () {
       final more = _read('lib/screens/more_screen.dart');
-      expect(more, contains('https://skypsj032-code.github.io/LogosON/privacy-policy.html'));
+      expect(more, contains('https://logoson.pages.dev/privacy-policy.html'));
       expect(more, isNot(contains('/LogosON/privacy.html')));
     });
 
@@ -428,7 +428,7 @@ void main() {
       expect(js, contains('BIBLE_BOOKS'));
       expect(js, contains('exportPwaBackup'));
       expect(js, contains('renderNextWorship'));
-      expect(sw, contains('logoson-pwa-5.26.219-v6'));
+      expect(sw, contains('logoson-pwa-5.26.219-v7'));
     });
 
     test('Wear OS and native Kotlin sources include speed/volume, worship tile, VOD STT, Drive stub', () {

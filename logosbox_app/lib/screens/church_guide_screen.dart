@@ -313,6 +313,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
       onRefresh: () => _loadList(page: _page),
       color: c.accent,
       child: ListView(
+      key: PageStorageKey<String>('church-guide-list-${widget.section.name}'),
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
@@ -715,6 +716,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
     final screenWidth = MediaQuery.sizeOf(context).width;
 
     final listView = ListView(
+      key: ValueKey<String>('church-guide-article-${entry.id}-${entry.url}'),
       padding: const EdgeInsets.all(16),
       children: [
         Center(
@@ -798,12 +800,14 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                                       const SizedBox.shrink(),
                                 ),
                               )
-                            : SelectableText(
-                                p.text,
-                                style: TextStyle(
-                                  fontSize: state.guideFontSize,
-                                  height: 1.68,
-                                  color: c.ink,
+                            : SelectionArea(
+                                child: Text(
+                                  p.text,
+                                  style: TextStyle(
+                                    fontSize: state.guideFontSize,
+                                    height: 1.68,
+                                    color: c.ink,
+                                  ),
                                 ),
                               ),
                       ),

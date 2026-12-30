@@ -312,7 +312,8 @@ class SanctuarySegmentBar<T> extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: LogosButton.height),
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: c.surfaceMuted,
+        color: c.buttonFill,
+        border: Border.all(color: c.buttonBorder, width: 1),
         borderRadius: BorderRadius.circular(LogosButton.radius),
       ),
       child: LayoutBuilder(
@@ -334,7 +335,10 @@ class SanctuarySegmentBar<T> extends StatelessWidget {
                   alignment: Alignment.center,
                   padding: EdgeInsets.symmetric(horizontal: scroll ? 14 : 6, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isSelected ? c.surface : Colors.transparent,
+                    color: isSelected ? c.softRed : Colors.transparent,
+                    border: isSelected
+                        ? Border.all(color: c.accent, width: 1)
+                        : null,
                     borderRadius: BorderRadius.circular(LogosButton.radius - 3),
                   ),
                   child: Text(
@@ -345,7 +349,7 @@ class SanctuarySegmentBar<T> extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected ? c.ink : c.secondary,
+                      color: isSelected ? c.accent : c.secondary,
                     ),
                   ),
                 ),
@@ -595,9 +599,10 @@ class SanctuaryFilterChip extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? c.softRed : c.surfaceMuted,
+        color: selected ? c.softRed : c.buttonFill,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(LogosGeometry.pillRadius),
+          side: c.buttonSide(selected: selected),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -669,9 +674,10 @@ class VideoPosterCard extends StatelessWidget {
       icon: Icon(icon, size: 20),
       style: IconButton.styleFrom(
         foregroundColor: onDark ? Colors.white : c.ink,
+        side: onDark ? null : c.buttonSide(),
         backgroundColor: onDark
             ? Colors.black.withValues(alpha: 0.68)
-            : c.surfaceMuted,
+            : c.buttonFill,
         minimumSize: const Size(44, 44),
         fixedSize: const Size(44, 44),
         padding: EdgeInsets.zero,
@@ -694,8 +700,9 @@ class VideoPosterCard extends StatelessWidget {
       icon: Icon(icon, size: 17),
       label: Text(label),
       style: FilledButton.styleFrom(
-        backgroundColor: c.surfaceMuted,
+        backgroundColor: c.buttonFill,
         foregroundColor: c.ink,
+        side: c.buttonSide(),
         minimumSize: const Size(0, 48),
         tapTargetSize: MaterialTapTargetSize.padded,
         padding: const EdgeInsets.symmetric(horizontal: 10),

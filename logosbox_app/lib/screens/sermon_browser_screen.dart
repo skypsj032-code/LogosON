@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/church_api.dart';
 import '../services/catalog_cache_service.dart';
 import '../data/models.dart';
+import '../data/sermon_classifier.dart';
 import '../data/sermon_filters.dart';
 import '../data/sermon_series.dart';
 import '../data/sermon_topics.dart';
@@ -359,7 +360,7 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
       final batch = await state.api.fetchCategoryPage(
         'B139',
         page: _nextPage,
-        size: 50,
+        size: 100,
       );
       if (!mounted) return;
       final seen = _loaded.map((e) => e.url).toSet();
@@ -493,7 +494,13 @@ class _SermonBrowserScreenState extends State<SermonBrowserScreen> {
     return _loaded.where((v) {
       final legacyYear = int.tryParse(SermonFilters.yearOf(v) ?? '') ?? 9999;
       if (SermonTopics.isPraise(v) && legacyYear >= 2001) return false;
-      if (_selectedTopic.isNotEmpty && !_seriesOnly) {
+          // Dedicated 중국어 / 수어 filters keep their existing contents.
+          if (_selectedService != _chineseService &&
+              _selectedService != _signService &&
+              !SermonClassifier.isGeneralSermon(v)) {
+            return false;
+          }
+          if (_selectedTopic.isNotEmpty && !_seriesOnly) {
         if (!SermonTopics.matches(_selectedTopic, v.title)) return false;
       }
       // 5.26.199: Chinese / sign-language sermons live only in their own

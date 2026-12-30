@@ -1,5 +1,5 @@
 /* LogosON 5.26.219 PWA 서비스 워커 — 앱 셸 캐시 + 네트워크 우선 */
-var CACHE = 'logoson-pwa-5.26.219-v6';
+var CACHE = 'logoson-pwa-5.26.219-v7';
 var SHELL = [
   './',
   './index.html',

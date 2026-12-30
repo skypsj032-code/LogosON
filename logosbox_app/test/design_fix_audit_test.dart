@@ -293,7 +293,11 @@ void main() {
     expect(find.byKey(const ValueKey('library-filter-resume')), findsNothing);
     expect(find.text('Wi-Fi에서만 다운로드'), findsNothing);
     expect(find.text('최근 본 설교 · 0편'), findsNothing);
-    expect(find.text('재생 기록 · 0편'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == '재생 기록 · 0편',
+      ),
+      findsOneWidget);
     expect(find.text('주일 4부예배 · 12월 27일'), findsOneWidget);
     expect(find.text('연세중앙교회 주일 4부예배 20261227_163650_249.m4a'), findsOneWidget);
 

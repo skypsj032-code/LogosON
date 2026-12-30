@@ -704,9 +704,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           child: _TabFade(
             active: _tab == i,
             direction: _tabDirection,
-            child: NavigatorPopHandler<void>(
-            enabled: _tab == i,
-            onPopWithResult: (_) => _tabNavKeys[i].currentState?.maybePop(),
+            // 5.26.220: the shell PopScope below is the single system-back
+            // handler, so one back action pops only the visible tab once.
             child: Navigator(
               key: _tabNavKeys[i],
               observers: [_tabObservers[i]],
@@ -715,7 +714,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 builder: (_) => roots[i],
               ),
             ),
-          ),
           ),
           ),
       ],
@@ -811,7 +809,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         }
         final nav = _tabNavKeys[_tab].currentState;
         if (nav != null && nav.canPop()) {
-          nav.pop();
+          nav.maybePop();
           return;
         }
         if (_tab != 0) {

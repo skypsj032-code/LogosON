@@ -2046,7 +2046,35 @@ class _LibraryQuickCard extends StatelessWidget {
                     style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: c.ink),
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  if (subtitle.contains(' · '))
+                    Builder(builder: (context) {
+                      // Keep the separator and count with the preceding word.
+                      final sep = subtitle.lastIndexOf(' · ');
+                      final before = subtitle.lastIndexOf(' ', sep - 1);
+                      final style = TextStyle(fontSize: 12.5, height: 1.35, color: c.secondary);
+                      if (before < 0) {
+                        return Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: style);
+                      }
+                      return Semantics(
+                        label: subtitle,
+                        excludeSemantics: true,
+                        child: Wrap(
+                          spacing: 3.5,
+                          children: [
+                            Text(subtitle.substring(0, before), style: style),
+                            Text(
+                              subtitle.substring(before + 1),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: style,
+                            ),
+                          ],
+                        ),
+                      );
+                    })
+                  else
+                    Text(
                     subtitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

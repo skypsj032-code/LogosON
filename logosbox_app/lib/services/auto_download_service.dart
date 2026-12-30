@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/church_api.dart';
 import '../data/models.dart';
+import '../data/sermon_classifier.dart';
 import '../services/native_bridge.dart';
 import 'network_guard.dart';
 
@@ -180,7 +181,10 @@ class AutoDownloadService extends ChangeNotifier {
     final out = <VideoItem>[];
     for (final v in latest) {
       if (out.length >= room) break;
-      if (!ChurchApi.isSermonCandidate(v)) continue;
+      if (!ChurchApi.isSermonCandidate(v) ||
+          !SermonClassifier.isGeneralSermon(v)) {
+        continue;
+      }
       final title = v.title.trim().toLowerCase();
       final seq = v.seq.trim().toLowerCase();
       if (title.isEmpty) continue;
@@ -258,7 +262,7 @@ class AutoDownloadService extends ChangeNotifier {
           .where((t) => savedNameToUri.entries
               .any((e) => matchesTracked(t, e.key, savedSeq: savedUriToSeq[e.value] ?? '')))
           .toList();
-      final latest = await api.fetchCategoryPage('B139', page: 1, size: 30);
+      final latest = await api.fetchCategoryPage('B139', page: 1, size: 100);
       final picks = pickCandidates(
         latest: latest,
         savedNames: savedNames,

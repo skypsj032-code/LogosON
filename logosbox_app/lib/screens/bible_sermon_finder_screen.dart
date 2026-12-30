@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../data/sermon_classifier.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/sanctuary_widgets.dart';
@@ -185,7 +186,9 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
         }
         if (!mounted || ticket != _ticket) return;
         for (final v in rows) {
-          if (seen.add(v.url)) found.add(v);
+          if (SermonClassifier.isGeneralSermon(v) && seen.add(v.url)) {
+            found.add(v);
+          }
         }
       }
       final matched = found.where((v) => titleMentionsBibleBook(v.title, book)).toList();

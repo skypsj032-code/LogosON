@@ -54,6 +54,14 @@
 
       <h3 class="section-title">최근 설교</h3>
       <div id="home-sermons" class="list"><p class="muted">불러오는 중…</p></div>
+
+      <div class="card" id="home-sermon-replays">
+        <div class="row between">
+          <h3 class="section-title tight">설교 다시보기</h3>
+          <button type="button" class="btn small" data-action="refresh-sermons">새로고침</button>
+        </div>
+        <div id="sermon-list" class="list"><p class="muted">불러오는 중…</p></div>
+      </div>
     </section>
 
     <!-- 라이브 -->
@@ -76,18 +84,11 @@
           <button type="button" class="btn small" data-action="refresh-live">새로고침</button>
         </div>
         <p id="live-state" class="muted">생방송 상태를 확인하고 있어요…</p>
+        <p id="live-next-worship" class="muted" hidden></p>
         <div class="row wrap">
           <button type="button" class="btn primary" id="live-play" data-action="play-live" hidden>생방송 재생</button>
           <a class="btn" href="https://www.ybstv.com/page/live_web.html" target="_blank" rel="noopener">YBS 생방송 페이지 열기</a>
         </div>
-      </div>
-
-      <div class="card">
-        <div class="row between">
-          <h3 class="section-title tight">설교 다시보기</h3>
-          <button type="button" class="btn small" data-action="refresh-sermons">새로고침</button>
-        </div>
-        <div id="sermon-list" class="list"><p class="muted">불러오는 중…</p></div>
       </div>
     </section>
 

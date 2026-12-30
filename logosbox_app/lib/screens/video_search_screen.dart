@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/church_api.dart';
 import '../data/models.dart';
 import '../data/ybs_catalog.dart';
+import '../data/sermon_classifier.dart';
 import '../services/app_state.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/modern_search_bar.dart';
@@ -98,7 +99,18 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
     final codes = group.sections.map((s) => s.code).toSet();
     return items.where((v) {
       final sec = YbsCatalog.sectionForUrl(v.pageUrl);
-      return sec != null && codes.contains(sec.code);
+          if (sec == null || !codes.contains(sec.code)) return false;
+          if (groupKey == 'B139') {
+            return SermonClassifier.isGeneralSermon(
+              VideoItem(
+                title: v.title,
+                date: v.date,
+                url: v.pageUrl,
+                detailUrl: v.pageUrl,
+              ),
+            );
+          }
+          return true;
     }).toList(growable: false);
   }
 

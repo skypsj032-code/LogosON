@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'worker_config_214.dart';
 
 /// 5.26.208: emergency 1-line notice banner on Home.
-const String kNoticeUrl = 'https://skypsj032-code.github.io/LogosON/notice.json';
+const String kNoticeUrl = 'https://logoson.pages.dev/notice.json';
 const String kNoticeDismissedPrefKey = 'logosbox.notice_dismissed_id';
 
 class NoticeBanner {

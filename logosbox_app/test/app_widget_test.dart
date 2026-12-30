@@ -346,7 +346,11 @@ void main() {
 
     await tester.tap(find.text('보관함'));
     await tester.pumpAndSettle();
-    expect(find.text('재생 기록 · 0편'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == '재생 기록 · 0편',
+      ),
+      findsOneWidget);
     expect(reads, 1);
     await tester.tap(find.text('라이브'));
     await tester.pumpAndSettle();

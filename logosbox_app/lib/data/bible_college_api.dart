@@ -40,7 +40,9 @@ class BibleCollegeVideo {
   final String durationText;
   final String publishedText;
 
-  String get watchUrl =>
+  String get watchUrl => playlistId.isEmpty
+      ? Uri.https('www.youtube.com', '/watch', {'v': videoId}).toString()
+      :
       'https://www.youtube.com/watch?v=$videoId&list=$playlistId';
 }
 

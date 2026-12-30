@@ -19,17 +19,17 @@ void main() {
 
   group('5.26.213 version and update.json', () {
     test('release is 5.26.213 (11070); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.219');
+      expect(kCurrentReleaseVersion, '5.26.220');
       final notes = kWhatsNewNotes['5.26.213']!.join(' ');
       expect(notes, contains('빠른 이어듣기'));
       expect(notes, contains('오늘·다음 예배'));
       expect(notes, contains('예배 10분 전 알림'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.219+11076'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.220+11077'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11076'));
-      expect(props, contains('versionName=5.26.219'));
+      expect(props, contains('versionCode=11077'));
+      expect(props, contains('versionName=5.26.220'));
       expect(props, contains('wearVersionName=5.26.27'));
-      expect(whatsNewVersionsSince('5.26.211'), ['5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
     });
 
     test('update.json publishes QA-verified 5.26.211 with unchanged keys', () {
@@ -45,16 +45,16 @@ void main() {
         'changelog',
       ]);
       final m = UpdateManifest.parse(raw)!;
-      expect(m.versionName, '5.26.217');
-      expect(m.versionCode, 11074);
-      expect(m.driveFileId, '1mskV5pVJhHtgIcY0XhJTSBxSjIB5Nx8X');
-      expect(m.sha256, '4474956a7de18e53731569141544d1a03948f3b013f674af2c9b4b06b0dd3493');
+      expect(m.versionName, '5.26.219');
+      expect(m.versionCode, 11076);
+      expect(m.driveFileId, '1cSDDqpsBZI3bJMWqxmNBtY6K9i10qKpI');
+      expect(m.sha256, 'b5e1551deb7d6494491472f7a70409e7336ca7355172bbb23828e7b69e61445a');
       expect(
         decoded['downloadUrl'],
-        'https://drive.google.com/uc?export=download&id=1mskV5pVJhHtgIcY0XhJTSBxSjIB5Nx8X',
+        'https://drive.google.com/uc?export=download&id=1cSDDqpsBZI3bJMWqxmNBtY6K9i10qKpI',
       );
       final changelog = decoded['changelog'] as List;
-      expect((changelog.first as Map)['version'], '5.26.217');
+      expect((changelog.first as Map)['version'], '5.26.219');
     });
   });
 

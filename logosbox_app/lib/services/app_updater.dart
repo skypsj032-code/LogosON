@@ -8,7 +8,8 @@ import 'package:http/http.dart' as http;
 
 /// 5.26.208: in-app 1-tap APK updater for the Direct (sideload) flavor only.
 /// The Play Store flavor (`app.logoson.player`) never shows or runs the updater.
-const String kUpdateManifestUrl = 'https://skypsj032-code.github.io/LogosON/update.json';
+const String kUpdateManifestUrl = 'https://logoson.pages.dev/update.json';
+const String kUpdateManifestFallbackUrl = 'https://skypsj032-code.github.io/LogosON/update.json';
 const String kPlayStorePackage = 'app.logoson.player';
 const String kDirectPackage = 'yonsei_church.yonsei.tv.mod';
 
@@ -204,6 +205,14 @@ class AppUpdater {
   final UpdaterNative native;
 
   Future<UpdateManifest?> fetchManifest({String url = kUpdateManifestUrl}) async {
+    final manifest = await _fetchManifest(url);
+    if (manifest == null && url == kUpdateManifestUrl) {
+      return _fetchManifest(kUpdateManifestFallbackUrl);
+    }
+    return manifest;
+  }
+
+  Future<UpdateManifest?> _fetchManifest(String url) async {
     try {
       final res = await _client
           .get(Uri.parse(url), headers: const {'Cache-Control': 'no-cache'})

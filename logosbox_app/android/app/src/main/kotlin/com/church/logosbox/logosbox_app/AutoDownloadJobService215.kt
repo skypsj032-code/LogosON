@@ -24,7 +24,7 @@ object AutoDownloadCheck215 {
     const val PREFS = "logoson_auto_download_215"
     const val JOB_ID = 526215
     private const val PERIOD_MS = 6L * 60L * 60L * 1000L
-    private const val FEED_URL = "https://app.yonsei.or.kr/pro/tv_list.php?mt=&pg=1&key=B139&list_qty=30"
+    private const val FEED_URL = "https://app.yonsei.or.kr/pro/tv_list.php?mt=&pg=1&key=B139&list_qty=100"
 
     private fun prefs(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -73,6 +73,11 @@ object AutoDownloadCheck215 {
         p.edit().putString("tracked", JSONArray(items).toString()).apply()
     }
 
+    private val EXCLUDED_SERMON_FILE = Regex(
+        "(?:^|/)se[0-9]{8}(?:_[0-9]+)?-(?:sun5|sign|chn)\\.mp4(?=$|[/?#])",
+        RegexOption.IGNORE_CASE,
+    )
+
     private fun isSermonTitle(title: String): Boolean {
         val t = title.trim()
         if (t.isEmpty()) return false
@@ -98,7 +103,8 @@ object AutoDownloadCheck215 {
             fun collect(obj: JSONObject) {
                 val url = obj.optString("url").trim()
                 val title = obj.optString("title").trim()
-                if (url.startsWith("http") && title.isNotEmpty() && isSermonTitle(title)) {
+                if (url.startsWith("http") && title.isNotEmpty() && isSermonTitle(title) &&
+                    !EXCLUDED_SERMON_FILE.containsMatchIn(url)) {
                     out.add(
                         mapOf(
                             "url" to url.replaceFirst(Regex("^http://"), "https://"),

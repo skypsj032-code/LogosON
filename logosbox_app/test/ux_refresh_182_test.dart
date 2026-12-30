@@ -253,8 +253,8 @@ void main() {
           .style!
           .side!
           .resolve(<WidgetState>{});
-      expect(side == null || side.style == BorderStyle.none, isTrue,
-          reason: 'outlined buttons are tone-on-tone fills, no heavy border');
+      expect(side, const BorderSide(color: Color(0xFF948B82), width: 1),
+          reason: '5.26.220: secondary buttons have a 1dp border');
     });
   });
 

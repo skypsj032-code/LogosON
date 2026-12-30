@@ -266,7 +266,9 @@
       date: String(v.date || '').trim(),
       url: url,
       thumbnail: httpsify(String(v.thumbnail || '').trim()),
-      category: category || ''
+      category: category || '',
+      sourceCategory: v.category != null ? String(v.category) : '',
+      detailUrl: v.detail_url != null ? String(v.detail_url) : ''
     };
   }
 
@@ -307,15 +309,87 @@
     container.appendChild(row);
   }
 
+  // B139에는 설교(sun4), 찬양(sun5), 수어(sign), 중국어(chn)가 섞여 있다.
+  function sermonMediaKind(url) {
+    var m = /(?:^|\/)se\d{8}(?:_\d+)?-([^/?#]+)\.mp4(?=$|[/?#])/i.exec(String(url || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function isPraiseHubVideo(v) {
+    var category = String(v.sourceCategory || '').replace(/\s+/g, '');
+    var categories = ['예배찬양', '예물찬양', '특송', '예물찬양·특송', '예배특송·찬양',
+      '예배특송·연주', '찬양대', '찬양기도', '찬양기도·집회', '주일5부감사찬양기도', '금요찬양모임', '집회'];
+    return sermonMediaKind(v.url) === 'sun5' ||
+      categories.indexOf(category) >= 0 ||
+      /(?:[?&])cd=(?:BS111|BS20[0-4])(?:&|#|$)/i.test(String(v.url || '')) ||
+      /(?:[?&])cd=(?:BS111|BS20[0-4])(?:&|#|$)/i.test(String(v.detailUrl || '')) ||
+      /\/so\d+/i.test(v.url) ||
+      new RegExp('예배\\s*찬양|예물\\s*찬양|특송|찬양대|찬양\\s*기도').test(v.title) ||
+      /^\s*(?:[\[(【]\s*)?집회\s*(?:[\])】]|[:|\-–]|$)/.test(v.title) ||
+      /^\s*[\[(【]\s*(?:찬양|찬송|성가대)\s*[\])】]/.test(v.title);
+  }
+
+  // 설교와 알 수 없는 형식은 남기고, 찬양·수어·중국어 영상은 뺀다.
+  function isGeneralSermon(v) {
+    var kind = sermonMediaKind(v.url);
+    if (kind === 'sun5' || kind === 'sign' || kind === 'chn') return false;
+    return !isPraiseHubVideo(v);
+  }
+
+  function mergePraise(praise, extra) {
+    var urls = Object.create(null);
+    var ids = Object.create(null);
+    praise.forEach(function (v) { urls[v.url] = true; ids[v.id] = true; });
+    var out = praise.slice();
+    var added = false;
+    extra.forEach(function (v) {
+      if (sermonMediaKind(v.url) !== 'sun5' && !isPraiseHubVideo(v)) return;
+      if (urls[v.url] || ids[v.id]) return;
+      urls[v.url] = true;
+      ids[v.id] = true;
+      var copy = {};
+      Object.keys(v).forEach(function (k) { copy[k] = v[k]; });
+      copy.category = '찬양';
+      out.push(copy);
+      added = true;
+    });
+    if (added) {
+      out = out.map(function (v, i) { return { v: v, i: i }; }).sort(function (a, b) {
+        if (a.v.date !== b.v.date) return a.v.date < b.v.date ? 1 : -1;
+        return a.i - b.i;
+      }).map(function (x) { return x.v; });
+    }
+    return out;
+  }
+
+  var movedPraise = [];
+  var basePraise = null;
+
+  function updateMergedPraise() {
+    if (basePraise === null) return;
+    state.praise = mergePraise(basePraise, movedPraise);
+    renderVideoList($('praise-list'), state.praise, 'praise');
+  }
+
+  function storeMovedPraise(list) {
+    movedPraise = list.filter(isPraiseHubVideo).filter(function (v) {
+      var kind = sermonMediaKind(v.url);
+      return kind !== 'sign' && kind !== 'chn';
+    });
+  }
+
   function loadSermons() {
     ['sermon-list', 'home-sermons'].forEach(function (id) {
       $(id).textContent = '';
       $(id).appendChild(el('p', 'muted', '불러오는 중…'));
     });
-    return fetchJson('tv_list.php?mt=&pg=1&key=B139&list_qty=30').then(function (d) {
-      state.sermons = flattenList(d, '설교');
+    return fetchJson('tv_list.php?mt=&pg=1&key=B139&list_qty=100').then(function (d) {
+      var list = flattenList(d, '설교');
+      state.sermons = list.filter(isGeneralSermon);
+      storeMovedPraise(list);
       renderVideoList($('sermon-list'), state.sermons, 'sermon');
       renderVideoList($('home-sermons'), state.sermons.slice(0, 6), 'sermon');
+      updateMergedPraise();
     }).catch(function () {
       var msg = '설교 목록을 불러오지 못했어요. 인터넷 연결을 확인하거나 YBS 홈페이지에서 보실 수 있어요.';
       errorBox($('sermon-list'), msg, 'refresh-sermons');
@@ -327,10 +401,12 @@
     var c = $('praise-list');
     c.textContent = '';
     c.appendChild(el('p', 'muted', '불러오는 중…'));
+    basePraise = null;
     return fetchJson('tv_list.php?mt=&pg=1&key=B140&list_qty=40').then(function (d) {
-      state.praise = flattenList(d, '찬양');
-      renderVideoList(c, state.praise, 'praise');
+      basePraise = flattenList(d, '찬양');
+      updateMergedPraise();
     }).catch(function () {
+      basePraise = null;
       errorBox(c, '찬양 목록을 불러오지 못했어요. 인터넷 연결을 확인하거나 YBS 홈페이지에서 보실 수 있어요.', 'refresh-praise');
     });
   }
@@ -344,14 +420,17 @@
       var message = String((d && d.livebr) || '').trim();
       var open = flag === 'Y' && isHttp(url);
       state.live = { open: open, url: open ? url : '', message: message };
+      $('live-next-worship').hidden = open;
       if (open) {
         $('live-state').textContent = '지금 생방송 중이에요.' + (message ? ' (' + message + ')' : '');
         $('live-play').hidden = false;
       } else {
-        $('live-state').textContent = message ? '방송 시작 대기 · ' + message : '지금은 생방송 시간이 아니에요.';
+        $('live-state').textContent = '지금은 라이브가 없어요.' + (message ? ' (' + message + ')' : '');
+        renderNextWorship();
       }
     }).catch(function () {
       state.live = null;
+      $('live-next-worship').hidden = true;
       $('live-state').textContent = '생방송 상태를 확인하지 못했어요. 아래 YBS 생방송 페이지에서 확인해 주세요.';
     });
   }
@@ -530,9 +609,21 @@
   }
   function playItem(item, queue, index, queueKind, targetTab) {
     if (!item || !isHttp(item.url)) return;
+    var nextQueue = queue || [item];
+    var nextIndex = typeof index === 'number' ? index : 0;
+    var currentKind = sermonMediaKind(item.url);
+    if ((queueKind === 'sermon' || queueKind === 'bible' || currentKind === 'sun4') &&
+        queueKind !== 'playlist' && queueKind !== 'saved' && queueKind !== 'praise' &&
+        currentKind !== 'sign' && currentKind !== 'chn' && isGeneralSermon(item)) {
+      var filteredQueue = nextQueue.filter(function (v) { return v === item || isGeneralSermon(v); });
+      if (filteredQueue.length !== nextQueue.length) {
+        nextIndex = filteredQueue.indexOf(item);
+        nextQueue = filteredQueue;
+      }
+    }
     state.current = item;
-    state.queue = queue || [item];
-    state.queueIndex = typeof index === 'number' ? index : 0;
+    state.queue = nextQueue;
+    state.queueIndex = nextIndex;
     state.queueKind = queueKind || '';
     if (targetTab && state.tab !== targetTab) showTab(targetTab);
     if (state.tab === 'home' || state.tab === 'more') showTab(item.category === '찬양' && queueKind === 'praise' ? 'praise' : 'live');
@@ -620,6 +711,15 @@
   });
 
   // ---------- 영상 검색 ----------
+  // 전체 검색은 설교와 찬양을 함께 보여 주므로 찬양 영상은 찬양으로 표시한다.
+  function labelSearchVideo(v) {
+    if (!isPraiseHubVideo(v) || v.category === '찬양') return v;
+    var copy = {};
+    Object.keys(v).forEach(function (k) { copy[k] = v[k]; });
+    copy.category = '찬양';
+    return copy;
+  }
+
   function runSearch(query) {
     var q = String(query || '').trim();
     var box = $('search-results');
@@ -628,7 +728,7 @@
     box.appendChild(el('p', 'muted small', '“' + q + '” 검색 중…'));
     var encoded = encodeURIComponent(q);
     fetchJson('tv_list.php?mt=&pg=1&key=&list_qty=100&search=' + encoded).then(function (d) {
-      var list = flattenList(d, '검색');
+      var list = flattenList(d, '검색').map(labelSearchVideo);
       var lower = q.replace(/\s+/g, '').toLowerCase();
       var matched = list.filter(function (v) { return v.title.replace(/\s+/g, '').toLowerCase().indexOf(lower) >= 0; });
       state.searchResults = matched.length ? matched : list;
@@ -675,6 +775,8 @@
     var rem = mins % 60;
     var left = hours > 0 ? (rem > 0 ? hours + '시간 ' + rem + '분 후' : hours + '시간 후') : (mins + '분 후');
     node.textContent = '다음 예배: ' + bestName + ' · ' + left;
+    var liveNext = $('live-next-worship');
+    if (liveNext) liveNext.textContent = node.textContent;
   }
 
   // ---------- 성경 66권 설교 찾기 ----------
@@ -706,9 +808,9 @@
     box.textContent = '';
     box.appendChild(el('p', 'muted small', bookName + ' 설교를 찾는 중…'));
     fetchJson('tv_list.php?mt=&pg=1&key=B139&list_qty=100&search=' + encodeURIComponent(bookName)).then(function (d) {
-      var list = flattenList(d, '설교');
+      var list = flattenList(d, '설교').filter(isGeneralSermon);
       var matched = list.filter(function (v) { return v.title.replace(/\s+/g, '').indexOf(bookName) >= 0; });
-      state.bibleResults = matched.length ? matched : list;
+      state.bibleResults = matched;
       if (!state.bibleResults.length) {
         box.textContent = '';
         box.appendChild(el('p', 'muted small', bookName + ' 관련 설교를 찾지 못했어요.'));
@@ -716,7 +818,7 @@
       }
       renderVideoList(box, state.bibleResults.slice(0, 40), 'bible');
     }).catch(function () {
-      state.bibleResults = state.sermons.filter(function (v) { return v.title.replace(/\s+/g, '').indexOf(bookName) >= 0; });
+      state.bibleResults = state.sermons.filter(isGeneralSermon).filter(function (v) { return v.title.replace(/\s+/g, '').indexOf(bookName) >= 0; });
       if (!state.bibleResults.length) {
         errorBox(box, bookName + ' 설교를 불러오지 못했어요.', null);
         return;
@@ -955,7 +1057,10 @@
     var item;
     switch (action) {
       case 'open-live': showTab('live'); loadLive(); break;
-      case 'open-sermons': showTab('live'); break;
+      case 'open-sermons':
+        showTab('home', { keepScroll: true });
+        $('home-sermon-replays').scrollIntoView({ block: 'start', behavior: motionReduced() ? 'auto' : 'smooth' });
+        break;
       case 'open-praise': showTab('praise'); break;
       case 'open-bible':
         showTab('more');

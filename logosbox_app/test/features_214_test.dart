@@ -40,27 +40,27 @@ void main() {
 
   group('5.26.214 version and update.json', () {
     test('release is 5.26.214 (11071); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.219');
+      expect(kCurrentReleaseVersion, '5.26.220');
       expect(kWhatsNewNotes['5.26.214'], isNotNull);
       expect(kWhatsNewNotes['5.26.214']!.join(' '), contains('Google 드라이브'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.219+11076'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.220+11077'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11076'));
-      expect(props, contains('versionName=5.26.219'));
+      expect(props, contains('versionCode=11077'));
+      expect(props, contains('versionName=5.26.220'));
       expect(props, contains('wearVersionName=5.26.27'));
-      expect(whatsNewVersionsSince('5.26.213'), ['5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214']);
+      expect(whatsNewVersionsSince('5.26.213'), ['5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214']);
     });
 
-    test('update.json publishes QA-verified 5.26.217', () {
+    test('update.json publishes QA-verified 5.26.219', () {
       final decoded = jsonDecode(_read('../docs/update.json')) as Map<String, dynamic>;
-      expect(decoded['versionName'], '5.26.217');
-      expect(decoded['versionCode'], 11074);
-      expect(decoded['driveFileId'], '1mskV5pVJhHtgIcY0XhJTSBxSjIB5Nx8X');
-      expect(decoded['sha256'], '4474956a7de18e53731569141544d1a03948f3b013f674af2c9b4b06b0dd3493');
-      final notes = (decoded['notes'] as List).join(' ');
+      expect(decoded['versionName'], '5.26.219');
+      expect(decoded['versionCode'], 11076);
+      expect(decoded['driveFileId'], '1cSDDqpsBZI3bJMWqxmNBtY6K9i10qKpI');
+      expect(decoded['sha256'], 'b5e1551deb7d6494491472f7a70409e7336ca7355172bbb23828e7b69e61445a');
+      final notes = (((decoded['changelog'] as List).firstWhere((e) => (e as Map)['version'] == '5.26.217') as Map)['changes'] as List).join(' ');
       expect(notes, contains('다시 시도'));
       expect(notes, contains('브라우저로 받기'));
-      expect(((decoded['changelog'] as List).first as Map)['version'], '5.26.217');
+      expect(((decoded['changelog'] as List).first as Map)['version'], '5.26.219');
     });
   });
 

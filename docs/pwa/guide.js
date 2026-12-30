@@ -63,7 +63,7 @@
   var LATER_KEY = 'logoson.pwa.guideLaterUntil';
   var FIRST_KEY = 'logoson.pwa.guideFirstSeen';
   var WEEK = 7 * 24 * 60 * 60 * 1000;
-  var APP_URL = 'https://skypsj032-code.github.io/LogosON/pwa/';
+  var APP_URL = 'https://logoson.pages.dev/pwa/';
 
   var paths = {
     safari: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/>',

@@ -1,4 +1,5 @@
 import '../widgets/logos_motion.dart';
+import '../widgets/church_youtube_section.dart';
 import 'dart:async';
 
 import 'package:url_launcher/url_launcher.dart';
@@ -955,8 +956,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         icon: const Icon(Icons.sensors_rounded, size: 18),
                         label: const Text('방송 확인'),
                         style: FilledButton.styleFrom(
-                          backgroundColor: c.surfaceMuted,
+                          backgroundColor: c.buttonFill,
                           foregroundColor: c.ink,
+                          side: c.buttonSide(),
                           minimumSize: const Size(48, 48),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           shape: RoundedRectangleBorder(
@@ -2261,6 +2263,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
             ],
+            ChurchYoutubeSection(
+              churchVideos: [
+                for (final section in _feed.sections) ...section.videos,
+              ],
+            ),
           ],
         );
       },
