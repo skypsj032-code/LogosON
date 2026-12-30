@@ -424,11 +424,11 @@ void main() {
       expect(html, contains('id="bible66-card"'));
       expect(html, contains('id="church-guide-card"'));
       expect(html, contains('id="pwa-backup-card"'));
-      expect(html, contains('5.26.215'));
+      expect(html, contains('5.26.219'));
       expect(js, contains('BIBLE_BOOKS'));
       expect(js, contains('exportPwaBackup'));
       expect(js, contains('renderNextWorship'));
-      expect(sw, contains('logoson-pwa-5.26.215-v3'));
+      expect(sw, contains('logoson-pwa-5.26.219-v4'));
     });
 
     test('Wear OS and native Kotlin sources include speed/volume, worship tile, VOD STT, Drive stub', () {
