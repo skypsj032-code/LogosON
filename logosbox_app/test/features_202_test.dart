@@ -179,7 +179,7 @@ void main() {
 
   group('5.26.202 version', () {
     test('release is 5.26.202 and notes mention all features', () {
-      expect(kCurrentReleaseVersion, '5.26.221');
+      expect(kCurrentReleaseVersion, '5.26.222');
       final notes = kWhatsNewNotes['5.26.202']!.join(' ');
       expect(notes, contains('교우소식'));
       expect(notes, contains('교회 주보'));
@@ -319,8 +319,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('app-guide-next')));
       await tester.pumpAndSettle();
       expect(find.text('알림 허용 & 배터리 최적화 제외'), findsOneWidget);
-      expect(find.byKey(const ValueKey('app-guide-notify-news')), findsOneWidget);
-      expect(find.byKey(const ValueKey('app-guide-notify-bulletin')), findsOneWidget);
+      expect(find.byKey(const ValueKey('app-guide-notify-news')), findsNothing);
+      expect(find.byKey(const ValueKey('app-guide-notify-bulletin')), findsNothing);
+      expect(find.byType(Switch), findsNothing);
+      expect(find.text('교우소식과 교회주보가 올라오면 알려 드려요.'), findsOneWidget);
       expect(find.byKey(const ValueKey('app-guide-notify-permission')), findsOneWidget);
       expect(find.byKey(const ValueKey('app-guide-battery')), findsOneWidget);
       expect(find.byKey(const ValueKey('app-guide-dismiss-bottom')), findsOneWidget);
@@ -343,7 +345,7 @@ void main() {
       expect(prefs.getBool(kAppGuideDismissedKey), isTrue);
     });
 
-    testWidgets('시작하기 saves notification choices, asks permission, dismisses', (tester) async {
+    testWidgets('시작하기 completes onboarding, asks permission, dismisses', (tester) async {
       tester.view.physicalSize = const Size(420, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -353,15 +355,16 @@ void main() {
       await tester.pumpWidget(_app(s, AppGuideScreen(state: s)));
       await tester.pumpAndSettle();
       await openLastPage(tester);
-      await tester.tap(find.byKey(const ValueKey('app-guide-notify-bulletin')));
-      await tester.pumpAndSettle();
+      expect(find.text('교우소식 새 글 알림'), findsNothing);
+      expect(find.text('교회주보 새 호 알림'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('app-guide-start')));
       await tester.pumpAndSettle();
       expect(bridge.permissionRequests, 1);
       await s.updates.load();
       expect(s.updates.state.onboardingDone, isTrue);
       expect(s.updates.state.newsEnabled, isTrue);
-      expect(s.updates.state.bulletinEnabled, isFalse);
+      // 5.26.222: in-app alert switches no longer persist; Android channels control alerts.
+      expect(s.updates.state.bulletinEnabled, isTrue);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(kAppGuideDismissedKey), isTrue);
     });
@@ -375,18 +378,15 @@ void main() {
       await s.initCapabilities();
       await tester.pumpWidget(_app(s, const SettingsScreen()));
       await tester.pumpAndSettle();
-      final adv = find.byKey(const ValueKey('settings-advanced-toggle'));
-      await tester.scrollUntilVisible(adv, 200, scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(adv);
+      final version = find.byKey(const ValueKey('settings-version-row'));
+      await tester.scrollUntilVisible(version, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(version);
       await tester.pumpAndSettle();
-      await tester.tap(adv);
+      expect(find.text('앱 사용법 다시 보기'), findsNothing);
+      await tester.tap(version);
       await tester.pumpAndSettle();
-      final row = find.byKey(const ValueKey('settings-app-guide'));
-      await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(row);
-      await tester.scrollUntilVisible(row, 300);
-      await tester.ensureVisible(row);
-      await tester.pumpAndSettle();
+      final row = find.text('앱 사용법 다시 보기');
+      expect(row, findsOneWidget);
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('app-guide-screen')), findsOneWidget);
@@ -404,17 +404,15 @@ void main() {
       await s.initCapabilities();
       await tester.pumpWidget(_app(s, const SettingsScreen()));
       await tester.pumpAndSettle();
-      expect(find.text('알림'), findsOneWidget);
-      final news = find.byKey(const ValueKey('settings-notify-news'));
-      await tester.scrollUntilVisible(news, 200);
-      expect(find.text('교우소식 새 글 알림'), findsOneWidget);
-      expect(find.text('교회주보 새 호 알림'), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(news).value, isTrue);
-      await tester.tap(news);
-      await tester.pumpAndSettle();
-      expect(s.updates.state.newsEnabled, isFalse);
-      // No native side in tests -> permission treated as enabled.
+      expect(find.text('알림'), findsNothing);
+      expect(find.byKey(const ValueKey('settings-notify-news')), findsNothing);
+      expect(find.text('교우소식 새 글 알림'), findsNothing);
+      expect(find.text('교회주보 새 호 알림'), findsNothing);
       expect(find.byKey(const ValueKey('settings-notify-permission-off')), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('logoson.church_updates.newsEnabled', false);
+      await s.updates.load();
+      expect(s.updates.state.newsEnabled, isTrue);
     });
   });
 

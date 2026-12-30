@@ -113,6 +113,11 @@ public final class AppSettings {
         return c.getApplicationContext().getSharedPreferences(STORE,Context.MODE_PRIVATE);
     }
     public static boolean enabled(Context c,String key) {
+        // 5.26.222: retired settings keep their fixed behavior for existing installs too.
+        if(NOTIFICATION_DETAIL.equals(key)||BACKGROUND_RECORD.equals(key)||
+                VIDEO_RECORD.equals(key)||AUDIO_RECORD.equals(key)||SHOW_CONTROLS.equals(key)||
+                BACKGROUND_AUDIO.equals(key)||PIP_HOME.equals(key)||PIP_BUTTON.equals(key)||
+                LIVE_WAIT.equals(key)||SCHEDULE_ENABLED.equals(key))return true;
         if(BACKGROUND_AUDIO.equals(key)||BACKGROUND_RECORD.equals(key)||
                 PIP_HOME.equals(key)||PIP_BUTTON.equals(key)||
                 VIDEO_RECORD.equals(key)||AUDIO_RECORD.equals(key)||
@@ -127,17 +132,13 @@ public final class AppSettings {
         return prefs(c).getString(key,defaultValue);
     }
     public static int pollMs(Context c) {
-        String value=get(c,LIVE_INTERVAL,"20");
-        int seconds=20;
-        try{seconds=Integer.parseInt(value);}catch(Exception ignored){}
-        if(seconds!=10&&seconds!=20&&seconds!=30&&seconds!=60&&seconds!=120)seconds=20;
-        return seconds*1000;
+        return 20000;
     }
     public static String autoRecord(Context c) {
-        return get(c,LIVE_AUTO_RECORD,"off");
+        return "off";
     }
     public static boolean preferMp4(Context c) {
-        return "mp4".equals(get(c,VIDEO_FORMAT,"mp4"));
+        return true;
     }
 
     public static String orientation(Context c) {
@@ -162,14 +163,15 @@ public final class AppSettings {
         prefs(a).edit().putString(ORIENTATION,next).apply();
         applyOrientation(a);
     }
+    // 5.26.222: recording and manual downloads use the single mobile-data confirmation.
     public static boolean wifiAllowed(Context c) {
-        if(!enabled(c,WIFI_ONLY))return true;
-        return wifiConnected(c);
+        return true;
     }
     public static boolean downloadWifiAllowed(Context c){
-        return !enabled(c,DOWNLOAD_WIFI_ONLY)||wifiConnected(c);
+        return true;
     }
-    private static boolean wifiConnected(Context c) {
+
+    public static boolean wifiConnected(Context c) {
         try{
             ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
             if(cm==null)return false;

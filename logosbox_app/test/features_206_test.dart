@@ -23,7 +23,7 @@ void main() {
 
   group('5.26.206 release version & WhatsNew notes', () {
     test('kCurrentReleaseVersion is 5.26.206 with release notes', () {
-      expect(kCurrentReleaseVersion, '5.26.221');
+      expect(kCurrentReleaseVersion, '5.26.222');
       final notes = kWhatsNewNotes['5.26.206'];
       expect(notes, isNotNull);
       expect(notes, isNotEmpty);
@@ -137,7 +137,8 @@ void main() {
       expect(find.text('설교 다시보기'), findsOneWidget);
       expect(find.text('성경대학'), findsOneWidget);
       expect(find.byKey(const ValueKey('home-topbar-search')), findsOneWidget);
-      expect(find.text('홈 편집'), findsNothing);
+      expect(find.text('홈 편집'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-edit-layout')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

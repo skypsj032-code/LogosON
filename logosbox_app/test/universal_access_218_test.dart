@@ -15,7 +15,6 @@ void main() {
     await UniversalPreferences.setDataSaver(false);
     await UniversalPreferences.setHighContrast(false);
     await UniversalPreferences.setReduceMotion(false);
-    await UniversalPreferences.setLanguageCode('ko');
   });
 
   test('EasyModeSettings.scaleFor lifts text by 1.25x and caps easy mode at 1.5x', () {
@@ -25,24 +24,20 @@ void main() {
     expect(EasyModeSettings.scaleFor(1.35, true), 1.5);
   });
 
-  test('UniversalPreferences persists data saver, high contrast, reduce motion, and language', () async {
+  test('UniversalPreferences persists data saver, high contrast, and reduce motion', () async {
     await UniversalPreferences.setDataSaver(true);
     await UniversalPreferences.setHighContrast(true);
     await UniversalPreferences.setReduceMotion(true);
-    await UniversalPreferences.setLanguageCode('en');
 
     // Reset in-memory notifiers and reload from SharedPreferences.
     UniversalPreferences.dataSaver.value = false;
     UniversalPreferences.highContrast.value = false;
     UniversalPreferences.reduceMotion.value = false;
-    UniversalPreferences.languageCode.value = 'ko';
 
     await UniversalPreferences.load();
     expect(UniversalPreferences.dataSaver.value, isTrue);
     expect(UniversalPreferences.highContrast.value, isTrue);
     expect(UniversalPreferences.reduceMotion.value, isTrue);
-    expect(UniversalPreferences.languageCode.value, 'en');
-    expect(UniversalPreferences.isEnglish, isTrue);
   });
 
   test('LogosTheme high contrast uses pure black/white foreground and background', () {

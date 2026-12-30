@@ -40,15 +40,15 @@ void main() {
 
   group('5.26.214 version and update.json', () {
     test('release is 5.26.214 (11071); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.221');
+      expect(kCurrentReleaseVersion, '5.26.222');
       expect(kWhatsNewNotes['5.26.214'], isNotNull);
       expect(kWhatsNewNotes['5.26.214']!.join(' '), contains('Google 드라이브'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.221+11078'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.222+11079'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11078'));
-      expect(props, contains('versionName=5.26.221'));
+      expect(props, contains('versionCode=11079'));
+      expect(props, contains('versionName=5.26.222'));
       expect(props, contains('wearVersionName=5.26.27'));
-      expect(whatsNewVersionsSince('5.26.213'), ['5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214']);
+      expect(whatsNewVersionsSince('5.26.213'), ['5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214']);
     });
 
     test('update.json publishes QA-verified 5.26.219', () {
@@ -249,7 +249,7 @@ void main() {
       expect(expired.status, DriveSyncStatus.unauthorized);
     });
 
-    testWidgets('settings tile opens sheet with UX copy; buttons disabled until OAuth', (tester) async {
+    testWidgets('settings hides Drive until OAuth and keeps device backup', (tester) async {
       SharedPreferences.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
       final store = await LocalStore.open();
@@ -279,22 +279,21 @@ void main() {
         child: const MaterialApp(home: SettingsScreen()),
       ));
       await tester.pumpAndSettle();
-      final worshipTile = find.byKey(const ValueKey('worship-reminder-213-tile'));
-      await tester.scrollUntilVisible(worshipTile, 200, scrollable: find.byType(Scrollable).first);
-      await tester.pumpAndSettle();
-      expect(worshipTile, findsOneWidget);
-      final tile = find.byKey(const ValueKey('drive-sync-214-tile'));
-      await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
-      await tester.pumpAndSettle();
-      expect(find.text('Google 드라이브 동기화'), findsOneWidget);
-      expect(find.text('설정 후 사용 가능'), findsOneWidget);
-      await tester.tap(tile);
+      expect(find.byKey(const ValueKey('drive-sync-214-tile')), findsNothing);
+      expect(find.text('Google 드라이브 동기화'), findsNothing);
+      expect(find.byKey(const ValueKey('backup-export-row')), findsOneWidget);
+      expect(find.byKey(const ValueKey('backup-import-row')), findsOneWidget);
+      final settingsContext = tester.element(find.byType(SettingsScreen));
+      showModalBottomSheet<void>(
+        context: settingsContext,
+        builder: (_) => DriveSyncSheet214(state: state, sync: DriveBackupSync214()),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(DriveSyncSheet214), findsOneWidget);
-      expect(find.text('Google 드라이브 동기화'), findsNWidgets(2));
+      expect(find.text('Google 드라이브 동기화'), findsOneWidget);
       expect(find.text('지금 백업'), findsOneWidget);
       expect(find.text('복원'), findsOneWidget);
-      expect(find.textContaining(kDriveSecurityNote), findsOneWidget);
+      expect(find.textContaining('API 키는 보안상'), findsNothing);
       expect(find.text(kDriveNotConfiguredMessage), findsOneWidget);
       final backup = tester.widget<FilledButton>(find.byKey(const ValueKey('drive-backup-now-214')));
       final restore = tester.widget<OutlinedButton>(find.byKey(const ValueKey('drive-restore-214')));
@@ -304,14 +303,39 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    test('tile sits below the worship reminder tile in settings', () {
-      final src = _read('lib/screens/settings_screen.dart');
-      final reminder = src.indexOf('WorshipReminderSettingsCard213(');
-      final drive = src.indexOf('DriveSyncSettingsTile214()');
-      final diag = src.indexOf("'고급 · 데이터 관리'");
-      expect(reminder, greaterThan(0));
-      expect(drive, greaterThan(reminder));
-      expect(diag, greaterThan(drive));
+    testWidgets('Drive card in settings is hidden until OAuth is configured', (tester) async {
+      SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
+      final store = await LocalStore.open();
+      final client = MockClient((_) async => http.Response('{}', 404));
+      final state = AppState(
+        store: store,
+        api: ChurchApi(client: client),
+        guideApi: ChurchGuideApi(client: client),
+        playback: PlaybackController(store: store),
+      );
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(const MethodChannel('com.church.logosbox/native_engine'), (call) async {
+        if (call.method == 'getCapabilities') return {'platform': 'android', 'sdkInt': 34};
+        if (call.method == 'playbackSettings') return <String, Object?>{};
+        if (call.method == 'getLauncherIcon') return 'record';
+        return null;
+      });
+      try {
+        await state.initCapabilities();
+        await tester.pumpWidget(AppStateScope(state: state, child: const MaterialApp(home: SettingsScreen())));
+        await tester.pumpAndSettle();
+        expect(find.byType(DriveSyncSettingsTile214), findsNothing);
+        expect(find.text('Google 드라이브 동기화'), findsNothing);
+        expect(find.byKey(const ValueKey('backup-import-row')), findsOneWidget);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        state.dispose();
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 

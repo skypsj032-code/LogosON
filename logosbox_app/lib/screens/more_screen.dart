@@ -87,7 +87,7 @@ class _MoreScreenState extends State<MoreScreen> {
                 children: [
                   SanctuaryMenuRow(
                     key: const ValueKey('more-stt-settings'),
-                    icon: Icons.record_voice_over_rounded,
+                    icon: Icons.article_outlined,
                     title: '음성 받아쓰기 · 설교 요약',
                     subtitle: '한국어 받아쓰기 · API 키 설정',
                     onTap: () {
@@ -495,7 +495,7 @@ class _MoreScreenState extends State<MoreScreen> {
                         children: [
                           SanctuaryMenuRow(
                             key: const ValueKey('more-sermon-stt-hub'),
-                            icon: Icons.record_voice_over_rounded,
+                            icon: Icons.article_outlined,
                             title: '설교 받아쓰기 · 요약',
                             subtitle: '음성 받아쓰기 · 짧은 메모 · NotebookLM',
                             onTap: () => _showReviewHubSheet(context),
@@ -552,7 +552,7 @@ class _MoreScreenState extends State<MoreScreen> {
                             key: const ValueKey('more-app-settings'),
                             icon: Icons.settings_rounded,
                             title: '앱 설정',
-                            subtitle: '화면 테마 · 알림 · 재생 · 녹화 · 백업 및 복원',
+                            subtitle: '화면 · 백업 및 복원',
                             onTap: () => _push(context, const SettingsScreen()),
                           ),
                           SanctuaryMenuRow(

@@ -229,7 +229,7 @@ class _DriveSyncSheet214State extends State<DriveSyncSheet214> {
             const Text('Google 드라이브 동기화', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text(
-              '설정 · 재생목록 · 북마크 · 이어보기를 내 Google 드라이브의 앱 전용 공간에 저장하고 다른 기기에서 불러와요.',
+              '다른 기기에서도 설정·재생목록을 그대로 써요',
               style: small,
             ),
             const SizedBox(height: 12),
@@ -277,7 +277,6 @@ class _DriveSyncSheet214State extends State<DriveSyncSheet214> {
             ),
             const SizedBox(height: 10),
             Text(_lastText, style: small),
-            Text('$kDriveSecurityNote · 녹음 파일도 드라이브로 보내지 않아요.', style: small),
             if (_status.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(_status, key: const ValueKey('drive-sync-214-status')),

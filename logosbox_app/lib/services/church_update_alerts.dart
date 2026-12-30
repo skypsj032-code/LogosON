@@ -345,15 +345,15 @@ class PrefsChurchUpdateStore extends ChurchUpdateStore {
   Future<ChurchUpdateState> load() async {
     final p = await SharedPreferences.getInstance();
     return ChurchUpdateState.fromMap({
-      'newsEnabled': p.getBool('${_prefix}newsEnabled'),
-      'bulletinEnabled': p.getBool('${_prefix}bulletinEnabled'),
+      'newsEnabled': true,
+      'bulletinEnabled': true,
       'onboardingDone': p.getBool('${_prefix}onboardingDone'),
       'newsSeen': p.getString('${_prefix}newsSeen'),
       'bulletinSeen': p.getString('${_prefix}bulletinSeen'),
       'newsUnread': p.getBool('${_prefix}newsUnread'),
       'bulletinUnread': p.getBool('${_prefix}bulletinUnread'),
       'lastCheckedAtMs': p.getInt('${_prefix}lastCheckedAtMs'),
-      'quietHoursEnabled': p.getBool('${_prefix}quietHoursEnabled'),
+      'quietHoursEnabled': true,
       'pendingNewsCount': p.getInt('${_prefix}pendingNewsCount'),
       'pendingBulletinCount': p.getInt('${_prefix}pendingBulletinCount'),
       'pendingNewsTitle': p.getString('${_prefix}pendingNewsTitle'),

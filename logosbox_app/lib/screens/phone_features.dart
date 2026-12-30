@@ -64,7 +64,7 @@ Future<void> queueMedia(BuildContext context, VideoItem video) async {
   if (!context.mounted) return;
   final choice = await showDialog<String>(context: context, builder: (d) => AlertDialog(
     title: const Text('백그라운드 저장'),
-    content: Text('${video.title}\n\n화면을 닫아도 계속 받아요. Wi-Fi 전용 설정은 더보기에서, 진행 상황과 다시 시도는 보관함의 다운로드 대기열에서 확인하세요.'),
+    content: Text('${video.title}\n\n화면을 닫아도 계속 받아요. 진행 상황은 보관함에서 볼 수 있어요.'),
     actions: [
       TextButton(onPressed: () => Navigator.pop(d), child: const Text('취소')),
       TextButton(onPressed: () => Navigator.pop(d,'audio'), child: const Text('음성만')),

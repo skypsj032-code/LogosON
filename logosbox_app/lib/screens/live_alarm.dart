@@ -281,7 +281,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
       final whenText = date == null ? '지난 예약' :
           '${date.month}월 ${date.day}일 ${TimeOfDay.fromDateTime(date).format(context)}';
       return ListTile(
-        leading: Icon(audio ? Icons.mic_none : Icons.videocam_outlined),
+        leading: Icon(audio ? Icons.graphic_eq_rounded : Icons.videocam_outlined),
         title: Text("이전 버전 ${audio ? '녹음' : '녹화'} 예약 · ${row['minutes']}분"),
         subtitle: Text('$whenText · $repeat'),
         trailing: AddToCalendarButton(
@@ -300,7 +300,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
     final status = row['restoreFailed'] == true ? '권한 확인 필요' : date == null ? '지난 예약' :
         '${date.month}월 ${date.day}일 ${TimeOfDay.fromDateTime(date).format(context)}';
     return ListTile(
-      leading: Icon(play ? Icons.headphones : row['kind'] == 'audio' ? Icons.mic_none : Icons.videocam_outlined),
+      leading: Icon(play ? Icons.headphones : row['kind'] == 'audio' ? Icons.graphic_eq_rounded : Icons.videocam_outlined),
       title: Text(play ? row['title'].toString() :
         "${row['source']=='cts' ? 'CTS':'연세중앙교회'} ${row['kind']=='audio'?'녹음':'녹화'} · ${row['minutes']}분"),
       subtitle: Text('$status · $repeat'),

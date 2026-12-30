@@ -1,3 +1,5 @@
+import '../services/auto_download_service.dart';
+import '../widgets/feature_settings_222.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -141,6 +143,17 @@ class LibraryShortcut218 extends ChangeNotifier {
   bool takeHistory() {
     final v = _pendingHistory;
     _pendingHistory = false;
+    return v;
+  }
+
+  String? _pendingSaved;
+  static void showSaved(String uri) {
+    instance._pendingSaved = uri;
+    instance.notifyListeners();
+  }
+  String? takeSaved() {
+    final v = _pendingSaved;
+    _pendingSaved = null;
     return v;
   }
 }
@@ -520,6 +533,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncTabScrollBus();
+    if (LibraryShortcut218.instance._pendingSaved != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && LibraryShortcut218.instance._pendingSaved != null) {
+          _onShortcut218();
+        }
+      });
+    }
   }
 
 
@@ -541,13 +561,37 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
     }
   }
 
+  String? _highlightSaved;
+  bool _scrollToSaved = false;
+  Timer? _highlightTimer;
+  final GlobalKey _savedHighlightKey = GlobalKey();
+
   void _onShortcut218() {
+    final saved = LibraryShortcut218.instance.takeSaved();
+    if (saved != null && mounted) {
+      _highlightTimer?.cancel();
+      setState(() {
+        _filter = _LibraryFilter.all;
+        _origin = _OriginFilter.recording;
+        _sort = _LibrarySort.newest;
+        _search.clear();
+        _selectionMode = false;
+        _highlightSaved = saved;
+        _scrollToSaved = true;
+        _local = AppStateScope.of(context).nativeBridge.listRecordings();
+      });
+      _highlightTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _highlightSaved = null);
+      });
+      return;
+    }
     if (!LibraryShortcut218.instance.takeHistory() || !mounted) return;
     setState(() => _filter = _LibraryFilter.resume);
   }
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
     LibraryShortcut218.instance.removeListener(_onShortcut218);
     _tabScrollBus?.removeListener(_onTabRetap);
     _tabScrollController.dispose();
@@ -677,6 +721,13 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                 icon: Icon(Icons.more_vert_rounded, color: c.ink),
                 onSelected: (value) {
                   switch (value) {
+                    case 'autoDownload':
+                      final svc = AutoDownloadService.instance;
+                      final next = !svc.enabled;
+                      unawaited(() async {
+                        await svc.setEnabled(next);
+                        if (next) unawaited(svc.runIfDue(api: state.api, bridge: state.nativeBridge));
+                      }());
                     case 'timestamp':
                       openTimestampNotesScreen(context);
                     case 'bible66':
@@ -695,6 +746,12 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                   }
                 },
                 itemBuilder: (_) => [
+                  if (state.capabilities.sdkInt >= 24)
+                    const PopupMenuItem<String>(
+                      key: ValueKey('library-download-settings'),
+                      value: 'autoDownload',
+                      child: AutoDownloadMenuSwitch222(),
+                    ),
                   const PopupMenuItem<String>(
                     key: ValueKey('library-timestamp-notes'),
                     value: 'timestamp',
@@ -1796,6 +1853,158 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                         const PopupMenuItem(value: 'deleteSaved', child: Text('삭제')),
                                       ],
                                     );
+                                    if (_highlightSaved != null && _highlightSaved == rowUri) {
+                                      if (_scrollToSaved) {
+                                        _scrollToSaved = false;
+                                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                                          final target = _savedHighlightKey.currentContext;
+                                          if (mounted && target != null && target.mounted) {
+                                            Scrollable.ensureVisible(target, alignment: 0.2);
+                                          }
+                                        });
+                                      }
+                                      return Container(
+                                        key: _savedHighlightKey,
+                                        decoration: BoxDecoration(
+                                          border: Border.all(color: c.accent, width: 2),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: LongPressVideoPreview(
+                                      inlineBelow: true,
+                                      source: row['kind'] == 'video' &&
+                                              Uri.tryParse(rowUri) != null
+                                          ? PreviewSource.localVideo(
+                                              title: display.title,
+                                              uri: Uri.parse(rowUri),
+                                            )
+                                          : const PreviewSource.audio(),
+                                      child: ListTile(
+                                        contentPadding: const EdgeInsets.only(left: 14, right: 4),
+                                        horizontalTitleGap: 10,
+                                        leading: _selectionMode
+                                            ? Checkbox(
+                                                value: _selectedUris.contains(rowUri),
+                                                onChanged: !_isRowDeletable(row)
+                                                    ? null
+                                                    : (checked) {
+                                                        if (rowUri.isEmpty) return;
+                                                        setState(() {
+                                                          if (checked == true) {
+                                                            _selectedUris.add(rowUri);
+                                                          } else {
+                                                            _selectedUris.remove(rowUri);
+                                                          }
+                                                        });
+                                                      },
+                                              )
+                                            : Icon(row['kind'] == 'video' ? Icons.videocam : Icons.headphones),
+                                        title: Text(
+                                          display.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                        subtitle: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              meta,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: c.secondary,
+                                              ),
+                                            ),
+                                            if (display.rawName != null)
+                                              Text(
+                                                display.rawName!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: c.tertiary,
+                                                ),
+                                              ),
+                                            if (compactSavedRow)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 4),
+                                                child: Wrap(
+                                                  spacing: 4,
+                                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                                  children: [sttButton, fileMenu],
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        trailing: (_selectionMode || compactSavedRow)
+                                            ? null
+                                            : Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [sttButton, fileMenu],
+                                              ),
+                                        onTap: () async {
+                                          if (_selectionMode) {
+                                            if (!_isRowDeletable(row)) return;
+                                            if (rowUri.isEmpty) return;
+                                            setState(() {
+                                              if (!_selectedUris.remove(rowUri)) _selectedUris.add(rowUri);
+                                            });
+                                            return;
+                                          }
+                                          if (_useTwoPane) {
+                                            setState(() => _paneDetail = (
+                                              display.title,
+                                              row['kind'] == 'video' ? '영상' : '음성',
+                                              () async {
+                                                final uri = Uri.tryParse(rowUri);
+                                                if (uri == null) return;
+                                                await state.playback.stop();
+                                                if (!context.mounted) return;
+                                                await Navigator.of(context, rootNavigator: true).push<void>(
+                                                  LogosSheetRoute<void>(
+                                                    builder: (_) => LocalSavedMedia(
+                                                      uri: uri,
+                                                      title: rawName,
+                                                      video: row['kind'] == 'video',
+                                                    ),
+                                                  ),
+                                                );
+                                                if (mounted) _reload();
+                                              },
+                                            ));
+                                            return;
+                                          }
+                                          final uri = Uri.tryParse(rowUri);
+                                          if (uri == null ||
+                                              uri.scheme != 'content' ||
+                                              !(uri.authority == 'media' ||
+                                                  uri.authority.endsWith('.savedmedia') ||
+                                                  row['origin'] == 'imported')) {
+                                            return;
+                                          }
+                                          await state.playback.stop();
+                                          if (!context.mounted) return;
+                                          await Navigator.of(context, rootNavigator: true).push<void>(
+                                            LogosSheetRoute<void>(
+                                              builder: (_) => LocalSavedMedia(
+                                                uri: uri,
+                                                title: rawName,
+                                                video: row['kind'] == 'video',
+                                              ),
+                                            ),
+                                          );
+                                          if (mounted) _reload();
+                                        },
+                                      ),
+                                    ),
+                                      );
+                                    }
                                     return LongPressVideoPreview(
                                       inlineBelow: true,
                                       source: row['kind'] == 'video' &&

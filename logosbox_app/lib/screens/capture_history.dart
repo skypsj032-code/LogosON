@@ -32,7 +32,7 @@ class _History extends State<CaptureHistory> {
         const Text('최근 30건 · 수신 불안정 시간과 실제 누락 구간은 다를 수 있어요.'),
         for(final r in snap.data!)
           Card(child:ListTile(
-            leading: Icon(r['kind']=='audio'?Icons.mic:Icons.videocam),
+            leading: Icon(r['kind']=='audio'?Icons.graphic_eq_rounded:Icons.videocam),
             title: Text("${r['source']} · ${labels[r['result']]??'저장 실패'}"),
             subtitle: Text([
               DateTime.fromMillisecondsSinceEpoch(r['start']).toString().split('.').first,

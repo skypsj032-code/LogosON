@@ -1,3 +1,4 @@
+import '../services/worship_reminder_213.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import '../services/calendar_bridge_210.dart';
@@ -294,7 +295,26 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                         ),
                       ],
                     )
-                  : null,
+                  : (widget.section == ChurchGuideSection.worship
+                          ? IconButton(
+                              key: const ValueKey('worship-reminder-button'),
+                              tooltip: '예배 10분 전 알림',
+                              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                              icon: const Icon(Icons.notifications_none_rounded),
+                              onPressed: () => showModalBottomSheet<void>(
+                                context: context,
+                                showDragHandle: true,
+                                builder: (_) => SafeArea(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                                    child: WorshipReminderSettingsCard213(
+                                      requestPermission: state.nativeBridge.requestNotificationPermission,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : null),
             ),
             Expanded(
               child: _openedEntry != null

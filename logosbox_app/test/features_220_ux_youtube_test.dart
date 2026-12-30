@@ -46,7 +46,7 @@ class _TestBridge extends NativeBridge {
       const PlaybackSettings(usageStatsSend: false, liveWait: false);
 
   @override
-  Future<String> getAppVersion() async => '5.26.221';
+  Future<String> getAppVersion() async => '5.26.222';
 
   @override
   Future<List<Map<Object?, Object?>>?> listRecordings() async => recordings;
@@ -172,7 +172,7 @@ Future<AppState> _make(WidgetTester tester, {_Guide? guide, double width = 390})
   _mockChannels();
   SharedPreferences.setMockInitialValues({
     'logoson.phone_options_imported_v1': true,
-    'logoson.whats_new_seen_version': '5.26.221',
+    'logoson.whats_new_seen_version': '5.26.222',
     'logoson.app_guide_seen': true,
   });
   final store = await LocalStore.open();

@@ -168,17 +168,6 @@ ChurchUpdateItem _i(String id) => ChurchUpdateItem(id, '소식 $id');
 const _channel = MethodChannel('logoson/church-updates');
 
 
-Future<void> open205Settings(WidgetTester tester, AppState s) async {
-  tester.view.physicalSize = const Size(420, 2400);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await s.initCapabilities();
-  await tester.pumpWidget(_app(s, const SettingsScreen()));
-  await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(find.byKey(const ValueKey('settings-notify-news')), 200);
-  await tester.pumpAndSettle();
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -315,10 +304,9 @@ void main() {
       final start = kt.indexOf('fun syncSchedule(');
       final body = kt.substring(start, kt.indexOf('private fun fetch(', start));
       expect(body, isNot(contains('onboardingDone')));
-      expect(
-        body,
-        contains('p.getBoolean("newsEnabled", true) || p.getBoolean("bulletinEnabled", true)'),
-      );
+      expect(body, contains('val wanted = true'));
+      expect(body, isNot(contains('newsEnabled')));
+      expect(body, isNot(contains('bulletinEnabled')));
     });
 
     test('job with a different period is cancelled and rescheduled', () {
@@ -348,8 +336,6 @@ void main() {
       await s.initCapabilities();
       await tester.pumpWidget(_app(s, const SettingsScreen()));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.byKey(const ValueKey('settings-notify-news')), 200);
-      await tester.pumpAndSettle();
     }
 
     tearDown(() {
@@ -357,26 +343,20 @@ void main() {
           .setMockMethodCallHandler(_channel, null);
     });
 
-    testWidgets('allowed banner sits above the switches, check row below', (tester) async {
+    testWidgets('alert switches are removed; separate Android channels control alerts', (tester) async {
       final s = await _state();
       addTearDown(s.dispose);
       await open(tester, s);
-      expect(find.byKey(const ValueKey('settings-notify-permission-on')), findsOneWidget);
-      expect(find.text('기기 알림: 허용됨'), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings-notify-permission-off')), findsNothing);
-      expect(find.text('새 소식 지금 확인'), findsOneWidget);
-      expect(find.text('15분마다 자동 확인 · 아직 확인 전'), findsOneWidget);
-      expect(find.text('지금 확인'), findsOneWidget);
-
-      final onY = tester.getTopLeft(find.byKey(const ValueKey('settings-notify-permission-on'))).dy;
-      final newsY = tester.getTopLeft(find.byKey(const ValueKey('settings-notify-news'))).dy;
-      final bulletinY = tester.getTopLeft(find.byKey(const ValueKey('settings-notify-bulletin'))).dy;
-      final rowY = tester.getTopLeft(find.byKey(const ValueKey('settings-notify-check-row'))).dy;
-      expect(onY, lessThan(newsY));
-      expect(bulletinY, lessThan(rowY));
+      for (final k in ['settings-notify-news', 'settings-notify-bulletin', 'settings-notify-check-row', 'settings-notify-permission-on']) {
+        expect(find.byKey(ValueKey(k)), findsNothing);
+      }
+      expect(find.text('새 소식 지금 확인'), findsNothing);
+      final kt = File('android/app/src/main/kotlin/com/church/logosbox/logosbox_app/ChurchUpdateCheck.kt').readAsStringSync();
+      expect(kt, contains('"logoson_church_news_222" to "교우소식 알림"'));
+      expect(kt, contains('"logoson_church_bulletin_222" to "교회 주보 알림"'));
     });
 
-    testWidgets('permission off shows warning card with 허용하기', (tester) async {
+    testWidgets('permission off no longer shows a warning card in settings', (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_channel, (call) async {
         if (call.method == 'notificationsEnabled') return false;
@@ -385,73 +365,63 @@ void main() {
       final s = await _state();
       addTearDown(s.dispose);
       await open(tester, s);
-      expect(find.byKey(const ValueKey('settings-notify-permission-off')), findsOneWidget);
-      expect(find.text('기기 알림이 꺼져 있어요'), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings-notify-allow')), findsOneWidget);
-      expect(find.text('기기 알림: 허용됨'), findsNothing);
-      final offY = tester.getTopLeft(find.byKey(const ValueKey('settings-notify-permission-off'))).dy;
-      final newsY = tester.getTopLeft(find.byKey(const ValueKey('settings-notify-news'))).dy;
-      expect(offY, lessThan(newsY));
+      expect(find.byKey(const ValueKey('settings-notify-permission-off')), findsNothing);
+      expect(find.text('기기 알림이 꺼져 있어요'), findsNothing);
+      expect(find.byKey(const ValueKey('settings-notify-allow')), findsNothing);
     });
 
-    testWidgets('지금 확인 shows spinner then 새로운 소식이 없어요 and last time', (tester) async {
+    testWidgets('check with no new posts still records last time', (tester) async {
       final gate = Completer<void>();
       final s = await _state(client: _client(gate: gate));
       addTearDown(s.dispose);
       await open(tester, s);
-      await s.updates.load();
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('settings-notify-check-now')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('settings-notify-check-now')),
-          matching: find.byType(CircularProgressIndicator),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        tester.widget<TextButton>(find.byKey(const ValueKey('settings-notify-check-now'))).onPressed,
-        isNull,
-      );
+      expect(find.byKey(const ValueKey('settings-notify-check-now')), findsNothing);
+      final pending = s.updates.checkNow();
+      expect(identical(pending, s.updates.checkNow()), isTrue);
       gate.complete();
+      final result = await pending;
       await tester.pumpAndSettle();
-      expect(find.text('새로운 소식이 없어요'), findsOneWidget);
+      expect(result.message, '새로운 소식이 없어요');
+      expect(result.hadError, isFalse);
       expect(s.updates.state.lastCheckedAtMs, greaterThan(0));
       final t = DateTime.fromMillisecondsSinceEpoch(s.updates.state.lastCheckedAtMs);
       final hh = t.hour.toString().padLeft(2, '0');
       final mm = t.minute.toString().padLeft(2, '0');
-      expect(find.text('15분마다 자동 확인 · 마지막 확인 $hh:$mm'), findsOneWidget);
+      expect(churchUpdateLastCheckedLabel(s.updates.state.lastCheckedAtMs), '15분마다 자동 확인 · 마지막 확인 $hh:$mm');
     });
 
-    testWidgets('지금 확인 reports new posts', (tester) async {
+    testWidgets('check reports new posts even if old alert switches were off', (tester) async {
       final s = await _state(client: _client(news: ['2', '1'], bulletins: ['b1']));
       addTearDown(s.dispose);
       await s.updates.store.save(const ChurchUpdateState(
         onboardingDone: true,
         newsSeen: ['1'],
         bulletinSeen: ['b1'],
+        newsEnabled: false,
+        bulletinEnabled: false,
       ));
       await open(tester, s);
-      await tester.tap(find.byKey(const ValueKey('settings-notify-check-now')));
+      final result = await s.updates.checkNow();
       await tester.pumpAndSettle();
-      expect(find.text('새 교우소식을 찾았어요'), findsOneWidget);
+      expect(result.newNewsCount, 1);
+      expect(result.message, '새 교우소식을 찾았어요');
+      expect(s.updates.state.newsEnabled, isTrue);
+      expect(s.updates.state.bulletinEnabled, isTrue);
     });
 
-    testWidgets('지금 확인 failure shows retry message', (tester) async {
+    testWidgets('check failure reports retry message', (tester) async {
       final s = await _state(client: _client(news: null, bulletins: null));
       addTearDown(s.dispose);
       await open(tester, s);
-      await tester.tap(find.byKey(const ValueKey('settings-notify-check-now')));
+      final result = await s.updates.checkNow();
       await tester.pumpAndSettle();
-      expect(find.text('확인하지 못했어요. 잠시 후 다시 시도해 주세요'), findsOneWidget);
+      expect(result.hadError, isTrue);
+      expect(result.message, '확인하지 못했어요. 잠시 후 다시 시도해 주세요');
     });
   });
 
   test('5.26.205 release version', () {
-    expect(kCurrentReleaseVersion, '5.26.221');
+    expect(kCurrentReleaseVersion, '5.26.222');
     expect(kWhatsNewNotes['5.26.205']!.join(' '), contains('15분'));
   });
 
@@ -546,19 +516,21 @@ void main() {
       expect(store.posted, ['news:소식 2|2']);
     });
 
-    testWidgets('settings quiet-hours switch toggles and persists', (tester) async {
+    testWidgets('settings has no quiet-hours switch and quiet hours stay on', (tester) async {
       final s = await _state();
       addTearDown(s.dispose);
-      await open205Settings(tester, s);
-      final sw = find.byKey(const ValueKey('settings-notify-quiet-hours'));
-      await tester.scrollUntilVisible(sw, 200);
-      expect(find.text('야간 알림 안 받기 (22:00 ~ 07:00)'), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(sw).value, isTrue);
-      await tester.tap(sw);
-      await tester.pumpAndSettle();
-      expect(s.updates.state.quietHoursEnabled, isFalse);
+      tester.view.physicalSize = const Size(420, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('logoson.church_updates.quietHoursEnabled'), isFalse);
+      await prefs.setBool('logoson.church_updates.quietHoursEnabled', false);
+      await s.initCapabilities();
+      await tester.pumpWidget(_app(s, const SettingsScreen()));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-notify-quiet-hours')), findsNothing);
+      expect(find.text('야간 알림 안 받기 (22:00 ~ 07:00)'), findsNothing);
+      await s.updates.load();
+      expect(s.updates.state.quietHoursEnabled, isTrue);
     });
 
     test('native quiet hours hold, merge and deliver after 07:00', () {
@@ -566,7 +538,9 @@ void main() {
         'android/app/src/main/kotlin/com/church/logosbox/logosbox_app/ChurchUpdateCheck.kt',
       ).readAsStringSync();
       expect(kt, contains('hour >= 22 || hour < 7'));
-      expect(kt, contains('p.getBoolean("quietHoursEnabled", true) && isQuietTime()'));
+      expect(kt, contains('private fun quietNow(p: SharedPreferences) ='));
+      expect(kt.substring(kt.indexOf('private fun quietNow('), kt.indexOf('private fun clearPending(')), contains('isQuietTime()'));
+      expect(kt, isNot(contains('p.getBoolean("quietHoursEnabled", true)')));
       expect(kt, contains('deliver(c, kind, fresh)'));
       expect(kt, contains('flushPending(c)'));
       for (final k in [
@@ -619,7 +593,7 @@ void main() {
       expect(find.text('배터리 최적화 제외'), findsNothing);
     });
 
-    testWidgets('시작하기 saves the chosen switches', (tester) async {
+    testWidgets('시작하기 completes onboarding without notification switches', (tester) async {
       tester.view.physicalSize = const Size(420, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -628,12 +602,14 @@ void main() {
       await tester.pumpWidget(_app(s, AppGuideScreen(state: s)));
       await tester.pumpAndSettle();
       await openLastPage(tester);
-      await tester.tap(find.byKey(const ValueKey('app-guide-notify-news')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-guide-notify-news')), findsNothing);
+      expect(find.byKey(const ValueKey('app-guide-notify-bulletin')), findsNothing);
+      expect(find.byType(Switch), findsNothing);
       await tester.tap(find.byKey(const ValueKey('app-guide-start')));
       await tester.pumpAndSettle();
       await s.updates.load();
-      expect(s.updates.state.newsEnabled, isFalse);
+      // 5.26.222: alerts are controlled by Android notification channels.
+      expect(s.updates.state.newsEnabled, isTrue);
       expect(s.updates.state.bulletinEnabled, isTrue);
       expect(s.updates.state.onboardingDone, isTrue);
     });

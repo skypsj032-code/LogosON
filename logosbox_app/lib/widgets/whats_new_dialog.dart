@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.221';
+const String kCurrentReleaseVersion = '5.26.222';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.222': [
+    '녹음·녹화를 저장하면 바로 듣거나 보고, 보관함으로 가거나 글로 바꿀 수 있어요.',
+    '설정 화면의 글과 항목을 줄였어요.',
+    '화면 방향은 플레이어의 재생 도구에서, 자동 다운로드는 보관함 메뉴에서, 홈 카드는 홈 맨 아래 홈 편집에서 바꿔요.',
+  ],
   '5.26.221': [
     '하단 미니 플레이어에서 지금 재생 중인 설교·라이브 영상이 그대로 움직여 보여요.',
     '마이크를 쓰는 짧은 기도·메모 받아쓰기를 없애고 마이크 권한을 제거했어요.',

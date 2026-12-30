@@ -1,3 +1,4 @@
+import '../widgets/feature_settings_222.dart';
 import '../widgets/logos_motion.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
@@ -2011,7 +2012,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 unawaited(_showPlaybackQueueSheet(state));
               },
             ),
-          ListTile(
+                    if (state.capabilities.sdkInt >= 24) ...[
+            ListTile(
+              key: const ValueKey('tools-playback-settings'),
+              minTileHeight: 48,
+              leading: const Icon(Icons.tune_rounded),
+              title: const Text('플레이어 기본 화면 방향'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.pop(sheet);
+                if (mounted) unawaited(showFeatureSettingsSheet(context, FeatureSettingsGroup.player));
+              },
+            ),
+          ],
+ListTile(
             key: const ValueKey('tools-audio-settings'),
             minTileHeight: 48,
             leading: const Icon(Icons.graphic_eq_rounded),

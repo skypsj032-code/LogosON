@@ -68,7 +68,8 @@ class AppState extends ChangeNotifier {
   List<String> get recentSearches => List.unmodifiable(_recentSearches);
   Map<String, ResumeRecord> get resumeMap => Map.unmodifiable(_resumeRecords);
   double get guideFontSize => _guideFontSize;
-  bool get ambientPlayerBg => _ambientPlayerBg;
+  /// 5.26.222: ambient player background is always on.
+  bool get ambientPlayerBg => true;
   List<UserPlaylist> get userPlaylists => List.unmodifiable(_userPlaylists);
 
   /// 5.26.183: sermon bookmarks, newest first.

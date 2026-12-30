@@ -450,17 +450,23 @@ void main() {
         await tester.pumpWidget(_app(h, const SettingsScreen()));
       await _settle(tester);
 
-      final tile = find.widgetWithText(SwitchListTile, '관련 영상 자동 재생');
+      expect(find.widgetWithText(SwitchListTile, '관련 영상 자동 재생'), findsNothing);
+      expect(h.playback.autoPlayNext, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await h.playback.open(_v1, playlist: const [_v1, _v2]);
+      await tester.pumpWidget(_app(h, const PlayerScreen()));
+      await _settle(tester);
+      final tile = find.byKey(const ValueKey('related-autoplay-switch'));
       await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
       await tester.ensureVisible(tile);
       await _settle(tester);
       expect(tile, findsOneWidget);
-      expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+      expect(tester.widget<Switch>(tile).value, isTrue);
 
       await tester.tap(tile);
       await _settle(tester);
       expect(h.playback.autoPlayNext, isFalse);
-      expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      expect(tester.widget<Switch>(tile).value, isFalse);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('autoplay_next_related'), isFalse);
 

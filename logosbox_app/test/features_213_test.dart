@@ -19,17 +19,17 @@ void main() {
 
   group('5.26.213 version and update.json', () {
     test('release is 5.26.213 (11070); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.221');
+      expect(kCurrentReleaseVersion, '5.26.222');
       final notes = kWhatsNewNotes['5.26.213']!.join(' ');
       expect(notes, contains('빠른 이어듣기'));
       expect(notes, contains('오늘·다음 예배'));
       expect(notes, contains('예배 10분 전 알림'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.221+11078'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.222+11079'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11078'));
-      expect(props, contains('versionName=5.26.221'));
+      expect(props, contains('versionCode=11079'));
+      expect(props, contains('versionName=5.26.222'));
       expect(props, contains('wearVersionName=5.26.27'));
-      expect(whatsNewVersionsSince('5.26.211'), ['5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
     });
 
     test('update.json publishes QA-verified 5.26.211 with unchanged keys', () {
@@ -273,8 +273,11 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('settings screen shows the reminder section', (tester) async {
-      expect(_read('lib/screens/settings_screen.dart'), contains('WorshipReminderSettingsCard213('));
+    testWidgets('worship guide shows the reminder section instead of settings', (tester) async {
+      expect(_read('lib/screens/settings_screen.dart'), isNot(contains('WorshipReminderSettingsCard213(')));
+      final guide = _read('lib/screens/church_guide_screen.dart');
+      expect(guide, contains('WorshipReminderSettingsCard213('));
+      expect(guide, contains("'worship-reminder-button'"));
     });
   });
 

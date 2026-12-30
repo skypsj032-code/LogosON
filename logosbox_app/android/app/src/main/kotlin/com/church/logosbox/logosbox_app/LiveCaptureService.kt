@@ -126,6 +126,7 @@ open class LiveCaptureService : Service() {
             track.savePercent = percent
             main.post { if (track.state == "saving") updateSavingNotice(source, stage, percent) }
         }
+        track.savedUri = uri.toString()
         logInfo("LIVE_CAPTURE_SAVE_OK kind=${kind.name} uri=$uri elapsedMs=${SystemClock.elapsedRealtime() - startedAt}")
         return uri
     }
@@ -565,6 +566,7 @@ open class LiveCaptureService : Service() {
             @Volatile var state = "idle"
             @Volatile var saveStage = ""
             @Volatile var savePercent = 0
+            @Volatile var savedUri = ""
             @Volatile var activeSource: CaptureSource? = null
         }
         private val audio = Track("audio", LiveCaptureService::class.java, ID)
@@ -635,6 +637,7 @@ open class LiveCaptureService : Service() {
             "gaps" to (if (activeSource == source) gaps.joinToString(", ") else ""),
             "saveStage" to (if (activeSource == source && state == "saving") saveStage else ""),
             "savePercent" to (if (activeSource == source && state == "saving") savePercent else 0),
+            "savedUri" to (if (activeSource == source && state in setOf("saved", "partial", "spaceSaved", "recovered")) savedUri else ""),
             "disconnectedAt" to (if (activeSource == source && state == "reconnecting") disconnectedAt else 0L),
             "canRecover" to (state !in busy && recoverable(context, source, this.kind) != null),
         ) }
@@ -682,6 +685,7 @@ open class LiveCaptureService : Service() {
                     disconnectedAt = 0L
                     saveStage = ""
                     savePercent = 0
+                    savedUri = ""
                     activeSource = source
                     state = if (command == "recover") "saving" else "starting"
                     val out = try {

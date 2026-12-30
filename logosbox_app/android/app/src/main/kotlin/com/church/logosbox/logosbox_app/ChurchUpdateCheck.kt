@@ -57,7 +57,7 @@ object ChurchUpdateCheck {
     }
 
     private fun quietNow(p: SharedPreferences) =
-        p.getBoolean("quietHoursEnabled", true) && isQuietTime()
+        isQuietTime()
 
     private fun clearPending(e: SharedPreferences.Editor, kind: Kind): SharedPreferences.Editor =
         e.putInt(kind.pendingCount, 0).putString(kind.pendingTitle, "").putString(kind.pendingSeq, "")
@@ -119,8 +119,8 @@ object ChurchUpdateCheck {
     fun stateMap(c: Context): Map<String, Any> {
         val p = prefs(c)
         return mapOf(
-            "newsEnabled" to p.getBoolean("newsEnabled", true),
-            "bulletinEnabled" to p.getBoolean("bulletinEnabled", true),
+            "newsEnabled" to true,
+            "bulletinEnabled" to true,
             "onboardingDone" to p.getBoolean("onboardingDone", false),
             "newsSeen" to writeIds(readIds(p, "newsSeen")),
             "bulletinSeen" to writeIds(readIds(p, "bulletinSeen")),
@@ -129,7 +129,7 @@ object ChurchUpdateCheck {
             // 5.26.205: last successful check (epoch millis, 0 = never).
             "lastCheckedAtMs" to p.getLong("lastCheckedAtMs", 0L),
             // 5.26.205: quiet hours (22:00-07:00) and alerts held back overnight.
-            "quietHoursEnabled" to p.getBoolean("quietHoursEnabled", true),
+            "quietHoursEnabled" to true,
             "pendingNewsCount" to p.getInt("pendingNewsCount", 0),
             "pendingBulletinCount" to p.getInt("pendingBulletinCount", 0),
             "pendingNewsTitle" to (p.getString("pendingNewsTitle", "") ?: ""),
@@ -159,7 +159,7 @@ object ChurchUpdateCheck {
     }
 
     private fun enabled(p: SharedPreferences, kind: Kind) =
-        p.getBoolean(if (kind == Kind.NEWS) "newsEnabled" else "bulletinEnabled", true)
+        true
 
     /**
      * Schedules the periodic check while at least one alert is on, else cancels it.
@@ -169,7 +169,7 @@ object ChurchUpdateCheck {
     fun syncSchedule(c: Context) {
         val p = prefs(c)
         val scheduler = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
-        val wanted = p.getBoolean("newsEnabled", true) || p.getBoolean("bulletinEnabled", true)
+        val wanted = true
         val existing = runCatching { scheduler.getPendingJob(JOB_ID) }.getOrNull()
         if (!wanted) {
             if (existing != null) scheduler.cancel(JOB_ID)
@@ -306,10 +306,19 @@ object ChurchUpdateCheck {
     fun post(c: Context, kind: Kind, body: String, seq: String = "", title: String = "") {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return
+        val channel = if (kind == Kind.NEWS) "logoson_church_news_222" else "logoson_church_bulletin_222"
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "교우소식 · 교회 주보 알림", NotificationManager.IMPORTANCE_DEFAULT)
-            )
+            // 5.26.222: separate channels let the user control each alert in Android settings.
+            // Carry over a disabled legacy combined channel.
+            val old = nm.getNotificationChannel(CHANNEL)
+            for ((id, name) in listOf("logoson_church_news_222" to "교우소식 알림", "logoson_church_bulletin_222" to "교회 주보 알림")) {
+                if (nm.getNotificationChannel(id) == null) {
+                    val importance = if (old?.importance == NotificationManager.IMPORTANCE_NONE)
+                        NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_DEFAULT
+                    nm.createNotificationChannel(NotificationChannel(id, name, importance))
+                }
+            }
+            if (old != null) nm.deleteNotificationChannel(CHANNEL)
         }
         val launch = Intent(c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -326,7 +335,7 @@ object ChurchUpdateCheck {
             c, kind.notifyId, launch,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else {
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, channel) else {
             @Suppress("DEPRECATION") Notification.Builder(c)
         }
         builder.setSmallIcon(R.drawable.ic_stat_logoson)

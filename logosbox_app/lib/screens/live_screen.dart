@@ -263,31 +263,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                   color: c.secondary,
                                 ),
                               ),
-                              if (!open && state.capabilities.sdkInt >= 24) ...[
-                                const SizedBox(height: 10),
-                                SwitchListTile.adaptive(
-                                  contentPadding: EdgeInsets.zero,
-                                  dense: true,
-                                  title: Text(
-                                    '방송 시작 자동 확인 (${settings.liveIntervalSec}초 간격)',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.ink,
-                                    ),
-                                  ),
-                                  value: settings.liveWait,
-                                  onChanged: (enabled) async {
-                                    await state.updatePlaybackSetting('live_wait', enabled);
-                                    if (!mounted) return;
-                                    if (enabled) {
-                                      _scheduleWaitPoll();
-                                    } else {
-                                      _waitTimer?.cancel();
-                                    }
-                                  },
-                                ),
-                              ],
                               if (open) ...[
                                 const SizedBox(height: 16),
                                 LayoutBuilder(

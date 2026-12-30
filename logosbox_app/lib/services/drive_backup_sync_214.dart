@@ -24,10 +24,9 @@ const String kDriveScope = 'https://www.googleapis.com/auth/drive.appdata';
 const String kDriveLastBackupPrefKey = 'logosbox.drive_backup_last_at';
 const String kDriveAutoSyncPrefKey = 'logosbox.drive_backup_auto';
 
-/// Shown when Play Console / Google Cloud OAuth is not set up yet.
-const String kDriveNotConfiguredMessage =
-    'Play Console / Google Cloud OAuth 설정 후 활성화됩니다 · 지금은 아래 기기 내 파일 백업/복원을 사용하세요';
-const String kDriveSecurityNote = 'API 키는 보안상 기기에만 보관돼요';
+/// Shown when Google Drive backup is not available yet.
+const String kDriveNotConfiguredMessage = '준비 중이에요. 지금은 기기 백업을 써 주세요.';
+
 
 enum DriveSyncStatus { ok, notConfigured, noBackup, invalidBackup, unauthorized, failed }
 

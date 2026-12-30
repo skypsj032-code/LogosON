@@ -173,8 +173,9 @@ void main() {
       expect(reviewStore.get('content://media/1')?.summary, ['핵심 1']);
       expect(EasyModeSettings.enabled.value, isTrue);
       expect(AudioPreferences209.instance.oledWorship, isTrue);
-      expect(AutoDownloadService.instance.audioOnly, isTrue);
-      expect(AutoDownloadService.instance.autoClean, isFalse);
+      // 5.26.222: restoring an old backup keeps the fixed download behavior.
+      expect(AutoDownloadService.instance.audioOnly, isFalse);
+      expect(AutoDownloadService.instance.autoClean, isTrue);
 
       await EasyModeSettings.set(false);
     });
@@ -260,7 +261,7 @@ void main() {
       await svc.setAutoClean(true);
     });
 
-    testWidgets('Settings shows audio-only and auto-clean toggles when Wi-Fi auto download is enabled', (tester) async {
+    testWidgets('Library menu shows one auto-download switch and no audio-only or auto-clean toggles', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       try {
         tester.view.devicePixelRatio = 1;
@@ -284,10 +285,22 @@ void main() {
 
         await tester.pumpWidget(_wrap(state, const SettingsScreen()));
         await tester.pumpAndSettle();
-        final audioToggle = find.byKey(const ValueKey('auto-download-audio-only-toggle'));
-        await tester.scrollUntilVisible(audioToggle, 200, scrollable: find.byType(Scrollable).first);
-        expect(audioToggle, findsOneWidget);
-        expect(find.byKey(const ValueKey('auto-download-auto-clean-toggle')), findsOneWidget);
+        expect(find.byKey(const ValueKey('auto-download-audio-only-toggle')), findsNothing);
+        expect(find.byKey(const ValueKey('auto-download-auto-clean-toggle')), findsNothing);
+        expect(find.text('Wi-Fi 전용 자동 다운로드'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(_wrap(state, const Scaffold(body: LibraryScreen())));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('library-more-menu')));
+        await tester.pumpAndSettle();
+        final menu = find.byKey(const ValueKey('library-download-settings'));
+        expect(menu, findsOneWidget);
+        expect(find.descendant(of: menu, matching: find.byType(Switch)), findsOneWidget);
+        expect(tester.widget<Switch>(find.descendant(of: menu, matching: find.byType(Switch))).value, isTrue);
+        expect(find.text('음성 전용으로 받기'), findsNothing);
+        expect(find.text('오래된 자동 저장 자동 정리'), findsNothing);
+        expect(AutoDownloadService.instance.audioOnly, isFalse);
+        expect(AutoDownloadService.instance.autoClean, isTrue);
         await tester.pumpWidget(const SizedBox.shrink());
         await AutoDownloadService.instance.setEnabled(false);
       } finally {

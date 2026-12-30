@@ -71,7 +71,6 @@ Future<String> buildBackupJson(AppState state) async {
     'dataSaver': UniversalPreferences.dataSaver.value,
     'highContrast': UniversalPreferences.highContrast.value,
     'reduceMotion': UniversalPreferences.reduceMotion.value,
-    'languageCode': UniversalPreferences.languageCode.value,
     'oledWorship': audioPrefs.oledWorship,
     'audioStabilize': audioPrefs.stabilize,
     'audioVocalBoost': audioPrefs.vocalBoost,
@@ -147,11 +146,6 @@ Future<void> _applyExtendedSettings(Map<String, dynamic> settings) async {
   if (hc is bool) await UniversalPreferences.setHighContrast(hc);
   final rm = settings['reduceMotion'];
   if (rm is bool) await UniversalPreferences.setReduceMotion(rm);
-  final lang = settings['languageCode'];
-  if (lang is String && (lang == 'ko' || lang == 'en')) {
-    await UniversalPreferences.setLanguageCode(lang);
-  }
-
   final audioPrefs = AudioPreferences209.instance;
   final oled = settings['oledWorship'];
   if (oled is bool) await audioPrefs.setOledWorship(oled);
@@ -214,7 +208,6 @@ Future<bool> restoreBackup(AppState state, BackupData data) async {
     'dataSaver': UniversalPreferences.dataSaver.value,
     'highContrast': UniversalPreferences.highContrast.value,
     'reduceMotion': UniversalPreferences.reduceMotion.value,
-    'languageCode': UniversalPreferences.languageCode.value,
     'oledWorship': audioPrefs.oledWorship,
     'audioStabilize': audioPrefs.stabilize,
     'audioVocalBoost': audioPrefs.vocalBoost,

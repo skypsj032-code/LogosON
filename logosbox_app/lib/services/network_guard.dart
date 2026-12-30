@@ -10,6 +10,7 @@ import '../app.dart' show logosonNavigatorKey;
 
 /// 5.26.208: mobile data warning + Wi-Fi <-> LTE auto reconnect.
 const String kWarnOnCellularPrefKey = 'logosbox.warn_on_cellular';
+const String kCellularConfirmedPrefKey = 'logosbox.cellular_confirmed_222';
 
 /// Pure decision: warn only on cellular when the setting is on and the session
 /// has not chosen "다시 묻지 않기".
@@ -62,14 +63,14 @@ class NetworkGuard {
     }
   }
 
+  /// 5.26.222: ask on mobile data until the user confirms once.
   Future<bool> warnOnCellular() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(kWarnOnCellularPrefKey) ?? true;
-  }
-
-  Future<void> setWarnOnCellular(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(kWarnOnCellularPrefKey, value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return !(prefs.getBool(kCellularConfirmedPrefKey) ?? false);
+    } catch (_) {
+      return true;
+    }
   }
 
   void start() {
@@ -108,46 +109,34 @@ class NetworkGuard {
     if (_dialogOpen) return false;
     _dialogOpen = true;
     try {
-      var dontAsk = false;
       final ok = await showDialog<bool>(
         context: context,
-        builder: (d) => StatefulBuilder(
-          builder: (d, setLocal) => AlertDialog(
-            key: const ValueKey('cellular-warning-dialog'),
-            title: Text(type == 'unknown' ? '네트워크 확인 안내' : '모바일 데이터 사용 안내'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(type == 'unknown'
-                    ? '네트워크 종류를 확인하지 못했어요. $action을 계속하면 모바일 데이터가 사용될 수 있어요.'
-                    : '지금 Wi-Fi가 아닌 모바일 데이터로 연결되어 있어요. $action을 계속하면 데이터가 사용될 수 있어요.'),
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  key: const ValueKey('cellular-warning-session'),
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: dontAsk,
-                  title: const Text('이번 세션 다시 묻지 않기'),
-                  onChanged: (v) => setLocal(() => dontAsk = v ?? false),
-                ),
-              ],
+        builder: (d) => AlertDialog(
+          key: const ValueKey('cellular-warning-dialog'),
+          title: Text(type == 'unknown' ? '네트워크 확인 안내' : '모바일 데이터 사용 안내'),
+          content: Text(type == 'unknown'
+              ? '네트워크 종류를 확인하지 못했어요. $action을 계속하면 모바일 데이터가 사용될 수 있어요.'
+              : '지금 Wi-Fi가 아닌 모바일 데이터로 연결되어 있어요. $action을 계속하면 데이터가 사용될 수 있어요.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('취소'),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(d, false),
-                child: const Text('취소'),
-              ),
-              FilledButton(
-                key: const ValueKey('cellular-warning-continue'),
-                onPressed: () => Navigator.pop(d, true),
-                child: const Text('계속'),
-              ),
-            ],
-          ),
+            FilledButton(
+              key: const ValueKey('cellular-warning-continue'),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('계속'),
+            ),
+          ],
         ),
       );
-      if (ok == true && dontAsk) sessionSuppressed = true;
+      if (ok == true) {
+        sessionSuppressed = true;
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(kCellularConfirmedPrefKey, true);
+        } catch (_) {}
+      }
       return ok == true;
     } finally {
       _dialogOpen = false;

@@ -151,10 +151,10 @@ object AutoDownloadCheck215 {
         if (Build.VERSION.SDK_INT < 29) return
         val p = prefs(c)
         if (!p.getBoolean("enabled", false)) return
-        if (!AppSettings.downloadWifiAllowed(c)) return
+        if (!AppSettings.wifiConnected(c)) return
         val maxKeep = p.getInt("maxKeep", 5).coerceIn(1, 999)
-        val audioOnly = p.getBoolean("audioOnly", false)
-        val autoClean = p.getBoolean("autoClean", true)
+        val audioOnly = false
+        val autoClean = true
 
         val savedRows = runCatching { SavedMedia.list(c) }.getOrDefault(emptyList())
         val savedNames = mutableSetOf<String>()

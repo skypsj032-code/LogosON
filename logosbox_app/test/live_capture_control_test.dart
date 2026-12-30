@@ -44,15 +44,15 @@ void main() {
     await tester.pump();
     expect(find.text('라이브 녹화 중 · 0:00:12'), findsOneWidget);
     expect(find.text('라이브 녹음'), findsOneWidget);
-    expect(find.text('저장 완료 · 보관함에서 확인'), findsNothing);
+    expect(find.text('✓ 저장 완료'), findsNothing);
     await tester.tap(find.text('녹화 중지·저장'));
     await tester.pump();
     expect(find.text('파일 확인 및 저장 중…'), findsOneWidget);
-    expect(find.text('저장 완료 · 보관함에서 확인'), findsNothing);
+    expect(find.text('✓ 저장 완료'), findsNothing);
     state = 'saved';
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(find.text('저장 완료 · 보관함에서 확인'), findsOneWidget);
+    expect(find.text('✓ 저장 완료'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

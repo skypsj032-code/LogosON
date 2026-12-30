@@ -623,7 +623,7 @@ class MainActivity : FlutterActivity() {
                         "notificationDetail" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.NOTIFICATION_DETAIL),
                         "usageStatsSend" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.USAGE_STATS_SEND),
                         "showControls" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.SHOW_CONTROLS),
-                        "videoFormat" to com.church.recordmod.AppSettings.get(this, com.church.recordmod.AppSettings.VIDEO_FORMAT, "mp4"),
+                        "videoFormat" to "mp4",
                         "backgroundRecord" to com.church.recordmod.AppSettings.enabled(this, com.church.recordmod.AppSettings.BACKGROUND_RECORD),
                         "hasAnyPref" to prefs.all.isNotEmpty(),
                     ))

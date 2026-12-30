@@ -135,18 +135,15 @@ void main() {
       await UniversalPreferences.setDataSaver(true);
       await UniversalPreferences.setHighContrast(true);
       await UniversalPreferences.setReduceMotion(true);
-      await UniversalPreferences.setLanguageCode('en');
 
       UniversalPreferences.dataSaver.value = false;
       UniversalPreferences.highContrast.value = false;
       UniversalPreferences.reduceMotion.value = false;
-      UniversalPreferences.languageCode.value = 'ko';
 
       await UniversalPreferences.load();
       expect(UniversalPreferences.dataSaver.value, isTrue);
       expect(UniversalPreferences.highContrast.value, isTrue);
       expect(UniversalPreferences.reduceMotion.value, isTrue);
-      expect(UniversalPreferences.languageCode.value, 'en');
     });
   });
 

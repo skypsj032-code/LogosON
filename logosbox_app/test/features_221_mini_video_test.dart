@@ -111,7 +111,7 @@ Finder _videoInMini() => find.descendant(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('5.26.221 mini player shows the playing VOD video surface', (tester) async {
+  testWidgets('5.26.222 mini player shows the playing VOD video surface', (tester) async {
     final (state, created) = await _state();
     addTearDown(state.dispose);
     await state.playback.open(_sermon);
@@ -136,7 +136,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('5.26.221 mini player shows the playing live video surface', (tester) async {
+  testWidgets('5.26.222 mini player shows the playing live video surface', (tester) async {
     final (state, created) = await _state();
     addTearDown(state.dispose);
     await state.playback.open(_live, isLive: true, liveAudioSource: LiveAudioSource.church);
@@ -149,7 +149,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('5.26.221 tapping the mini video opens the full player; audio-only keeps the thumbnail',
+  testWidgets('5.26.222 tapping the mini video opens the full player; audio-only keeps the thumbnail',
       (tester) async {
     final (state, _) = await _state();
     addTearDown(state.dispose);
@@ -180,7 +180,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('5.26.221 no video surface without a plugin controller (preview mode)', (tester) async {
+  testWidgets('5.26.222 no video surface without a plugin controller (preview mode)', (tester) async {
     SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
     final store = await LocalStore.open();
     final state = AppState(

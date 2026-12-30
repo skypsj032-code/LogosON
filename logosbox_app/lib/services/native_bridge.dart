@@ -148,25 +148,24 @@ class NativeBridge {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>('playbackSettings');
       if (raw == null) return const PlaybackSettings();
-      final interval = (raw['liveIntervalSec'] as num?)?.toInt() ?? 20;
       return PlaybackSettings(
-        backgroundAudio: (raw['backgroundAudio'] as bool?) ?? true,
-        pipButton: (raw['pipButton'] as bool?) ?? true,
-        liveWait: (raw['liveWait'] as bool?) ?? true,
-        liveIntervalSec: const {10, 20, 30, 60, 120}.contains(interval) ? interval : 20,
-        liveAutoRecord: (raw['liveAutoRecord'] as String?) ?? 'off',
+        backgroundAudio: true,
+        pipButton: true,
+        liveWait: true,
+        liveIntervalSec: 20,
+        liveAutoRecord: 'off',
         orientation: (raw['orientation'] as String?) ?? 'auto',
-        pipHome: (raw['pipHome'] as bool?) ?? true,
-        wifiOnly: (raw['wifiOnly'] as bool?) ?? false,
-        downloadWifiOnly: (raw['downloadWifiOnly'] as bool?) ?? false,
-        videoRecord: (raw['videoRecord'] as bool?) ?? true,
-        audioRecord: (raw['audioRecord'] as bool?) ?? true,
-        scheduleEnabled: (raw['scheduleEnabled'] as bool?) ?? true,
-        notificationDetail: (raw['notificationDetail'] as bool?) ?? true,
+        pipHome: true,
+        wifiOnly: false,
+        downloadWifiOnly: false,
+        videoRecord: true,
+        audioRecord: true,
+        scheduleEnabled: true,
+        notificationDetail: true,
         usageStatsSend: (raw['usageStatsSend'] as bool?) ?? true,
-        showControls: (raw['showControls'] as bool?) ?? true,
-        videoFormat: (raw['videoFormat'] as String?) ?? 'mp4',
-        backgroundRecord: (raw['backgroundRecord'] as bool?) ?? true,
+        showControls: true,
+        videoFormat: 'mp4',
+        backgroundRecord: true,
         hasAnyPref: (raw['hasAnyPref'] as bool?) ?? false,
       );
     } on MissingPluginException {

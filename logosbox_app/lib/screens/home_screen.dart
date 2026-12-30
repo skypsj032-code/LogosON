@@ -638,6 +638,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           _buildCardModule(context, state, c, setting.id),
                                           const SizedBox(height: 14),
                                         ],
+                                      Center(
+                                        child: TextButton.icon(
+                                          key: const ValueKey('home-edit-layout'),
+                                          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                                          onPressed: () => showHomeLayoutEditor(context),
+                                          icon: const Icon(Icons.tune_rounded, size: 18),
+                                          label: const Text('홈 편집'),
+                                        ),
+                                      ),
                                     ],
                                   ),
                           ),

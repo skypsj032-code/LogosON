@@ -574,13 +574,14 @@ void main() {
       await tester.scrollUntilVisible(export, 200, scrollable: find.byType(Scrollable).first);
       await tester.ensureVisible(export);
       await _settle(tester);
-      expect(find.text('백업 · 복원'), findsOneWidget);
+      expect(find.text('백업 · 복원'), findsNothing);
+      expect(find.text('고급 · 데이터 관리'), findsNothing);
       expect(find.text('데이터 백업하기'), findsOneWidget);
       expect(find.text('백업 파일 복원하기'), findsOneWidget);
       final iconY = tester.getTopLeft(find.text('앱 아이콘')).dy;
-      final diagY = tester.getTopLeft(find.text('고급 · 데이터 관리')).dy;
-      expect(tester.getTopLeft(find.text('백업 · 복원')).dy, greaterThan(iconY));
-      expect(tester.getTopLeft(find.text('백업 · 복원')).dy, lessThan(diagY));
+      final versionY = tester.getTopLeft(find.byKey(const ValueKey('settings-version-row'))).dy;
+      expect(tester.getTopLeft(find.text('데이터 백업하기')).dy, greaterThan(iconY));
+      expect(tester.getTopLeft(find.text('백업 파일 복원하기')).dy, lessThan(versionY));
 
       await tester.tap(export);
       await _settle(tester);

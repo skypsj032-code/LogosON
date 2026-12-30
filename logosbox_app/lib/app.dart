@@ -1,3 +1,4 @@
+import 'widgets/saved_capture_222.dart';
 import 'screens/playlist_share_sheet.dart';
 import 'services/auto_download_service.dart';
 import 'package:flutter/services.dart';
@@ -75,7 +76,6 @@ class LogosBoxApp extends StatelessWidget {
               AudioPreferences209.instance,
               UniversalPreferences.highContrast,
               UniversalPreferences.reduceMotion,
-              UniversalPreferences.languageCode,
             ]),
             builder: (context, _) {
               final hc = UniversalPreferences.highContrast.value;
@@ -171,6 +171,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    openSavedLibraryTab222 = _openSavedLibrary222;
     _tabMenu.addListener(_onOverlayChanged218);
     WidgetsBinding.instance.addObserver(this);
     // 5.26.208: network watch (Wi-Fi <-> LTE reconnect), shake-to-report, easy mode.
@@ -416,8 +417,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     unawaited(openCurrentPlayerScreen(context));
   }
 
+  void _openSavedLibrary222() {
+    if (!mounted) return;
+    logosonNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+    _tabNavKeys[2].currentState?.popUntil((route) => route.isFirst);
+    if (_tab != 2) _selectTab(2);
+  }
+
   @override
   void dispose() {
+    if (openSavedLibraryTab222 == _openSavedLibrary222) openSavedLibraryTab222 = null;
     WidgetsBinding.instance.removeObserver(this);
     _tabScroll.dispose();
     _tabMenu.removeListener(_onOverlayChanged218);

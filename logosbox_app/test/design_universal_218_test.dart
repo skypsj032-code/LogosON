@@ -44,7 +44,7 @@ class _TestBridge extends NativeBridge {
       const PlaybackSettings(usageStatsSend: false, liveWait: false);
 
   @override
-  Future<String> getAppVersion() async => '5.26.221';
+  Future<String> getAppVersion() async => '5.26.222';
 
   @override
   Future<List<Map<Object?, Object?>>?> listRecordings() async => recordings;
@@ -116,7 +116,7 @@ Future<({AppState state, _TestBridge bridge})> _makeState({
 }) async {
   SharedPreferences.setMockInitialValues({
     'logoson.phone_options_imported_v1': true,
-    'logoson.whats_new_seen_version': '5.26.221',
+    'logoson.whats_new_seen_version': '5.26.222',
     'logoson.app_guide_seen': true,
     ...prefs,
   });
@@ -282,11 +282,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.bridge.importFolderCalls, 1);
 
-    // S04: Settings opens home card layout editor with 48dp up/down buttons.
+    // S04: Home 홈 편집 opens home card layout editor with 48dp up/down buttons.
     await tester.pumpWidget(_wrap(h.state, const SettingsScreen()));
     await tester.pumpAndSettle();
-    final layoutRow = find.byKey(const ValueKey('settings-home-layout-row'));
+    expect(find.byKey(const ValueKey('settings-home-layout-row')), findsNothing);
+    expect(find.text('홈 화면 카드 구성'), findsNothing);
+    await tester.pumpWidget(_wrap(h.state, const Scaffold(body: HomeScreen())));
+    await tester.pumpAndSettle();
+    ScaffoldMessenger.of(tester.element(find.byType(HomeScreen))).removeCurrentSnackBar();
+    final layoutRow = find.byKey(const ValueKey('home-edit-layout'));
     await tester.scrollUntilVisible(layoutRow, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(layoutRow);
     await tester.pumpAndSettle();
     await tester.tap(layoutRow);
     await tester.pumpAndSettle();
@@ -468,16 +474,18 @@ void main() {
     expect(find.byKey(const ValueKey('player-back-button')), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'PlayerScreen 320dp 200%');
 
-    // SettingsScreen -> Home layout editor sheet (S04) at 320dp 200%
-    await tester.pumpWidget(_wrap(h.state, const SettingsScreen(), textScale: 2.0));
+    // HomeScreen -> Home layout editor sheet (S04) at 320dp 200%
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_wrap(h.state, const Scaffold(body: HomeScreen()), textScale: 2.0));
     await tester.pumpAndSettle();
-    final layoutRow = find.byKey(const ValueKey('settings-home-layout-row'));
+    final layoutRow = find.byKey(const ValueKey('home-edit-layout'));
     await tester.scrollUntilVisible(
       layoutRow,
       200,
       maxScrolls: 120,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(layoutRow);
     await tester.pumpAndSettle();
     await tester.tap(layoutRow);
     await tester.pumpAndSettle();

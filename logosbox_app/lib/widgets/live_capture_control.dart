@@ -1,3 +1,5 @@
+import 'saved_capture_222.dart';
+import '../services/network_guard.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -113,6 +115,17 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       }
       if (!mounted || widget.source != source) return;
     }
+    if (command == 'start' || command == 'recover') {
+      final allowed = await NetworkGuard.instance.confirmIfCellular(
+        action: '저장',
+      );
+      if (!mounted || widget.source != source) return;
+      if (!allowed) {
+        setState(() => _busy.remove(kind));
+        _schedule();
+        return;
+      }
+    }
     var state = 'failed';
     try {
       state = await _channel.invokeMethod<String>('liveCaptureCommand', {
@@ -161,7 +174,26 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
-          content: Text(kind == 'video' ? '녹화를 저장했어요.' : '녹음을 저장했어요.'),
+          content: InkWell(
+            key: const ValueKey('saved-capture-snackbar'),
+            onTap: () {
+              if (!mounted) return;
+              unawaited(openSavedCapture(
+                context,
+                source: widget.source,
+                kind: kind,
+                action: SavedCaptureAction.play,
+              ));
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                child: Text(kind == 'video' ? '녹화를 저장했어요.' : '녹음을 저장했어요.'),
+              ),
+            ),
+          ),
           action: SnackBarAction(
             label: '이름 변경',
             onPressed: () async {
@@ -240,6 +272,14 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       const SizedBox(width: 10),
       Expanded(child: _button('video')),
     ]),
+    for (final kind in const ['audio', 'video'])
+      if (_states[kind]?['state'] == 'saved')
+        SavedCaptureCard222(
+          source: widget.source,
+          kind: kind,
+          savedUri: _states[kind]?['savedUri']?.toString() ?? '',
+          showKind: _states['audio']?['state'] == 'saved' && _states['video']?['state'] == 'saved',
+        ),
     DropdownButton<int>(
       value: _minutes,
       isExpanded: true,
@@ -297,7 +337,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
       'video' => '라이브 녹화 중 · $clock$received',
       'saving' => '파일 확인 및 저장 중…',
       'discarded' => '저장하지 않고 취소했어요.',
-      'saved' => '저장 완료 · 보관함에서 확인',
+      'saved' => null, // 5.26.222: shown in the full-width saved card below.
       'spaceSaved' => '공간 부족으로 받은 부분만 저장했어요.',
       'noSpace' => '저장 공간을 확보해 주세요.',
       'partial' => '수신한 부분만 저장했어요. 일부 구간이 빠졌을 수 있어요.',
@@ -322,7 +362,7 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
                   _command(kind, active ? 'stop' : 'start');
                 }
               : null,
-          icon: Icon(active ? Icons.stop : audio ? Icons.mic_none : Icons.videocam_outlined, size: 18),
+          icon: Icon(active ? Icons.stop : audio ? Icons.graphic_eq_rounded : Icons.videocam_outlined, size: 18),
           label: Text(active ? '$title 중지·저장' : '라이브 $title'),
           style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
         ),

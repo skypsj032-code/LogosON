@@ -59,8 +59,8 @@ class AutoDownloadService extends ChangeNotifier {
       _enabled = prefs.getBool(enabledKey) ?? false;
       _maxKeep = prefs.getInt(maxKeepKey) ?? defaultMaxKeep;
       if (_maxKeep < 1) _maxKeep = defaultMaxKeep;
-      _audioOnly = prefs.getBool(audioOnlyKey) ?? false;
-      _autoClean = prefs.getBool(autoCleanKey) ?? true;
+      _audioOnly = false; // 5.26.222: automatic downloads save video.
+      _autoClean = true;
     } catch (_) {}
     _loaded = true;
     notifyListeners();
