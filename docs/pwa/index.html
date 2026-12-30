@@ -20,15 +20,7 @@
   <header class="topbar">
     <img class="topbar-icon" src="./icon-192.png" alt="" width="28" height="28">
     <h1 class="topbar-title" id="screen-title">홈</h1>
-    <button type="button" class="rec-banner" id="rec-banner" data-open-record hidden>녹음 중 · 화면을 켜 두세요</button>
   </header>
-  <div class="rec-notice" id="rec-notice" role="status" hidden>
-    <p id="rec-notice-text"></p>
-    <div class="rec-notice-actions">
-      <button type="button" class="btn rec-btn " data-rec-icon="mic" id="rec-notice-open">녹음 보기</button>
-      <button type="button" class="btn rec-btn " data-rec-icon="close" id="rec-notice-close">닫기</button>
-    </div>
-  </div>
 
   <main id="main" class="main" tabindex="-1">
     <!-- 홈 -->
@@ -76,7 +68,6 @@
         <div class="row wrap" id="now-actions"></div>
       </div>
       <p class="status" id="player-status" role="status"></p>
-      <div class="rec-entry"><button type="button" class="btn rec-btn " data-rec-icon="mic" data-open-record>녹음</button></div>
 
       <div class="card" id="live-card">
         <div class="row between">
@@ -104,7 +95,6 @@
       <div class="player-wrap praise-player">
         <video id="player-slot-praise" class="player-slot" playsinline></video>
       </div>
-      <div class="rec-entry"><button type="button" class="btn rec-btn " data-rec-icon="mic" data-open-record>녹음</button></div>
       <div class="card">
         <div class="row between">
           <h3 class="section-title tight">찬양</h3>
@@ -120,13 +110,6 @@
 
     <!-- 더보기 -->
     <section class="screen" id="screen-more" data-screen="more" hidden>
-      <div class="card rec-more-card">
-        <div>
-          <h3 class="section-title tight">녹음</h3>
-          <p class="muted small">마이크로 녹음하고 저장한 녹음을 들어요.</p>
-        </div>
-        <button type="button" class="btn rec-btn " data-rec-icon="mic" data-open-record>녹음 열기</button>
-      </div>
       <div class="card" id="church-guide-card">
         <h3 class="section-title tight">교회 안내 · 다음 예배</h3>
         <p class="eyebrow" id="worship-next">다음 예배 시간을 계산하고 있어요…</p>
@@ -240,41 +223,13 @@
 
       <div class="card">
         <h3 class="section-title tight">안내</h3>
-        <p class="muted small">아이폰 웹에서는 화면을 켜 둔 동안 마이크로 녹음할 수 있어요. 백그라운드 녹음과 워치 연동은 지원하지 않아요.</p>
-        <p class="muted small">녹음·북마크·최근 본 항목·재생목록·설정은 이 기기의 브라우저에만 저장되고 어디로도 전송되지 않아요.</p>
+        <p class="muted small">아이폰 웹에서는 녹음과 워치 연동을 지원하지 않아요.</p>
+        <p class="muted small">북마크·최근 본 항목·재생목록·설정은 이 기기의 브라우저에만 저장되고 어디로도 전송되지 않아요.</p>
         <div class="row wrap">
           <a class="btn" href="https://www.ybstv.com/main/main.html" target="_blank" rel="noopener">YBS 홈페이지</a>
           <a class="btn" href="../privacy-policy.html">개인정보처리방침</a>
         </div>
         <p class="muted small">LogosON 아이폰 웹앱 5.26.219</p>
-      </div>
-    </section>
-
-    <!-- 더보기 · 재생 화면에서 여는 녹음 화면 -->
-    <section class="screen" id="screen-record" aria-labelledby="screen-title" hidden>
-      <button type="button" class="btn rec-btn rec-back" data-rec-icon="back" id="rec-back">돌아가기</button>
-      <div class="card rec-card">
-        <p class="rec-time" id="rec-time" aria-label="녹음 시간">00:00</p>
-        <p class="rec-wake" id="rec-wake" role="status"></p>
-        <div id="rec-intro" class="rec-intro" hidden>
-          <p>아이폰에서는 화면을 켜 둔 동안만 녹음돼요</p>
-          <div class="rec-main-actions">
-            <button type="button" class="btn rec-btn primary" data-rec-icon="mic" id="rec-intro-ok">녹음 시작</button>
-            <button type="button" class="btn rec-btn " data-rec-icon="close" id="rec-intro-cancel">취소</button>
-          </div>
-        </div>
-        <div class="rec-main-actions">
-          <button type="button" class="btn rec-btn primary" data-rec-icon="mic" id="rec-start">녹음 시작</button>
-          <button type="button" class="btn rec-btn primary" data-rec-icon="stop" id="rec-stop" hidden>정지</button>
-          <button type="button" class="btn rec-btn " data-rec-icon="close" id="rec-cancel" hidden>취소</button>
-        </div>
-        <p class="status" id="rec-status" role="status"></p>
-      </div>
-      <div class="card">
-        <h3 class="section-title tight">저장한 녹음</h3>
-        <p class="muted small">녹음은 이 기기의 브라우저에만 저장돼요. 중요한 녹음은 파일로 공유해 따로 보관해 주세요.</p>
-        <ul class="rec-list" id="rec-list"></ul>
-        <div id="rec-player-home"><audio id="rec-audio" controls playsinline preload="none" hidden></audio></div>
       </div>
     </section>
   </main>
@@ -293,15 +248,7 @@
   </nav>
 
   <noscript><p class="card">이 웹앱은 JavaScript가 켜져 있어야 동작해요. <a href="https://www.ybstv.com/main/main.html">YBS 홈페이지</a>에서 바로 보실 수 있어요.</p></noscript>
-  <div id="rec-dim" class="rec-dim" role="dialog" aria-modal="true" aria-label="녹음 중 절전 화면" tabindex="-1" hidden>
-    <div class="rec-dim-content">
-      <p>녹음 중</p>
-      <p class="rec-dim-time" id="rec-dim-time">00:00</p>
-      <button type="button" class="rec-dim-stop" id="rec-dim-stop">■ 정지</button>
-    </div>
-  </div>
 
-  <script src="./recording.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>
