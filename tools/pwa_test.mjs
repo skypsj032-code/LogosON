@@ -255,6 +255,13 @@ test('Pure logic: A-B repeat auto-swap, backup v1/v2 validation, deep link parsi
     tab: '', video: '', search: '', book: ''
   });
 
+  assert.equal(pure.formatSpeedLabel(0.75), '0.75x');
+  assert.equal(pure.formatSpeedLabel(1), '1.0x');
+  assert.equal(pure.formatSpeedLabel(1.25), '1.25x');
+  assert.equal(pure.formatSpeedLabel(1.5), '1.5x');
+  assert.equal(pure.formatSpeedLabel(1.75), '1.75x');
+  assert.equal(pure.formatSpeedLabel(2), '2.0x');
+
   const next = pure.computeNextWorship(new Date(2026, 11, 30, 10, 0, 0));
   assert.ok(next.text.startsWith('다음 예배: '));
   assert.ok(next.mins > 0);

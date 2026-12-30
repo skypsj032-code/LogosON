@@ -293,6 +293,13 @@
     return { bookmarks: bookmarks, playlist: playlist, recent: recent, positions: positions, notes: notes };
   }
 
+  function formatSpeedLabel(rate) {
+    var val = Number(rate);
+    if (!isFinite(val) || val <= 0) val = 1;
+    var text = val % 1 === 0 ? val.toFixed(1) : val.toFixed(2).replace(/0$/, '');
+    return text + 'x';
+  }
+
   function parseDeepLink(searchStr) {
     var out = { tab: '', video: '', search: '', book: '' };
     var raw = String(searchStr || '');
@@ -361,6 +368,7 @@
     validateBackupPayload: validateBackupPayload,
     summarizeBackupPayload: summarizeBackupPayload,
     parseDeepLink: parseDeepLink,
+    formatSpeedLabel: formatSpeedLabel,
     computeNextWorship: computeNextWorship
   };
 
@@ -1355,7 +1363,7 @@
   }
 
   function applySpeedUi() {
-    var label = state.speed.toFixed(state.speed % 1 === 0 ? 1 : 2).replace(/0$/, '') + 'x';
+    var label = formatSpeedLabel(state.speed);
     if ($('btn-speed-label')) $('btn-speed-label').textContent = label;
     document.querySelectorAll('[data-speed]').forEach(function (chip) {
       var val = Number(chip.getAttribute('data-speed'));
