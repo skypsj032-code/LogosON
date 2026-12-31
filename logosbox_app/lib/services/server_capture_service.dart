@@ -97,8 +97,10 @@ class ServerCaptureStatus {
             : null;
     final rawKind = (json['kind'] as String?)?.trim().toLowerCase();
     final String kind;
-    if (rawKind == 'video' || rawKind == 'audio') {
-      kind = rawKind;
+    if (rawKind == 'video') {
+      kind = 'video';
+    } else if (rawKind == 'audio') {
+      kind = 'audio';
     } else if (validKey != null && validKey.endsWith('.mp4')) {
       kind = 'video';
     } else {
@@ -187,10 +189,10 @@ class ServerCaptureService extends ChangeNotifier {
     DateTime Function()? now,
     this.pollInterval = const Duration(seconds: 4),
     this.timeout = const Duration(seconds: 10),
-  })  : _client = client,
+  })  : _injectedClient = client,
         _passwordLoader = passwordLoader ?? LiveRelay.loadPassword,
-        _downloadSaver = downloadSaver,
-        _existingNamesLoader = existingNamesLoader,
+        _customDownloadSaver = downloadSaver,
+        _customExistingNamesLoader = existingNamesLoader,
         _now = now ?? LiveRelay.clock {
     LiveRelay.lockChanges.addListener(_handleRelayLockOrRoleChange);
     LiveRelay.adminChanges.addListener(_handleRelayLockOrRoleChange);
@@ -200,11 +202,11 @@ class ServerCaptureService extends ChangeNotifier {
 
   static const int _maxStoredKeys = 200;
 
-  http.Client? _client;
+  http.Client? _injectedClient;
   http.Client? _ownedClient;
   Future<String?> Function() _passwordLoader;
-  ServerCaptureDownloadSaver? _downloadSaver;
-  ServerCaptureExistingNamesLoader? _existingNamesLoader;
+  ServerCaptureDownloadSaver? _customDownloadSaver;
+  ServerCaptureExistingNamesLoader? _customExistingNamesLoader;
   DateTime Function() _now;
   final Duration pollInterval;
   final Duration timeout;
@@ -248,11 +250,11 @@ class ServerCaptureService extends ChangeNotifier {
   }
 
   void setClient(http.Client? client) {
-    if (client != null) _client = client;
+    if (client != null) _injectedClient = client;
   }
 
   http.Client _effectiveClient() {
-    if (_client != null) return _client!;
+    if (_injectedClient != null) return _injectedClient!;
     return _ownedClient ??= http.Client();
   }
 
@@ -602,7 +604,7 @@ class ServerCaptureService extends ChangeNotifier {
   }
 
   Future<List<String>> _loadExistingNames(String kind) async {
-    final loader = _existingNamesLoader;
+    final loader = _customExistingNamesLoader;
     if (loader != null) {
       try {
         return await loader(kind);
@@ -684,7 +686,7 @@ class ServerCaptureService extends ChangeNotifier {
     try {
       final title = await buildTitleForStatus(target);
       if (gen != _generation || !LiveRelay.isAdmin) return;
-      final saver = _downloadSaver ??
+      final saver = _customDownloadSaver ??
           ({
             required String key,
             required String kind,
@@ -762,10 +764,10 @@ class ServerCaptureService extends ChangeNotifier {
     ServerCaptureExistingNamesLoader? existingNamesLoader,
     DateTime Function()? now,
   }) {
-    _client = client;
+    _injectedClient = client;
     _passwordLoader = passwordLoader ?? LiveRelay.loadPassword;
-    _downloadSaver = downloadSaver;
-    _existingNamesLoader = existingNamesLoader;
+    _customDownloadSaver = downloadSaver;
+    _customExistingNamesLoader = existingNamesLoader;
     _now = now ?? LiveRelay.clock;
   }
 
@@ -773,10 +775,10 @@ class ServerCaptureService extends ChangeNotifier {
   void resetForTest() {
     _generation++;
     _cancelTimers();
-    _client = null;
+    _injectedClient = null;
     _passwordLoader = LiveRelay.loadPassword;
-    _downloadSaver = null;
-    _existingNamesLoader = null;
+    _customDownloadSaver = null;
+    _customExistingNamesLoader = null;
     _now = LiveRelay.clock;
     _status = const ServerCaptureStatus.idle();
     _busy = false;

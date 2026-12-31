@@ -606,7 +606,7 @@ void main() {
 
     testWidgets('5.26.225: a=1 detects admin role during official live restart and lock clears admin',
         (tester) async {
-      final e = await _mount(tester, unlocked: true, flag: 'Y', isAdmin: true);
+      await _mount(tester, unlocked: true, flag: 'Y', isAdmin: true);
       expect(find.text('방송 중'), findsOneWidget);
       expect(LiveRelay.isAdmin, isTrue);
       expect(find.byKey(const ValueKey('server-capture-card')), findsOneWidget);
