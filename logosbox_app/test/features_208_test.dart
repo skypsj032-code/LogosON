@@ -34,8 +34,10 @@ void main() {
       expect(props, contains('versionName=5.26.225'));
       final update = UpdateManifest.parse(File('../docs/update.json').readAsStringSync());
       expect(update, isNotNull);
-      expect(update!.versionCode, 11076);
-      expect(update.versionName, '5.26.219');
+      expect(update!.versionCode, greaterThanOrEqualTo(11076));
+      expect(update.versionName, matches(RegExp(r'^\d+\.\d+\.\d+$')));
+      expect(update.resolvedDownloadUrl, startsWith('https://'));
+      expect(update.sha256, matches(RegExp(r'^[0-9a-f]{64}$')));
       final notice = NoticeBanner.parse(File('../docs/notice.json').readAsStringSync());
       expect(notice.active, isFalse);
     });

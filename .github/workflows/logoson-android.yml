@@ -13,6 +13,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -159,3 +161,74 @@ jobs:
           path: logosbox_app/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  publish-update:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/logosbox/android' && needs.verify.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: logosbox/android
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Download signed ARM64 APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: logoson-signed-arm64
+          path: release-artifact
+      - name: Publish public GitHub Release and update docs/update.json
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version_name="$(sed -n 's/^versionName=//p' church-tv-mod/logosbox_version.properties | tr -d '\r\n')"
+          version_code="$(sed -n 's/^versionCode=//p' church-tv-mod/logosbox_version.properties | tr -d '\r\n')"
+          test -n "$version_name"
+          test -n "$version_code"
+
+          apk_src="$(find release-artifact -maxdepth 2 -name 'app-release.apk' | head -1)"
+          if [[ -z "$apk_src" ]]; then
+            apk_src="$(find release-artifact -maxdepth 2 -name '*.apk' | head -1)"
+          fi
+          test -s "$apk_src"
+
+          asset_name="LogosON-${version_name}.apk"
+          apk_path="$RUNNER_TEMP/$asset_name"
+          cp "$apk_src" "$apk_path"
+
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          python3 logosbox_app/tool/update_manifest.py \
+            --apk "$apk_path" \
+            --repo-slug "$GITHUB_REPOSITORY" \
+            --asset-name "$asset_name" \
+            --release-notes-out "$notes_file"
+
+          tag="v${version_name}"
+          title="LogosON ${tag} (${version_code})"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk_path" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --title "$title" --notes-file "$notes_file" --latest --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "$apk_path" --target "$GITHUB_SHA" --title "$title" --notes-file "$notes_file" --latest --repo "$GITHUB_REPOSITORY"
+          fi
+
+          if ! git diff --quiet -- docs/update.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- docs/update.json
+            git commit \
+              -m "chore: update public download manifest for ${tag} [skip ci]" \
+              -m "Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>"
+            git pull --rebase origin logosbox/android
+            git push origin HEAD:logosbox/android
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "Pages build request skipped or already queued."
+          else
+            echo "docs/update.json already matches ${tag}."
+          fi

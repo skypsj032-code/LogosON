@@ -51,16 +51,16 @@ void main() {
       expect(whatsNewVersionsSince('5.26.213'), ['5.26.225', '5.26.224', '5.26.223', '5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214']);
     });
 
-    test('update.json publishes QA-verified 5.26.219', () {
+    test('update.json keeps valid release metadata and historical 5.26.217 notes', () {
       final decoded = jsonDecode(_read('../docs/update.json')) as Map<String, dynamic>;
-      expect(decoded['versionName'], '5.26.219');
-      expect(decoded['versionCode'], 11076);
-      expect(decoded['driveFileId'], '1cSDDqpsBZI3bJMWqxmNBtY6K9i10qKpI');
-      expect(decoded['sha256'], 'b5e1551deb7d6494491472f7a70409e7336ca7355172bbb23828e7b69e61445a');
+      expect(decoded['versionName'], matches(RegExp(r'^\d+\.\d+\.\d+$')));
+      expect(decoded['versionCode'], greaterThanOrEqualTo(11076));
+      expect(decoded['sha256'], matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect((decoded['downloadUrl'] as String), startsWith('https://'));
       final notes = (((decoded['changelog'] as List).firstWhere((e) => (e as Map)['version'] == '5.26.217') as Map)['changes'] as List).join(' ');
       expect(notes, contains('다시 시도'));
       expect(notes, contains('브라우저로 받기'));
-      expect(((decoded['changelog'] as List).first as Map)['version'], '5.26.219');
+      expect(((decoded['changelog'] as List).first as Map)['version'], decoded['versionName']);
     });
   });
 
