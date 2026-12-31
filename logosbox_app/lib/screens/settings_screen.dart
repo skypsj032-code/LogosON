@@ -182,6 +182,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppStateScope.of(context);
     final c = context.logos;
     final isAndroid = state.capabilities.sdkInt >= 24;
+    final showDarkDividers = c.canvas == const Color(0xFF000000) &&
+        c.surface == c.canvas;
 
     return SwipeBackRegion(
       child: Scaffold(
@@ -224,6 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 selected: state.themeMode,
                                 onChanged: state.setThemeMode,
                               ),
+                              if (showDarkDividers) const Divider(height: 1),
                               AnimatedBuilder(
                                 animation: AudioPreferences209.instance,
                                 builder: (context, _) => SwitchListTile(
@@ -235,6 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onChanged: (v) => AudioPreferences209.instance.setOledWorship(v),
                                 ),
                               ),
+                              if (showDarkDividers) const Divider(height: 1),
                               ValueListenableBuilder<bool>(
                                 valueListenable: EasyModeSettings.enabled,
                                 builder: (context, easyOn, _) => SwitchListTile.adaptive(
@@ -246,6 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onChanged: (v) => unawaited(EasyModeSettings.set(v)),
                                 ),
                               ),
+                              if (showDarkDividers) const Divider(height: 1),
                               ValueListenableBuilder<bool>(
                                 valueListenable: UniversalPreferences.highContrast,
                                 builder: (context, hcOn, _) => SwitchListTile.adaptive(
@@ -257,6 +262,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   onChanged: (v) => unawaited(UniversalPreferences.setHighContrast(v)),
                                 ),
                               ),
+                              if (showDarkDividers) const Divider(height: 1),
                               ValueListenableBuilder<bool>(
                                 valueListenable: UniversalPreferences.reduceMotion,
                                 builder: (context, rmOn, _) => SwitchListTile.adaptive(
@@ -269,6 +275,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               ),
                               if (isAndroid) ...[
+                                if (showDarkDividers)
+                                  const Divider(height: 1),
                                 const SizedBox(height: 8),
                                 Text(
                                   '앱 아이콘',
@@ -317,6 +325,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               ),
 
+                              if (showDarkDividers && isAndroid)
+                                const Divider(height: 1),
                               if (isAndroid)
                                 SwitchListTile.adaptive(
                                   contentPadding: EdgeInsets.zero,
@@ -324,6 +334,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   value: state.playbackSettings.usageStatsSend,
                                   onChanged: (v) => state.updatePlaybackSetting('usage_stats_send', v),
                                 ),
+                              if (showDarkDividers && isAndroid && _directUpdateSupported)
+                                const Divider(height: 1),
                               if (isAndroid && _directUpdateSupported)
                                 ValueListenableBuilder<bool>(
                                   valueListenable: UpdateCheckSettings.autoCheckOnStart,

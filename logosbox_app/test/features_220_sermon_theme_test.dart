@@ -293,6 +293,27 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  test('OLED card and separator boundaries remain visible on black', () {
+    final theme = LogosTheme.build(Brightness.dark, oled: true);
+    final c = theme.extension<LogosColors>()!;
+    expect(c.canvas, const Color(0xFF000000));
+    expect(c.surface, c.canvas);
+    expect(_contrast(c.cardBorder, c.canvas), greaterThanOrEqualTo(3));
+    expect(_contrast(c.separator, c.surface), greaterThanOrEqualTo(3));
+    expect(theme.colorScheme.outline, c.cardBorder);
+    expect(theme.dividerTheme.color, c.separator);
+
+    final highContrast = LogosTheme.build(
+      Brightness.dark,
+      oled: true,
+      highContrast: true,
+    ).extension<LogosColors>()!;
+    expect(_contrast(highContrast.cardBorder, highContrast.canvas),
+        greaterThanOrEqualTo(3));
+    expect(_contrast(highContrast.separator, highContrast.surface),
+        greaterThanOrEqualTo(3));
+  });
+
   for (final mode in ['light', 'dark', 'oled']) {
     test('5.26.220 button and chip contrast: $mode', () {
       final theme = LogosTheme.build(

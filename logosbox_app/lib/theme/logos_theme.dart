@@ -14,6 +14,8 @@ abstract final class LogosTheme {
             canvas: const Color(0xFF000000),
             surface: const Color(0xFF000000),
             surfaceMuted: const Color(0xFF0A0A0A),
+            cardBorder: const Color(0xFF666666),
+            separator: const Color(0xFF5A5A5A),
           )
         : base;
     if (highContrast) {
