@@ -369,12 +369,15 @@ class _ServerCaptureCardBodyState extends State<_ServerCaptureCardBody>
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Text(
-                              isVideo ? '서버 녹화 준비 중' : '서버 녹음 준비 중',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: c.ink,
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                isVideo ? '서버 녹화 준비 중' : '서버 녹음 준비 중',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.ink,
+                                ),
                               ),
                             ),
                           ),
@@ -422,6 +425,9 @@ class _ServerCaptureCardBodyState extends State<_ServerCaptureCardBody>
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w800,
                                 color: c.ink,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
@@ -457,12 +463,15 @@ class _ServerCaptureCardBodyState extends State<_ServerCaptureCardBody>
                 ServerCaptureState.uploading => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '파일 올리는 중',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '파일 올리는 중',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 10),

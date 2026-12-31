@@ -318,6 +318,216 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     });
+
+    test('persists 205+ downloaded keys across restart without evicting the first key',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final baseTime = DateTime.utc(2026, 1, 1, 0, 0, 0);
+        LiveRelay.now = () => baseTime;
+        _enableAdminRole();
+
+        String two(int v) => v.toString().padLeft(2, '0');
+        final keys = List<String>.generate(205, (i) {
+          final dt = baseTime.add(Duration(minutes: i));
+          return 'rec/${dt.year}${two(dt.month)}${two(dt.day)}-${two(dt.hour)}${two(dt.minute)}.m4a';
+        });
+
+        var currentKey = keys.first;
+        var downloadCalls = 0;
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode(
+              _statusJson(
+                kind: 'audio',
+                state: 'done',
+                startedAt: baseTime.millisecondsSinceEpoch,
+                durSec: 60,
+                key: currentKey,
+              ),
+            ),
+            200,
+          ),
+        );
+
+        final svc = ServerCaptureService(
+          client: client,
+          passwordLoader: () async => _adminPass,
+          downloadSaver: ({required key, required kind, required title}) async {
+            downloadCalls++;
+            return (
+              status: 'ok',
+              uri: 'content://media/external/audio/media/$downloadCalls',
+            );
+          },
+          existingNamesLoader: (_) async => const [],
+          now: () => baseTime,
+        );
+        addTearDown(svc.dispose);
+
+        for (final key in keys) {
+          currentKey = key;
+          expect(await svc.refreshStatus(), isTrue);
+          await svc.waitForPendingDownloadForTest();
+        }
+        expect(downloadCalls, 205);
+
+        final prefs = await SharedPreferences.getInstance();
+        final rawStored = prefs.getString(kServerCaptureDownloadedKeysPref);
+        expect(rawStored, isNotNull);
+        final stored = (jsonDecode(rawStored!) as List).cast<String>();
+        expect(stored, hasLength(205));
+        expect(stored.toSet(), hasLength(205));
+        expect(stored.first, keys.first);
+        expect(stored.last, keys.last);
+
+        // Restart and replay the 1st key as done -> must NOT re-download.
+        await svc.simulateRestartForTest();
+        currentKey = keys.first;
+        expect(await svc.refreshStatus(), isTrue);
+        await svc.waitForPendingDownloadForTest();
+        expect(downloadCalls, 205);
+        expect(svc.downloadState, ServerCaptureDownloadState.saved);
+        expect(svc.savedKey, keys.first);
+
+        // Cold-start with a brand-new service instance -> still must NOT re-download.
+        var freshDownloads = 0;
+        final freshSvc = ServerCaptureService(
+          client: client,
+          passwordLoader: () async => _adminPass,
+          downloadSaver: ({required key, required kind, required title}) async {
+            freshDownloads++;
+            return (status: 'ok', uri: 'content://media/external/audio/media/999');
+          },
+          existingNamesLoader: (_) async => const [],
+          now: () => baseTime,
+        );
+        addTearDown(freshSvc.dispose);
+
+        expect(await freshSvc.refreshStatus(), isTrue);
+        await freshSvc.waitForPendingDownloadForTest();
+        expect(freshDownloads, 0);
+        expect(freshSvc.downloadState, ServerCaptureDownloadState.saved);
+        expect(freshSvc.savedKey, keys.first);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    test('persists downloaded key when LiveRelay.lock() races with native save completion',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final now = DateTime.utc(2026, 12, 31, 3, 0, 0);
+        LiveRelay.now = () => now;
+        var storedPassword = _adminPass;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_channel, (call) async {
+          switch (call.method) {
+            case 'liveRelayGetPassword':
+              return storedPassword;
+            case 'liveRelayDeletePassword':
+              storedPassword = '';
+              return true;
+          }
+          return null;
+        });
+        _enableAdminRole();
+
+        const publishedKey = 'rec/20261231-1200.m4a';
+        const failedKey = 'rec/20261231-1205.m4a';
+        var currentKey = publishedKey;
+        var downloadAttempts = 0;
+        var saveStarted = Completer<void>();
+        var saveResult = Completer<({String status, String? uri})>();
+
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode(
+              _statusJson(
+                kind: 'audio',
+                state: 'done',
+                startedAt: now.millisecondsSinceEpoch,
+                durSec: 120,
+                key: currentKey,
+              ),
+            ),
+            200,
+          ),
+        );
+
+        final svc = ServerCaptureService(
+          client: client,
+          passwordLoader: () async => storedPassword.isEmpty ? null : storedPassword,
+          downloadSaver: ({required key, required kind, required title}) async {
+            downloadAttempts++;
+            if (!saveStarted.isCompleted) saveStarted.complete();
+            return saveResult.future;
+          },
+          existingNamesLoader: (_) async => const [],
+          now: () => now,
+        );
+        addTearDown(svc.dispose);
+
+        // Start auto-download and wait until native save is in flight.
+        expect(await svc.refreshStatus(), isTrue);
+        await saveStarted.future;
+        expect(downloadAttempts, 1);
+        expect(svc.downloadState, ServerCaptureDownloadState.downloading);
+
+        // Re-lock while MediaStore publish is still running.
+        expect(await LiveRelay.lock(), isTrue);
+        expect(LiveRelay.isAdmin, isFalse);
+        expect(svc.status.state, ServerCaptureState.idle);
+        expect(svc.downloadState, ServerCaptureDownloadState.idle);
+
+        // Native publish finishes with a valid saved URI after lock().
+        saveResult.complete(
+          (status: 'ok', uri: 'content://media/external/audio/media/501'),
+        );
+        await svc.waitForPendingDownloadForTest();
+
+        // Key MUST be persisted in SharedPreferences, while locked UI state stays untouched.
+        final prefs = await SharedPreferences.getInstance();
+        expect(
+          prefs.getString(kServerCaptureDownloadedKeysPref),
+          contains(publishedKey),
+        );
+        expect(svc.status.state, ServerCaptureState.idle);
+        expect(svc.downloadState, ServerCaptureDownloadState.idle);
+        expect(svc.savedUri, isNull);
+        expect(svc.savedKey, isNull);
+        expect(svc.savedTitle, isNull);
+
+        // Re-unlock and receive the exact same done status -> must NOT re-download.
+        storedPassword = _adminPass;
+        _enableAdminRole();
+        expect(await svc.refreshStatus(), isTrue);
+        await svc.waitForPendingDownloadForTest();
+        expect(downloadAttempts, 1);
+        expect(svc.downloadState, ServerCaptureDownloadState.saved);
+        expect(svc.savedKey, publishedKey);
+
+        // Failure racing with lock() must still NOT record the key.
+        currentKey = failedKey;
+        saveStarted = Completer<void>();
+        saveResult = Completer<({String status, String? uri})>();
+        expect(await svc.refreshStatus(), isTrue);
+        await saveStarted.future;
+        expect(downloadAttempts, 2);
+
+        expect(await LiveRelay.lock(), isTrue);
+        saveResult.complete((status: 'error', uri: null));
+        await svc.waitForPendingDownloadForTest();
+
+        expect(
+          prefs.getString(kServerCaptureDownloadedKeysPref),
+          isNot(contains(failedKey)),
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
   });
 
   group('5.26.225 ServerCaptureCard UX & responsiveness', () {
@@ -405,6 +615,13 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('server-capture-start-video')));
           await _settle(tester);
           expect(find.text('녹화 중 · 01:01:01'), findsOneWidget);
+          final clockWidget = tester.widget<Text>(
+            find.byKey(const ValueKey('server-capture-recording-clock')),
+          );
+          expect(
+            clockWidget.style?.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
           expect(find.text('방송이 끝나면 3분 뒤 자동으로 멈춰요 · 최대 4시간'), findsOneWidget);
           expect(find.text('서버 녹화 끝'), findsOneWidget);
           expect(tester.takeException(), isNull, reason: 'recording overflow at 2.0x');

@@ -200,8 +200,6 @@ class ServerCaptureService extends ChangeNotifier {
 
   static final ServerCaptureService instance = ServerCaptureService();
 
-  static const int _maxStoredKeys = 200;
-
   http.Client? _injectedClient;
   http.Client? _ownedClient;
   Future<String?> Function() _passwordLoader;
@@ -227,7 +225,7 @@ class ServerCaptureService extends ChangeNotifier {
   Timer? _pollTimer;
   Timer? _elapsedTimer;
 
-  final List<String> _downloadedKeys = <String>[];
+  final Set<String> _downloadedKeys = <String>{};
   bool _downloadedKeysLoaded = false;
   final Set<String> _downloadingKeys = <String>{};
   Future<void>? _pendingDownload;
@@ -573,9 +571,7 @@ class ServerCaptureService extends ChangeNotifier {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
         for (final item in decoded) {
-          if (item is String &&
-              kServerCaptureKeyPattern.hasMatch(item) &&
-              !_downloadedKeys.contains(item)) {
+          if (item is String && kServerCaptureKeyPattern.hasMatch(item)) {
             _downloadedKeys.add(item);
           }
         }
@@ -587,16 +583,12 @@ class ServerCaptureService extends ChangeNotifier {
 
   Future<void> _recordDownloadedKey(String key) async {
     await _loadDownloadedKeys();
-    _downloadedKeys.remove(key);
     _downloadedKeys.add(key);
-    while (_downloadedKeys.length > _maxStoredKeys) {
-      _downloadedKeys.removeAt(0);
-    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
         kServerCaptureDownloadedKeysPref,
-        jsonEncode(_downloadedKeys),
+        jsonEncode(_downloadedKeys.toList(growable: false)),
       );
     } catch (_) {
       // Keep in-memory set even if preferences fail.
@@ -698,6 +690,19 @@ class ServerCaptureService extends ChangeNotifier {
                 title: title,
               );
       final result = await saver(key: key, kind: target.kind, title: title);
+      final uri = result.uri?.trim();
+      if (result.status == 'ok' && uri != null && uri.isNotEmpty) {
+        // Persist dedupe key even if LiveRelay.lock() raced with publish completion
+        // so re-unlocking never re-downloads an already published file.
+        await _recordDownloadedKey(key);
+        if (gen != _generation || !LiveRelay.isAdmin) return;
+        _savedUri = uri;
+        _savedTitle = title;
+        _savedKey = key;
+        _downloadState = ServerCaptureDownloadState.saved;
+        notifyListeners();
+        return;
+      }
       if (gen != _generation || !LiveRelay.isAdmin) return;
       if (result.status == 'forbidden') {
         await LiveRelay.lock(force: true);
@@ -709,17 +714,7 @@ class ServerCaptureService extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final uri = result.uri?.trim();
-      if (result.status == 'ok' && uri != null && uri.isNotEmpty) {
-        await _recordDownloadedKey(key);
-        if (gen != _generation || !LiveRelay.isAdmin) return;
-        _savedUri = uri;
-        _savedTitle = title;
-        _savedKey = key;
-        _downloadState = ServerCaptureDownloadState.saved;
-      } else {
-        _downloadState = ServerCaptureDownloadState.failed;
-      }
+      _downloadState = ServerCaptureDownloadState.failed;
       notifyListeners();
     } catch (_) {
       if (gen == _generation && LiveRelay.isAdmin) {
@@ -727,7 +722,9 @@ class ServerCaptureService extends ChangeNotifier {
         notifyListeners();
       }
     } finally {
-      _downloadingKeys.remove(key);
+      if (gen == _generation) {
+        _downloadingKeys.remove(key);
+      }
     }
   }
 
