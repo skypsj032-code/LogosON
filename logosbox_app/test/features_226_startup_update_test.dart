@@ -30,42 +30,36 @@ class _FakeUpdaterNative extends UpdaterNative {
     this.versionCode = 11081,
     this.versionName = '5.26.224',
     this.packageName = kDirectPackage,
-    this.throwOnBuildInfo = false,
   });
 
   final String dist;
   final int versionCode;
   final String versionName;
   final String packageName;
-  final bool throwOnBuildInfo;
 
   @override
   Future<String> distribution() async => dist;
 
   @override
-  Future<Map<String, dynamic>> buildInfo() async {
-    if (throwOnBuildInfo) throw StateError('buildInfo unavailable');
-    return {
-      'versionCode': versionCode,
-      'versionName': versionName,
-      'packageName': packageName,
-      'distribution': dist,
-    };
-  }
+  Future<Map<String, dynamic>> buildInfo() async => {
+        'versionCode': versionCode,
+        'versionName': versionName,
+        'packageName': packageName,
+        'distribution': dist,
+      };
 }
 
 String _sampleManifestJson({
   String versionName = '5.26.226',
   int versionCode = 11083,
   String downloadUrl = 'https://github.com/skypsj032-code/LogosON/releases/download/v5.26.226/LogosON-5.26.226.apk',
-  String driveFileId = '',
   List<String> notes = const ['시작 시 1순위 업데이트 안내가 추가됐어요.'],
   List<Map<String, Object>>? changelog,
 }) {
   return jsonEncode({
     'versionName': versionName,
     'versionCode': versionCode,
-    'driveFileId': driveFileId,
+    'driveFileId': '',
     'downloadUrl': downloadUrl,
     'sha256': 'a' * 64,
     'notes': notes,
