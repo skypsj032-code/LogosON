@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import '../services/calendar_bridge_210.dart';
 import '../services/recording_event_223.dart';
@@ -276,7 +277,7 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
           onPressed: refresh,
         ),
       ),
-      Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
+      Expanded(child: ListView(padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)), children: [
       if (widget.live) OutlinedButton.icon(onPressed: () => edit(), icon: const Icon(Icons.add),
         label: const Text('라이브 녹음·녹화 추가')),
       if (widget.live)

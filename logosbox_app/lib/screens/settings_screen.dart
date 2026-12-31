@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../services/drive_backup_sync_214.dart';
 import '../widgets/whats_new_dialog.dart';
 import '../widgets/tab_swipe_navigation.dart';
@@ -193,7 +194,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(
@@ -422,6 +423,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppStateScope.of(context);
     final action = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       showDragHandle: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(

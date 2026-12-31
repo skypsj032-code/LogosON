@@ -723,6 +723,7 @@ class VideoPosterCard extends StatelessWidget {
     final c = context.logos;
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(

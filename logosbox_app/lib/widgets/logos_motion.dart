@@ -688,10 +688,9 @@ class _FlyIconState extends State<_FlyIcon>
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (context, _) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
           // Anticipation: first ~60ms shrink slightly, then fly.
           final v = _c.value;
           final windup = (v / 0.12).clamp(0.0, 1.0);
@@ -703,20 +702,21 @@ class _FlyIconState extends State<_FlyIcon>
           return Positioned(
             left: pos.dx - 14,
             top: pos.dy - 14,
-            child: Opacity(
-              opacity: (1 - t * 0.3).clamp(0.0, 1.0),
-              child: Transform.scale(
-                scale: scale,
-                child: Icon(
-                  widget.icon,
-                  size: 28,
-                  color: Theme.of(context).colorScheme.primary,
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: (1 - t * 0.3).clamp(0.0, 1.0),
+                child: Transform.scale(
+                  scale: scale,
+                  child: Icon(
+                    widget.icon,
+                    size: 28,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
               ),
             ),
           );
-        },
-      ),
+      },
     );
   }
 }
@@ -832,15 +832,15 @@ class _SharedThumbState extends State<_SharedThumb>
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: AnimatedBuilder(
+    return AnimatedBuilder(
         animation: _c,
         builder: (context, _) {
           final t = Curves.easeOutCubic.transform(_c.value);
           final rect = Rect.lerp(widget.start, widget.end, t)!;
           return Positioned.fromRect(
             rect: rect,
-            child: Opacity(
+            child: IgnorePointer(
+              child: Opacity(
               opacity: widget.fadeIn ? (t < 0.6 ? 0.15 + t / 0.6 * 0.85 : (1 - t) / 0.4).clamp(0.0, 1.0) : (1 - t * 0.85).clamp(0.0, 1.0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12 * (1 - t)),
@@ -850,10 +850,10 @@ class _SharedThumbState extends State<_SharedThumb>
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
+              ),
             ),
           );
         },
-      ),
     );
   }
 }

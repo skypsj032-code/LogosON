@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
@@ -782,12 +783,14 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                           _centered(_buildYbsCard(_ybsResults[index])),
                     ),
                   ),
-                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                SliverToBoxAdapter(child: SizedBox(height: 16 + MiniPlayerClearance.of(context))),
               ],
             ),
           ),
+
           if (MediaQuery.sizeOf(context).width < 600)
-            DecoratedBox(
+            MiniPlayerBottomObstacle(
+              child: DecoratedBox(
               decoration: BoxDecoration(
                 color: c.surface,
                 border: Border(top: BorderSide(color: c.separator)),
@@ -815,6 +818,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                     }),
                   ),
                 ),
+              ),
               ),
             ),
         ],

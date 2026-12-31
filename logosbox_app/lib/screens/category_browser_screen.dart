@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -116,7 +117,7 @@ class _CategoryBrowserScreenState extends State<CategoryBrowserScreen> {
               color: c.accent,
               child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(

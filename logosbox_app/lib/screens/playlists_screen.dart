@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'playlist_share_sheet.dart';
@@ -70,6 +71,7 @@ Future<void> showAddToPlaylistSheet(
 ) async {
   await showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (sheetContext) {
@@ -95,6 +97,7 @@ Future<void> showAddVideosToPlaylistSheet(
   if (videos.isEmpty) return;
   await showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (sheetContext) {
@@ -135,7 +138,8 @@ class _AddVideosToPlaylistSheetBody extends StatelessWidget {
     final playlists = state.userPlaylists;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 480),
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -198,9 +202,9 @@ class _AddVideosToPlaylistSheetBody extends StatelessWidget {
               ),
             )
           else
-            Flexible(
-              child: ListView.builder(
+            ListView.builder(
                 shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
                 itemCount: playlists.length,
                 itemBuilder: (context, index) {
                   final playlist = playlists[index];
@@ -231,10 +235,10 @@ class _AddVideosToPlaylistSheetBody extends StatelessWidget {
                     },
                   );
                 },
-              ),
             ),
           const SizedBox(height: 8),
         ],
+        ),
       ),
     );
   }
@@ -253,7 +257,8 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 460),
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -362,9 +367,9 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
               ),
             )
           else
-            Flexible(
-              child: ListView.builder(
+            ListView.builder(
                 shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
                 itemCount: playlists.length,
                 itemBuilder: (context, index) {
                   final playlist = playlists[index];
@@ -404,10 +409,10 @@ class _AddToPlaylistSheetBody extends StatelessWidget {
                     },
                   );
                 },
-              ),
             ),
           const SizedBox(height: 8),
         ],
+        ),
       ),
     );
   }
@@ -461,7 +466,7 @@ class PlaylistsScreen extends StatelessWidget {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(
@@ -498,7 +503,9 @@ class PlaylistsScreen extends StatelessWidget {
                                       context,
                                       title: '새 재생목록',
                                     );
-                                    if (name == null || !context.mounted) return;
+                                    if (name == null || !context.mounted) {
+                                      return;
+                                    }
                                     await state.createPlaylist(name);
                                   },
                                   icon: const Icon(Icons.playlist_add_rounded, size: 18),
@@ -594,6 +601,7 @@ class _PlaylistRow extends StatelessWidget {
               icon: Icon(Icons.play_arrow_rounded, color: c.accent),
             ),
           PopupMenuButton<String>(
+            useRootNavigator: true,
             tooltip: '재생목록 관리',
             onSelected: (action) async {
               if (action == 'rename') {
@@ -784,7 +792,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(
@@ -846,6 +854,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                       ),
                                     ),
                                     PopupMenuButton<PlaylistSortOrder>(
+                                      useRootNavigator: true,
                                       key: const ValueKey('playlist-sort-menu'),
                                       tooltip: '정렬',
                                       initialValue: _sort,

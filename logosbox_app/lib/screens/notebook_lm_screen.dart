@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -249,7 +250,7 @@ class _NotebookLmScreenState extends State<NotebookLmScreen> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(

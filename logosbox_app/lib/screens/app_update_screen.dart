@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
@@ -179,7 +180,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           SanctuaryHeader(title: '업데이트 확인', onBack: () => Navigator.of(context).maybePop()),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 SanctuaryCard(
                   child: Column(

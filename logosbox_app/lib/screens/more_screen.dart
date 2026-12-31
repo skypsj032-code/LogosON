@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -72,6 +73,7 @@ class _MoreScreenState extends State<MoreScreen> {
   void _showReviewHubSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
@@ -117,6 +119,7 @@ class _MoreScreenState extends State<MoreScreen> {
   void _showSermonFindSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
@@ -172,6 +175,7 @@ class _MoreScreenState extends State<MoreScreen> {
   void _showVideoCategoriesSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
@@ -266,6 +270,7 @@ class _MoreScreenState extends State<MoreScreen> {
   void _showAppInfoSheet(BuildContext context, AppState state) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
@@ -400,7 +405,7 @@ class _MoreScreenState extends State<MoreScreen> {
         Expanded(
           child: ListView(
             controller: _tabScrollController,
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
             children: [
               Center(
                 child: ConstrainedBox(

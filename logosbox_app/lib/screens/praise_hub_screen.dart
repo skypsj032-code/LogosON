@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
@@ -186,7 +187,7 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
     }
     return ListView(
       key: const ValueKey('praise-detail-pane'),
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MiniPlayerClearance.of(context)),
       children: [
         if (item.thumbnail.isNotEmpty)
           ClipRRect(
@@ -348,6 +349,7 @@ class _PraiseHubScreenState extends State<PraiseHubScreen> {
       color: c.accent,
       child: ListView.builder(
         key: const ValueKey('praise-list'),
+        padding: EdgeInsets.only(bottom: MiniPlayerClearance.of(context)),
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: items.length,
         itemBuilder: (context, i) {

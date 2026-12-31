@@ -129,6 +129,47 @@ void main() {
     AudioPreferences209.instance.resetForTest();
   });
 
+  for (final width in [320.0, 390.0]) {
+    for (final existing in [false, true]) {
+      testWidgets('bulk playlist sheet scrolls at $width existing=$existing', (tester) async {
+        _size(tester, Size(width, 720));
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final h = await _harness();
+        if (existing) await h.state.createPlaylist('Bulk target');
+        await tester.pumpWidget(_app(h, Builder(builder: (context) => Scaffold(
+          body: TextButton(onPressed: () => showAddVideosToPlaylistSheet(context, const [_v1, _v2]), child: const Text('Open bulk')),
+        ))));
+        await tester.tap(find.text('Open bulk'));
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        if (existing) {
+          final target = find.text('Bulk target');
+          await tester.ensureVisible(target);
+          await tester.tap(target);
+          await _settle(tester);
+          expect(h.state.userPlaylists.single.videos.length, 2);
+        } else {
+          final empty = find.textContaining('\uc544\uc9c1 \ub9cc\ub4e0 \uc7ac\uc0dd\ubaa9\ub85d\uc774 \uc5c6\uc5b4\uc694');
+          await tester.ensureVisible(empty);
+          expect(tester.getRect(empty).bottom, lessThanOrEqualTo(720));
+          await tester.ensureVisible(find.byKey(const ValueKey('playlist-bulk-create')));
+          await tester.tap(find.byKey(const ValueKey('playlist-bulk-create')));
+          await _settle(tester);
+          await tester.enterText(find.byType(TextField).last, 'Bulk new');
+          await tester.tap(find.text('\ub9cc\ub4e4\uae30'));
+          await _settle(tester);
+          expect(h.state.userPlaylists.single.videos.length, 2);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+        h.state.dispose();
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
+  }
+
   group('5.26.209 player 5-column bar', () {
     for (final width in [320.0, 360.0, 412.0]) {
       testWidgets('fixed 듣기 · 반복 · 담기 · 저장 · 더보기 without horizontal scroll (${width.toInt()}dp)', (tester) async {
@@ -358,12 +399,12 @@ void main() {
     });
 
     test('version 5.26.209 (11067) and watch 5.26.26 (11067) keep the package name', () {
-      expect(kCurrentReleaseVersion, '5.26.226');
+      expect(kCurrentReleaseVersion, '5.26.227');
       expect(kWhatsNewNotes['5.26.209'], isNotEmpty);
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.226+11083'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.227+11084'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11083'));
-      expect(props, contains('versionName=5.26.226'));
+      expect(props, contains('versionCode=11084'));
+      expect(props, contains('versionName=5.26.227'));
       expect(props, contains('wearVersionName=5.26.27'));
       final wear = File('../church-tv-mod/wear/build.gradle').readAsStringSync();
       expect(wear, contains("applicationId 'yonsei_church.yonsei.tv.mod'"));

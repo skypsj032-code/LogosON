@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/church_youtube_section.dart';
 import 'dart:async';
@@ -76,6 +77,7 @@ Future<void> showHomeLayoutEditor(BuildContext context) async {
 
   await showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     builder: (sheetCtx) {
       return StatefulBuilder(
@@ -603,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               color: c.accent,
               child: ListView(
                 controller: _tabScrollController,
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                padding: EdgeInsets.fromLTRB(16, 14, 16, 28 + MiniPlayerClearance.of(context)),
                 children: [
                   Center(
                     child: ConstrainedBox(

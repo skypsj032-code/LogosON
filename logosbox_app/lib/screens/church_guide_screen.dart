@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../services/worship_reminder_213.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/tab_swipe_navigation.dart';
@@ -303,6 +304,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                               icon: const Icon(Icons.notifications_none_rounded),
                               onPressed: () => showModalBottomSheet<void>(
                                 context: context,
+                                useRootNavigator: true,
                                 showDragHandle: true,
                                 builder: (_) => SafeArea(
                                   child: Padding(
@@ -335,7 +337,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
       child: ListView(
       key: PageStorageKey<String>('church-guide-list-${widget.section.name}'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
       children: [
         Center(
           child: ConstrainedBox(
@@ -737,7 +739,7 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
 
     final listView = ListView(
       key: ValueKey<String>('church-guide-article-${entry.id}-${entry.url}'),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
       children: [
         Center(
           child: ConstrainedBox(

@@ -54,6 +54,7 @@ class _DriveSyncSettingsTile214State extends State<DriveSyncSettingsTile214> {
     final appState = state;
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => DriveSyncSheet214(state: appState, sync: _sync),

@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../services/auto_download_service.dart';
 import '../widgets/feature_settings_222.dart';
 import 'dart:async';
@@ -716,6 +717,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                 label: const Text('예약 관리'),
               ),
               PopupMenuButton<String>(
+                useRootNavigator: true,
                 key: const ValueKey('library-more-menu'),
                 tooltip: '보관함 도구 더보기',
                 icon: Icon(Icons.more_vert_rounded, color: c.ink),
@@ -826,7 +828,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
             child: ListView(
             controller: _tabScrollController,
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
             children: [
               Center(
                 child: ConstrainedBox(
@@ -1121,6 +1123,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                           if (showOffline && state.capabilities.sdkInt >= 29) ...[
                             const SizedBox(width: 8),
                             PopupMenuButton<_OriginFilter>(
+                              useRootNavigator: true,
                               key: const ValueKey('library-origin-filter'),
                               tooltip: '파일 출처 필터 (${_origin.label})',
                               initialValue: _origin,
@@ -1181,6 +1184,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                             ),
                           );
                           final sortMenu = PopupMenuButton<_LibrarySort>(
+                            useRootNavigator: true,
                             tooltip: '정렬 (${_sort.label})',
                             initialValue: _sort,
                             onSelected: (next) => setState(() => _sort = next),
@@ -1798,6 +1802,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                                       onPressed: () => _openSttTranscript(row),
                                     );
                                     final fileMenu = PopupMenuButton<String>(
+                                      useRootNavigator: true,
                                       tooltip: '파일 작업',
                                       onSelected: (action) async {
                                         if (action == 'sttTranscribe') {
@@ -2182,7 +2187,7 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                     )
                   : ListView(
                       key: const ValueKey('library-detail-pane'),
-                      padding: const EdgeInsets.all(20),
+                      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MiniPlayerClearance.of(context)),
                       children: [
                         Text(detail.$1,
                             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: c.ink)),

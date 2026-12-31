@@ -695,16 +695,16 @@ void main() {
     );
   });
 
-  group('5.26.226 version sync & public notes safety', () {
-    test('version files and public release notes match 5.26.226 (11083)', () {
-      expect(kCurrentReleaseVersion, '5.26.226');
-      final notes = kWhatsNewNotes['5.26.226'];
+  group('5.26.227 version sync & public notes safety', () {
+    test('version files and public release notes match 5.26.227 (11084)', () {
+      expect(kCurrentReleaseVersion, '5.26.227');
+      final notes = kWhatsNewNotes['5.26.227'];
       expect(notes, isNotNull);
       expect(notes, isNotEmpty);
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.226+11083'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.227+11084'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11083'));
-      expect(props, contains('versionName=5.26.226'));
+      expect(props, contains('versionCode=11084'));
+      expect(props, contains('versionName=5.26.227'));
       expect(props, contains('wearVersionName=5.26.27'));
 
       final combined = notes!.join('\n');

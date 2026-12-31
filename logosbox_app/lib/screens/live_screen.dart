@@ -11,6 +11,7 @@ import '../services/live_relay.dart';
 import '../services/native_bridge.dart';
 import '../services/server_capture_service.dart';
 import '../theme/logos_tokens.dart';
+import '../widgets/mini_player_dock.dart';
 import '../widgets/live_capture_control.dart';
 import '../widgets/sanctuary_widgets.dart';
 import '../widgets/server_capture_card.dart';
@@ -273,6 +274,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       if (password != null && password.isNotEmpty) {
         final lock = await showModalBottomSheet<bool>(
           context: context,
+          useRootNavigator: true,
           builder: (sheet) => SafeArea(
             child: ListTile(
               key: const ValueKey('live-relay-lock'),
@@ -340,7 +342,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             },
             color: c.accent,
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(

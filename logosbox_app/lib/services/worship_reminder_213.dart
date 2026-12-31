@@ -187,6 +187,7 @@ class _WorshipReminderSettingsCard213State extends State<WorshipReminderSettings
   Future<void> _open() async {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => WorshipReminderSheet213(

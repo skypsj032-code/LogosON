@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
@@ -281,7 +282,7 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
     if (items.isEmpty) return _empty(c, '검색 결과가 없어요.');
     return ListView.separated(
       key: const ValueKey('bible-college-playlists'),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 24 + MiniPlayerClearance.of(context)),
       itemCount: items.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (_, i) {
@@ -347,7 +348,7 @@ class _BibleCollegeScreenState extends State<BibleCollegeScreen> {
       } else {
         body = ListView.separated(
           key: ValueKey('bible-college-videos-$id'),
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+          padding: EdgeInsets.fromLTRB(16, 6, 16, 24 + MiniPlayerClearance.of(context)),
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (_, i) {

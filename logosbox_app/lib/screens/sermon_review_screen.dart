@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -393,7 +394,7 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
                         ),
                       )
                     : ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
                     children: [
                       Center(
                         child: ConstrainedBox(
@@ -589,6 +590,7 @@ class _SermonReviewScreenState extends State<SermonReviewScreen> {
                                     Align(
                                       alignment: Alignment.centerLeft,
                                       child: PopupMenuButton<String>(
+                                        useRootNavigator: true,
                                         key: const ValueKey('zero-key-open-ai-menu'),
                                         onSelected: (v) {
                                           switch (v) {

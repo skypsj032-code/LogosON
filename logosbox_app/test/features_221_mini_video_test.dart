@@ -136,6 +136,32 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('compact controls pause, resume, expand and close the same session', (tester) async {
+    final (state, created) = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_sermon);
+    await tester.pumpWidget(_dock(state));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('mini-player-compact-play-toggle'));
+    final initiallyPlaying = state.playback.isPlaying;
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(state.playback.isPlaying, isNot(initiallyPlaying));
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(state.playback.isPlaying, initiallyPlaying);
+    expect(created, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('mini-player-compact')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mini-player-expanded')), findsOneWidget);
+    await tester.tap(find.byTooltip('\ub2eb\uae30').last);
+    await tester.pumpAndSettle();
+    expect(state.playback.currentVideo, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('5.26.222 mini player shows the playing live video surface', (tester) async {
     final (state, created) = await _state();
     addTearDown(state.dispose);

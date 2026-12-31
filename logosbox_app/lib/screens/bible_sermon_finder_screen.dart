@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
@@ -274,7 +275,7 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
               ? Center(child: Text('찾는 책이 없어요.', style: TextStyle(color: c.secondary)))
               : GridView.builder(
                   key: const ValueKey('bible-book-grid'),
-                  padding: const EdgeInsets.all(12),
+                  padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MiniPlayerClearance.of(context)),
                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 156,
                     mainAxisExtent: (60 * (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.65)).ceilToDouble(),
@@ -389,6 +390,7 @@ class _BibleSermonFinderScreenState extends State<BibleSermonFinderScreen> {
                         )
                       : ListView.builder(
                           key: const ValueKey('bible-result-list'),
+                          padding: EdgeInsets.only(bottom: MiniPlayerClearance.of(context)),
                           itemCount: results.length,
                           itemBuilder: (context, i) {
                             final v = results[i];

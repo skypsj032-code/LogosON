@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -195,7 +196,7 @@ class _TranscriptSearchScreenState extends State<TranscriptSearchScreen> {
                               )
                             : ListView.separated(
                                 key: const ValueKey('transcript-search-results'),
-                                padding: const EdgeInsets.all(16),
+                                padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
                                 itemCount: hits.length,
                                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                                 itemBuilder: (_, i) {

@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
@@ -86,6 +87,7 @@ Future<void> showTimestampNoteSheet(
   final memoCtrl = TextEditingController();
   await showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     builder: (sheetContext) {
       final c = sheetContext.logos;
@@ -334,7 +336,7 @@ class _TimestampNotesScreenState extends State<TimestampNotesScreen> {
                 }
                 return ListView.builder(
                   key: const ValueKey('timestamp-note-list'),
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
                   itemCount: notes.length,
                   itemBuilder: (context, i) {
                     final note = notes[i];

@@ -569,6 +569,7 @@ Future<void> showPlaylistShareSheet(BuildContext context, UserPlaylist playlist)
   final text = PlaylistShareCodec.shareText(playlist.name, playlist.videos);
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     builder: (sheet) {
       final c = sheet.logos;
@@ -716,6 +717,7 @@ Future<void> showPlaylistLinkPreview(BuildContext context, String link) async {
   final state = AppStateScope.of(context);
   final ok = await showModalBottomSheet<bool>(
     context: context,
+    useRootNavigator: true,
     builder: (sheet) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),

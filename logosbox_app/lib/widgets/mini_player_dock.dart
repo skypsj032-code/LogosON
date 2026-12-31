@@ -19,13 +19,189 @@ bool _allowRepeatingMotion() {
       .contains('TestWidgetsFlutterBinding');
 }
 
+/// Extra trailing scroll space needed to reach content behind the compact player.
+class MiniPlayerClearance extends InheritedWidget {
+  const MiniPlayerClearance({super.key, required this.bottom, required super.child});
+
+  final double bottom;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MiniPlayerClearance>()?.bottom ?? 0;
+
+  @override
+  bool updateShouldNotify(MiniPlayerClearance oldWidget) => bottom != oldWidget.bottom;
+}
+
+/// Registers a fixed bottom control that the compact player must stay above.
+class MiniPlayerBottomObstacle extends StatefulWidget {
+  const MiniPlayerBottomObstacle({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<MiniPlayerBottomObstacle> createState() => _MiniPlayerBottomObstacleState();
+}
+
+class _MiniPlayerObstacleScope extends InheritedWidget {
+  const _MiniPlayerObstacleScope({required this.report, required super.child});
+  final void Function(Object, double?) report;
+
+  @override
+  bool updateShouldNotify(_MiniPlayerObstacleScope oldWidget) => false;
+}
+
+class _MiniPlayerBottomObstacleState extends State<MiniPlayerBottomObstacle> {
+  final _key = GlobalKey();
+  final _token = Object();
+  _MiniPlayerObstacleScope? _scope;
+  bool _active = false;
+
+  void _scheduleReport() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scope?.report(_token, _active ? (_key.currentContext?.size?.height ?? 0) : null);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = context.dependOnInheritedWidgetOfExactType<_MiniPlayerObstacleScope>();
+    if (_scope != scope) {
+      final previous = _scope;
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous?.report(_token, null));
+      _scope = scope;
+    }
+    _active = TickerMode.valuesOf(context).enabled && (ModalRoute.isCurrentOf(context) ?? true);
+    _scheduleReport();
+  }
+
+  @override
+  void dispose() {
+    final scope = _scope;
+    WidgetsBinding.instance.addPostFrameCallback((_) => scope?.report(_token, null));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _active = TickerMode.valuesOf(context).enabled && (ModalRoute.isCurrentOf(context) ?? true);
+    _scheduleReport();
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _scheduleReport();
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(child: SizedBox(key: _key, child: widget.child)),
+    );
+  }
+}
+
+/// Keeps the screen usable beside the compact mini player.
+class MiniPlayerLayout extends StatefulWidget {
+  const MiniPlayerLayout({
+    super.key,
+    required this.child,
+    required this.onOpenPlayer,
+    this.visible = true,
+  });
+
+  final Widget child;
+  final VoidCallback onOpenPlayer;
+  final bool visible;
+
+  @override
+  State<MiniPlayerLayout> createState() => _MiniPlayerLayoutState();
+}
+
+class _MiniPlayerLayoutState extends State<MiniPlayerLayout> {
+  final ValueNotifier<bool> _compact = ValueNotifier<bool>(false);
+  final GlobalKey _dockKey = GlobalKey();
+  double _dockHeight = 0;
+  final Map<Object, double> _obstacles = {};
+
+  void _reportObstacle(Object token, double? height) {
+    if (!mounted) return;
+    if (height == null || height <= 0) {
+      if (!_obstacles.containsKey(token)) return;
+      setState(() => _obstacles.remove(token));
+    } else if (_obstacles[token] != height) {
+      setState(() => _obstacles[token] = height);
+    }
+  }
+
+
+  void _measureDock() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.visible || !_compact.value) return;
+      final height = _dockKey.currentContext?.size?.height ?? 0;
+      if (height != _dockHeight) setState(() => _dockHeight = height);
+    });
+  }
+
+  @override
+  void dispose() {
+    _compact.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget dock() => MiniPlayerDock(
+          onOpenPlayer: widget.onOpenPlayer,
+          compactNotifier: _compact,
+        );
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: _compact,
+      builder: (context, compact, _) {
+        if (widget.visible && compact) _measureDock();
+        return Column(
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _MiniPlayerObstacleScope(
+                    report: _reportObstacle,
+                    child: MiniPlayerClearance(
+                      bottom: widget.visible && compact ? _dockHeight : 0,
+                      child: widget.child,
+                    ),
+                  ),
+                  if (widget.visible && compact)
+                    Positioned(
+                      right: 0,
+                      bottom: _obstacles.values.fold<double>(0, math.max),
+                      child: NotificationListener<SizeChangedLayoutNotification>(
+                        onNotification: (_) {
+                          _measureDock();
+                          return false;
+                        },
+                        child: SizeChangedLayoutNotifier(
+                          child: SizedBox(key: _dockKey, child: dock()),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (widget.visible && !compact) dock(),
+          ],
+      );
+      },
+    );
+  }
+}
+
 class MiniPlayerDock extends StatefulWidget {
   const MiniPlayerDock({
     super.key,
     required this.onOpenPlayer,
+    this.compactNotifier,
   });
 
   final VoidCallback onOpenPlayer;
+  final ValueNotifier<bool>? compactNotifier;
 
   @override
   State<MiniPlayerDock> createState() => _MiniPlayerDockState();
@@ -34,7 +210,15 @@ class MiniPlayerDock extends StatefulWidget {
 class _MiniPlayerDockState extends State<MiniPlayerDock> {
   double _dragOffset = 0;
   bool _dragging = false;
-  bool _compact = false;
+  final ValueNotifier<bool> _localCompact = ValueNotifier<bool>(false);
+
+  ValueNotifier<bool> get _compact => widget.compactNotifier ?? _localCompact;
+
+  @override
+  void dispose() {
+    _localCompact.dispose();
+    super.dispose();
+  }
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     setState(() {
@@ -82,15 +266,15 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
     final playback = state.playback;
     return RepaintBoundary(
       child: AnimatedBuilder(
-        animation: playback,
+        animation: Listenable.merge([playback, _compact]),
         builder: (context, _) {
           final video = playback.currentVideo;
           if (video == null) {
-            if (_compact) {
+            if (_compact.value) {
               // Reset compact mode once the session ends.
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted && playback.currentVideo == null && _compact) {
-                  setState(() => _compact = false);
+                if (mounted && playback.currentVideo == null && _compact.value) {
+                  _compact.value = false;
                 }
               });
             }
@@ -105,14 +289,16 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
               ? null
               : (playback.position.inMilliseconds / durationMs).clamp(0.0, 1.0);
 
-          final Widget content = _compact
+          final Widget content = _compact.value
               ? Align(
                   alignment: Alignment.centerRight,
+                  widthFactor: 1,
+                  heightFactor: 1,
                   child: _CompactPill(
                     key: const ValueKey('mini-player-compact'),
                     playback: playback,
                     status: status,
-                    onExpand: () => setState(() => _compact = false),
+                    onExpand: () => _compact.value = false,
                   ),
                 )
               : _ExpandedDock(
@@ -122,7 +308,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                   progress: progress,
                   compactCover: compactCover,
                   onOpenPlayer: widget.onOpenPlayer,
-                  onShrink: () => setState(() => _compact = true),
+                  onShrink: () => _compact.value = true,
                 );
 
           return Padding(

@@ -531,11 +531,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
-  /// 5.26.218: on the video search screen the search field sits just above
-  /// the keyboard, so the tab bar and mini player step aside while typing.
+  /// Hide bottom controls while the video search keyboard is open.
   bool _hideBottomForSearchKeyboard(BuildContext context) =>
       MediaQuery.viewInsetsOf(context).bottom > 0 &&
-      CurrentScreenTracker.current == '영상 검색';
+      FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<VideoSearchScreen>() !=
+          null;
 
   List<TabShortcut> _quickMenu() {
     void openIn(int target, Widget page) {
@@ -754,13 +755,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             ),
             VerticalDivider(width: 1, thickness: 1, color: c.separator),
             Expanded(
-              child: Column(
-                children: [
-                  Expanded(child: body),
-                  MiniPlayerDock(
-                    onOpenPlayer: () => openCurrentPlayerScreen(context),
-                  ),
-                ],
+              child: MiniPlayerLayout(
+                onOpenPlayer: () => openCurrentPlayerScreen(context),
+                child: body,
               ),
             ),
           ],
@@ -768,14 +765,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       )
         : Scaffold(
       backgroundColor: c.canvas,
-      body: Column(
-        children: [
-          Expanded(child: body),
-          if (!_hideBottomForSearchKeyboard(context))
-            MiniPlayerDock(
-              onOpenPlayer: () => openCurrentPlayerScreen(context),
-            ),
-        ],
+      body: MiniPlayerLayout(
+        onOpenPlayer: () => openCurrentPlayerScreen(context),
+        visible: !_hideBottomForSearchKeyboard(context),
+        child: body,
       ),
       bottomNavigationBar: _hideBottomForSearchKeyboard(context)
           ? null

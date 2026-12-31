@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/logos_motion.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,7 +59,7 @@ class BibleCollegeQuizPickerScreen extends StatelessWidget {
                   )
                 : ListView.separated(
                     key: const ValueKey('bible-quiz-note-list'),
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
                     itemCount: notes.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, i) {
@@ -117,7 +118,7 @@ class _BibleCollegeQuizScreenState extends State<BibleCollegeQuizScreen> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(

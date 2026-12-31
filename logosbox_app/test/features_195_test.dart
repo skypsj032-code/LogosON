@@ -1,3 +1,8 @@
+import 'package:logosbox_app/screens/playback_launcher.dart';
+import 'package:logosbox_app/widgets/logos_motion.dart';
+import 'package:logosbox_app/screens/church_guide_screen.dart';
+import 'package:logosbox_app/screens/more_screen.dart';
+import 'package:logosbox_app/screens/bug_report_screen.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -34,7 +39,7 @@ Map<String, Object> _item(int seq, String title, String date, String file) => {
 
 final _searchRequests = <Uri>[];
 
-Future<AppState> _state() async {
+Future<AppState> _state({http.Client? guideClient}) async {
   SharedPreferences.setMockInitialValues({'logoson.phone_options_imported_v1': true});
   final store = await LocalStore.open();
   final client = MockClient((req) async {
@@ -64,7 +69,7 @@ Future<AppState> _state() async {
   return AppState(
     store: store,
     api: ChurchApi(client: client),
-    guideApi: ChurchGuideApi(client: client),
+    guideApi: ChurchGuideApi(client: guideClient ?? client),
     playback: PlaybackController(store: store, enableVideoPlugin: false),
   );
 }
@@ -258,4 +263,440 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
+  testWidgets('compact player leaves the last More action tappable', (tester) async {
+    _phone(tester);
+    final state = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_video);
+    await tester.pumpWidget(LogosBoxApp(appState: state));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('더보기')));
+    await _settle(tester);
+    final action = find.byKey(const ValueKey('more-bug-report'));
+    await tester.scrollUntilVisible(action, 400, scrollable: find.descendant(
+      of: find.byType(MoreScreen), matching: find.byType(Scrollable)).first);
+    await _settle(tester);
+    final rect = tester.getRect(action);
+    await tester.tapAt(Offset(rect.right - 24, rect.center.dy));
+    await _settle(tester);
+    expect(find.byType(BugReportScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('home last action opens its editor above the compact player', (tester) async {
+    _phone(tester);
+    final state = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_video);
+    await tester.pumpWidget(LogosBoxApp(appState: state));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await _settle(tester);
+    final action = find.byKey(const ValueKey('home-edit-layout'));
+    await tester.scrollUntilVisible(action, 400, scrollable: find.ancestor(of: action, matching: find.byType(Scrollable)).first);
+    await _settle(tester);
+    final rect = tester.getRect(action);
+    await tester.tapAt(Offset(rect.right - 8, rect.center.dy));
+    await _settle(tester);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('compact controls retain semantics and close the playback session', (tester) async {
+    _phone(tester);
+    final semantics = tester.ensureSemantics();
+    final state = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_video);
+    await tester.pumpWidget(LogosBoxApp(appState: state));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await _settle(tester);
+    expect(find.bySemanticsLabel(RegExp('\uc791\uac8c \ubcf4\uae30 \ud574\uc81c')), findsOneWidget);
+    final close = find.descendant(of: find.byKey(const ValueKey('mini-player-compact')), matching: find.byTooltip('\ub2eb\uae30'));
+    expect(close, findsOneWidget);
+    await tester.tap(close);
+    await _settle(tester);
+    expect(state.playback.currentVideo, isNull);
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    semantics.dispose();
+  });
+
+  testWidgets('live last action remains tappable while compact', (tester) async {
+    _phone(tester);
+    final state = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_video);
+    await tester.pumpWidget(LogosBoxApp(appState: state));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('\ub77c\uc774\ube0c')));
+    await _settle(tester);
+    final action = find.byKey(const ValueKey('live-device-status-toggle'));
+    await tester.scrollUntilVisible(action, 350);
+    await _settle(tester);
+    final rect = tester.getRect(action);
+    await tester.tapAt(Offset(rect.right - 24, rect.center.dy));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('live-watch-status-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('library playlist last menu opens above compact player', (tester) async {
+    _phone(tester);
+    final state = await _state();
+    addTearDown(state.dispose);
+    for (var i = 0; i < 12; i++) {
+      await state.createPlaylist('Test playlist $i');
+    }
+    await state.playback.open(_video);
+    await tester.pumpWidget(LogosBoxApp(appState: state));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('\ubcf4\uad00\ud568')));
+    await _settle(tester);
+    final playlists = find.byKey(const ValueKey('library-quick-playlists'));
+    await tester.ensureVisible(playlists);
+    await tester.tap(playlists);
+    await _settle(tester);
+    final menu = find.byTooltip('\uc7ac\uc0dd\ubaa9\ub85d \uad00\ub9ac').last;
+    await tester.scrollUntilVisible(menu, 400, scrollable: find.ancestor(of: menu, matching: find.byType(Scrollable)).first);
+    await _settle(tester);
+    await tester.tap(menu);
+    await _settle(tester);
+    expect(find.text('\uc774\ub984 \ubcc0\uacbd'), findsOneWidget);
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('church news last row and article next button work with compact player', (tester) async {
+    _phone(tester);
+    final guide = MockClient((request) async {
+      final uri = request.url;
+      final html = uri.queryParameters['mo'] == '_view'
+          ? "<div class='sub-content'><p>Article body</p></div>"
+          : List.generate(12, (i) => '<a href="/mc/page/subp.html?cd=YNO02&mo=_view&seq=${i + 1}&pno=1">Test news ${i + 1}</a>').join();
+      return http.Response(html, 200, headers: const {'content-type': 'text/html; charset=utf-8'});
+    });
+    final state = await _state(guideClient: guide);
+    addTearDown(state.dispose);
+    await state.playback.open(_video);
+    await tester.pumpWidget(LogosBoxApp(appState: state));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('\ub354\ubcf4\uae30')));
+    await _settle(tester);
+    await tester.tap(find.text('\uad50\uc6b0\uc18c\uc2dd'));
+    await _settle(tester);
+    final item = find.text('Test news 11');
+    await tester.scrollUntilVisible(item, 400, scrollable: find.descendant(of: find.byType(ChurchGuideScreen), matching: find.byType(Scrollable)).first);
+    await _settle(tester);
+    final row = find.ancestor(of: item, matching: find.byType(InkWell)).first;
+    final rect = tester.getRect(row);
+    await tester.tapAt(Offset(rect.right - 24, rect.center.dy));
+    await _settle(tester);
+    final next = find.text('\ub2e4\uc74c \uae00');
+    await tester.scrollUntilVisible(next, 400, scrollable: find.descendant(of: find.byType(ChurchGuideScreen), matching: find.byType(Scrollable)).first);
+    await _settle(tester);
+    await tester.tap(next);
+    await _settle(tester);
+    expect(find.text('Test news 12'), findsWidgets);
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('bottom search and player remain accessible at $width dp', (tester) async {
+      tester.view.physicalSize = Size(width, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final state = await _state();
+      addTearDown(state.dispose);
+      await state.playback.open(_video);
+      await tester.pumpWidget(LogosBoxApp(appState: state));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('home-topbar-search')));
+      await _settle(tester);
+      final bar = find.byType(ModernSearchBar);
+      final field = find.descendant(of: bar, matching: find.byType(TextField));
+      final tabs = find.byType(NavigationBar);
+      expect(tester.getRect(bar).bottom, lessThanOrEqualTo(tester.getRect(tabs).top));
+      await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+      await _settle(tester);
+      final pill = find.byKey(const ValueKey('mini-player-compact'));
+      expect(tester.getRect(pill).bottom, lessThanOrEqualTo(tester.getRect(bar).top));
+      await tester.tap(field);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await _settle(tester);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(pill, findsNothing);
+      expect(tester.getRect(find.byType(MiniPlayerBottomObstacle)).bottom, closeTo(440, 1));
+      await tester.enterText(field, '영혼');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      tester.view.resetViewInsets();
+      tester.testTextInput.hide();
+      await _settle(tester);
+      expect(pill, findsOneWidget);
+      final actions = find.byKey(const ValueKey('card-playlist-button'));
+      await tester.scrollUntilVisible(actions.last, 400, scrollable: find.descendant(
+        of: find.byType(VideoSearchScreen), matching: find.byType(Scrollable)).first);
+      await _settle(tester);
+      expect(tester.getRect(actions.last).bottom, lessThanOrEqualTo(tester.getRect(pill).top));
+      await tester.tap(actions.last);
+      await _settle(tester);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      await tester.tap(pill);
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('mini-player-shrink')), findsOneWidget);
+      expect(tester.getRect(bar).bottom, lessThanOrEqualTo(tester.getRect(tabs).top));
+      await state.playback.stop();
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('mini-player-shrink')), findsNothing);
+      expect(tester.getRect(bar).bottom, lessThanOrEqualTo(tester.getRect(tabs).top));
+      await tester.tap(field);
+      await tester.enterText(field, '다시 검색');
+      expect(tester.widget<TextField>(field).controller!.text, '다시 검색');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final width in [320.0, 390.0]) {
+    for (final hasPlaylist in [false, true]) {
+      testWidgets('large text search playlist sheet $width existing=$hasPlaylist', (tester) async {
+        tester.view.physicalSize = Size(width, 720);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final state = await _state();
+        addTearDown(state.dispose);
+        if (hasPlaylist) {
+          await state.createPlaylist('\ub9c8\uc9c0\ub9c9 \ubaa9\ub85d');
+          for (var i = 0; i < 5; i++) {
+            await state.createPlaylist('List $i');
+          }
+        }
+        await state.playback.open(_video);
+        await tester.pumpWidget(LogosBoxApp(appState: state));
+        await _settle(tester);
+        await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+        await _settle(tester);
+        await tester.tap(find.byKey(const ValueKey('home-topbar-search')));
+        await _settle(tester);
+        final field = find.descendant(of: find.byType(ModernSearchBar), matching: find.byType(TextField));
+        await tester.tap(field);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+        await tester.pump();
+        await tester.enterText(field, '\uc601\ud63c');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        tester.view.resetViewInsets();
+        await _settle(tester);
+        tester.testTextInput.hide();
+        await _settle(tester);
+        await _settle(tester);
+        final actions = find.byKey(const ValueKey('card-playlist-button'));
+        await tester.scrollUntilVisible(actions.last, 300, scrollable: find.descendant(of: find.byType(VideoSearchScreen), matching: find.byType(Scrollable)).first);
+        await _settle(tester);
+        await tester.tap(actions.last);
+        await _settle(tester);
+        expect(find.byKey(const ValueKey('queue-add-end')), findsOneWidget);
+        expect(find.byKey(const ValueKey('queue-add-next')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        if (hasPlaylist) {
+          final target = find.text('\ub9c8\uc9c0\ub9c9 \ubaa9\ub85d');
+          await tester.ensureVisible(target);
+          await _settle(tester);
+          await tester.tap(target);
+          await _settle(tester);
+          expect(state.userPlaylists.last.videos, isNotEmpty);
+        } else {
+          final empty = find.textContaining('\uc544\uc9c1 \ub9cc\ub4e0 \uc7ac\uc0dd\ubaa9\ub85d\uc774 \uc5c6\uc5b4\uc694');
+          await tester.ensureVisible(empty);
+          expect(tester.getRect(empty).bottom, lessThanOrEqualTo(720));
+          final create = find.text('\uc0c8 \uc7ac\uc0dd\ubaa9\ub85d \ub9cc\ub4e4\uae30');
+          await tester.ensureVisible(create);
+          await tester.tap(create);
+          await _settle(tester);
+          final name = find.widgetWithText(TextField, '\uc7ac\uc0dd\ubaa9\ub85d \uc774\ub984 \uc785\ub825');
+          expect(name, findsOneWidget);
+          expect(tester.testTextInput.isVisible, isTrue);
+          await tester.enterText(name, '\uc0c8 \ubaa9\ub85d');
+          await tester.tap(find.text('\ub9cc\ub4e4\uae30'));
+          await _settle(tester);
+          expect(state.userPlaylists.single.name, '\uc0c8 \ubaa9\ub85d');
+          expect(state.userPlaylists.single.videos, isNotEmpty);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+      });
+    }
+  }
+
+  testWidgets('opening a player animates the tapped thumbnail without layout errors', (tester) async {
+    _phone(tester);
+    final state = await _state();
+    addTearDown(state.dispose);
+    const video = VideoItem(title: 'Test video', date: '2026-12-20',
+      url: 'https://example.org/video.mp4', thumbnail: 'https://example.org/thumb.jpg');
+    await tester.pumpWidget(AppStateScope(
+      state: state,
+      child: MaterialApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () {
+          LastTap.thumbnail = video.thumbnail;
+          LastTap.rect = const Rect.fromLTWH(10, 100, 120, 70);
+          openPlaybackScreen(context, video, ignoreResume: true);
+        }, child: const Text('Open player')),
+      ))),
+    ));
+    await tester.tap(find.text('Open player'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.takeException(), isNull);
+    await _settle(tester);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('compact search accepts input and bottom result action opens a sheet above the dock', (tester) async {
+    _phone(tester);
+    final state = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_video);
+    await tester.pumpWidget(LogosBoxApp(appState: state));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('home-topbar-search')));
+    await _settle(tester);
+    final field = find.descendant(of: find.byType(ModernSearchBar), matching: find.byType(TextField));
+    await tester.tap(field);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 720);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(field, '\uc601\ud63c');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    tester.view.resetViewInsets();
+    await _settle(tester);
+    tester.testTextInput.hide();
+    await _settle(tester);
+    final actions = find.byKey(const ValueKey('card-playlist-button'));
+    await tester.scrollUntilVisible(actions.last, 400, scrollable: find.descendant(
+      of: find.byType(VideoSearchScreen), matching: find.byType(Scrollable)).first);
+    await _settle(tester);
+    await tester.tap(actions.last);
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('compact layout passes left-side input and preserves scroll state', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_video);
+    var taps = 0;
+    final controller = ScrollController();
+    final keyboard = ValueNotifier<bool>(false);
+    addTearDown(controller.dispose);
+    addTearDown(keyboard.dispose);
+    await tester.pumpWidget(AppStateScope(
+      state: state,
+      child: MaterialApp(
+        theme: ThemeData.dark(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: keyboard,
+            builder: (context, keyboardOpen, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                viewInsets: EdgeInsets.only(bottom: keyboardOpen ? 240 : 0),
+              ),
+              child: MiniPlayerLayout(
+                visible: !keyboardOpen,
+                onOpenPlayer: () {},
+                child: child!,
+              ),
+            ),
+            child: Builder(builder: (context) => ListView.builder(
+              controller: controller,
+              padding: EdgeInsets.only(bottom: MiniPlayerClearance.of(context)),
+              itemCount: 30,
+              itemExtent: 60,
+              itemBuilder: (context, index) => InkWell(
+                key: ValueKey('row-$index'),
+                onTap: () => taps++,
+                child: Align(alignment: Alignment.centerRight, child: Text('Test row $index')),
+              ),
+            )),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await tester.pumpAndSettle();
+    final pill = tester.getRect(find.byKey(const ValueKey('mini-player-compact')));
+    expect(pill.left, greaterThan(0));
+    await tester.tapAt(Offset(10, pill.center.dy));
+    expect(taps, 1);
+    await tester.dragFrom(Offset(10, pill.center.dy), const Offset(0, -220));
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    final last = find.text('Test row 29');
+    expect(tester.getRect(last).bottom, lessThanOrEqualTo(pill.top));
+    await tester.tap(last);
+    expect(taps, 2);
+    final beforeKeyboard = controller.offset;
+    keyboard.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsNothing);
+    expect(controller.offset, lessThanOrEqualTo(beforeKeyboard));
+    keyboard.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mini-player-compact')), findsOneWidget);
+    tester.view.physicalSize = const Size(640, 320);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    final rotatedPill = tester.getRect(find.byKey(const ValueKey('mini-player-compact')));
+    final rotatedLast = find.text('Test row 29');
+    expect(tester.getRect(rotatedLast).bottom, lessThanOrEqualTo(rotatedPill.top));
+    await tester.tap(rotatedLast);
+    expect(taps, 3);
+    final offset = controller.offset;
+    await tester.tap(find.byKey(const ValueKey('mini-player-compact')));
+    await tester.pumpAndSettle();
+    expect(controller.offset, offset);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Test row 29'), findsOneWidget);
+    await tester.tap(find.text('Test row 29'));
+    expect(taps, 4);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
 }

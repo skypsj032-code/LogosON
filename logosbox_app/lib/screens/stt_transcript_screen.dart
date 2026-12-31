@@ -1,3 +1,4 @@
+import '../widgets/mini_player_dock.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'dart:async';
 
@@ -464,7 +465,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
             child: _loading
           ? const SanctuaryTextSkeleton()
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MiniPlayerClearance.of(context)),
               children: [
                 Center(
                   child: ConstrainedBox(
@@ -586,6 +587,7 @@ class _SttTranscriptScreenState extends State<SttTranscriptScreen> {
                                 label: const Text('공유'),
                               ),
                               PopupMenuButton<String>(
+                                useRootNavigator: true,
                                 key: const ValueKey('stt-more-export-menu'),
                                 tooltip: '복사 및 파일 저장',
                                 icon: const Icon(Icons.more_horiz_rounded),

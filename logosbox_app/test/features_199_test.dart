@@ -102,7 +102,7 @@ void main() {
     test('uses app origin, strict-origin referrer, no youtube.com base URL', () {
       final src = File(
         'android/app/src/main/kotlin/com/church/logosbox/logosbox_app/YouTubeEmbedView.kt',
-      ).readAsStringSync();
+      ).readAsStringSync().replaceAll('\r\n', '\n');
       expect(src, contains('https://app.logoson.player'));
       expect(src, contains('strict-origin-when-cross-origin'));
       expect(src, contains('referrerpolicy="strict-origin-when-cross-origin"'));
@@ -391,12 +391,12 @@ void main() {
       await tester.pumpWidget(LogosBoxApp(appState: s));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsOneWidget);
-      expect(find.textContaining('업데이트 안내 · 5.26.226'), findsOneWidget);
+      expect(find.textContaining('업데이트 안내 · 5.26.227'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('whats-new-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.226');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.227');
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -407,7 +407,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('whats-new-dialog')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(kWhatsNewSeenKey), '5.26.226');
+      expect(prefs.getString(kWhatsNewSeenKey), '5.26.227');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

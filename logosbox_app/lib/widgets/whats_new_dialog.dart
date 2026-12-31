@@ -6,10 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.226';
+const String kCurrentReleaseVersion = '5.26.227';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.227': [
+    '축소한 미니 재생바 옆의 화면을 보며 목록을 조작하고, 맨 아래 항목까지 편리하게 누를 수 있어요.',
+    '큰 글씨에서도 영상을 재생목록에 담는 메뉴의 모든 항목을 스크롤해 선택할 수 있어요.',
+  ],
   '5.26.226': [
     '앱을 실행할 때 새 버전이 있으면 가장 먼저 업데이트 안내 팝업을 띄워 현재 버전과 최신 버전, 업데이트 이후 달라지는 점을 한눈에 알려 드려요.',
     '더보기 → 앱 정보의 ’업데이트 확인’ 화면에서도 지금 버전과 최신 버전 차이, 달라지는 점을 먼저 볼 수 있도록 정리했어요.',
