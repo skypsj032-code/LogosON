@@ -51,14 +51,14 @@ void main() {
     UniversalPreferences.dataSaver.value = false;
   });
 
-  group('5.26.225 version bump', () {
-    test('pubspec, logosbox_version.properties, and whats_new match 5.26.225 (11082)', () {
-      expect(kCurrentReleaseVersion, '5.26.225');
-      expect(kWhatsNewNotes['5.26.225'], isNotEmpty);
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.225+11082'));
+  group('5.26.226 version bump', () {
+    test('pubspec, logosbox_version.properties, and whats_new match 5.26.226 (11083)', () {
+      expect(kCurrentReleaseVersion, '5.26.226');
+      expect(kWhatsNewNotes['5.26.226'], isNotEmpty);
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.226+11083'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11082'));
-      expect(props, contains('versionName=5.26.225'));
+      expect(props, contains('versionCode=11083'));
+      expect(props, contains('versionName=5.26.226'));
     });
   });
 

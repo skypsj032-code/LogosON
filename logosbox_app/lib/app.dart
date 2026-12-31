@@ -31,6 +31,7 @@ import 'screens/video_search_screen.dart';
 import 'screens/sermon_browser_screen.dart';
 import 'screens/playlists_screen.dart';
 import 'widgets/whats_new_dialog.dart';
+import 'widgets/startup_update_dialog.dart';
 import 'widgets/app_guide_screen.dart';
 import 'dart:async';
 
@@ -203,6 +204,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       final dialogContext = logosonNavigatorKey.currentContext;
       if (dialogContext != null) {
         unawaited(() async {
+          // 5.26.226: 1st-priority startup update check (Direct APK only).
+          final updateNavigated = await maybeShowStartupUpdatePrompt(dialogContext);
+          if (updateNavigated || !dialogContext.mounted) return;
           // 5.26.206: on a first install the full app guide is shown; skip the
           // update notice so the two never appear back to back.
           final guideWanted = await shouldShowAppGuide();

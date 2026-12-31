@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.225';
+const String kCurrentReleaseVersion = '5.26.226';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.226': [
+    '앱을 실행할 때 새 버전이 있으면 가장 먼저 업데이트 안내 팝업을 띄워 현재 버전과 최신 버전, 업데이트 이후 달라지는 점을 한눈에 알려 드려요.',
+    '더보기 → 앱 정보의 ’업데이트 확인’ 화면에서도 지금 버전과 최신 버전 차이, 달라지는 점을 먼저 볼 수 있도록 정리했어요.',
+    '더보기 → 설정 → 기타에서 ’앱 시작 시 업데이트 자동 확인’을 언제든 켜고 끌 수 있어요.',
+  ],
   '5.26.225': [
     '전체화면 재생 중 평소에는 상단 상태바를 숨기고, 화면을 누르거나 일시정지하면 영상 밀림 없이 시계·배터리가 조작 버튼과 함께 나타나도록 개선했어요.',
     '앱이 더 안정적으로 동작하도록 세부 오류를 고쳤어요.',

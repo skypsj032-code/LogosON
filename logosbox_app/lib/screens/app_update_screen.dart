@@ -11,9 +11,18 @@ import '../widgets/sanctuary_widgets.dart';
 
 /// 5.26.208: "업데이트 확인" (Direct flavor only; never opened on Play Store).
 class AppUpdateScreen extends StatefulWidget {
-  const AppUpdateScreen({super.key, this.updater});
+  const AppUpdateScreen({
+    super.key,
+    this.updater,
+    this.initialManifest,
+    this.initialCurrentCode,
+    this.initialCurrentName,
+  });
 
   final AppUpdater? updater;
+  final UpdateManifest? initialManifest;
+  final int? initialCurrentCode;
+  final String? initialCurrentName;
 
   @override
   State<AppUpdateScreen> createState() => _AppUpdateScreenState();
@@ -24,6 +33,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   bool _checking = true;
   bool _downloading = false;
   bool _cancel = false;
+  bool _showOlderChanges = false;
   UpdateManifest? _manifest;
   int _currentCode = 0;
   String _currentName = '';
@@ -33,17 +43,26 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_check());
+    unawaited(UpdateCheckSettings.load());
+    if (widget.initialManifest != null) {
+      _manifest = widget.initialManifest;
+      _currentCode = widget.initialCurrentCode ?? 0;
+      _currentName = widget.initialCurrentName ?? '';
+      _checking = false;
+    } else {
+      unawaited(_check());
+    }
   }
 
   Future<void> _check() async {
     setState(() {
       _checking = true;
       _status = null;
+      _showOlderChanges = false;
     });
     try {
       final info = await _updater.native.buildInfo();
-      final manifest = await _updater.fetchManifest();
+      final manifest = await _updater.fetchLatestManifest();
       if (!mounted) return;
       setState(() {
         _currentCode = (info['versionCode'] as num?)?.toInt() ?? 0;
@@ -139,6 +158,19 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   Widget build(BuildContext context) {
     final c = context.logos;
     final m = _manifest;
+    final behind = m != null && _hasUpdate
+        ? m.versionsBehind(
+            currentVersionCode: _currentCode,
+            currentVersionName: _currentName,
+          )
+        : 0;
+    final sinceEntries = m != null && _hasUpdate
+        ? m.changesSince(_currentName)
+        : const <UpdateChangelogEntry>[];
+    final olderEntries = m != null && _hasUpdate
+        ? m.olderChanges(_currentName)
+        : const <UpdateChangelogEntry>[];
+
     return SwipeBackRegion(
       child: Scaffold(
       backgroundColor: c.canvas,
@@ -153,12 +185,30 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (!_checking && m != null) ...[
+                        SanctuaryStatusBadge(
+                          key: const ValueKey('update-status-badge'),
+                          label: _hasUpdate
+                              ? (behind >= 1 ? '$behind개 버전 업데이트 있음' : '새 버전 있음')
+                              : '최신 버전',
+                          highlighted: _hasUpdate,
+                          icon: _hasUpdate
+                              ? Icons.system_update_alt_rounded
+                              : Icons.check_circle_outline_rounded,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       Text(
-                          _hasUpdate && m != null
-                              ? '현재 버전 ${_currentName.isEmpty ? '-' : _currentName} → 새 버전 ${m.versionName}'
-                              : '현재 버전 ${_currentName.isEmpty ? '' : _currentName}',
-                          key: const ValueKey('update-version-compare'),
-                          style: TextStyle(color: c.ink, fontWeight: FontWeight.w700)),
+                        _hasUpdate && m != null
+                            ? '현재 버전 ${_currentName.isEmpty ? '-' : _currentName} → 새 버전 ${m.versionName}'
+                            : '현재 버전 ${_currentName.isEmpty ? '' : _currentName}',
+                        key: const ValueKey('update-version-compare'),
+                        style: TextStyle(
+                          color: c.ink,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       if (_checking)
                         Text('업데이트 정보를 확인하는 중…', style: TextStyle(color: c.secondary))
@@ -172,27 +222,130 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                           key: const ValueKey('update-status-text'),
                           style: TextStyle(color: c.ink),
                         ),
-                      if (m != null && m.notes.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        for (final n in m.notes)
-                          Text('· $n', style: TextStyle(color: c.secondary, height: 1.4)),
+                      if (!_checking && _hasUpdate && m != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          m.resolvedDownloadUrl.isEmpty
+                              ? '설치 파일은 아직 준비 중이에요.'
+                              : behind >= 2
+                                  ? '지금 앱보다 $behind개 버전이 더 나왔어요. 한 번에 최신 버전으로 올릴 수 있어요.'
+                                  : '바로 직전 버전을 쓰고 있어요. 새 기능과 개선 사항이 준비됐어요.',
+                          key: const ValueKey('update-behind-summary'),
+                          style: TextStyle(color: c.secondary, fontSize: 13, height: 1.4),
+                        ),
                       ],
 
-                      // 5.26.208: version-by-version changelog from update.json.
-                      if (m != null && m.changelog.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text('버전별 달라진 점',
+                      // 5.26.226: highlight cumulative changes since current version
+                      // when an update is available, without duplicating `notes`.
+                      if (!_checking && _hasUpdate && m != null) ...[
+                        if (sinceEntries.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            '업데이트하면 달라지는 점',
                             key: const ValueKey('update-changelog-title'),
-                            style: TextStyle(color: c.ink, fontWeight: FontWeight.w800)),
-                        for (final entry in m.changelog) ...[
-                          if (entry.version.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6, bottom: 2),
-                              child: Text(entry.version,
-                                  style: TextStyle(color: c.accent, fontWeight: FontWeight.w800)),
+                            style: TextStyle(color: c.ink, fontWeight: FontWeight.w800),
+                          ),
+                          for (final entry in sinceEntries) ...[
+                            if (entry.version.isNotEmpty)
+                              Padding(
+                                key: ValueKey('update-since-version-${entry.version}'),
+                                padding: const EdgeInsets.only(top: 6, bottom: 2),
+                                child: Text(
+                                  entry.version,
+                                  style: TextStyle(
+                                    color: c.accent,
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ),
+                            for (final ch in entry.changes)
+                              Text('· $ch', style: TextStyle(color: c.ink, height: 1.4)),
+                          ],
+                        ] else if (m.notes.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            '업데이트하면 달라지는 점',
+                            key: const ValueKey('update-changelog-title'),
+                            style: TextStyle(color: c.ink, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          for (final n in m.notes)
+                            Text('· $n', style: TextStyle(color: c.ink, height: 1.4)),
+                        ],
+                        if (olderEntries.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              key: const ValueKey('update-older-toggle'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                              ),
+                              onPressed: () =>
+                                  setState(() => _showOlderChanges = !_showOlderChanges),
+                              icon: Icon(
+                                _showOlderChanges
+                                    ? Icons.expand_less_rounded
+                                    : Icons.expand_more_rounded,
+                              ),
+                              label: Text(
+                                _showOlderChanges
+                                    ? '이전 버전 기록 접기 (${olderEntries.length}개)'
+                                    : '이전 버전 기록 보기 (${olderEntries.length}개)',
+                              ),
                             ),
-                          for (final ch in entry.changes)
-                            Text('· $ch', style: TextStyle(color: c.secondary, height: 1.4)),
+                          ),
+                          if (_showOlderChanges) ...[
+                            for (final entry in olderEntries) ...[
+                              if (entry.version.isNotEmpty)
+                                Padding(
+                                  key: ValueKey('update-older-version-${entry.version}'),
+                                  padding: const EdgeInsets.only(top: 6, bottom: 2),
+                                  child: Text(
+                                    entry.version,
+                                    style: TextStyle(
+                                      color: c.secondary,
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ),
+                              for (final ch in entry.changes)
+                                Text('· $ch', style: TextStyle(color: c.secondary, height: 1.4)),
+                            ],
+                          ],
+                        ],
+                      ] else if (m != null) ...[
+                        // Up-to-date: show version changelog (avoid duplicating notes when changelog exists).
+                        if (m.changelog.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            '버전별 달라진 점',
+                            key: const ValueKey('update-changelog-title'),
+                            style: TextStyle(color: c.ink, fontWeight: FontWeight.w800),
+                          ),
+                          for (final entry in m.changelog) ...[
+                            if (entry.version.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6, bottom: 2),
+                                child: Text(
+                                  entry.version,
+                                  style: TextStyle(
+                                    color: c.accent,
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ),
+                            for (final ch in entry.changes)
+                              Text('· $ch', style: TextStyle(color: c.secondary, height: 1.4)),
+                          ],
+                        ] else if (m.notes.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          for (final n in m.notes)
+                            Text('· $n', style: TextStyle(color: c.secondary, height: 1.4)),
                         ],
                       ],
                     ],
@@ -211,6 +364,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 if (_hasUpdate && m!.resolvedDownloadUrl.isNotEmpty)
                   FilledButton.icon(
                     key: const ValueKey('update-download-install'),
+                    style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                     onPressed: _downloading ? null : _update,
                     icon: MorphingIcon(
                       busy: _downloading,
@@ -221,6 +375,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 else
                   OutlinedButton.icon(
                     key: const ValueKey('update-recheck'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
                     onPressed: _checking || _downloading ? null : _check,
                     icon: MorphingIcon(
                       busy: _checking,
@@ -230,16 +385,32 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                   ),
                 if (_downloading)
                   TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                     onPressed: () => setState(() => _cancel = true),
                     child: const Text('취소'),
                   ),
                 if (m != null && m.browserUrl.isNotEmpty && (_hasUpdate || m.versionCode > _currentCode))
                   TextButton.icon(
                     key: const ValueKey('update-open-browser'),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                     onPressed: _openBrowser,
                     icon: const Icon(Icons.open_in_browser_rounded),
                     label: const Text('브라우저로 받기'),
                   ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: UpdateCheckSettings.autoCheckOnStart,
+                  builder: (context, autoCheckOn, _) {
+                    if (autoCheckOn) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        '시작할 때 자동 확인이 꺼져 있어요 · 설정에서 다시 켤 수 있어요',
+                        key: const ValueKey('update-auto-check-off-notice'),
+                        style: TextStyle(fontSize: 12.5, color: c.secondary, height: 1.4),
+                      ),
+                    );
+                  },
+                ),
               ],
             ),
           ),

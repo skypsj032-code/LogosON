@@ -11,6 +11,7 @@ import '../data/models.dart';
 import 'dart:async';
 
 import '../services/app_state.dart';
+import '../services/app_updater.dart';
 import '../services/drive_sync_settings_214.dart';
 import '../services/audio_preferences_209.dart';
 import '../services/easy_mode.dart';
@@ -28,6 +29,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String _iconStyle = 'record';
+  bool _directUpdateSupported = false;
 
   @override
   void initState() {
@@ -39,7 +41,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppStateScope.of(context);
     await state.refreshPlaybackSettings();
     final icon = await state.nativeBridge.getLauncherIcon();
-    if (mounted) setState(() => _iconStyle = icon);
+    await UpdateCheckSettings.load();
+    const updaterNative = UpdaterNative();
+    final dist = await updaterNative.distribution();
+    final buildInfo = await updaterNative.buildInfo();
+    final infoDist = buildInfo['distribution']?.toString();
+    final directAllowed = updaterAllowedForDistribution(dist) &&
+        updaterAllowedForPackage(buildInfo['packageName']?.toString()) &&
+        (infoDist == null || infoDist.isEmpty || updaterAllowedForDistribution(infoDist));
+    if (mounted) {
+      setState(() {
+        _iconStyle = icon;
+        _directUpdateSupported = directAllowed;
+      });
+    }
   }
 
   void _toast(String text) {
@@ -308,6 +323,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   value: state.playbackSettings.usageStatsSend,
                                   onChanged: (v) => state.updatePlaybackSetting('usage_stats_send', v),
                                 ),
+                              if (isAndroid && _directUpdateSupported)
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: UpdateCheckSettings.autoCheckOnStart,
+                                  builder: (context, autoCheckOn, _) => SwitchListTile.adaptive(
+                                    key: const ValueKey('settings-auto-update-check'),
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('앱 시작 시 업데이트 자동 확인'),
+                                    subtitle: const Text('새 버전이 있으면 시작할 때 바로 알려 드려요'),
+                                    value: autoCheckOn,
+                                    onChanged: (v) =>
+                                        unawaited(UpdateCheckSettings.setAutoCheckOnStart(v)),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -359,6 +387,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         await state.refreshPlaybackSettings();
                                         await state.resetHomeLayout();
                                         await state.setAmbientPlayerBg(false);
+                                        await UpdateCheckSettings.reset();
                                         _toast('설정을 기본값으로 되돌렸어요.');
                                       } else {
                                         _toast('설정을 초기화하지 못했어요.');

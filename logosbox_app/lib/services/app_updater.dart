@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 5.26.208: in-app 1-tap APK updater for the Direct (sideload) flavor only.
 /// The Play Store flavor (`app.logoson.player`) never shows or runs the updater.
@@ -12,6 +13,67 @@ const String kUpdateManifestUrl = 'https://logoson.pages.dev/update.json';
 const String kUpdateManifestFallbackUrl = 'https://skypsj032-code.github.io/LogosON/update.json';
 const String kPlayStorePackage = 'app.logoson.player';
 const String kDirectPackage = 'yonsei_church.yonsei.tv.mod';
+const String kAutoUpdateCheckPrefKey = 'logosbox.auto_update_check';
+
+final RegExp _kValidVersionNamePattern = RegExp(r'^[vV]?\d+(\.\d+)*$');
+
+/// 5.26.226: true when [version] is a dotted numeric version (optional leading v).
+bool isValidVersionName(String version) =>
+    _kValidVersionNamePattern.hasMatch(version.trim());
+
+/// 5.26.226: compares dotted versions such as 5.26.226 (a leading v is ignored).
+/// Returns <0, 0, >0. Non-numeric parts count as 0.
+int compareVersionNames(String a, String b) {
+  List<int> parts(String v) => v
+      .trim()
+      .replaceFirst(RegExp(r'^[vV]'), '')
+      .split('.')
+      .map((p) => int.tryParse(p.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)
+      .toList();
+  final pa = parts(a);
+  final pb = parts(b);
+  final n = pa.length > pb.length ? pa.length : pb.length;
+  for (var i = 0; i < n; i++) {
+    final x = i < pa.length ? pa[i] : 0;
+    final y = i < pb.length ? pb[i] : 0;
+    if (x != y) return x.compareTo(y);
+  }
+  return 0;
+}
+
+/// 5.26.226: persisted setting for automatic startup update check (Direct APK).
+class UpdateCheckSettings {
+  UpdateCheckSettings._();
+
+  static final ValueNotifier<bool> autoCheckOnStart = ValueNotifier<bool>(true);
+
+  static Future<bool> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final enabled = prefs.getBool(kAutoUpdateCheckPrefKey) ?? true;
+      autoCheckOnStart.value = enabled;
+      return enabled;
+    } catch (_) {
+      return autoCheckOnStart.value;
+    }
+  }
+
+  static Future<void> setAutoCheckOnStart(bool value) async {
+    autoCheckOnStart.value = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(kAutoUpdateCheckPrefKey, value);
+    } catch (_) {}
+  }
+
+  static Future<void> reset() async {
+    autoCheckOnStart.value = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(kAutoUpdateCheckPrefKey);
+    } catch (_) {}
+  }
+}
 
 /// Pure rule used by the UI and tests: updater only on the Direct distribution.
 bool updaterAllowedForDistribution(String? distribution) =>
@@ -102,6 +164,64 @@ class UpdateManifest {
   }
 
   bool isNewerThan(int currentVersionCode) => versionCode > currentVersionCode;
+
+  /// 5.26.226: changelog entries newer than [currentVersionName], newest first.
+  /// Falls back to [notes] when no newer versioned changelog entry is available
+  /// (unless [currentVersionName] is already equal to or newer than [versionName]).
+  List<UpdateChangelogEntry> changesSince(String currentVersionName) {
+    final current = currentVersionName.trim();
+    if (isValidVersionName(current)) {
+      final matched = changelog
+          .where((entry) =>
+              isValidVersionName(entry.version) &&
+              entry.changes.isNotEmpty &&
+              compareVersionNames(entry.version, current) > 0)
+          .toList()
+        ..sort((a, b) => compareVersionNames(b.version, a.version));
+      if (matched.isNotEmpty) return matched;
+      if (isValidVersionName(versionName) &&
+          compareVersionNames(versionName, current) <= 0) {
+        return const [];
+      }
+    }
+    if (notes.isNotEmpty) {
+      return [UpdateChangelogEntry(version: versionName, changes: notes)];
+    }
+    return const [];
+  }
+
+  /// 5.26.226: changelog entries at or older than [currentVersionName], newest first.
+  List<UpdateChangelogEntry> olderChanges(String currentVersionName) {
+    final current = currentVersionName.trim();
+    if (!isValidVersionName(current)) return const [];
+    final matched = changelog
+        .where((entry) =>
+            isValidVersionName(entry.version) &&
+            entry.changes.isNotEmpty &&
+            compareVersionNames(entry.version, current) <= 0)
+        .toList()
+      ..sort((a, b) => compareVersionNames(b.version, a.version));
+    return matched;
+  }
+
+  /// 5.26.226: number of versions behind latest. Returns 0 when up to date.
+  int versionsBehind({
+    required int currentVersionCode,
+    String currentVersionName = '',
+  }) {
+    if (currentVersionCode <= 0 || !isNewerThan(currentVersionCode)) return 0;
+    final current = currentVersionName.trim();
+    if (isValidVersionName(current)) {
+      final versionedCount = changelog
+          .where((entry) =>
+              isValidVersionName(entry.version) &&
+              entry.changes.isNotEmpty &&
+              compareVersionNames(entry.version, current) > 0)
+          .length;
+      if (versionedCount > 0) return versionedCount;
+    }
+    return versionCode - currentVersionCode;
+  }
 
   /// Google Drive direct download URL (confirm=t skips the virus-scan page).
   static String driveDirectUrl(String fileId) =>
@@ -212,11 +332,32 @@ class AppUpdater {
     return manifest;
   }
 
-  Future<UpdateManifest?> _fetchManifest(String url) async {
+  /// 5.26.226: fetches both primary and fallback manifest URLs in parallel,
+  /// ignoring individual errors/timeouts, and returns whichever has the higher
+  /// versionCode (primary wins on ties).
+  Future<UpdateManifest?> fetchLatestManifest({
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    final results = await Future.wait<UpdateManifest?>([
+      _fetchManifest(kUpdateManifestUrl, timeout: timeout),
+      _fetchManifest(kUpdateManifestFallbackUrl, timeout: timeout),
+    ]);
+    final primary = results[0];
+    final fallback = results[1];
+    if (primary == null) return fallback;
+    if (fallback == null) return primary;
+    if (fallback.versionCode > primary.versionCode) return fallback;
+    return primary;
+  }
+
+  Future<UpdateManifest?> _fetchManifest(
+    String url, {
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
     try {
       final res = await _client
           .get(Uri.parse(url), headers: const {'Cache-Control': 'no-cache'})
-          .timeout(const Duration(seconds: 12));
+          .timeout(timeout);
       if (res.statusCode != 200) return null;
       return UpdateManifest.parse(utf8.decode(res.bodyBytes));
     } catch (_) {
