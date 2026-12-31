@@ -110,6 +110,9 @@ class ChurchApi {
     return status;
   }
 
+  bool isWaitingLive(LiveStatus status) =>
+      _waitingStatuses[status] == true;
+
   Future<LiveRelayUnlockResult> unlockLiveRelay(String password) =>
       LiveRelay.unlock(_client, password);
 

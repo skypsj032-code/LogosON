@@ -16,6 +16,7 @@ import 'package:logosbox_app/services/local_store.dart';
 import 'package:logosbox_app/services/playback_controller.dart';
 import 'package:logosbox_app/services/universal_preferences.dart';
 import 'package:logosbox_app/theme/logos_theme.dart';
+import 'package:logosbox_app/widgets/sanctuary_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -167,7 +168,7 @@ Future<_Env> _mount(
 
 Future<void> _press(WidgetTester tester, _Env e, int count) async {
   for (var i = 0; i < count; i++) {
-    await tester.longPress(find.text(_cardText(tester)));
+    await tester.tap(find.text(_cardText(tester)));
     await tester.pump(const Duration(milliseconds: 100));
     e.time = e.time.add(const Duration(milliseconds: 300));
   }
@@ -221,14 +222,45 @@ void main() {
   });
 
   group('password entry', () {
-    testWidgets('9 long presses show no feedback or dialog; 10 open password dialog',
+    testWidgets('9 taps show no feedback or dialog; 10 open password dialog',
         (tester) async {
       final e = await _mount(tester);
+      final haptics = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') haptics.add(call.method);
+          return null;
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      final before = find
+          .descendant(of: find.byKey(_card), matching: find.byType(Text))
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .toList();
+      final card = tester.widget<SanctuaryCard>(find.byKey(_card));
+      expect(card.onTap, isNull);
+      final text = find.text(_cardText(tester));
+      expect(
+        find.ancestor(of: text, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+
       await _press(tester, e, 9);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
       expect(find.text('방송 대기'), findsOneWidget);
       expect(e.workerCalls, 0);
+      expect(haptics, isEmpty);
+      expect(
+        find.descendant(of: find.byKey(_card), matching: find.byType(Text))
+            .evaluate()
+            .map((e) => (e.widget as Text).data)
+            .toList(),
+        before,
+      );
 
       await _press(tester, e, 1);
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -241,11 +273,12 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }, variant: _android);
 
-    testWidgets('counter resets after more than 3 seconds and when leaving the tab',
+    testWidgets('counter resets after a 1.1 second gap and when leaving the tab',
         (tester) async {
       final e = await _mount(tester);
       await _press(tester, e, 9);
-      e.time = e.time.add(const Duration(seconds: 4));
+      // _press already advanced 300 ms after the ninth tap.
+      e.time = e.time.add(const Duration(milliseconds: 800));
       await _press(tester, e, 1);
       expect(find.byType(AlertDialog), findsNothing);
 
@@ -257,6 +290,88 @@ void main() {
 
       await _press(tester, e, 9);
       expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }, variant: _android);
+
+    testWidgets('taps exactly one second apart still open the dialog',
+        (tester) async {
+      final e = await _mount(tester);
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(find.text(_cardText(tester)));
+        await tester.pump();
+        if (i < 9) expect(find.byType(AlertDialog), findsNothing);
+        e.time = e.time.add(const Duration(milliseconds: 1000));
+      }
+      await _settle(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }, variant: _android);
+
+    testWidgets('long presses do nothing on locked or unlocked devices',
+        (tester) async {
+      for (final unlocked in [false, true]) {
+        await _mount(tester, unlocked: unlocked);
+        for (var i = 0; i < 10; i++) {
+          await tester.longPress(find.text(_cardText(tester)));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await _settle(tester);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('잠금 다시 걸기'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        LiveRelay.resetForTest();
+      }
+    }, variant: _android);
+
+    testWidgets('429 shows retry message, disables confirm for 10 minutes, and is not a wrong attempt',
+        (tester) async {
+      final e = await _mount(tester);
+      await _press(tester, e, 10);
+      for (var i = 0; i < 4; i++) {
+        await _submit(tester, 'wrong');
+      }
+      e.workerStatus = 429;
+      await _submit(tester, _password);
+      expect(find.text('잠시 후 다시 해 주세요'), findsOneWidget);
+      expect(find.text('비밀번호가 맞지 않아요'), findsNothing);
+      FilledButton confirm() => tester.widget<FilledButton>(
+            find.byKey(const ValueKey('live-unlock-confirm')),
+          );
+      expect(confirm().onPressed, isNull);
+      expect(LiveRelay.blocked, isFalse);
+      final calls = e.workerCalls;
+      await tester.tap(find.byKey(const ValueKey('live-unlock-confirm')));
+      await _settle(tester);
+      expect(e.workerCalls, calls);
+
+      e.time = e.time.add(const Duration(minutes: 9, seconds: 59));
+      await tester.pump(const Duration(minutes: 9, seconds: 59));
+      expect(confirm().onPressed, isNull);
+
+      e.time = e.time.add(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(confirm().onPressed, isNotNull);
+
+      // The four earlier wrong passwords remain; a fifth still locks.
+      e.workerStatus = 200;
+      await _submit(tester, 'wrong');
+      expect(LiveRelay.blocked, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    }, variant: _android);
+
+    testWidgets('429 during background checks keeps the unlocked device',
+        (tester) async {
+      final e = await _mount(tester, unlocked: true);
+      e.workerStatus = 429;
+      await _refresh(tester);
+      expect(e.stored, _password);
+      expect(await LiveRelay.loadPassword(), _password);
+      expect(LiveRelay.rateLimited, isFalse);
+      e.workerStatus = 200;
+      await _refresh(tester);
+      expect(find.text('방송 중'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }, variant: _android);
 
@@ -334,23 +449,69 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }, variant: _android);
 
-    androidTest('lockout is memory only and a correct network result is required', () async {
+    androidTest('wrong attempts and lockout persist across app restarts', () async {
       final e = _Env()..install();
       for (var i = 0; i < 4; i++) {
         await e.api.unlockLiveRelay('wrong');
       }
       expect(LiveRelay.blocked, isFalse);
+      await LiveRelay.simulateRestartForTest();
+      await LiveRelay.loadLockout();
+      expect(LiveRelay.blocked, isFalse);
+
       await e.api.unlockLiveRelay('wrong');
       expect(LiveRelay.blocked, isTrue);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getKeys(), isEmpty);
-      LiveRelay.resetForTest();
+      final saved = prefs.getString(LiveRelay.lockoutKey)!;
+      expect(jsonDecode(saved)['wrong'], 5);
+      expect(saved.contains(_password), isFalse);
+
+      await LiveRelay.simulateRestartForTest();
+      final calls = e.workerCalls;
+      expect(await e.api.unlockLiveRelay(_password), LiveRelayUnlockResult.wrong);
+      expect(e.workerCalls, calls);
+      expect(LiveRelay.blocked, isTrue);
+
+      e.time = e.time.add(const Duration(seconds: 61));
+      await LiveRelay.simulateRestartForTest();
+      expect(await e.api.unlockLiveRelay(_password), LiveRelayUnlockResult.unlocked);
       expect(LiveRelay.blocked, isFalse);
     });
 
-    testWidgets('unlocked device can relock with the same gesture', (tester) async {
+    testWidgets('restart while locked out does not open the password dialog',
+        (tester) async {
+      final e = await _mount(tester);
+      await _press(tester, e, 10);
+      for (var i = 0; i < 5; i++) {
+        await _submit(tester, 'wrong');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await LiveRelay.simulateRestartForTest();
+
+      // Recreate the screen as after an app restart.
+      LiveRelay.now = () => e.time;
+      await tester.pumpWidget(
+        AppStateScope(
+          state: e.state,
+          child: MaterialApp(
+            theme: LogosTheme.build(Brightness.light),
+            home: const LiveScreen(),
+          ),
+        ),
+      );
+      await _settle(tester);
+      await _press(tester, e, 10);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(LiveRelay.blocked, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    }, variant: _android);
+
+    testWidgets('unlocked device can relock on the waiting card', (tester) async {
       final e = await _mount(tester, unlocked: true);
       expect(find.text('방송 중'), findsOneWidget);
+      e.streamEnded = true;
+      await _refresh(tester);
+      expect(find.text('방송 대기'), findsOneWidget);
       await _press(tester, e, 10);
       expect(find.text('잠금 다시 걸기'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
@@ -416,13 +577,44 @@ void main() {
       }
     }, variant: _android);
 
-    testWidgets('entry also works before broadcast changes when flag is Y',
+    testWidgets('10 taps on the Y card do nothing, locked or unlocked',
         (tester) async {
-      final e = await _mount(tester, flag: 'Y');
-      await _press(tester, e, 10);
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(e.stored, isNull);
-      await tester.pumpWidget(const SizedBox());
+      for (final unlocked in [false, true]) {
+        final e = await _mount(tester, flag: 'Y', unlocked: unlocked);
+        final card = find.byKey(_card);
+        for (var i = 0; i < 10; i++) {
+          await tester.tap(
+            find.descendant(
+              of: card,
+              matching: find.text('연세중앙교회 생방송 송출 중'),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await _settle(tester);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('잠금 다시 걸기'), findsNothing);
+        expect(e.stored, unlocked ? _password : isNull);
+        await tester.pumpWidget(const SizedBox());
+        LiveRelay.resetForTest();
+      }
+    }, variant: _android);
+
+    testWidgets('10 taps on the N waiting card open dialog with or without a live stream',
+        (tester) async {
+      for (final ended in [false, true]) {
+        final e = await _mount(tester, flag: 'N');
+        e.streamEnded = ended;
+        await _refresh(tester);
+        expect(find.text('방송 대기'), findsOneWidget);
+        await _press(tester, e, 10);
+        expect(
+          find.byKey(const ValueKey('live-unlock-password')),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+        LiveRelay.resetForTest();
+      }
     }, variant: _android);
 
     testWidgets('later 403 clears stored password and silently returns to waiting',

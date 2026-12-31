@@ -293,7 +293,7 @@ void main() {
   });
 
   test('5.26.203 release version', () {
-    expect(kCurrentReleaseVersion, '5.26.223');
+    expect(kCurrentReleaseVersion, '5.26.224');
     expect(kWhatsNewNotes['5.26.203']!.join(' '), contains('작은 화면'));
   });
 }

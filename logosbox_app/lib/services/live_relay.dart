@@ -4,14 +4,16 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 const String kLiveRelayEndpoint =
     'https://logoson-live.search-trends.workers.dev/v1/live';
 
-enum LiveRelayUnlockResult { unlocked, wrong, failed }
+enum LiveRelayUnlockResult { unlocked, wrong, failed, rateLimited }
 
 /// 5.26.223: password lives in the existing Android KeyStore-backed storage.
-/// Stream URLs and lockout state are kept in memory only.
+/// Stream URLs are kept in memory only.
+/// 5.26.224: wrong-attempt count and lockout time persist in SharedPreferences.
 class LiveRelay {
   LiveRelay._();
 
@@ -26,6 +28,49 @@ class LiveRelay {
   static String? _password;
   static int _wrong = 0;
   static DateTime? _blockedUntil;
+  static DateTime? _rateLimitedUntil;
+  @visibleForTesting
+  static const lockoutKey = 'live_entry_attempts';
+  static bool _lockoutLoaded = false;
+  static Future<void>? _pendingLockoutSave;
+
+  static Future<void> loadLockout() async {
+    if (_lockoutLoaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_lockoutLoaded) return;
+      final raw = prefs.getString(lockoutKey);
+      _lockoutLoaded = true;
+      if (raw == null) return;
+      final data = jsonDecode(raw);
+      if (data is! Map) return;
+      final wrong = data['wrong'];
+      final until = data['until'];
+      if (wrong is int && wrong >= 0) _wrong = wrong;
+      if (until is int) {
+        _blockedUntil = DateTime.fromMillisecondsSinceEpoch(until);
+      }
+      blocked;
+    } catch (_) {
+      // Keep the in-memory state if preferences cannot be read.
+    }
+  }
+
+  static Future<void> _saveLockout() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        lockoutKey,
+        jsonEncode({
+          'wrong': _wrong,
+          'until': _blockedUntil?.millisecondsSinceEpoch,
+        }),
+      );
+    } catch (_) {
+      // The in-memory lockout still applies.
+    }
+  }
+
   static bool _unlocking = false;
   static int generation = 0;
 
@@ -43,7 +88,21 @@ class LiveRelay {
     if (now().isBefore(until)) return true;
     _blockedUntil = null;
     _wrong = 0;
+    _pendingLockoutSave = _saveLockout();
     return false;
+  }
+
+  static bool get rateLimited {
+    final until = _rateLimitedUntil;
+    if (until == null) return false;
+    if (now().isBefore(until)) return true;
+    _rateLimitedUntil = null;
+    return false;
+  }
+
+  static Duration get rateLimitRemaining {
+    if (!rateLimited) return Duration.zero;
+    return _rateLimitedUntil!.difference(now());
   }
 
   static Duration get blockRemaining {
@@ -117,13 +176,27 @@ class LiveRelay {
     http.Client client,
     String password,
   ) async {
+    await loadLockout();
+    if (rateLimited) return LiveRelayUnlockResult.rateLimited;
     if (blocked) return LiveRelayUnlockResult.wrong;
     if (_unlocking) return LiveRelayUnlockResult.failed;
-    if (password.isEmpty) return _recordWrong();
+    if (password.isEmpty) {
+      final result = _recordWrong();
+      await _pendingLockoutSave;
+      return result;
+    }
     _unlocking = true;
     try {
       final res = await _post(client, password);
-      if (res.statusCode == 403) return _recordWrong();
+      if (res.statusCode == 403) {
+        final result = _recordWrong();
+        await _pendingLockoutSave;
+        return result;
+      }
+      if (res.statusCode == 429) {
+        _rateLimitedUntil = now().add(const Duration(minutes: 10));
+        return LiveRelayUnlockResult.rateLimited;
+      }
       if (res.statusCode != 200) return LiveRelayUnlockResult.failed;
       final url = decodeConfig(utf8.decode(res.bodyBytes));
       if (url == null) return LiveRelayUnlockResult.failed;
@@ -138,6 +211,7 @@ class LiveRelay {
       _password = password;
       _wrong = 0;
       _blockedUntil = null;
+      await _saveLockout();
       return LiveRelayUnlockResult.unlocked;
     } catch (_) {
       return LiveRelayUnlockResult.failed;
@@ -151,6 +225,7 @@ class LiveRelay {
     if (_wrong >= 5) {
       _blockedUntil = now().add(const Duration(minutes: 1));
     }
+    _pendingLockoutSave = _saveLockout();
     return LiveRelayUnlockResult.wrong;
   }
 
@@ -246,6 +321,14 @@ class LiveRelay {
   }
 
   @visibleForTesting
+  static Future<void> simulateRestartForTest() async {
+    await _pendingLockoutSave;
+    _wrong = 0;
+    _blockedUntil = null;
+    _lockoutLoaded = false;
+  }
+
+  @visibleForTesting
   static void resetForTest() {
     _hosts.clear();
     _encoded.clear();
@@ -253,6 +336,9 @@ class LiveRelay {
     _revoked = false;
     _wrong = 0;
     _blockedUntil = null;
+    _rateLimitedUntil = null;
+    _lockoutLoaded = false;
+    _pendingLockoutSave = null;
     _unlocking = false;
     generation++;
     now = DateTime.now;

@@ -24,15 +24,17 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   bool _relayOpen = false;
+  bool _officialWaiting = false;
   int _checkSequence = 0;
-  int _longPressCount = 0;
-  DateTime? _lastLongPress;
+  static const _tapGap = Duration(milliseconds: 1000);
+  int _tapCount = 0;
+  DateTime? _lastTap;
   bool _entryOpen = false;
   AppState? _appState;
 
-  void _resetLongPresses() {
-    _longPressCount = 0;
-    _lastLongPress = null;
+  void _resetTaps() {
+    _tapCount = 0;
+    _lastTap = null;
   }
 
   bool _loading = true;
@@ -49,7 +51,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    LiveRelay.tabChanges.addListener(_resetLongPresses);
+    LiveRelay.tabChanges.addListener(_resetTaps);
     LiveRelay.lockChanges.addListener(_onRelayLocked);
     WidgetsBinding.instance.addObserver(this);
     final life = WidgetsBinding.instance.lifecycleState;
@@ -65,7 +67,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _visible = state == AppLifecycleState.resumed;
     _waitTimer?.cancel();
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
-      _resetLongPresses();
+      _resetTaps();
     }
     if (_visible && (!(_status?.open ?? false) || _relayOpen)) {
       _scheduleWaitPoll();
@@ -78,7 +80,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     _appState = AppStateScope.of(context);
     final active = TickerMode.valuesOf(context).enabled;
     final current = ModalRoute.of(context)?.isCurrent ?? true;
-    if (!active || !current) _resetLongPresses();
+    if (!active || !current) _resetTaps();
   }
 
   void _onRelayLocked() {
@@ -104,7 +106,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    LiveRelay.tabChanges.removeListener(_resetLongPresses);
+    LiveRelay.tabChanges.removeListener(_resetTaps);
     LiveRelay.lockChanges.removeListener(_onRelayLocked);
     WidgetsBinding.instance.removeObserver(this);
     _waitTimer?.cancel();
@@ -168,6 +170,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           !state.playback.hasSession &&
           _autoEnteredUrl != result.url;
       setState(() {
+        _officialWaiting = state.api.isWaitingLive(official);
+        if (!_officialWaiting || result.open) _resetTaps();
         _status = result;
         _relayOpen = relay != null;
         _loading = false;
@@ -220,20 +224,31 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     ));
   }
 
-  void _onCardLongPress() {
+  bool get _canUseEntry =>
+      _officialWaiting &&
+      !_loading &&
+      _error == null &&
+      _status != null &&
+      !_status!.open;
+
+  void _onCardTap() {
     if (_entryOpen) return;
-    final now = LiveRelay.clock();
-    final last = _lastLongPress;
-    if (last == null ||
-        now.difference(last) > const Duration(seconds: 3) ||
-        now.isBefore(last)) {
-      _longPressCount = 1;
-    } else {
-      _longPressCount++;
+    if (!_canUseEntry) {
+      _resetTaps();
+      return;
     }
-    _lastLongPress = now;
-    if (_longPressCount < 10) return;
-    _resetLongPresses();
+    final now = LiveRelay.clock();
+    final last = _lastTap;
+    if (last == null ||
+        now.difference(last) > _tapGap ||
+        now.isBefore(last)) {
+      _tapCount = 1;
+    } else {
+      _tapCount++;
+    }
+    _lastTap = now;
+    if (_tapCount < 10) return;
+    _resetTaps();
     unawaited(_showUnlockEntry());
   }
 
@@ -242,7 +257,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     try {
       final state = AppStateScope.of(context);
       final password = await LiveRelay.loadPassword();
+      await LiveRelay.loadLockout();
       if (!mounted) return;
+      if (!_canUseEntry) return;
       if (password != null && password.isNotEmpty) {
         final lock = await showModalBottomSheet<bool>(
           context: context,
@@ -265,7 +282,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         }
         return;
       }
-      if (LiveRelay.blocked) return;
+      if (LiveRelay.blocked && !LiveRelay.rateLimited) return;
       final unlocked = await showDialog<bool>(
         context: context,
         builder: (_) => _LiveUnlockDialog(verify: state.api.unlockLiveRelay),
@@ -273,7 +290,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       if (unlocked == true && mounted) await _checkLive();
     } finally {
       _entryOpen = false;
-      _resetLongPresses();
+      _resetTaps();
     }
   }
 
@@ -322,7 +339,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                       children: [
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onLongPress: _onCardLongPress,
+                          onTap: _onCardTap,
+                          // 길게 누르기는 누른 횟수로 세지 않는다.
+                          onLongPress: () {},
                           child: SanctuaryCard(
                           key: const ValueKey('live-status-card'),
                           tone: SanctuaryCardTone.featured,
@@ -674,16 +693,27 @@ class _LiveUnlockDialogState extends State<_LiveUnlockDialog> {
   bool _busy = false;
   String? _error;
   Timer? _unblockTimer;
+  Timer? _rateLimitTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (LiveRelay.rateLimited) {
+      _error = '잠시 후 다시 해 주세요';
+      _startRateLimitTimer();
+    }
+  }
 
   @override
   void dispose() {
     _unblockTimer?.cancel();
+    _rateLimitTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (_busy || LiveRelay.blocked) return;
+    if (_busy || LiveRelay.blocked || LiveRelay.rateLimited) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -696,10 +726,29 @@ class _LiveUnlockDialogState extends State<_LiveUnlockDialog> {
     }
     setState(() {
       _busy = false;
-      _error = result == LiveRelayUnlockResult.wrong
-          ? '비밀번호가 맞지 않아요'
-          : '확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+      _error = switch (result) {
+        LiveRelayUnlockResult.wrong => '비밀번호가 맞지 않아요',
+        LiveRelayUnlockResult.rateLimited => '잠시 후 다시 해 주세요',
+        _ => '확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
+      };
     });
+    if (result == LiveRelayUnlockResult.rateLimited) _startRateLimitTimer();
+    _startUnblockTimer();
+  }
+
+  void _startRateLimitTimer() {
+    _rateLimitTimer?.cancel();
+    _rateLimitTimer = Timer(LiveRelay.rateLimitRemaining, () {
+      if (!mounted) return;
+      if (LiveRelay.rateLimited) {
+        _startRateLimitTimer();
+        return;
+      }
+      setState(() {});
+    });
+  }
+
+  void _startUnblockTimer() {
     if (LiveRelay.blocked) {
       _unblockTimer?.cancel();
       _unblockTimer = Timer(LiveRelay.blockRemaining, () {
@@ -710,7 +759,7 @@ class _LiveUnlockDialogState extends State<_LiveUnlockDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = !_busy && !LiveRelay.blocked;
+    final enabled = !_busy && !LiveRelay.blocked && !LiveRelay.rateLimited;
     return AlertDialog(
       content: TextField(
         key: const ValueKey('live-unlock-password'),

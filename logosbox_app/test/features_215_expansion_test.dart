@@ -450,7 +450,7 @@ void main() {
       expect(js, contains('mediaSession'));
       expect(js, isNot(contains('getUserMedia')));
       expect(js, isNot(contains('MediaRecorder')));
-      expect(sw, contains('logoson-pwa-5.26.220-v8'));
+      expect(sw, contains('logoson-pwa-5.26.223-v9'));
       expect(sw, contains('SKIP_WAITING'));
     });
 

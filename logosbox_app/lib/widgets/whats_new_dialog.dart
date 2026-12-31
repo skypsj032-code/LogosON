@@ -6,10 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.223';
+const String kCurrentReleaseVersion = '5.26.224';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.224': [
+    '앱이 더 안정적으로 동작하도록 개선했어요.',
+  ],
   '5.26.223': [
     '교회주보 본문을 원래 줄바꿈 그대로 보여 주고, 한글 단어가 중간에 잘리지 않도록 개선했어요.',
     '예약 관리의 ’행사 이름 붙이기’에서 성회 기간과 이름을 적으면 라이브 녹음·녹화 파일이 번호·행사 이름·날짜·시간대 형식으로 저장돼요.',
