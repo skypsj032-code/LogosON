@@ -262,6 +262,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('search card actions stay on the thumbnail and do not play the video',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    var plays = 0;
+    var listens = 0;
+    var additions = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: LogosTheme.build(Brightness.dark, oled: true),
+      home: Scaffold(body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: VideoPosterCard(
+          video: const VideoItem(title: '검색 결과', date: '2026-12-31', url: 'https://example.org/video'),
+          actionsOnThumbnail: true,
+          onPlay: () => plays++,
+          onListen: () => listens++,
+          onAddToPlaylist: () => additions++,
+        ),
+      )),
+    ));
+    await tester.pumpAndSettle();
+    final thumb = tester.getRect(find.byKey(const ValueKey('card-overlay-stack')));
+    for (final key in ['card-listen-button', 'card-playlist-button', 'card-save-button']) {
+      final button = find.byKey(ValueKey(key));
+      final rect = tester.getRect(button);
+      expect(thumb.contains(rect.center), isTrue);
+      expect(rect.width, greaterThanOrEqualTo(48));
+      expect(rect.height, greaterThanOrEqualTo(48));
+    }
+    await tester.tap(find.byKey(const ValueKey('card-listen-button')));
+    await tester.tap(find.byKey(const ValueKey('card-playlist-button')));
+    await tester.tap(find.byKey(const ValueKey('card-save-button')));
+    await tester.pumpAndSettle();
+    expect(listens, 1);
+    expect(additions, 1);
+    expect(plays, 0);
+    expect(find.text('영상 받기'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Library has 4 segments, removes Wi-Fi toggle, unifies terms, and formats saved row',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;

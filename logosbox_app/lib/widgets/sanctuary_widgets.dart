@@ -644,6 +644,7 @@ class VideoPosterCard extends StatelessWidget {
     this.resume,
     this.compact = false,
     this.slimActions = true,
+    this.actionsOnThumbnail = false,
   });
 
   final VideoItem video;
@@ -658,6 +659,7 @@ class VideoPosterCard extends StatelessWidget {
   /// 5.26.199: 예배 다시보기 uses a slim row of icon-only buttons
   /// (듣기 모드 · 재생목록에 추가 · 저장) instead of large text pills.
   final bool slimActions;
+  final bool actionsOnThumbnail;
 
   Widget _slimIcon(
     LogosColors c, {
@@ -666,20 +668,31 @@ class VideoPosterCard extends StatelessWidget {
     required String tooltip,
     required VoidCallback onPressed,
     bool onDark = true,
+    bool overlay = false,
   }) {
     return IconButton(
       key: key,
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Icon(icon, size: 20),
+      icon: overlay
+          ? Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.75),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 18),
+            )
+          : Icon(icon, size: 20),
       style: IconButton.styleFrom(
         foregroundColor: onDark ? Colors.white : c.ink,
         side: onDark ? null : c.buttonSide(),
-        backgroundColor: onDark
+        backgroundColor: overlay ? Colors.transparent : onDark
             ? Colors.black.withValues(alpha: 0.68)
             : c.buttonFill,
-        minimumSize: const Size(44, 44),
-        fixedSize: const Size(44, 44),
+        minimumSize: Size(overlay ? 48 : 44, overlay ? 48 : 44),
+        fixedSize: Size(overlay ? 48 : 44, overlay ? 48 : 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.padded,
         shape: const CircleBorder(),
@@ -860,6 +873,28 @@ class VideoPosterCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       background,
+                      if (actionsOnThumbnail &&
+                          (onListen != null || onAddToPlaylist != null))
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (onListen != null)
+                                _slimIcon(c, key: const ValueKey('card-listen-button'),
+                                  icon: Icons.headphones_rounded, tooltip: '듣기 모드',
+                                  onPressed: onListen!, overlay: true),
+                              if (onAddToPlaylist != null)
+                                _slimIcon(c, key: const ValueKey('card-playlist-button'),
+                                  icon: Icons.playlist_add_rounded, tooltip: '재생목록에 추가',
+                                  onPressed: onAddToPlaylist!, overlay: true),
+                              _slimIcon(c, key: const ValueKey('card-save-button'),
+                                icon: Icons.download_rounded, tooltip: '저장',
+                                onPressed: () => _showCardSaveSheet(context), overlay: true),
+                            ],
+                          ),
+                        ),
                       // 5.26.209: 완청 배지 (90% 이상 시청 완료).
                       if (resumePos == null &&
                           AudioPreferences209.instance.isCompleted(video.resumeKey))
@@ -926,7 +961,12 @@ class VideoPosterCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(14, compact ? 10 : 12, 10, compact ? 10 : 12),
+              padding: EdgeInsets.fromLTRB(
+                14,
+                actionsOnThumbnail ? 8 : (compact ? 10 : 12),
+                10,
+                actionsOnThumbnail ? 8 : (compact ? 10 : 12),
+              ),
               child: Column(
                 key: const ValueKey('video-card-stacked-overlay'),
                 mainAxisSize: MainAxisSize.min,
@@ -943,7 +983,7 @@ class VideoPosterCard extends StatelessWidget {
                       color: c.ink,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  SizedBox(height: actionsOnThumbnail ? 2 : 6),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -964,7 +1004,7 @@ class VideoPosterCard extends StatelessWidget {
                               )
                             : const SizedBox.shrink(),
                       ),
-                      if (slimActions &&
+                      if (!actionsOnThumbnail && slimActions &&
                           (onListen != null || onAddToPlaylist != null)) ...[
                         const SizedBox(width: 6),
                         Row(
@@ -1002,7 +1042,7 @@ class VideoPosterCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                      ] else if (!slimActions && onListen != null) ...[
+                      ] else if (!actionsOnThumbnail && !slimActions && onListen != null) ...[
                         const SizedBox(width: 6),
                         Row(
                           mainAxisSize: MainAxisSize.min,

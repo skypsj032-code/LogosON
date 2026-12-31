@@ -366,6 +366,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: VideoPosterCard(
+          actionsOnThumbnail: true,
           video: v,
           resume: state.resumeFor(v),
           onPlay: () => openPlaybackScreen(context, v, playlist: _results),
@@ -382,6 +383,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
   Widget _buildYbsCard(YbsVideo item) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: VideoPosterCard(
+          actionsOnThumbnail: true,
           video: VideoItem(
             title: item.title,
             date: item.date,
@@ -419,7 +421,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
             child: CustomScrollView(
               slivers: [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   sliver: SliverToBoxAdapter(
                     child: _centered(
                       Column(
@@ -443,7 +445,8 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                                 _error = null;
                               }),
                             ),
-                          const SizedBox(height: 12),
+                          if (MediaQuery.sizeOf(context).width >= 600)
+                            const SizedBox(height: 8),
                           ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 44),
                             child: SingleChildScrollView(
@@ -470,7 +473,7 @@ class _VideoSearchScreenState extends State<VideoSearchScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 8),
                           if (!_hasSearched) ...[
                             if (state.recentSearches.isNotEmpty) ...[
                               _SearchHeading(
