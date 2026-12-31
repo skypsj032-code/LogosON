@@ -102,6 +102,31 @@ class NativeBridge {
     }
   }
 
+  /// 5.26.225: streams an admin server recording/video from the Worker and publishes
+  /// it to MediaStore without Wi-Fi restriction. Never logs URLs or secrets.
+  Future<({String status, String? uri})> saveServerCapture({
+    required String key,
+    required String kind,
+    required String title,
+  }) async {
+    if (!_android) return (status: 'unavailable', uri: null);
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'saveServerCapture',
+        {'key': key, 'kind': kind, 'title': title},
+      );
+      if (raw == null) return (status: 'error', uri: null);
+      return (
+        status: (raw['status'] as String?) ?? 'error',
+        uri: raw['uri'] as String?,
+      );
+    } on MissingPluginException {
+      return (status: 'unavailable', uri: null);
+    } on PlatformException {
+      return (status: 'error', uri: null);
+    }
+  }
+
   Future<bool> deleteRecording(String uri) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {

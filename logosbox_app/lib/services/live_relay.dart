@@ -24,6 +24,8 @@ class LiveRelay {
   static final Expando<bool> _hiddenVideos = Expando<bool>();
   static final ValueNotifier<int> tabChanges = ValueNotifier<int>(0);
   static final ValueNotifier<int> lockChanges = ValueNotifier<int>(0);
+  static final ValueNotifier<bool> adminChanges = ValueNotifier<bool>(false);
+  static bool _roleChecked = false;
   static bool _revoked = false;
   static String? _password;
   static int _wrong = 0;
@@ -33,6 +35,13 @@ class LiveRelay {
   static const lockoutKey = 'live_entry_attempts';
   static bool _lockoutLoaded = false;
   static Future<void>? _pendingLockoutSave;
+
+  static bool get isAdmin => adminChanges.value;
+  static bool get roleChecked => _roleChecked;
+
+  static void _setAdmin(bool value) {
+    if (adminChanges.value != value) adminChanges.value = value;
+  }
 
   static Future<void> loadLockout() async {
     if (_lockoutLoaded) return;
@@ -46,11 +55,18 @@ class LiveRelay {
       if (data is! Map) return;
       final wrong = data['wrong'];
       final until = data['until'];
+      final rateUntil = data['rateUntil'];
       if (wrong is int && wrong >= 0) _wrong = wrong;
       if (until is int) {
         _blockedUntil = DateTime.fromMillisecondsSinceEpoch(until);
       }
+      if (rateUntil is int) {
+        final loaded = DateTime.fromMillisecondsSinceEpoch(rateUntil);
+        final maxUntil = now().add(const Duration(minutes: 10));
+        _rateLimitedUntil = loaded.isAfter(maxUntil) ? maxUntil : loaded;
+      }
       blocked;
+      rateLimited;
     } catch (_) {
       // Keep the in-memory state if preferences cannot be read.
     }
@@ -64,11 +80,19 @@ class LiveRelay {
         jsonEncode({
           'wrong': _wrong,
           'until': _blockedUntil?.millisecondsSinceEpoch,
+          'rateUntil': _rateLimitedUntil?.millisecondsSinceEpoch,
         }),
       );
     } catch (_) {
       // The in-memory lockout still applies.
     }
+  }
+
+  static Future<void> recordRateLimited() async {
+    await loadLockout();
+    _rateLimitedUntil = now().add(const Duration(minutes: 10));
+    _pendingLockoutSave = _saveLockout();
+    await _pendingLockoutSave;
   }
 
   static bool _unlocking = false;
@@ -97,6 +121,7 @@ class LiveRelay {
     if (until == null) return false;
     if (now().isBefore(until)) return true;
     _rateLimitedUntil = null;
+    _pendingLockoutSave = _saveLockout();
     return false;
   }
 
@@ -148,6 +173,7 @@ class LiveRelay {
       _encoded.add(encoded);
       unawaited(_sendNative('hideLiveHost', {'text': encoded}));
       remember(url);
+      _setAdmin(decoded['a'] == 1);
       return url;
     } catch (_) {
       return null;
@@ -194,23 +220,32 @@ class LiveRelay {
         return result;
       }
       if (res.statusCode == 429) {
-        _rateLimitedUntil = now().add(const Duration(minutes: 10));
+        await recordRateLimited();
         return LiveRelayUnlockResult.rateLimited;
       }
       if (res.statusCode != 200) return LiveRelayUnlockResult.failed;
+      final prevAdmin = isAdmin;
       final url = decodeConfig(utf8.decode(res.bodyBytes));
       if (url == null) return LiveRelayUnlockResult.failed;
-      if (!_android) return LiveRelayUnlockResult.failed;
+      if (!_android) {
+        _setAdmin(prevAdmin);
+        return LiveRelayUnlockResult.failed;
+      }
       final saved = await _channel.invokeMethod<bool>(
         'liveRelaySavePassword',
         {'password': password},
       );
-      if (saved != true) return LiveRelayUnlockResult.failed;
+      if (saved != true) {
+        _setAdmin(prevAdmin);
+        return LiveRelayUnlockResult.failed;
+      }
       generation++;
       _revoked = false;
       _password = password;
+      _roleChecked = true;
       _wrong = 0;
       _blockedUntil = null;
+      _rateLimitedUntil = null;
       await _saveLockout();
       return LiveRelayUnlockResult.unlocked;
     } catch (_) {
@@ -242,8 +277,34 @@ class LiveRelay {
     generation++;
     _password = null;
     _revoked = !ok;
+    _roleChecked = false;
+    _setAdmin(false);
     lockChanges.value++;
     return ok;
+  }
+
+  static Future<bool> refreshRole(http.Client client) async {
+    final gen = generation;
+    try {
+      final password = await loadPassword();
+      if (password == null || password.isEmpty) {
+        _roleChecked = true;
+        _setAdmin(false);
+        return false;
+      }
+      final res = await _post(client, password);
+      if (gen != generation) return isAdmin;
+      if (res.statusCode == 403) {
+        await lock(force: true);
+        return false;
+      }
+      if (res.statusCode != 200) return isAdmin;
+      final url = decodeConfig(utf8.decode(res.bodyBytes));
+      if (url != null) _roleChecked = true;
+      return isAdmin;
+    } catch (_) {
+      return isAdmin;
+    }
   }
 
   static Future<String?> fetchUrl(http.Client client) async {
@@ -259,7 +320,9 @@ class LiveRelay {
         return null;
       }
       if (res.statusCode != 200) return null;
-      return decodeConfig(utf8.decode(res.bodyBytes));
+      final url = decodeConfig(utf8.decode(res.bodyBytes));
+      if (url != null) _roleChecked = true;
+      return url;
     } catch (_) {
       return null;
     }
@@ -325,7 +388,10 @@ class LiveRelay {
     await _pendingLockoutSave;
     _wrong = 0;
     _blockedUntil = null;
+    _rateLimitedUntil = null;
     _lockoutLoaded = false;
+    _roleChecked = false;
+    _setAdmin(false);
   }
 
   @visibleForTesting
@@ -334,6 +400,8 @@ class LiveRelay {
     _encoded.clear();
     _password = null;
     _revoked = false;
+    _roleChecked = false;
+    _setAdmin(false);
     _wrong = 0;
     _blockedUntil = null;
     _rateLimitedUntil = null;

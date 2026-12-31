@@ -9,9 +9,11 @@ import '../data/models.dart';
 import '../services/app_state.dart';
 import '../services/live_relay.dart';
 import '../services/native_bridge.dart';
+import '../services/server_capture_service.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/live_capture_control.dart';
 import '../widgets/sanctuary_widgets.dart';
+import '../widgets/server_capture_card.dart';
 import '../widgets/tab_swipe_navigation.dart';
 import 'playback_launcher.dart';
 
@@ -152,12 +154,20 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     try {
       final official = await state.api.fetchLiveStatus();
       if (!mounted) return;
+      ServerCaptureService.instance.latestLiveBr = official.message;
       LiveStatus? relay;
       if (!official.open) {
         try {
           relay = await state.api.fetchUnlockedLive(official);
         } catch (_) {
           relay = null;
+        }
+        if (!mounted) return;
+      } else if (!LiveRelay.roleChecked) {
+        try {
+          await state.api.refreshLiveRelayRole();
+        } catch (_) {
+          // Ignore transient role-check failures during official live.
         }
         if (!mounted) return;
       }
@@ -171,7 +181,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           _autoEnteredUrl != result.url;
       setState(() {
         _officialWaiting = state.api.isWaitingLive(official);
-        if (!_officialWaiting || result.open) _resetTaps();
+        if (!_officialWaiting || (result.open && relay == null)) _resetTaps();
         _status = result;
         _relayOpen = relay != null;
         _loading = false;
@@ -229,7 +239,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       !_loading &&
       _error == null &&
       _status != null &&
-      !_status!.open;
+      (!_status!.open || _relayOpen);
 
   void _onCardTap() {
     if (_entryOpen) return;
@@ -282,6 +292,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         }
         return;
       }
+      if (_relayOpen) return;
       if (LiveRelay.blocked && !LiveRelay.rateLimited) return;
       final unlocked = await showDialog<bool>(
         context: context,
@@ -488,6 +499,9 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                             ],
                           ),
                         )),
+                        const ServerCaptureCard(
+                          key: ValueKey('live-server-capture-card'),
+                        ),
                         const SanctuarySectionHeader(
                           title: '기독교 방송 채널',
                           compact: true,

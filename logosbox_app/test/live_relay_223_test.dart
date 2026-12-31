@@ -14,6 +14,7 @@ import 'package:logosbox_app/services/bug_report_service.dart';
 import 'package:logosbox_app/services/live_relay.dart';
 import 'package:logosbox_app/services/local_store.dart';
 import 'package:logosbox_app/services/playback_controller.dart';
+import 'package:logosbox_app/services/server_capture_service.dart';
 import 'package:logosbox_app/services/universal_preferences.dart';
 import 'package:logosbox_app/theme/logos_theme.dart';
 import 'package:logosbox_app/widgets/sanctuary_widgets.dart';
@@ -31,6 +32,7 @@ class _Env {
   String flag = 'N';
   String? stored;
   int workerStatus = 200;
+  bool isAdmin = false;
   bool networkError = false;
   bool streamEnded = false;
   final requests = <http.Request>[];
@@ -64,7 +66,17 @@ class _Env {
           return http.Response('', 403);
         }
         return http.Response(
-          jsonEncode({'v': 1, 's': base64.encode(utf8.encode(_stream))}),
+          jsonEncode({
+            'v': 1,
+            's': base64.encode(utf8.encode(_stream)),
+            if (isAdmin) 'a': 1,
+          }),
+          200,
+        );
+      }
+      if (u.endsWith('/v1/rec/status')) {
+        return http.Response(
+          jsonEncode({'ok': true, 'kind': 'audio', 'state': 'idle', 'stopRequested': false}),
           200,
         );
       }
@@ -138,12 +150,15 @@ Future<_Env> _mount(
   bool unlocked = false,
   String flag = 'N',
   bool capture = false,
+  bool isAdmin = false,
 }) async {
   tester.view.physicalSize = const Size(1000, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final e = _Env(unlocked: unlocked)..flag = flag;
+  final e = _Env(unlocked: unlocked)
+    ..flag = flag
+    ..isAdmin = isAdmin;
   e.install();
   final store = LocalStore(await SharedPreferences.getInstance());
   e.state = AppState(
@@ -210,6 +225,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     UniversalPreferences.dataSaver.value = false;
     LiveRelay.resetForTest();
+    ServerCaptureService.instance.resetForTest();
     ErrorRingBuffer.instance.clear();
     CurrentScreenTracker.setTab(1);
   });
@@ -218,6 +234,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);
     LiveRelay.resetForTest();
+    ServerCaptureService.instance.resetForTest();
     UniversalPreferences.dataSaver.value = false;
   });
 
@@ -528,6 +545,78 @@ void main() {
       expect(find.byKey(const ValueKey('live-unlock-password')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }, variant: _android);
+
+    testWidgets('5.26.225: unlocked device can relock directly on hidden live card (10 taps)',
+        (tester) async {
+      final e = await _mount(tester, unlocked: true, flag: 'N', isAdmin: true);
+      expect(find.text('방송 중'), findsOneWidget);
+      expect(LiveRelay.isAdmin, isTrue);
+
+      await _press(tester, e, 10);
+      expect(find.text('잠금 다시 걸기'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+
+      await tester.tap(find.text('잠금 다시 걸기'));
+      await _settle(tester);
+      expect(e.stored, isNull);
+      expect(LiveRelay.isAdmin, isFalse);
+      expect(find.text('방송 대기'), findsOneWidget);
+      expect(find.text('생방송 보기'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }, variant: _android);
+
+    androidTest('5.26.225: 429 10-minute lockout persists across restarts, clamps clock rollback, and clears on expiry',
+        () async {
+      final e = _Env()..install();
+      e.workerStatus = 429;
+      expect(await e.api.unlockLiveRelay(_password), LiveRelayUnlockResult.rateLimited);
+      expect(LiveRelay.rateLimited, isTrue);
+
+      final prefs = await SharedPreferences.getInstance();
+      final savedRaw = prefs.getString(LiveRelay.lockoutKey)!;
+      final savedMap = jsonDecode(savedRaw) as Map<String, dynamic>;
+      expect(savedMap['rateUntil'], isA<int>());
+      expect(savedRaw.contains(_password), isFalse);
+
+      // Simulate restart while still within 10 minutes.
+      await LiveRelay.simulateRestartForTest();
+      final calls = e.workerCalls;
+      expect(await e.api.unlockLiveRelay(_password), LiveRelayUnlockResult.rateLimited);
+      expect(e.workerCalls, calls);
+      expect(LiveRelay.rateLimited, isTrue);
+
+      // Simulate backward clock jump: remaining time is clamped to at most 10 minutes.
+      e.time = e.time.subtract(const Duration(hours: 2));
+      await LiveRelay.simulateRestartForTest();
+      await LiveRelay.loadLockout();
+      expect(LiveRelay.rateLimited, isTrue);
+      expect(LiveRelay.rateLimitRemaining, lessThanOrEqualTo(const Duration(minutes: 10)));
+
+      // Advance past 10 minutes -> lockout clears and persists null rateUntil.
+      e.time = e.time.add(const Duration(minutes: 10, seconds: 1));
+      expect(LiveRelay.rateLimited, isFalse);
+      await LiveRelay.simulateRestartForTest();
+      final clearedMap =
+          jsonDecode(prefs.getString(LiveRelay.lockoutKey)!) as Map<String, dynamic>;
+      expect(clearedMap['rateUntil'], isNull);
+
+      e.workerStatus = 200;
+      expect(await e.api.unlockLiveRelay(_password), LiveRelayUnlockResult.unlocked);
+    });
+
+    testWidgets('5.26.225: a=1 detects admin role during official live restart and lock clears admin',
+        (tester) async {
+      final e = await _mount(tester, unlocked: true, flag: 'Y', isAdmin: true);
+      expect(find.text('방송 중'), findsOneWidget);
+      expect(LiveRelay.isAdmin, isTrue);
+      expect(find.byKey(const ValueKey('server-capture-card')), findsOneWidget);
+
+      await LiveRelay.lock();
+      await _settle(tester);
+      expect(LiveRelay.isAdmin, isFalse);
+      expect(find.byKey(const ValueKey('server-capture-card')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }, variant: _android);
   });
 
   group('live tab', () {
@@ -563,12 +652,16 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }, variant: _android);
 
-    testWidgets('Y plays official live without contacting Worker, locked or unlocked',
+    testWidgets('Y plays official live; locked never contacts Worker, unlocked checks role once',
         (tester) async {
       for (final unlocked in [false, true]) {
         final e = await _mount(tester, unlocked: unlocked, flag: 'Y');
         expect(find.text('방송 중'), findsOneWidget);
-        expect(e.workerCalls, 0);
+        expect(e.workerCalls, unlocked ? 1 : 0);
+        if (unlocked) {
+          await _refresh(tester);
+          expect(e.workerCalls, 1);
+        }
         final status = await e.api.fetchLiveStatus();
         expect(status.open, isTrue);
         expect(status.url, _official);

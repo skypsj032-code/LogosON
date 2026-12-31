@@ -114,6 +114,32 @@ public final class LiveCaptureFiles {
         }
     }
 
+    /**
+     * 5.26.225: verifies and publishes an already-muxed external file (e.g. server capture)
+     * into the standard MediaStore recording/video folder without touching device capture state.
+     */
+    public static Uri publishExternalFile(Context context, File file, Kind kind,
+                                          String titleWithoutExtension) throws IOException {
+        if (android.os.Build.VERSION.SDK_INT < 29) throw new IOException("Android 10 required");
+        if (context == null || file == null || !file.isFile() || kind == null) {
+            throw new IOException("Missing media file");
+        }
+        if (titleWithoutExtension == null || titleWithoutExtension.trim().isEmpty()
+                || titleWithoutExtension.length() > 120 || titleWithoutExtension.matches(".*[/\\\\\r\n].*")) {
+            throw new IOException("Invalid recording title");
+        }
+        final long startedAt = android.os.SystemClock.elapsedRealtime();
+        try {
+            verifyReadable(file, kind);
+            Uri saved = publish(context.getContentResolver(), file, kind, titleWithoutExtension.trim());
+            logStage("EXTERNAL_PUBLISHED kind=" + kind + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt));
+            return saved;
+        } catch (IOException | RuntimeException error) {
+            logError("EXTERNAL_ERROR kind=" + kind + " elapsedMs=" + (android.os.SystemClock.elapsedRealtime() - startedAt), error);
+            throw error;
+        }
+    }
+
     private static void verifyReadable(File file, Kind kind) throws IOException {
         if (file.length() < 128) throw new IOException("No finalized file");
         MediaExtractor extractor = new MediaExtractor();

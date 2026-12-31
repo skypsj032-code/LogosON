@@ -385,9 +385,51 @@ class MainActivity : FlutterActivity() {
 
     private var volumeBase = 0
     private var beforePlayer: Int? = null
+    private var fullscreenWindowApplied = false
+    private var prevStatusBarColor: Int? = null
+    private var prevCutoutMode: Int? = null
+
+    private fun applyFullscreenWindow(full: Boolean) {
+        if (full) {
+            if (!fullscreenWindowApplied) {
+                @Suppress("DEPRECATION")
+                prevStatusBarColor = window.statusBarColor
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    prevCutoutMode = window.attributes.layoutInDisplayCutoutMode
+                }
+                fullscreenWindowApplied = true
+            }
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+            @Suppress("DEPRECATION")
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val lp = window.attributes
+                lp.layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = lp
+            }
+        } else if (fullscreenWindowApplied) {
+            fullscreenWindowApplied = false
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
+            prevStatusBarColor?.let {
+                @Suppress("DEPRECATION")
+                window.statusBarColor = it
+            }
+            prevStatusBarColor = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                prevCutoutMode?.let {
+                    val lp = window.attributes
+                    lp.layoutInDisplayCutoutMode = it
+                    window.attributes = lp
+                }
+            }
+            prevCutoutMode = null
+        }
+    }
 
     private fun orientPlayer(mode: String?) {
         if (mode == "leave") {
+            applyFullscreenWindow(false)
             val prior = beforePlayer
             beforePlayer = null
             restoreBrightness()
@@ -396,6 +438,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (mode != "inline" && mode != "full") return
+        applyFullscreenWindow(mode == "full")
         if (resources.configuration.smallestScreenWidthDp >= 600 || isInMultiWindowMode) return
         if (beforePlayer == null) beforePlayer = requestedOrientation
         val target = if (mode == "full") ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -1181,6 +1224,121 @@ class MainActivity : FlutterActivity() {
                     call.argument<String>("text")?.let { com.church.recordmod.AppLog.hideSecret(it) }
                     result.success(true)
                 }
+                "saveServerCapture" -> {
+                    val key = call.argument<String>("key")?.trim().orEmpty()
+                    val kind = call.argument<String>("kind")?.trim()?.lowercase().orEmpty()
+                    val rawTitle = call.argument<String>("title")?.trim().orEmpty()
+                    val keyRegex = Regex("^rec/\\d{8}-\\d{4}(-\\d{1,2})?\\.(m4a|mp4)$")
+                    if (Build.VERSION.SDK_INT < 29 || !keyRegex.matches(key) ||
+                        (kind != "audio" && kind != "video") || rawTitle.isEmpty()) {
+                        result.success(mapOf("status" to "error"))
+                    } else {
+                        val app = applicationContext
+                        val safeTitle = rawTitle
+                            .replace(Regex("[/\\\\:*?\"<>|\\r\\n\\t\\u0000-\\u001f]"), " ")
+                            .replace(Regex("\\s+"), " ")
+                            .trim()
+                            .take(120)
+                        if (safeTitle.isEmpty()) {
+                            result.success(mapOf("status" to "error"))
+                        } else {
+                            serverDownloads.execute {
+                                val outcome: Map<String, Any> = try {
+                                    val password = SttSecretStore.getLiveRelayPassword(app)
+                                    if (password.isNullOrEmpty()) {
+                                        mapOf("status" to "forbidden")
+                                    } else {
+                                        val endpoint = java.net.URL("https://$SERVER_CAPTURE_HOST/v1/rec/get")
+                                        check(endpoint.protocol == "https" &&
+                                            endpoint.host.equals(SERVER_CAPTURE_HOST, ignoreCase = true))
+                                        val kindEnum = if (kind == "video") {
+                                            LiveCaptureFiles.Kind.VIDEO
+                                        } else {
+                                            LiveCaptureFiles.Kind.AUDIO
+                                        }
+                                        val conn = (endpoint.openConnection() as javax.net.ssl.HttpsURLConnection).apply {
+                                            instanceFollowRedirects = false
+                                            requestMethod = "POST"
+                                            connectTimeout = 15_000
+                                            readTimeout = 120_000
+                                            doOutput = true
+                                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                                            setRequestProperty("Cache-Control", "no-store")
+                                        }
+                                        try {
+                                            val payload = org.json.JSONObject()
+                                                .put("p", password)
+                                                .put("key", key)
+                                                .toString()
+                                                .toByteArray(Charsets.UTF_8)
+                                            conn.outputStream.use { it.write(payload) }
+                                            val code = conn.responseCode
+                                            when (code) {
+                                                403 -> mapOf("status" to "forbidden")
+                                                429 -> mapOf("status" to "rateLimited")
+                                                200 -> {
+                                                    val temp = java.io.File.createTempFile("srv-cap-", kindEnum.extension, app.cacheDir)
+                                                    try {
+                                                        val expectedLength = conn.contentLengthLong
+                                                        var written = 0L
+                                                        conn.inputStream.use { input ->
+                                                            temp.outputStream().use { out ->
+                                                                val buf = ByteArray(64 * 1024)
+                                                                while (true) {
+                                                                    val n = input.read(buf)
+                                                                    if (n < 0) break
+                                                                    out.write(buf, 0, n)
+                                                                    written += n
+                                                                    if (written > SERVER_CAPTURE_MAX_BYTES) {
+                                                                        throw java.io.IOException("Capture too large")
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        if (expectedLength > 0L && written != expectedLength) {
+                                                            throw java.io.IOException("Incomplete download")
+                                                        }
+                                                        val savedUri = LiveCaptureFiles.publishExternalFile(
+                                                            app, temp, kindEnum, safeTitle,
+                                                        )
+                                                        runCatching {
+                                                            com.church.recordmod.AppLog.i(
+                                                                "ServerCapture",
+                                                                "SAVE_OK kind=$kind bytes=$written",
+                                                            )
+                                                        }
+                                                        runOnUiThread {
+                                                            MethodChannel(
+                                                                flutterEngine.dartExecutor.binaryMessenger,
+                                                                "logoson/saved-media",
+                                                            ).invokeMethod("changed", null)
+                                                        }
+                                                        mapOf("status" to "ok", "uri" to savedUri.toString())
+                                                    } finally {
+                                                        runCatching { temp.delete() }
+                                                    }
+                                                }
+                                                else -> mapOf("status" to "error")
+                                            }
+                                        } finally {
+                                            conn.disconnect()
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    runCatching {
+                                        com.church.recordmod.AppLog.e(
+                                            "ServerCapture",
+                                            "SAVE_ERR kind=$kind type=${e.javaClass.simpleName}",
+                                            null,
+                                        )
+                                    }
+                                    mapOf("status" to "error")
+                                }
+                                runOnUiThread { result.success(outcome) }
+                            }
+                        }
+                    }
+                }
                 "sttSaveKey" -> {
                     val providerId = call.argument<String>("providerId").orEmpty()
                     val apiKey = call.argument<String>("apiKey").orEmpty()
@@ -1388,6 +1546,9 @@ class MainActivity : FlutterActivity() {
         val audioProbes = Executors.newSingleThreadExecutor()
         val mediaJobs = Executors.newSingleThreadExecutor()
         val queries = Executors.newSingleThreadExecutor()
+        val serverDownloads = Executors.newSingleThreadExecutor()
+        const val SERVER_CAPTURE_HOST = "logoson-live.search-trends.workers.dev"
+        const val SERVER_CAPTURE_MAX_BYTES = 4L * 1024L * 1024L * 1024L
         const val CHANNEL_NAME = "com.church.logosbox/native_engine"
         const val BACKUP_SAVE_REQUEST = 5183
         const val BACKUP_PICK_REQUEST = 5184

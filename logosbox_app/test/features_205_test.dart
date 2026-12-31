@@ -421,7 +421,7 @@ void main() {
   });
 
   test('5.26.205 release version', () {
-    expect(kCurrentReleaseVersion, '5.26.224');
+    expect(kCurrentReleaseVersion, '5.26.225');
     expect(kWhatsNewNotes['5.26.205']!.join(' '), contains('15분'));
   });
 

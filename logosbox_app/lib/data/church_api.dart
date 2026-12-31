@@ -62,6 +62,7 @@ class ChurchApi {
   ChurchApi({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
+  http.Client get httpClient => _client;
 
   /// 5.26.198: in-memory B139 archive cache (items, fetched pages, complete flag)
   /// so re-entering 전체 예배 or switching years does not refetch the archive.
@@ -115,6 +116,8 @@ class ChurchApi {
 
   Future<LiveRelayUnlockResult> unlockLiveRelay(String password) =>
       LiveRelay.unlock(_client, password);
+
+  Future<bool> refreshLiveRelayRole() => LiveRelay.refreshRole(_client);
 
   /// Used only by the live tab. Does not change the status seen elsewhere.
   Future<LiveStatus?> fetchUnlockedLive(LiveStatus status) async {

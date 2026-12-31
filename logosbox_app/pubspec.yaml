@@ -1,7 +1,7 @@
 name: logosbox_app
 description: "로고스박스 독립 멀티플랫폼 앱 (Android · iOS · Windows · macOS · Linux · Web)"
 publish_to: 'none'
-version: 5.26.224+11081
+version: 5.26.225+11082
 
 environment:
   sdk: ^3.14.0

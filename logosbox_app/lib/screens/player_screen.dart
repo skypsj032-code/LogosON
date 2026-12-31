@@ -29,6 +29,7 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/timestamp_sync_211.dart';
 import '../services/auto_cast_bridge_211.dart';
 import '../widgets/live_capture_control.dart';
+import '../widgets/server_capture_card.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
@@ -37,9 +38,13 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen>
+    with WidgetsBindingObserver {
   bool _showOverlay = true;
   bool _fullscreen = false;
+  AppState? _observedState;
+  PlaybackController? _observedPlayback;
+  String? _lastSystemUiMode = 'all';
   // 5.26.202: swipe down (video or top header) closes the player to the mini player.
   double _dismissDy = 0;
   double _dismissDrag = 0;
@@ -148,12 +153,76 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  void _syncFullscreenSystemUi({bool force = false}) {
+    final inPip = _observedState?.inPip ?? false;
+    final hasSession = _observedPlayback?.hasSession ?? false;
+    final isPlaying = _observedPlayback?.isPlaying ?? false;
+
+    final String nextMode;
+    if (!_fullscreen || inPip || !hasSession) {
+      nextMode = 'all';
+    } else if (!_locked && (_showOverlay || !isPlaying)) {
+      nextMode = 'top';
+    } else {
+      nextMode = 'immersive';
+    }
+    if (!force && _lastSystemUiMode == nextMode) return;
+    _lastSystemUiMode = nextMode;
+    switch (nextMode) {
+      case 'all':
+        unawaited(SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: SystemUiOverlay.values,
+        ));
+      case 'top':
+        unawaited(SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: const [SystemUiOverlay.top],
+        ));
+      case 'immersive':
+        unawaited(SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.immersiveSticky,
+        ));
+    }
+  }
+
+  void _onPlaybackChanged() {
+    if (!mounted) return;
+    final playback = _observedPlayback;
+    if (playback == null) return;
+    var needsRebuild = false;
+    if (_controlsPlaying != playback.isPlaying) {
+      _controlsPlaying = playback.isPlaying;
+      if (!_locked && !_controlsPlaying && !_showOverlay) {
+        _showOverlay = true;
+        needsRebuild = true;
+      }
+      _resetTimer();
+    }
+    if (!playback.hasSession && _fullscreen) {
+      _fullscreen = false;
+      _locked = false;
+      needsRebuild = true;
+      unawaited(_orient('inline'));
+    }
+    if (needsRebuild) setState(() {});
+    _syncFullscreenSystemUi();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _fullscreen) {
+      _syncFullscreenSystemUi(force: true);
+    }
+  }
+
   void _resetTimer() {
     _controls?.cancel();
     if (_locked || !_showOverlay || !_controlsPlaying || _scrubMs != null) return;
     _controls = Timer(const Duration(seconds: 3), () {
       if (mounted && _controlsPlaying && _scrubMs == null) {
         setState(() => _showOverlay = false);
+        _syncFullscreenSystemUi();
       }
     });
   }
@@ -179,13 +248,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _scrubMs = null;
     });
     _resetTimer();
+    _syncFullscreenSystemUi();
     unawaited(_orient(full ? 'full' : 'inline'));
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final playback = AppStateScope.of(context).playback;
+    final state = AppStateScope.of(context);
+    final playback = state.playback;
+    _observedState = state;
+    if (_observedPlayback != playback) {
+      _observedPlayback?.removeListener(_onPlaybackChanged);
+      _observedPlayback = playback;
+      _observedPlayback?.addListener(_onPlaybackChanged);
+    }
     // Opening the full player from a muted home preview restores sound.
     if (playback.isMuted) unawaited(playback.setMuted(false));
     if (_session != playback.playbackGeneration) {
@@ -196,7 +273,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _boosting = false;
       _relatedExpanded = false;
     }
-    _ensureFallbackVideos(AppStateScope.of(context));
+    _ensureFallbackVideos(state);
     if (_controlsPlaying != playback.isPlaying) {
       _controlsPlaying = playback.isPlaying;
       if (!_locked) _showOverlay = true;
@@ -208,7 +285,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _locked = false;
       unawaited(_orient('inline'));
     }
-    _maybeScheduleAutoRecord(AppStateScope.of(context));
+    _syncFullscreenSystemUi();
+    _maybeScheduleAutoRecord(state);
   }
 
   void _ensureFallbackVideos(AppState state) {
@@ -763,6 +841,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_orient('inline'));
     SharedPreferences.getInstance().then((p) {
       if (mounted) setState(() => _gestures = p.getBool('videoGestures') ?? true);
@@ -789,6 +868,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _observedPlayback?.removeListener(_onPlaybackChanged);
+    _observedPlayback = null;
+    _observedState = null;
     _controls?.cancel();
     _hide?.cancel();
     _autoRecordTimer?.cancel();
@@ -799,6 +882,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _changedLight = false;
       unawaited(_light(null));
     }
+    unawaited(SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: SystemUiOverlay.values,
+    ));
     unawaited(_orient('leave'));
     super.dispose();
   }
@@ -2324,6 +2411,7 @@ ListTile(
         }
         setState(() => _showOverlay = !_showOverlay);
         _resetTimer();
+        _syncFullscreenSystemUi();
       },
       child: Container(
         color: Colors.black,
@@ -2433,11 +2521,40 @@ ListTile(
                   ),
                 ),
               ),
+            if (_fullscreen && (_showOverlay || _locked))
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Builder(builder: (context) {
+                    final vp = MediaQuery.viewPaddingOf(context);
+                    final showTopBar = !_locked && (_showOverlay || !playback.isPlaying);
+                    final topBarReserve = vp.top > (showTopBar ? 28.0 : 0.0)
+                        ? vp.top
+                        : (showTopBar ? 28.0 : 0.0);
+                    return Container(
+                      key: const ValueKey('player-fullscreen-top-scrim'),
+                      height: topBarReserve + 62,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.56),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
             if (_fullscreen && _showOverlay)
               Positioned(
-                left: 8,
-                right: 8,
-                bottom: 8,
+                left: 8 + MediaQuery.viewPaddingOf(context).left,
+                right: 8 + MediaQuery.viewPaddingOf(context).right,
+                bottom: 8 + MediaQuery.viewPaddingOf(context).bottom,
                 child: _buildBottomControlBar(
                   c: c,
                   playback: playback,
@@ -2455,18 +2572,33 @@ ListTile(
                 ready &&
                 _fullscreen)
               Positioned(
-                top: 6,
-                right: _fullscreen ? 120 : 8,
+                top: (MediaQuery.viewPaddingOf(context).top > 28.0
+                        ? MediaQuery.viewPaddingOf(context).top
+                        : 28.0) +
+                    6,
+                right: 120 + MediaQuery.viewPaddingOf(context).right,
                 child: _qualityOverlayButton(playback),
               ),
             if (_fullscreen && _showOverlay && !_locked)
-              Positioned(top: 6, left: 58, child: IconButton(
-                tooltip: '재생 도구', icon: const Icon(Icons.tune,color: Colors.white),
-                onPressed: () => _tools(state))),
+              Positioned(
+                top: (MediaQuery.viewPaddingOf(context).top > 28.0
+                        ? MediaQuery.viewPaddingOf(context).top
+                        : 28.0) +
+                    6,
+                left: 58 + MediaQuery.viewPaddingOf(context).left,
+                child: IconButton(
+                  tooltip: '재생 도구',
+                  icon: const Icon(Icons.tune, color: Colors.white),
+                  onPressed: () => _tools(state),
+                ),
+              ),
             if (_fullscreen && _showOverlay && !_locked && !playback.audioOnly && ready)
               Positioned(
-                top: 6,
-                left: 110,
+                top: (MediaQuery.viewPaddingOf(context).top > 28.0
+                        ? MediaQuery.viewPaddingOf(context).top
+                        : 28.0) +
+                    6,
+                left: 110 + MediaQuery.viewPaddingOf(context).left,
                 child: IconButton(
                   key: const ValueKey('player-fullscreen-fit-toggle'),
                   tooltip: _fullscreenFit == BoxFit.cover ? '화면에 맞추기' : '화면 채우기 · 가장자리 잘림',
@@ -2481,11 +2613,18 @@ ListTile(
                 ),
               ),
             if (_fullscreen && _showOverlay)
-                  Positioned(top: 6, left: 6, child: IconButton(
-                    onPressed: () => _setFull(false),
-                    tooltip: '전체화면 닫기',
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
-                  )),
+              Positioned(
+                top: (MediaQuery.viewPaddingOf(context).top > 28.0
+                        ? MediaQuery.viewPaddingOf(context).top
+                        : 28.0) +
+                    6,
+                left: 6 + MediaQuery.viewPaddingOf(context).left,
+                child: IconButton(
+                  onPressed: () => _setFull(false),
+                  tooltip: '전체화면 닫기',
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                ),
+              ),
                 if (_seekFlashSide != 0)
               Positioned(
                 key: const ValueKey('player-seek-flash'),
@@ -2945,10 +3084,18 @@ ListTile(
             // Live recording/audio capture stays directly on the player (PM checkpoint).
             if (state.capabilities.sdkInt >= 29 && captureSource != null)
               LiveCaptureControl(key: ValueKey(captureSource), source: captureSource, usePlaybackRelay: true),
+            if (captureSource == LiveAudioSource.church)
+              const ServerCaptureCard(key: ValueKey('player-server-capture-card')),
           ]),
         ),
       ),
     );
+
+    final fullViewPadding = MediaQuery.viewPaddingOf(context);
+    final fullTopInset = (fullViewPadding.top > (!_locked ? 28.0 : 0.0)
+            ? fullViewPadding.top
+            : (!_locked ? 28.0 : 0.0)) +
+        6.0;
 
     return PopScope<void>(
       canPop: !_fullscreen,
@@ -2963,16 +3110,25 @@ ListTile(
           if (_locked) {
             setState(() { _locked = false; _showOverlay = true; });
             _resetTimer();
+            _syncFullscreenSystemUi();
           } else {
             _setFull(false);
           }
         }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+        ),
         child: Scaffold(
           backgroundColor: Colors.black,
           body: SafeArea(
+            top: !_fullscreen,
+            bottom: !_fullscreen,
+            left: !_fullscreen,
+            right: !_fullscreen,
             // 5.26.218: a cancelled pull-down springs back instead of snapping.
             child: TweenAnimationBuilder<double>(
               tween: Tween<double>(end: _fullscreen ? 0 : _dismissDy),
@@ -2994,7 +3150,7 @@ ListTile(
                     child: AbsorbPointer(absorbing: _locked, child: stage),
                   ),
                   if (_showOverlay && !_locked && !playback.audioOnly)
-                    Positioned(right: 64, top: 6, child: Material(
+                    Positioned(right: 64 + fullViewPadding.right, top: fullTopInset, child: Material(
                       color: Colors.black54, shape: const CircleBorder(),
                       child: IconButton(
                         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -3012,8 +3168,8 @@ ListTile(
                     )),
                   if (_locked)
                     Positioned(
-                      right: 8,
-                      top: 6,
+                      right: 8 + fullViewPadding.right,
+                      top: fullTopInset,
                       child: Tooltip(
                         message: '화면 잠금 해제',
                         child: Material(
@@ -3027,6 +3183,7 @@ ListTile(
                             onTap: () {
                               setState(() { _locked = false; _showOverlay = true; });
                               _resetTimer();
+                              _syncFullscreenSystemUi();
                             },
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -3054,7 +3211,7 @@ ListTile(
                       ),
                     )
                   else if (_showOverlay)
-                    Positioned(right: 8, top: 6, child: Material(
+                    Positioned(right: 8 + fullViewPadding.right, top: fullTopInset, child: Material(
                       color: Colors.black54, shape: const CircleBorder(),
                       child: IconButton(
                         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -3062,6 +3219,8 @@ ListTile(
                         icon: const Icon(Icons.lock_open, color: Colors.white),
                         onPressed: () {
                           setState(() { _locked = true; _showOverlay = false; });
+                          _controls?.cancel();
+                          _syncFullscreenSystemUi();
                           _notice('화면이 잠겼어요. 오른쪽 위 잠금 해제를 누르면 풀려요.');
                         },
                       ),

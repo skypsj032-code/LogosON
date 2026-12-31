@@ -6,10 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.224';
+const String kCurrentReleaseVersion = '5.26.225';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.225': [
+    '전체화면 재생 중 평소에는 상단 상태바를 숨기고, 화면을 누르거나 일시정지하면 영상 밀림 없이 시계·배터리가 조작 버튼과 함께 나타나도록 개선했어요.',
+    '앱이 더 안정적으로 동작하도록 세부 오류를 고쳤어요.',
+  ],
   '5.26.224': [
     '앱이 더 안정적으로 동작하도록 개선했어요.',
   ],
