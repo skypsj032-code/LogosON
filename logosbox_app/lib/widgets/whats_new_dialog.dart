@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.222';
+const String kCurrentReleaseVersion = '5.26.223';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.223': [
+    '교회주보 본문의 원래 줄바꿈을 유지하면서 문장 끝마다 문단 간격을 두고, 한글 단어가 중간에 잘리지 않도록 개선했어요.',
+    '예약 관리의 ’행사 이름 붙이기’에서 성회 기간과 이름을 적으면 라이브 녹음·녹화 파일이 번호·행사 이름·날짜·시간대 형식으로 저장돼요.',
+    '교회 서버가 방송 대기로 응답하더라도 실제 방송이 송출 중이면 시청과 녹음·녹화가 가능하도록 보강했어요.',
+  ],
   '5.26.222': [
     '녹음·녹화를 저장하면 바로 듣거나 보고, 보관함으로 가거나 글로 바꿀 수 있어요.',
     '설정 화면의 글과 항목을 줄였어요.',

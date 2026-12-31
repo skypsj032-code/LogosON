@@ -761,7 +761,9 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                   if (entry.date.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      entry.date,
+                      widget.section == ChurchGuideSection.bulletins
+                          ? ChurchGuideApi.bulletinUploadedLabel(entry.date)
+                          : entry.date,
                       style: TextStyle(fontSize: 12.5, color: c.tertiary),
                     ),
                   ],
@@ -820,16 +822,22 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
                                       const SizedBox.shrink(),
                                 ),
                               )
-                            : SelectionArea(
-                                child: Text(
-                                  p.text,
-                                  style: TextStyle(
+                            : widget.section == ChurchGuideSection.bulletins
+                                ? _BulletinTextPiece(
+                                    text: p.text,
                                     fontSize: state.guideFontSize,
-                                    height: 1.68,
                                     color: c.ink,
+                                  )
+                                : SelectionArea(
+                                    child: Text(
+                                      p.text,
+                                      style: TextStyle(
+                                        fontSize: state.guideFontSize,
+                                        height: 1.68,
+                                        color: c.ink,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
                       ),
                     ),
                 ],
@@ -920,6 +928,78 @@ class _ChurchGuideScreenState extends State<ChurchGuideScreen> {
         _dragDx = 0;
       },
       child: listView,
+    );
+  }
+}
+
+
+class _BulletinTextPiece extends StatefulWidget {
+  const _BulletinTextPiece({
+    required this.text,
+    required this.fontSize,
+    required this.color,
+  });
+
+  final String text;
+  final double fontSize;
+  final Color color;
+
+  @override
+  State<_BulletinTextPiece> createState() => _BulletinTextPieceState();
+}
+
+class _BulletinTextPieceState extends State<_BulletinTextPiece> {
+  String _selectedText = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final paragraphs = ChurchGuideApi.bulletinParagraphs(widget.text);
+    final gap = widget.fontSize * 0.8;
+    return SelectionArea(
+      onSelectionChanged: (content) {
+        _selectedText = content?.plainText ?? '';
+      },
+      contextMenuBuilder: (context, selectableRegionState) {
+        final items = selectableRegionState.contextMenuButtonItems.map((item) {
+          if (item.type == ContextMenuButtonType.copy) {
+            return ContextMenuButtonItem(
+              type: item.type,
+              label: item.label,
+              onPressed: () {
+                final clean = ChurchGuideApi.stripWordJoiners(_selectedText);
+                if (clean.isNotEmpty) {
+                  Clipboard.setData(ClipboardData(text: clean));
+                }
+                selectableRegionState.hideToolbar();
+              },
+            );
+          }
+          return item;
+        }).toList(growable: false);
+        return AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: selectableRegionState.contextMenuAnchors,
+          buttonItems: items,
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < paragraphs.length; i++)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: i == paragraphs.length - 1 ? 0 : gap,
+              ),
+              child: Text(
+                ChurchGuideApi.insertWordJoiners(paragraphs[i]),
+                style: TextStyle(
+                  fontSize: widget.fontSize,
+                  height: 1.7,
+                  color: widget.color,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

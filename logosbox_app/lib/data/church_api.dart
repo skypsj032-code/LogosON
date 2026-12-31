@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 
+import '../services/universal_preferences.dart';
 import 'models.dart';
 import 'sermon_classifier.dart';
 import 'sermon_topics.dart';
@@ -86,6 +87,12 @@ class ChurchApi {
     return true;
   }
 
+  static const String kDefaultChurchLiveUrl =
+      'https://nlive.ybstv.com/livecdn/srt_logoslive.stream/playlist.m3u8';
+  static const Duration _fallbackProbeTimeout = Duration(seconds: 4);
+
+  String? _lastGoodLiveUrl;
+
   Future<LiveStatus> fetchLiveStatus() async {
     final text = await _getApi('liveurl.php?userid=');
     final decoded = jsonDecode(text);
@@ -96,11 +103,88 @@ class ChurchApi {
     final url = (decoded['url'] as String? ?? '').trim();
     final message = (decoded['livebr'] as String? ?? '').trim();
     final valid = flag.toUpperCase() == 'Y' && _isHttpUrl(url);
+    if (valid) {
+      _lastGoodLiveUrl = url;
+      return LiveStatus(
+        open: true,
+        url: url,
+        message: message.isEmpty ? '방송 시작 대기' : message,
+      );
+    }
+    // 5.26.223: when liveurl.php says flag != Y or url empty, probe the HLS stream
+    // unless data saver is on. Keep fromFallback=true internally so auto-actions
+    // and new-live alerts fire only for flag == Y.
+    if (!UniversalPreferences.dataSaver.value) {
+      final candidate = _lastGoodLiveUrl ?? kDefaultChurchLiveUrl;
+      if (await _probeHlsLive(candidate)) {
+        return LiveStatus(
+          open: true,
+          url: candidate,
+          message: message.isEmpty ? '방송 중' : message,
+          fromFallback: true,
+        );
+      }
+    }
     return LiveStatus(
-      open: valid,
-      url: valid ? url : '',
+      open: false,
+      url: '',
       message: message.isEmpty ? '방송 시작 대기' : message,
     );
+  }
+
+  Future<bool> _probeHlsLive(String playlistUrl) async {
+    try {
+      final masterUri = Uri.parse(playlistUrl);
+      final masterBody = await _fetchPlaylistText(masterUri);
+      if (masterBody == null) return false;
+      final variantUri = _firstVariantUri(masterUri, masterBody);
+      final mediaBody = variantUri == null
+          ? masterBody
+          : await _fetchPlaylistText(variantUri);
+      if (mediaBody == null) return false;
+      return isActiveLiveChunklist(mediaBody);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String?> _fetchPlaylistText(Uri uri) async {
+    final res = await _client.get(uri, headers: const {
+      'User-Agent': 'YonseiChurchMobile/1.0 Flutter',
+      'Accept': 'application/vnd.apple.mpegurl, application/x-mpegURL, text/plain',
+    }).timeout(_fallbackProbeTimeout);
+    if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+
+  static Uri? _firstVariantUri(Uri base, String playlist) {
+    var expectUri = false;
+    for (final raw in playlist.split(RegExp(r'\r?\n'))) {
+      final line = raw.trim();
+      if (line.isEmpty) continue;
+      if (line.startsWith('#EXT-X-STREAM-INF')) {
+        expectUri = true;
+        continue;
+      }
+      if (expectUri && !line.startsWith('#')) {
+        final resolved = base.resolve(line);
+        if (_isValidHttpUrl(resolved.toString())) return resolved;
+        return null;
+      }
+    }
+    return null;
+  }
+
+  static bool isActiveLiveChunklist(String body) {
+    if (body.isEmpty) return false;
+    var hasSegment = false;
+    for (final raw in body.split(RegExp(r'\r?\n'))) {
+      final line = raw.trim();
+      if (line.isEmpty) continue;
+      if (line.startsWith('#EXT-X-ENDLIST')) return false;
+      if (line.startsWith('#EXTINF:')) hasSegment = true;
+    }
+    return hasSegment;
   }
 
   Future<HomeFeedData> fetchHomeFeed() async {

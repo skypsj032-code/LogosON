@@ -9,7 +9,11 @@ import android.media.MediaFormat;
 import android.net.Uri;
 import android.provider.MediaStore;
 
+import android.database.Cursor;
+
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -132,6 +136,28 @@ public final class LiveCaptureFiles {
         } finally {
             extractor.release();
         }
+    }
+
+    /** 5.26.223: list existing DISPLAY_NAME values in the capture folder for event numbering. */
+    public static List<String> listDisplayNames(Context context, Kind kind) {
+        List<String> names = new ArrayList<>();
+        if (android.os.Build.VERSION.SDK_INT < 29 || context == null || kind == null) return names;
+        Uri collection = kind == Kind.AUDIO
+                ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                : MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String[] projection = new String[]{ MediaStore.MediaColumns.DISPLAY_NAME };
+        String selection = MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
+        String[] args = new String[]{ kind.relativePath + "%" };
+        try (Cursor c = context.getContentResolver().query(collection, projection, selection, args, null)) {
+            if (c == null) return names;
+            int idx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            if (idx < 0) return names;
+            while (c.moveToNext()) {
+                String n = c.getString(idx);
+                if (n != null && !n.trim().isEmpty()) names.add(n);
+            }
+        } catch (RuntimeException ignored) { }
+        return names;
     }
 
     private static Uri publish(ContentResolver resolver, File file, Kind kind, String title) throws IOException {

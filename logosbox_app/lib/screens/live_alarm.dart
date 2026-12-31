@@ -1,5 +1,6 @@
 import '../widgets/tab_swipe_navigation.dart';
 import '../services/calendar_bridge_210.dart';
+import '../services/recording_event_223.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../theme/logos_tokens.dart';
@@ -220,8 +221,24 @@ class ScheduleList extends StatefulWidget {
 class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver {
   List<Map<String,dynamic>>? items;
   bool failed = false;
+  RecordingEventPeriod? _eventPeriod;
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); refresh(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    refresh();
+    _loadEventPeriod();
+  }
+  Future<void> _loadEventPeriod() async {
+    try {
+      final loaded = await RecordingEventStore.load();
+      if (mounted) setState(() => _eventPeriod = loaded);
+    } catch (_) {}
+  }
+  Future<void> _editEventPeriod() async {
+    final saved = await showRecordingEventDialog(context, initial: _eventPeriod);
+    if (saved && mounted) await _loadEventPeriod();
+  }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) refresh();
@@ -265,6 +282,9 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
       if (widget.live)
         const Text('녹음과 녹화를 같은 시각에 각각 예약할 수 있어요.'),
       const Text('말씀·찬양은 플레이어의 알람 버튼에서 추가하세요. 항목을 누르면 변경하거나 취소할 수 있어요.'),
+      const SizedBox(height: 12),
+      _eventNamingCard(context),
+      const SizedBox(height: 8),
       if (failed) const Text('목록을 불러오지 못했어요.')
       else if (items == null) const LinearProgressIndicator()
       else if (items!.isEmpty) const Text('등록한 예약이 없어요.')
@@ -272,6 +292,44 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
     ])),
     ]),
   ));
+  Widget _eventNamingCard(BuildContext context) {
+    final c = context.logos;
+    final p = _eventPeriod;
+    final sample = p == null
+        ? null
+        : RecordingEventNaming.buildEventTitle(
+            localStart: DateTime.tryParse('${p.startDate}T10:00:00') ??
+                DateTime.now(),
+            manualEvent: p,
+          );
+    return SanctuaryCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: ListTile(
+        key: const ValueKey('recording-event-entry'),
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(Icons.event_note_rounded, color: c.accent),
+        title: const Text(
+          '행사 이름 붙이기',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          p == null
+              ? '성회 기간과 이름을 적으면 녹음 파일에 자동으로 붙어요.'
+              : '${p.name} (${p.startDate} ~ ${p.endDate})${sample != null ? '\n예: $sample' : ''}',
+          style: TextStyle(fontSize: 12.5, color: c.secondary),
+        ),
+        trailing: Text(
+          p == null ? '설정' : '변경',
+          style: TextStyle(
+            color: c.accent,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        onTap: _editEventPeriod,
+      ),
+    );
+  }
+
   Widget _tile(Map<String,dynamic> row) {
     final at = row['at'] as int?;
     final date = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
@@ -315,6 +373,174 @@ class _ScheduleListState extends State<ScheduleList> with WidgetsBindingObserver
             : at + (play ? 60 : ((row['minutes'] as num?)?.toInt() ?? 60)) * 60000,
       ),
       onTap: () => edit(row),
+    );
+  }
+}
+
+
+Future<bool> showRecordingEventDialog(
+  BuildContext context, {
+  RecordingEventPeriod? initial,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (_) => _RecordingEventDialog(initial: initial),
+  );
+  return result == true;
+}
+
+class _RecordingEventDialog extends StatefulWidget {
+  const _RecordingEventDialog({this.initial});
+  final RecordingEventPeriod? initial;
+
+  @override
+  State<_RecordingEventDialog> createState() => _RecordingEventDialogState();
+}
+
+class _RecordingEventDialogState extends State<_RecordingEventDialog> {
+  late final TextEditingController _nameCtrl;
+  late DateTime _startDate;
+  late DateTime _endDate;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final initial = widget.initial;
+    _nameCtrl = TextEditingController(text: initial?.name ?? '');
+    _startDate = (initial != null ? DateTime.tryParse(initial.startDate) : null) ?? today;
+    _endDate = (initial != null ? DateTime.tryParse(initial.endDate) : null) ??
+        today.add(const Duration(days: 3));
+    if (_endDate.isBefore(_startDate)) _endDate = _startDate;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate(bool isStart) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: isStart ? _startDate : _endDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isStart) {
+        _startDate = picked;
+        if (_endDate.isBefore(_startDate)) _endDate = _startDate;
+      } else {
+        _endDate = picked;
+        if (_endDate.isBefore(_startDate)) _startDate = _endDate;
+      }
+      _errorText = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final startIso = RecordingEventNaming.isoDate(_startDate);
+    final endIso = RecordingEventNaming.isoDate(_endDate);
+    final cleanName = RecordingEventNaming.sanitizeEventName(_nameCtrl.text);
+    final preview = cleanName.isEmpty
+        ? null
+        : RecordingEventNaming.buildEventTitle(
+            localStart: DateTime(_startDate.year, _startDate.month, _startDate.day, 10, 0),
+            manualEvent: RecordingEventPeriod(
+              name: cleanName,
+              startDate: startIso,
+              endDate: endIso,
+            ),
+          );
+
+    return AlertDialog(
+      title: const Text('행사 이름 붙이기'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const ValueKey('recording-event-name-field'),
+              controller: _nameCtrl,
+              decoration: InputDecoration(
+                labelText: '행사 이름',
+                hintText: '예: 설날 축복 대성회',
+                errorText: _errorText,
+              ),
+              maxLength: RecordingEventNaming.maxEventNameLength,
+              onChanged: (_) => setState(() => _errorText = null),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('recording-event-start-btn'),
+                    onPressed: () => _pickDate(true),
+                    child: Text('시작 $startIso'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('recording-event-end-btn'),
+                    onPressed: () => _pickDate(false),
+                    child: Text('종료 $endIso'),
+                  ),
+                ),
+              ],
+            ),
+            if (preview != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                '저장 예시: $preview',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: context.logos.secondary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.initial != null)
+          TextButton(
+            key: const ValueKey('recording-event-clear-btn'),
+            onPressed: () async {
+              await RecordingEventStore.clear();
+              if (context.mounted) Navigator.of(context).pop(true);
+            },
+            child: const Text('해제'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          key: const ValueKey('recording-event-save-btn'),
+          onPressed: () async {
+            final cleaned = RecordingEventNaming.sanitizeEventName(_nameCtrl.text);
+            if (cleaned.isEmpty) {
+              setState(() => _errorText = '행사 이름을 입력해 주세요.');
+              return;
+            }
+            await RecordingEventStore.save(RecordingEventPeriod(
+              name: cleaned,
+              startDate: startIso,
+              endDate: endIso,
+            ));
+            if (context.mounted) Navigator.of(context).pop(true);
+          },
+          child: const Text('저장'),
+        ),
+      ],
     );
   }
 }

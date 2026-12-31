@@ -359,7 +359,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
     final live = _liveStatus;
-    if (_liveError || live == null || !live.open || live.url.isEmpty) return;
+    if (_liveError || live == null || !live.open || live.fromFallback || live.url.isEmpty) return;
     if (_autoPreviewDismissed || _autoPreviewOwned) return;
     // Another playback (sermon, listening mode, full live) is active.
     if (playback.hasSession) return;

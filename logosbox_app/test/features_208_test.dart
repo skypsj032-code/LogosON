@@ -25,13 +25,13 @@ void main() {
 
   group('5.26.208 version', () {
     test('release version is 5.26.208 with notes and matching version files', () {
-      expect(kCurrentReleaseVersion, '5.26.222');
+      expect(kCurrentReleaseVersion, '5.26.223');
       expect(kWhatsNewNotes['5.26.208'], isNotEmpty);
       expect(kWhatsNewNotes['5.26.207'], isNotEmpty);
-      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.222+11079'));
+      expect(File('pubspec.yaml').readAsStringSync(), contains('version: 5.26.223+11080'));
       final props = File('../church-tv-mod/logosbox_version.properties').readAsStringSync();
-      expect(props, contains('versionCode=11079'));
-      expect(props, contains('versionName=5.26.222'));
+      expect(props, contains('versionCode=11080'));
+      expect(props, contains('versionName=5.26.223'));
       final update = UpdateManifest.parse(File('../docs/update.json').readAsStringSync());
       expect(update, isNotNull);
       expect(update!.versionCode, 11076);
@@ -276,13 +276,13 @@ void main() {
 
   group('5.26.208 update history (version-by-version changes)', () {
     test('lists every version between last seen and current, newest first', () {
-      expect(whatsNewVersionsSince('5.26.207'), ['5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208']);
-      expect(whatsNewVersionsSince('5.26.205'), ['5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208', '5.26.207', '5.26.206']);
-      expect(whatsNewVersionsSince('v5.26.206'), ['5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208', '5.26.207']);
-      expect(whatsNewVersionsSince(null), ['5.26.222']);
+      expect(whatsNewVersionsSince('5.26.207'), ['5.26.223', '5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208']);
+      expect(whatsNewVersionsSince('5.26.205'), ['5.26.223', '5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208', '5.26.207', '5.26.206']);
+      expect(whatsNewVersionsSince('v5.26.206'), ['5.26.223', '5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208', '5.26.207']);
+      expect(whatsNewVersionsSince(null), ['5.26.223']);
       expect(compareReleaseVersions('5.26.208', '5.26.99'), greaterThan(0));
       final all = allWhatsNewVersions();
-      expect(all.first, '5.26.222');
+      expect(all.first, '5.26.223');
       expect(all, contains('5.26.199'));
     });
 
@@ -300,9 +300,9 @@ void main() {
       ));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text('업데이트 안내 · 5.26.222'), findsOneWidget);
+      expect(find.text('업데이트 안내 · 5.26.223'), findsOneWidget);
       expect(find.text('이전 버전(v5.26.205) 대비 달라진 점'), findsOneWidget);
-      for (final v in ['5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208', '5.26.207', '5.26.206']) {
+      for (final v in ['5.26.223', '5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213', '5.26.211', '5.26.210', '5.26.209', '5.26.208', '5.26.207', '5.26.206']) {
         expect(find.byKey(ValueKey('whats-new-version-$v')), findsOneWidget);
       }
       expect(find.byKey(const ValueKey('whats-new-version-5.26.205')), findsNothing);

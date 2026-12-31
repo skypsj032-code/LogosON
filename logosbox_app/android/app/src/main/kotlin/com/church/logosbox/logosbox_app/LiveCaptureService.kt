@@ -311,9 +311,38 @@ open class LiveCaptureService : Service() {
     private fun sourceUri(source: CaptureSource): URI {
         if (source == CaptureSource.CTS) return URI.create("https://video.cdn.cts.tv/index.m3u8")
         val response = JSONObject(String(fetch(URI.create(OFFICIAL_LIVE), 64 * 1024).second, Charsets.UTF_8))
-        if (!response.optString("liveflag").trim().equals("Y", true)) throw NoBroadcast()
-        return LiveRecordingPlaylist.https(URI.create(response.getString("url").trim()))
+        val liveBr = response.optString("livebr", "").trim()
+        if (liveBr.isNotEmpty()) lastChurchLiveBr = liveBr
+        val flagY = response.optString("liveflag").trim().equals("Y", true)
+        val rawUrl = response.optString("url", "").trim()
+        if (flagY && rawUrl.isNotEmpty()) {
+            val resolved = LiveRecordingPlaylist.https(URI.create(rawUrl))
+            lastGoodChurchLiveUrl = resolved.toString()
+            return resolved
+        }
+        // 5.26.223: fallback HLS probe when liveurl.php reports liveflag != Y or empty url
+        // while the nlive stream is actually broadcasting.
+        val fallback = LiveRecordingPlaylist.https(
+            URI.create(lastGoodChurchLiveUrl.ifBlank { DEFAULT_CHURCH_LIVE })
+        )
+        if (probeLiveStream(fallback)) return fallback
+        throw NoBroadcast()
     }
+
+    private fun probeLiveStream(start: URI): Boolean = runCatching {
+        var current = start
+        repeat(4) {
+            val (address, body) = fetch(current, 512 * 1024)
+            val parsed = LiveRecordingPlaylist.parse(address, String(body, Charsets.UTF_8))
+            val variant = parsed.variant()
+            if (variant != null) {
+                current = variant
+            } else {
+                return@runCatching !parsed.ended() && parsed.segments().isNotEmpty()
+            }
+        }
+        false
+    }.getOrDefault(false)
 
     private fun capture(source: CaptureSource, kind: LiveCaptureFiles.Kind): String {
         val currentToken = track.watchToken
@@ -464,7 +493,7 @@ open class LiveCaptureService : Service() {
             closeGap()
             main.post { if (track.state == "saving") beginSaving(source) }
             logInfo("LIVE_CAPTURE_SAVE_INPUT kind=${kind.name} committed=$committed partial=$partial failures=$failures lowSpace=$lowSpace")
-            saveWithProgress(source, journal, kind, captureName(source, false, started))
+            saveWithProgress(source, journal, kind, captureName(source, kind, false, started))
             journal.clearParts()
             if (lowSpace) return "spaceSaved"
             return if (partial || failures > 0) "partial" else "saved"
@@ -479,14 +508,49 @@ open class LiveCaptureService : Service() {
         val kind = if (part.name.startsWith("${source.id}-video-")) LiveCaptureFiles.Kind.VIDEO else LiveCaptureFiles.Kind.AUDIO
         val journal = CaptureJournal(part.toPath(), mark.toPath(), LIMIT)
         main.post { if (track.state == "saving") beginSaving(source) }
-        saveWithProgress(source, journal, kind, captureName(source, true))
+        saveWithProgress(source, journal, kind, captureName(source, kind, true))
         journal.clearParts()
         return "recovered"
     }
 
-    private fun captureName(source: CaptureSource, recovery: Boolean, start: Date = Date()): String {
+    private fun captureName(
+        source: CaptureSource,
+        kind: LiveCaptureFiles.Kind,
+        recovery: Boolean,
+        start: Date = Date(),
+    ): String {
         val local = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Seoul"))
         local.time = start
+        // 5.26.223: event-based recording file naming (manual period in 예약 관리 or livebr special event).
+        if (source == CaptureSource.CHURCH && !recovery) {
+            val eventTitle = runCatching {
+                val raw = applicationContext
+                    .getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                    .getString("flutter.logoson.recording_event.v1", null)
+                val json = if (!raw.isNullOrBlank()) JSONObject(raw) else null
+                val manualName = json?.optString("name", "") ?: ""
+                val manualStart = json?.optString("startDate", "") ?: ""
+                val manualEnd = json?.optString("endDate", "") ?: ""
+                val year = local.get(java.util.Calendar.YEAR)
+                val month = local.get(java.util.Calendar.MONTH) + 1
+                val day = local.get(java.util.Calendar.DAY_OF_MONTH)
+                val iso = String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
+                val resolved = RecordingEventNaming.resolveEventName(
+                    iso, manualName, manualStart, manualEnd, lastChurchLiveBr,
+                )
+                if (resolved.isNullOrEmpty()) null else {
+                    val existing = LiveCaptureFiles.listDisplayNames(this, kind)
+                    RecordingEventNaming.buildEventTitle(
+                        local.get(java.util.Calendar.DAY_OF_WEEK),
+                        year, month, day,
+                        local.get(java.util.Calendar.HOUR_OF_DAY),
+                        local.get(java.util.Calendar.MINUTE),
+                        manualName, manualStart, manualEnd, lastChurchLiveBr, existing,
+                    )
+                }
+            }.getOrNull()
+            if (!eventTitle.isNullOrBlank()) return eventTitle
+        }
         // 5.26.206: label by worship time slot (manual and scheduled captures share this path).
         val label = if (source != CaptureSource.CHURCH || recovery) WorshipLabel.LIVE else WorshipLabel.worshipLabelFor(
             local.get(java.util.Calendar.DAY_OF_WEEK),
@@ -547,6 +611,9 @@ open class LiveCaptureService : Service() {
     internal companion object {
         var mediaSaved: (() -> Unit)? = null
         private const val OFFICIAL_LIVE = "https://app.yonsei.or.kr/pro/liveurl.php?userid="
+        private const val DEFAULT_CHURCH_LIVE = "https://nlive.ybstv.com/livecdn/srt_logoslive.stream/playlist.m3u8"
+        @Volatile private var lastChurchLiveBr: String = ""
+        @Volatile private var lastGoodChurchLiveUrl: String = ""
         val shared = SharedSegments(12 * 1024 * 1024)
         private const val LIMIT = 512L * 1024 * 1024
         private const val CHANNEL = "logoson_live_capture"

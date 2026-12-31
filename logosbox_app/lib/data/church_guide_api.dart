@@ -328,6 +328,77 @@ class ChurchGuideApi {
     return date.isEmpty ? title : date;
   }
 
+  static final RegExp _bulletinUploadedIso =
+      RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$');
+  static final RegExp _bulletinSentenceEnd = RegExp(
+    r'(?:(?:다|요|서)\.|[?!」]|\)\.|(?:다|요)\([^)]+\))\s*$',
+  );
+  static final RegExp _hangulChar = RegExp(r'[가-힣ㄱ-ㅎㅏ-ㅣ]');
+  static final RegExp _tokenOrSpace = RegExp(r'\s+|\S+');
+
+  /// 5.26.223: format bulletin upload date `YYYY-MM-DD` as `M월 D일 올림`.
+  static String bulletinUploadedLabel(String rawDate) {
+    final trimmed = rawDate.trim();
+    final m = _bulletinUploadedIso.firstMatch(trimmed);
+    if (m == null) return trimmed;
+    final month = int.tryParse(m.group(2) ?? '');
+    final day = int.tryParse(m.group(3) ?? '');
+    if (month == null || day == null) return trimmed;
+    return '$month월 $day일 올림';
+  }
+
+  /// 5.26.223 (정정안): preserve original line breaks from church bulletin HTML,
+  /// starting a new paragraph after blank lines or sentence-ending lines
+  /// (`다.` `요.` `?` `!` `」` ` ).`).
+  static List<String> bulletinParagraphs(String body) {
+    final normalized = body.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final paragraphs = <String>[];
+    final current = <String>[];
+    void flush() {
+      if (current.isEmpty) return;
+      paragraphs.add(current.join('\n'));
+      current.clear();
+    }
+    for (final rawLine in normalized.split('\n')) {
+      final line = rawLine.trimRight();
+      if (line.trim().isEmpty) {
+        flush();
+        continue;
+      }
+      current.add(line);
+      if (_bulletinSentenceEnd.hasMatch(line)) {
+        flush();
+      }
+    }
+    flush();
+    return paragraphs;
+  }
+
+  /// 5.26.223: insert U+2060 word joiners inside Hangul words so Flutter wraps
+  /// at spaces instead of breaking Korean words mid-word.
+  static String insertWordJoiners(String text) {
+    if (text.isEmpty) return text;
+    final out = StringBuffer();
+    for (final m in _tokenOrSpace.allMatches(text)) {
+      final token = m.group(0)!;
+      if (token.trim().isEmpty || !_hangulChar.hasMatch(token)) {
+        out.write(token);
+        continue;
+      }
+      final chars = token.runes
+          .map((r) => String.fromCharCode(r))
+          .toList(growable: false);
+      if (chars.length <= 1) {
+        out.write(token);
+      } else {
+        out.write(chars.join('\u2060'));
+      }
+    }
+    return out.toString();
+  }
+
+  static String stripWordJoiners(String text) => text.replaceAll('\u2060', '');
+
   /// 5.26.206: drop the repeated list prefix `94. [결혼 장례]` from 교우소식 titles.
   static String newsDisplayTitle(String title) {
     var out = VideoSearchUtils.clean(title);
