@@ -330,9 +330,6 @@ class ChurchGuideApi {
 
   static final RegExp _bulletinUploadedIso =
       RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$');
-  static final RegExp _bulletinSentenceEnd = RegExp(
-    r'(?:(?:다|요|서)\.|[?!」]|\)\.|(?:다|요)\([^)]+\))\s*$',
-  );
   static final RegExp _hangulChar = RegExp(r'[가-힣ㄱ-ㅎㅏ-ㅣ]');
   static final RegExp _tokenOrSpace = RegExp(r'\s+|\S+');
 
@@ -347,32 +344,10 @@ class ChurchGuideApi {
     return '$month월 $day일 올림';
   }
 
-  /// 5.26.223 (정정안): preserve original line breaks from church bulletin HTML,
-  /// starting a new paragraph after blank lines or sentence-ending lines
-  /// (`다.` `요.` `?` `!` `」` ` ).`).
-  static List<String> bulletinParagraphs(String body) {
-    final normalized = body.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-    final paragraphs = <String>[];
-    final current = <String>[];
-    void flush() {
-      if (current.isEmpty) return;
-      paragraphs.add(current.join('\n'));
-      current.clear();
-    }
-    for (final rawLine in normalized.split('\n')) {
-      final line = rawLine.trimRight();
-      if (line.trim().isEmpty) {
-        flush();
-        continue;
-      }
-      current.add(line);
-      if (_bulletinSentenceEnd.hasMatch(line)) {
-        flush();
-      }
-    }
-    flush();
-    return paragraphs;
-  }
+  /// 5.26.223: keep the bulletin body exactly as the church wrote it; only
+  /// normalize CR/LF. No paragraphs or gaps are added.
+  static String bulletinBody(String body) =>
+      body.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
   /// 5.26.223: insert U+2060 word joiners inside Hangul words so Flutter wraps
   /// at spaces instead of breaking Korean words mid-word.

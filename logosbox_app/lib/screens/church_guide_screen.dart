@@ -953,8 +953,6 @@ class _BulletinTextPieceState extends State<_BulletinTextPiece> {
 
   @override
   Widget build(BuildContext context) {
-    final paragraphs = ChurchGuideApi.bulletinParagraphs(widget.text);
-    final gap = widget.fontSize * 0.8;
     return SelectionArea(
       onSelectionChanged: (content) {
         _selectedText = content?.plainText ?? '';
@@ -981,24 +979,15 @@ class _BulletinTextPieceState extends State<_BulletinTextPiece> {
           buttonItems: items,
         );
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < paragraphs.length; i++)
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: i == paragraphs.length - 1 ? 0 : gap,
-              ),
-              child: Text(
-                ChurchGuideApi.insertWordJoiners(paragraphs[i]),
-                style: TextStyle(
-                  fontSize: widget.fontSize,
-                  height: 1.7,
-                  color: widget.color,
-                ),
-              ),
-            ),
-        ],
+      child: Text(
+        ChurchGuideApi.insertWordJoiners(
+          ChurchGuideApi.bulletinBody(widget.text),
+        ),
+        style: TextStyle(
+          fontSize: widget.fontSize,
+          height: 1.68,
+          color: widget.color,
+        ),
       ),
     );
   }

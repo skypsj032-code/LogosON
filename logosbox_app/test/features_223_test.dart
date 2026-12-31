@@ -65,32 +65,14 @@ void main() {
   });
 
   group('5.26.223 bulletin paragraphs (정정안)', () {
-    test('preserves original line breaks and splits paragraphs after sentence ends', () {
-      const sample = '12월 27일 교회 주보\n'
-          '연세중앙교회 (www.yonsei.or.kr)\n\n'
-          '하나님은 선하시고 의로우신 분이시다.\n'
-          '또한 전지하셔서 모든 것을 알고 계신다.\n'
-          '하나님은 인류의 모든 사람이 육신의 때를 마감하고\n'
-          '그가 하신 선한 말씀대로\n'
-          '선과 악을 심판하신다(히9:27, 계20:10~15).\n'
-          '당신을 기억해 주시기를 바랐는가?\n'
-          '죄는 주님이 확실하게 망각하시고(히8:12)\n'
-          '구원의 날에 확실하게 기억하신다.\n'
+    test('keeps the original bulletin text and line breaks without added paragraphs', () {
+      const sample = '하나님은 선하시고 의로우신 분이시다.\r\n'
+          '또한 전지하셔서 모든 것을 알고 계신다.\n\n'
           '아멘!';
-
-      final paras = ChurchGuideApi.bulletinParagraphs(sample);
-      expect(paras, [
-        '12월 27일 교회 주보\n연세중앙교회 (www.yonsei.or.kr)',
-        '하나님은 선하시고 의로우신 분이시다.',
-        '또한 전지하셔서 모든 것을 알고 계신다.',
-        '하나님은 인류의 모든 사람이 육신의 때를 마감하고\n'
-            '그가 하신 선한 말씀대로\n'
-            '선과 악을 심판하신다(히9:27, 계20:10~15).',
-        '당신을 기억해 주시기를 바랐는가?',
-        '죄는 주님이 확실하게 망각하시고(히8:12)\n'
-            '구원의 날에 확실하게 기억하신다.',
-        '아멘!',
-      ]);
+      expect(
+        ChurchGuideApi.bulletinBody(sample),
+        '하나님은 선하시고 의로우신 분이시다.\n또한 전지하셔서 모든 것을 알고 계신다.\n\n아멘!',
+      );
     });
 
     test('inserts U+2060 word joiners inside Hangul words and strips on copy', () {
@@ -109,7 +91,7 @@ void main() {
       expect(ChurchGuideApi.bulletinUploadedLabel('미상'), '미상');
     });
 
-    testWidgets('bulletin detail renders line height 1.7, paragraph gap, word joiners, and upload date', (tester) async {
+    testWidgets('bulletin detail renders original line breaks, word joiners, and upload date', (tester) async {
       const body = '하나님은 선하시고 의로우신 분이시다.\n'
           '그가 하신 선한 말씀대로\n'
           '선과 악을 심판하신다(히9:27).';
@@ -145,13 +127,9 @@ void main() {
       final texts = tester.widgetList<Text>(find.byType(Text)).where(
         (t) => (t.data ?? '').contains('\u2060'),
       ).toList();
-      expect(texts.length, 2);
-      expect(texts.first.style?.height, 1.7);
-      expect(ChurchGuideApi.stripWordJoiners(texts[0].data!), '하나님은 선하시고 의로우신 분이시다.');
-      expect(
-        ChurchGuideApi.stripWordJoiners(texts[1].data!),
-        '그가 하신 선한 말씀대로\n선과 악을 심판하신다(히9:27).',
-      );
+      expect(texts.length, 1);
+      expect(texts.first.style?.height, 1.68);
+      expect(ChurchGuideApi.stripWordJoiners(texts.first.data!), body);
     });
   });
 
