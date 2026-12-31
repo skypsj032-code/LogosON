@@ -63,6 +63,7 @@ const _sampleVideo = VideoItem(
 
 const _nativeChannel = MethodChannel('com.church.logosbox/native_engine');
 const _pipChannel = MethodChannel('logoson/pip');
+final _android = TargetPlatformVariant.only(TargetPlatform.android);
 
 class _UiCall {
   const _UiCall(this.method, this.arguments);
@@ -166,14 +167,6 @@ Future<({AppState state, PlaybackController playback, List<_UiCall> uiCalls})>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-  });
-
-  tearDown(() {
-    debugDefaultTargetPlatformOverride = null;
-  });
-
   group('5.26.225 fullscreen top status bar control', () {
     testWidgets(
       'syncs immersiveSticky while playing, manual+top on tap/pause, 3s auto-hide, lock, exit, PiP, and dispose',
@@ -246,7 +239,7 @@ void main() {
         await tester.tapAt(tester.getCenter(stage));
         await tester.pump(const Duration(milliseconds: 400));
         await tester.tap(find.byTooltip('전체화면 닫기'));
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 400));
         expect(h.uiCalls.last.isManualAll, isTrue);
 
         // Re-enter fullscreen, hide to immersiveSticky, then dispose -> unconditionally restores all overlays.
@@ -258,6 +251,7 @@ void main() {
         await tester.pump();
         expect(h.uiCalls.last.isManualAll, isTrue);
       },
+      variant: _android,
     );
 
     testWidgets('video stage rect stays at 0px shift when status bar padding toggles in fullscreen',
@@ -288,7 +282,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
-    });
+    }, variant: _android);
 
     test('Android MainActivity applies edge-to-edge fullscreen window and safe server capture download',
         () {

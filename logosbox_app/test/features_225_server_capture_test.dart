@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _channel = MethodChannel('com.church.logosbox/native_engine');
 const _adminPass = 'admin-secret-225';
 const _streamUrl = 'https://relay.example.test/live/playlist.m3u8';
+final _android = TargetPlatformVariant.only(TargetPlatform.android);
 
 Map<String, dynamic> _statusJson({
   String kind = 'audio',
@@ -88,13 +89,13 @@ void main() {
     ServerCaptureService.instance.resetForTest();
     openSavedLibraryTab222 = null;
     LibraryShortcut218.instance.takeSaved();
-    debugDefaultTargetPlatformOverride = null;
   });
 
   group('5.26.225 ServerCaptureService state & safety', () {
     test('transitions through 6 states, prevents duplicate start, handles 403/429',
         () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
       var now = DateTime.utc(2026, 2, 16, 1, 0, 0); // 10:00 KST
       LiveRelay.now = () => now;
       var storedPassword = _adminPass;
@@ -244,11 +245,15 @@ void main() {
       expect(LiveRelay.isAdmin, isFalse);
       expect(storedPassword, isEmpty);
       expect(svc.status.state, ServerCaptureState.idle);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
 
     test('failed download does not mark key downloaded; retry succeeds; errors sanitize secrets',
         () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
       final now = DateTime.utc(2026, 12, 31, 2, 30, 0); // 11:30 KST
       LiveRelay.now = () => now;
       _enableAdminRole();
@@ -309,13 +314,15 @@ void main() {
       expect(safeMsg, isNot(contains(_adminPass)));
       expect(safeMsg, isNot(contains('secret-host')));
       expect(safeMsg, isNot(contains('rec/')));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 
   group('5.26.225 ServerCaptureCard UX & responsiveness', () {
     testWidgets('renders only for admin, handles stop confirm dialog, opens library, and has zero overflow at 320dp 2.0x',
         (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
       final now = DateTime.utc(2026, 12, 31, 2, 0, 0);
       LiveRelay.now = () => now;
       var serverState = _statusJson(state: 'idle');
@@ -447,11 +454,10 @@ void main() {
         }
       }
       await tester.pumpWidget(const SizedBox());
-    });
+    }, variant: _android);
 
     testWidgets('PlayerScreen and LiveScreen share ServerCaptureService.instance for church live',
         (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(412, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -525,6 +531,6 @@ void main() {
       expect(find.textContaining('녹음 중'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
-    });
+    }, variant: _android);
   });
 }

@@ -3117,11 +3117,7 @@ ListTile(
         }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light.copyWith(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          statusBarBrightness: Brightness.dark,
-        ),
+        value: SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: Colors.black,
           body: SafeArea(
@@ -3141,7 +3137,13 @@ ListTile(
                 child: child,
               ),
               child: _fullscreen
-              ? Stack(fit: StackFit.expand, children: [
+              ? AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemUiOverlayStyle.light.copyWith(
+                    statusBarColor: Colors.transparent,
+                    statusBarIconBrightness: Brightness.light,
+                    statusBarBrightness: Brightness.dark,
+                  ),
+                  child: Stack(fit: StackFit.expand, children: [
                   GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _locked
@@ -3225,7 +3227,8 @@ ListTile(
                         },
                       ),
                     )),
-                ])
+                ]),
+                )
               : LayoutBuilder(builder: (context, box) {
                   final short = box.maxHeight < 440;
                   final bottomBar = _buildBottomControlBar(
