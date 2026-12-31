@@ -545,7 +545,14 @@ void main() {
       expect(find.byKey(const ValueKey('update-older-version-5.26.224')), findsOneWidget);
       expect(find.byKey(const ValueKey('update-older-version-5.26.223')), findsOneWidget);
 
-      expect(find.byKey(const ValueKey('update-auto-check-off-notice')), findsOneWidget);
+      final offNotice = find.byKey(const ValueKey('update-auto-check-off-notice'));
+      await tester.scrollUntilVisible(
+        offNotice,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(offNotice, findsOneWidget);
       expect(find.text('시작할 때 자동 확인이 꺼져 있어요 · 설정에서 다시 켤 수 있어요'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
