@@ -9,14 +9,17 @@ import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 import '../screens/rename_recording_dialog.dart';
 import '../services/app_state.dart';
+import '../services/live_relay.dart';
 
 /// 5.26.191: number of 수신 불안정 entries in the comma-separated gap list.
 int gapCount(String gaps) =>
     gaps.split(',').where((part) => part.trim().isNotEmpty).length;
 
 class LiveCaptureControl extends StatefulWidget {
-  const LiveCaptureControl({super.key, required this.source});
+  const LiveCaptureControl({super.key, required this.source, this.relayUrl, this.usePlaybackRelay = false});
   final LiveAudioSource source;
+  final String? relayUrl;
+  final bool usePlaybackRelay;
 
   @override
   State<LiveCaptureControl> createState() => _PanelState();
@@ -126,10 +129,22 @@ class _PanelState extends State<LiveCaptureControl> with WidgetsBindingObserver 
         return;
       }
     }
+    String? relayUrl;
+    if (command == 'start' && source == LiveAudioSource.church) {
+      if (widget.usePlaybackRelay) {
+        final playback = AppStateScope.maybeOf(context)?.playback;
+        if (playback != null && playback.isLive) {
+          relayUrl = LiveRelay.captureUrl(playback.currentVideo, playback.currentVideo?.url);
+        }
+      } else {
+        relayUrl = widget.relayUrl;
+      }
+    }
     var state = 'failed';
     try {
       state = await _channel.invokeMethod<String>('liveCaptureCommand', {
         'source': source.name, 'command': command, 'kind': kind, 'minutes': extra ?? _minutes,
+        'relayUrl': ?relayUrl,
       }) ?? 'failed';
     } on PlatformException {
       // Surface the error below.

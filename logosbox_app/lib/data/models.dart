@@ -119,13 +119,11 @@ class LiveStatus {
     required this.open,
     required this.url,
     required this.message,
-    this.fromFallback = false,
   });
 
   final bool open;
   final String url;
   final String message;
-  final bool fromFallback;
 }
 
 @immutable

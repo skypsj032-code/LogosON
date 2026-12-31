@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../data/models.dart';
+import 'live_relay.dart';
 import 'stt_models.dart';
 
 class NativeBridge {
@@ -204,7 +205,7 @@ class NativeBridge {
   Future<void> logError(String message) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
-      await _channel.invokeMethod<bool>('logError', {'message': message});
+      await _channel.invokeMethod<bool>('logError', {'message': LiveRelay.redact(message)});
     } on MissingPluginException {
       // Ignore outside Android.
     } on PlatformException {
@@ -217,7 +218,7 @@ class NativeBridge {
   Future<void> logInfo(String message) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
-      await _channel.invokeMethod<bool>('logInfo', {'message': message});
+      await _channel.invokeMethod<bool>('logInfo', {'message': LiveRelay.redact(message)});
     } on MissingPluginException {
       // Ignore outside Android.
     } on PlatformException {
@@ -597,8 +598,8 @@ class NativeBridge {
     if (!_android) return false;
     try {
       return await _channel.invokeMethod<bool>('shareText', {
-            'subject': subject,
-            'text': text,
+            'subject': LiveRelay.redact(subject),
+            'text': LiveRelay.redact(text),
           }) ??
           false;
     } on MissingPluginException {
@@ -618,10 +619,10 @@ class NativeBridge {
     if (!_android) return false;
     try {
       return await _channel.invokeMethod<bool>('shareTextFile', {
-            'fileName': fileName,
+            'fileName': LiveRelay.redact(fileName),
             'mimeType': mimeType,
-            'content': content,
-            'subject': subject,
+            'content': LiveRelay.redact(content),
+            'subject': LiveRelay.redact(subject),
           }) ??
           false;
     } on MissingPluginException {

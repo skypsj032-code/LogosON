@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 
+import '../services/live_relay.dart';
 import '../services/universal_preferences.dart';
 import 'models.dart';
 import 'sermon_classifier.dart';
@@ -87,11 +88,8 @@ class ChurchApi {
     return true;
   }
 
-  static const String kDefaultChurchLiveUrl =
-      'https://nlive.ybstv.com/livecdn/srt_logoslive.stream/playlist.m3u8';
   static const Duration _fallbackProbeTimeout = Duration(seconds: 4);
-
-  String? _lastGoodLiveUrl;
+  final Expando<bool> _waitingStatuses = Expando<bool>();
 
   Future<LiveStatus> fetchLiveStatus() async {
     final text = await _getApi('liveurl.php?userid=');
@@ -103,33 +101,31 @@ class ChurchApi {
     final url = (decoded['url'] as String? ?? '').trim();
     final message = (decoded['livebr'] as String? ?? '').trim();
     final valid = flag.toUpperCase() == 'Y' && _isHttpUrl(url);
-    if (valid) {
-      _lastGoodLiveUrl = url;
-      return LiveStatus(
-        open: true,
-        url: url,
-        message: message.isEmpty ? '방송 시작 대기' : message,
-      );
-    }
-    // 5.26.223: when liveurl.php says flag != Y or url empty, probe the HLS stream
-    // unless data saver is on. Keep fromFallback=true internally so auto-actions
-    // and new-live alerts fire only for flag == Y.
-    if (!UniversalPreferences.dataSaver.value) {
-      final candidate = _lastGoodLiveUrl ?? kDefaultChurchLiveUrl;
-      if (await _probeHlsLive(candidate)) {
-        return LiveStatus(
-          open: true,
-          url: candidate,
-          message: message.isEmpty ? '방송 중' : message,
-          fromFallback: true,
-        );
-      }
-    }
-    return LiveStatus(
-      open: false,
-      url: '',
+    final status = LiveStatus(
+      open: valid,
+      url: valid ? url : '',
       message: message.isEmpty ? '방송 시작 대기' : message,
     );
+    if (flag.toUpperCase() == 'N') _waitingStatuses[status] = true;
+    return status;
+  }
+
+  Future<LiveRelayUnlockResult> unlockLiveRelay(String password) =>
+      LiveRelay.unlock(_client, password);
+
+  /// Used only by the live tab. Does not change the status seen elsewhere.
+  Future<LiveStatus?> fetchUnlockedLive(LiveStatus status) async {
+    if (status.open ||
+        _waitingStatuses[status] != true ||
+        UniversalPreferences.dataSaver.value) {
+      return null;
+    }
+    final gen = LiveRelay.generation;
+    final candidate = await LiveRelay.fetchUrl(_client);
+    if (candidate == null) return null;
+    if (!await _probeHlsLive(candidate)) return null;
+    if (gen != LiveRelay.generation) return null;
+    return LiveStatus(open: true, url: candidate, message: status.message);
   }
 
   Future<bool> _probeHlsLive(String playlistUrl) async {
@@ -138,6 +134,7 @@ class ChurchApi {
       final masterBody = await _fetchPlaylistText(masterUri);
       if (masterBody == null) return false;
       final variantUri = _firstVariantUri(masterUri, masterBody);
+      if (variantUri != null) LiveRelay.remember(variantUri.toString());
       final mediaBody = variantUri == null
           ? masterBody
           : await _fetchPlaylistText(variantUri);

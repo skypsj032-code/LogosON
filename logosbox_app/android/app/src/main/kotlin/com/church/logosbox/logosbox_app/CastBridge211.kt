@@ -49,7 +49,7 @@ object CastBridge211 {
     }
 
     fun shareVideo(activity: Activity, title: String, link: String): Boolean {
-        val text = listOf(title, link).filter { it.isNotEmpty() }.joinToString("\n")
+        val text = com.church.recordmod.AppLog.redactLive(listOf(title, link).filter { it.isNotEmpty() }.joinToString("\n"))
         if (text.isEmpty()) return false
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         if (title.isNotEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, title)

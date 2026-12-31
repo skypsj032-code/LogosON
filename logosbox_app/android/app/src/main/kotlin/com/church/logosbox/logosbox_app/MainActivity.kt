@@ -695,12 +695,12 @@ class MainActivity : FlutterActivity() {
                     result.success(info?.versionName ?: "")
                 }
                 "logInfo" -> {
-                    val msg = call.argument<String>("message").orEmpty()
+                    val msg = com.church.recordmod.AppLog.redactLive(call.argument<String>("message").orEmpty())
                     if (msg.isNotBlank()) com.church.recordmod.AppLog.i("Flutter", msg.take(500))
                     result.success(true)
                 }
                 "logError" -> {
-                    val msg = call.argument<String>("message").orEmpty()
+                    val msg = com.church.recordmod.AppLog.redactLive(call.argument<String>("message").orEmpty())
                     if (msg.isNotBlank()) com.church.recordmod.AppLog.e("Flutter", msg.take(2000))
                     result.success(true)
                 }
@@ -1160,13 +1160,27 @@ class MainActivity : FlutterActivity() {
                     }
                     val reply = if (source == null || command == null || Build.VERSION.SDK_INT < 29 || isFinishing || isDestroyed) "failed"
                     else try { LiveCaptureService.command(this, source, command, call.argument<String>("kind"),
-                        (call.argument<Int>("minutes") ?: 0).coerceAtLeast(0)) }
+                        (call.argument<Int>("minutes") ?: 0).coerceAtLeast(0),
+                        relayUrl = call.argument<String>("relayUrl")) }
                     catch (_: Exception) { "failed" }
                     result.success(reply)
                 }
 
 
                 // ---- 5.26.189: AI STT secure storage, chunking & note-app sharing ----
+                "liveRelayGetPassword" -> result.success(SttSecretStore.getLiveRelayPassword(this))
+                "liveRelaySavePassword" -> result.success(
+                    SttSecretStore.saveLiveRelayPassword(this, call.argument<String>("password").orEmpty()))
+                "liveRelayDeletePassword" -> {
+                    val deleted = SttSecretStore.deleteLiveRelayPassword(this)
+                    if (deleted) LiveCaptureService.clearRelayUrls()
+                    result.success(deleted)
+                }
+                "hideLiveHost" -> {
+                    call.argument<String>("host")?.let { com.church.recordmod.AppLog.hideLiveHost(it) }
+                    call.argument<String>("text")?.let { com.church.recordmod.AppLog.hideSecret(it) }
+                    result.success(true)
+                }
                 "sttSaveKey" -> {
                     val providerId = call.argument<String>("providerId").orEmpty()
                     val apiKey = call.argument<String>("apiKey").orEmpty()
@@ -1234,8 +1248,8 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "shareText" -> {
-                    val subject = call.argument<String>("subject").orEmpty()
-                    val text = call.argument<String>("text").orEmpty()
+                    val subject = com.church.recordmod.AppLog.redactLive(call.argument<String>("subject").orEmpty())
+                    val text = com.church.recordmod.AppLog.redactLive(call.argument<String>("text").orEmpty())
                     if (text.isBlank()) {
                         result.success(false)
                     } else {
@@ -1250,10 +1264,10 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "shareTextFile" -> {
-                    val rawName = call.argument<String>("fileName") ?: "transcript.md"
+                    val rawName = com.church.recordmod.AppLog.redactLive(call.argument<String>("fileName") ?: "transcript.md")
                     val mimeType = call.argument<String>("mimeType") ?: "text/markdown"
-                    val content = call.argument<String>("content").orEmpty()
-                    val subject = call.argument<String>("subject").orEmpty()
+                    val content = com.church.recordmod.AppLog.redactLive(call.argument<String>("content").orEmpty())
+                    val subject = com.church.recordmod.AppLog.redactLive(call.argument<String>("subject").orEmpty())
                     if (content.isBlank()) {
                         result.success(false)
                     } else {

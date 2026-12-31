@@ -14,6 +14,7 @@ import 'stt_transcript_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/live_engine.dart';
+import '../services/live_relay.dart';
 
 import '../data/models.dart';
 import '../data/sermon_filters.dart';
@@ -605,7 +606,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         !playback.isLive ||
         playback.liveAudioSource != LiveAudioSource.church ||
         !playback.isPlaying ||
-        (kind != 'audio' && kind != 'video')) {
+        (kind != 'audio' && kind != 'video') ||
+        LiveRelay.isHiddenVideo(playback.currentVideo)) {
       return;
     }
     _autoRecordGen = gen;
@@ -1856,11 +1858,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _notice(CastBridge211.resultMessage(result));
       return;
     }
-    final link = video.detailUrl.isNotEmpty ? video.detailUrl : video.url;
+    final link = LiveRelay.shareLink(video.detailUrl.isNotEmpty ? video.detailUrl : video.url);
     final shared = await CastBridge211.shareVideo(title: video.title, link: link);
     if (!mounted) return;
     if (!shared) {
-      await state.nativeBridge.shareText(subject: video.title, text: '${video.title}\n$link');
+      await state.nativeBridge.shareText(subject: video.title, text: LiveRelay.shareText(video.title, video.detailUrl.isNotEmpty ? video.detailUrl : video.url));
     }
   }
 
@@ -1877,7 +1879,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             child: Text('재생 도구', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: context.logos.ink)),
           ),
           if (p.isLive && source != null && state.capabilities.sdkInt >= 29)
-            LiveCaptureControl(source:source),
+            LiveCaptureControl(source:source,usePlaybackRelay:true),
           // Group 1: 기록
           if (!p.isLive && p.currentVideo != null) ...[
             Padding(
@@ -1962,7 +1964,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 Navigator.pop(sheet);
                 final v = p.currentVideo!;
                 final link = v.detailUrl.isNotEmpty ? v.detailUrl : v.url;
-                unawaited(state.nativeBridge.shareText(subject: v.title, text: '${v.title}\n$link'));
+                unawaited(state.nativeBridge.shareText(subject: v.title, text: LiveRelay.shareText(v.title, link)));
               },
             ),
           if (!p.audioOnly && p.currentVideo != null)
@@ -2942,7 +2944,7 @@ ListTile(
             ],
             // Live recording/audio capture stays directly on the player (PM checkpoint).
             if (state.capabilities.sdkInt >= 29 && captureSource != null)
-              LiveCaptureControl(key: ValueKey(captureSource), source: captureSource),
+              LiveCaptureControl(key: ValueKey(captureSource), source: captureSource, usePlaybackRelay: true),
           ]),
         ),
       ),

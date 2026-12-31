@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/church_api.dart';
 import '../data/models.dart';
 import '../services/app_state.dart';
+import '../services/live_relay.dart';
 import '../services/native_bridge.dart';
 import '../theme/logos_tokens.dart';
 import '../widgets/live_capture_control.dart';
@@ -22,6 +23,18 @@ class LiveScreen extends StatefulWidget {
 }
 
 class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
+  bool _relayOpen = false;
+  int _checkSequence = 0;
+  int _longPressCount = 0;
+  DateTime? _lastLongPress;
+  bool _entryOpen = false;
+  AppState? _appState;
+
+  void _resetLongPresses() {
+    _longPressCount = 0;
+    _lastLongPress = null;
+  }
+
   bool _loading = true;
   bool _visible = true;
   bool _showCtsCapture = false;
@@ -36,6 +49,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    LiveRelay.tabChanges.addListener(_resetLongPresses);
+    LiveRelay.lockChanges.addListener(_onRelayLocked);
     WidgetsBinding.instance.addObserver(this);
     final life = WidgetsBinding.instance.lifecycleState;
     _visible = life == null || life == AppLifecycleState.resumed;
@@ -49,13 +64,48 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _visible = state == AppLifecycleState.resumed;
     _waitTimer?.cancel();
-    if (_visible && !(_status?.open ?? false)) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _resetLongPresses();
+    }
+    if (_visible && (!(_status?.open ?? false) || _relayOpen)) {
       _scheduleWaitPoll();
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _appState = AppStateScope.of(context);
+    final active = TickerMode.valuesOf(context).enabled;
+    final current = ModalRoute.of(context)?.isCurrent ?? true;
+    if (!active || !current) _resetLongPresses();
+  }
+
+  void _onRelayLocked() {
+    if (!mounted) return;
+    final playback = _appState?.playback;
+    if (playback != null && LiveRelay.isHiddenVideo(playback.currentVideo)) {
+      unawaited(playback.stop());
+    }
+    if (!_relayOpen) return;
+    ++_checkSequence;
+    setState(() {
+      _relayOpen = false;
+      _loading = false;
+      _status = LiveStatus(
+        open: false,
+        url: '',
+        message: _status?.message ?? '',
+      );
+      _wasWaiting = true;
+    });
+    _scheduleWaitPoll();
+  }
+
+  @override
   void dispose() {
+    LiveRelay.tabChanges.removeListener(_resetLongPresses);
+    LiveRelay.lockChanges.removeListener(_onRelayLocked);
     WidgetsBinding.instance.removeObserver(this);
     _waitTimer?.cancel();
     super.dispose();
@@ -66,7 +116,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     if (!mounted || !_visible) return;
     final state = AppStateScope.of(context);
     final settings = state.playbackSettings;
-    if (!settings.liveWait || (_status?.open ?? false)) return;
+    if (!settings.liveWait || ((_status?.open ?? false) && !_relayOpen)) return;
     final seconds = settings.liveIntervalSec.clamp(10, 120);
     _waitTimer = Timer(Duration(seconds: seconds), () {
       if (mounted && _visible) unawaited(_checkLive(fromTimer: true));
@@ -89,6 +139,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
 
   Future<void> _checkLive({bool fromTimer = false}) async {
     _waitTimer?.cancel();
+    final sequence = ++_checkSequence;
     final state = AppStateScope.of(context);
     if (!fromTimer) {
       setState(() {
@@ -97,19 +148,31 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       });
     }
     try {
-      final result = await state.api.fetchLiveStatus();
+      final official = await state.api.fetchLiveStatus();
       if (!mounted) return;
+      LiveStatus? relay;
+      if (!official.open) {
+        try {
+          relay = await state.api.fetchUnlockedLive(official);
+        } catch (_) {
+          relay = null;
+        }
+        if (!mounted) return;
+      }
+      if (sequence != _checkSequence && (relay != null || _relayOpen)) return;
+      final result = relay ?? official;
       final enteredFromWait = fromTimer &&
           _wasWaiting &&
-          result.open &&
+          official.open &&
           result.url.isNotEmpty &&
           !state.playback.hasSession &&
           _autoEnteredUrl != result.url;
       setState(() {
         _status = result;
+        _relayOpen = relay != null;
         _loading = false;
         _error = null;
-        if (!result.open) _wasWaiting = true;
+        if (!official.open) _wasWaiting = true;
       });
       if (enteredFromWait) {
         _autoEnteredUrl = result.url;
@@ -126,7 +189,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
             liveAudioSource: LiveAudioSource.church,
           ),
         );
-      } else if (!result.open) {
+      } else if (!official.open) {
         _scheduleWaitPoll();
       }
     } catch (_) {
@@ -137,6 +200,80 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
         _wasWaiting = true;
       });
       _scheduleWaitPoll();
+    }
+  }
+
+  void _openChurchLive(AppState state, {bool audioOnly = false}) {
+    final video = VideoItem(
+      title: '연세중앙교회 생방송',
+      date: '',
+      url: _status!.url,
+      category: '생방송',
+    );
+    if (_relayOpen) LiveRelay.markVideo(video);
+    unawaited(openPlaybackScreen(
+      context,
+      video,
+      isLive: true,
+      liveAudioSource: LiveAudioSource.church,
+      audioOnly: audioOnly,
+    ));
+  }
+
+  void _onCardLongPress() {
+    if (_entryOpen) return;
+    final now = LiveRelay.clock();
+    final last = _lastLongPress;
+    if (last == null ||
+        now.difference(last) > const Duration(seconds: 3) ||
+        now.isBefore(last)) {
+      _longPressCount = 1;
+    } else {
+      _longPressCount++;
+    }
+    _lastLongPress = now;
+    if (_longPressCount < 10) return;
+    _resetLongPresses();
+    unawaited(_showUnlockEntry());
+  }
+
+  Future<void> _showUnlockEntry() async {
+    _entryOpen = true;
+    try {
+      final state = AppStateScope.of(context);
+      final password = await LiveRelay.loadPassword();
+      if (!mounted) return;
+      if (password != null && password.isNotEmpty) {
+        final lock = await showModalBottomSheet<bool>(
+          context: context,
+          builder: (sheet) => SafeArea(
+            child: ListTile(
+              key: const ValueKey('live-relay-lock'),
+              leading: const Icon(Icons.lock_outline_rounded),
+              title: const Text('잠금 다시 걸기'),
+              onTap: () => Navigator.of(sheet).pop(true),
+            ),
+          ),
+        );
+        if (lock != true || !mounted) return;
+        final ok = await LiveRelay.lock();
+        if (!mounted) return;
+        if (!ok) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(content: Text('잠금을 다시 걸지 못했어요.')),
+          );
+        }
+        return;
+      }
+      if (LiveRelay.blocked) return;
+      final unlocked = await showDialog<bool>(
+        context: context,
+        builder: (_) => _LiveUnlockDialog(verify: state.api.unlockLiveRelay),
+      );
+      if (unlocked == true && mounted) await _checkLive();
+    } finally {
+      _entryOpen = false;
+      _resetLongPresses();
     }
   }
 
@@ -183,7 +320,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SanctuaryCard(
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onLongPress: _onCardLongPress,
+                          child: SanctuaryCard(
                           key: const ValueKey('live-status-card'),
                           tone: SanctuaryCardTone.featured,
                           borderColor: (open || hasError) ? c.softAccentBorder : null,
@@ -270,33 +410,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                     final em = MediaQuery.textScalerOf(context).scale(15);
                                     final stack = constraints.maxWidth < 130 + 11 * em;
                                     final watchBtn = FilledButton.icon(
-                                      onPressed: () => openPlaybackScreen(
-                                        context,
-                                        VideoItem(
-                                          title: '연세중앙교회 생방송',
-                                          date: '',
-                                          url: _status!.url,
-                                          category: '생방송',
-                                        ),
-                                        isLive: true,
-                                        liveAudioSource: LiveAudioSource.church,
-                                      ),
+                                      onPressed: () => _openChurchLive(state),
                                       icon: const Icon(Icons.play_arrow_rounded),
                                       label: const Text('생방송 보기'),
                                     );
                                     final listenBtn = OutlinedButton.icon(
-                                      onPressed: () => openPlaybackScreen(
-                                        context,
-                                        VideoItem(
-                                          title: '연세중앙교회 생방송',
-                                          date: '',
-                                          url: _status!.url,
-                                          category: '생방송',
-                                        ),
-                                        isLive: true,
-                                        liveAudioSource: LiveAudioSource.church,
-                                        audioOnly: true,
-                                      ),
+                                      onPressed: () => _openChurchLive(state, audioOnly: true),
                                       icon: const Icon(Icons.headphones_rounded),
                                       label: const Text('듣기 모드'),
                                     );
@@ -321,9 +440,10 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                                 ),
                                 if (canCapture) ...[
                                   const SizedBox(height: 14),
-                                  const LiveCaptureControl(
-                                    key: ValueKey('live-tab-church'),
+                                  LiveCaptureControl(
+                                    key: const ValueKey('live-tab-church'),
                                     source: LiveAudioSource.church,
+                                    relayUrl: _relayOpen ? _status!.url : null,
                                   ),
                                 ],
                               ],
@@ -348,7 +468,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                               ],
                             ],
                           ),
-                        ),
+                        )),
                         const SanctuarySectionHeader(
                           title: '기독교 방송 채널',
                           compact: true,
@@ -537,6 +657,83 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _LiveUnlockDialog extends StatefulWidget {
+  const _LiveUnlockDialog({required this.verify});
+  final Future<LiveRelayUnlockResult> Function(String password) verify;
+
+  @override
+  State<_LiveUnlockDialog> createState() => _LiveUnlockDialogState();
+}
+
+class _LiveUnlockDialogState extends State<_LiveUnlockDialog> {
+  final _controller = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  Timer? _unblockTimer;
+
+  @override
+  void dispose() {
+    _unblockTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy || LiveRelay.blocked) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final result = await widget.verify(_controller.text);
+    if (!mounted) return;
+    if (result == LiveRelayUnlockResult.unlocked) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = result == LiveRelayUnlockResult.wrong
+          ? '비밀번호가 맞지 않아요'
+          : '확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    });
+    if (LiveRelay.blocked) {
+      _unblockTimer?.cancel();
+      _unblockTimer = Timer(LiveRelay.blockRemaining, () {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = !_busy && !LiveRelay.blocked;
+    return AlertDialog(
+      content: TextField(
+        key: const ValueKey('live-unlock-password'),
+        controller: _controller,
+        obscureText: true,
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        enabled: enabled,
+        decoration: InputDecoration(errorText: _error),
+        onSubmitted: enabled ? (_) => _submit() : null,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          key: const ValueKey('live-unlock-confirm'),
+          onPressed: enabled ? _submit : null,
+          child: const Text('확인'),
+        ),
+      ],
     );
   }
 }

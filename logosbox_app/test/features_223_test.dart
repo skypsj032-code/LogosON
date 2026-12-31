@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -10,7 +9,6 @@ import 'package:logosbox_app/data/church_guide_api.dart';
 import 'package:logosbox_app/data/models.dart';
 import 'package:logosbox_app/screens/church_guide_screen.dart';
 import 'package:logosbox_app/screens/live_alarm.dart';
-import 'package:logosbox_app/screens/live_screen.dart';
 import 'package:logosbox_app/services/local_store.dart';
 import 'package:logosbox_app/services/app_state.dart';
 import 'package:logosbox_app/services/playback_controller.dart';
@@ -248,152 +246,10 @@ void main() {
     });
   });
 
-  group('5.26.223 liveurl.php flag-N fallback HLS probe', () {
-    http.Response jsonOk(Object body) => http.Response.bytes(
-          utf8.encode(jsonEncode(body)),
-          200,
-          headers: const {'content-type': 'application/json; charset=utf-8'},
-        );
-
-    test('flag N + live master/variant chunklist -> open:true, fromFallback:true', () async {
-      final client = MockClient((req) async {
-        final u = req.url.toString();
-        if (u.contains('liveurl.php')) {
-          return jsonOk({
-            'liveflag': 'N',
-            'url': '',
-            'livebr': '매일 새벽예배',
-          });
-        }
-        if (u == ChurchApi.kDefaultChurchLiveUrl) {
-          return http.Response(
-            '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1200000\nchunklist_w1.m3u8\n',
-            200,
-          );
-        }
-        if (u.endsWith('chunklist_w1.m3u8')) {
-          return http.Response(
-            '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:42\n#EXTINF:6.0,\nmedia_42.ts\n',
-            200,
-          );
-        }
-        return http.Response('Not found', 404);
-      });
-
-      final api = ChurchApi(client: client);
-      final status = await api.fetchLiveStatus();
-      expect(status.open, isTrue);
-      expect(status.fromFallback, isTrue);
-      expect(status.url, ChurchApi.kDefaultChurchLiveUrl);
-    });
-
-    test('flag N + ENDLIST / 404 / empty -> open:false', () async {
-      for (final mode in ['endlist', '404', 'empty']) {
-        final client = MockClient((req) async {
-          final u = req.url.toString();
-          if (u.contains('liveurl.php')) {
-            return jsonOk({'liveflag': 'N', 'url': '', 'livebr': ''});
-          }
-          if (mode == '404') return http.Response('Not found', 404);
-          if (mode == 'empty') return http.Response('', 200);
-          return http.Response(
-            '#EXTM3U\n#EXTINF:6.0,\nmedia_1.ts\n#EXT-X-ENDLIST\n',
-            200,
-          );
-        });
-        final status = await ChurchApi(client: client).fetchLiveStatus();
-        expect(status.open, isFalse, reason: 'mode=$mode');
-        expect(status.fromFallback, isFalse, reason: 'mode=$mode');
-      }
-    });
-
-    test('flag Y unchanged and remembers last good URL for later fallback', () async {
-      var flagY = true;
-      const customLive = 'https://nlive.ybstv.com/livecdn/custom.stream/playlist.m3u8';
-      final client = MockClient((req) async {
-        final u = req.url.toString();
-        if (u.contains('liveurl.php')) {
-          return jsonOk({
-            'liveflag': flagY ? 'Y' : 'N',
-            'url': flagY ? customLive : '',
-            'livebr': '주일 예배',
-          });
-        }
-        if (u == customLive) {
-          return http.Response('#EXTM3U\n#EXTINF:6.0,\nseg_1.ts\n', 200);
-        }
-        return http.Response('Not found', 404);
-      });
-
-      final api = ChurchApi(client: client);
-      final first = await api.fetchLiveStatus();
-      expect(first.open, isTrue);
-      expect(first.fromFallback, isFalse);
-      expect(first.url, customLive);
-
-      flagY = false;
-      final second = await api.fetchLiveStatus();
-      expect(second.open, isTrue);
-      expect(second.fromFallback, isTrue);
-      expect(second.url, customLive);
-    });
-
-    test('respects data saver by skipping fallback probe', () async {
-      UniversalPreferences.dataSaver.value = true;
-      var probed = false;
-      final client = MockClient((req) async {
-        if (req.url.toString().contains('liveurl.php')) {
-          return jsonOk({'liveflag': 'N', 'url': '', 'livebr': ''});
-        }
-        probed = true;
-        return http.Response('#EXTM3U\n#EXTINF:6.0,\nseg_1.ts\n', 200);
-      });
-      final status = await ChurchApi(client: client).fetchLiveStatus();
-      expect(status.open, isFalse);
-      expect(probed, isFalse);
-    });
-
-    testWidgets('LiveScreen shows normal live UI without extra fallback labels and keeps playback/record available', (tester) async {
-      final client = MockClient((req) async {
-        final u = req.url.toString();
-        if (u.contains('liveurl.php')) {
-          return jsonOk({'liveflag': 'N', 'url': '', 'livebr': '매일 새벽예배'});
-        }
-        if (u == ChurchApi.kDefaultChurchLiveUrl) {
-          return http.Response('#EXTM3U\n#EXTINF:6.0,\nseg_1.ts\n', 200);
-        }
-        return http.Response('Not found', 404);
-      });
-      final store = LocalStore(await SharedPreferences.getInstance());
-      final state = AppState(
-        store: store,
-        api: ChurchApi(client: client),
-        guideApi: ChurchGuideApi(client: client),
-        playback: PlaybackController(store: store),
-      );
-      await tester.pumpWidget(
-        AppStateScope(
-          state: state,
-          child: MaterialApp(
-            theme: LogosTheme.build(Brightness.light),home: const LiveScreen()),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('방송 중'), findsOneWidget);
-      expect(find.text('YBS 방송 중'), findsNothing);
-      expect(find.text('방송 화면'), findsNothing);
-    });
-
-    test('HomeScreen skips auto-preview on fallback-only state and Android LiveCaptureService probes fallback', () {
-      final home = File('lib/screens/home_screen.dart').readAsStringSync();
-      expect(home, contains('live.fromFallback'));
-      final svc = File(
-        'android/app/src/main/kotlin/com/church/logosbox/logosbox_app/LiveCaptureService.kt',
-      ).readAsStringSync();
-      expect(svc, contains('DEFAULT_CHURCH_LIVE'));
-      expect(svc, contains('probeLiveStream(fallback)'));
-      expect(svc, contains('RecordingEventNaming.buildEventTitle'));
-    });
+  test('Android LiveCaptureService keeps event-based recording names', () {
+    final svc = File(
+      'android/app/src/main/kotlin/com/church/logosbox/logosbox_app/LiveCaptureService.kt',
+    ).readAsStringSync();
+    expect(svc, contains('RecordingEventNaming.buildEventTitle'));
   });
 }

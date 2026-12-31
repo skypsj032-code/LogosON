@@ -220,6 +220,8 @@ open class LiveCaptureService : Service() {
         alarmToken = null
         job = null
         track.keys = emptyMap()
+        track.relayUrl = null
+        track.usingRelay = false
         if (track.disconnectedAt != 0L) {
             val clock = SimpleDateFormat("HH:mm:ss", Locale.US)
             track.gaps = (track.gaps + (clock.format(Date(track.disconnectedAt)) + "–" + clock.format(Date()))).takeLast(10)
@@ -313,20 +315,22 @@ open class LiveCaptureService : Service() {
         val response = JSONObject(String(fetch(URI.create(OFFICIAL_LIVE), 64 * 1024).second, Charsets.UTF_8))
         val liveBr = response.optString("livebr", "").trim()
         if (liveBr.isNotEmpty()) lastChurchLiveBr = liveBr
-        val flagY = response.optString("liveflag").trim().equals("Y", true)
-        val rawUrl = response.optString("url", "").trim()
-        if (flagY && rawUrl.isNotEmpty()) {
-            val resolved = LiveRecordingPlaylist.https(URI.create(rawUrl))
-            lastGoodChurchLiveUrl = resolved.toString()
-            return resolved
+        val flag = response.optString("liveflag").trim()
+        if (!flag.equals("Y", true)) {
+            val relay = track.relayUrl
+            if (flag.equals("N", true) && relay != null && !track.scheduled &&
+                SttSecretStore.hasLiveRelayPassword(this)) {
+                val uri = LiveRecordingPlaylist.https(URI.create(relay))
+                if (probeLiveStream(uri)) {
+                    if (track.relayUrl != relay) throw NoBroadcast()
+                    track.usingRelay = true
+                    return uri
+                }
+            }
+            throw NoBroadcast()
         }
-        // 5.26.223: fallback HLS probe when liveurl.php reports liveflag != Y or empty url
-        // while the nlive stream is actually broadcasting.
-        val fallback = LiveRecordingPlaylist.https(
-            URI.create(lastGoodChurchLiveUrl.ifBlank { DEFAULT_CHURCH_LIVE })
-        )
-        if (probeLiveStream(fallback)) return fallback
-        throw NoBroadcast()
+        track.usingRelay = false
+        return LiveRecordingPlaylist.https(URI.create(response.getString("url").trim()))
     }
 
     private fun probeLiveStream(start: URI): Boolean = runCatching {
@@ -336,6 +340,7 @@ open class LiveCaptureService : Service() {
             val parsed = LiveRecordingPlaylist.parse(address, String(body, Charsets.UTF_8))
             val variant = parsed.variant()
             if (variant != null) {
+                variant.host?.let { com.church.recordmod.AppLog.hideLiveHost(it) }
                 current = variant
             } else {
                 return@runCatching !parsed.ended() && parsed.segments().isNotEmpty()
@@ -374,6 +379,10 @@ open class LiveCaptureService : Service() {
         val seen = HashSet<String>()
         try {
             loop@ while (currentToken != track.discardToken && !stopping && (track.unlimited || SystemClock.elapsedRealtime() < track.deadline)) {
+                if (track.relayRevoked) {
+                    if (committed > 0L) partial = true
+                    break
+                }
                 try {
                     if (!com.church.recordmod.AppSettings.wifiAllowed(this)) {
                         if (committed == 0L) return "wifiOnly"
@@ -611,9 +620,7 @@ open class LiveCaptureService : Service() {
     internal companion object {
         var mediaSaved: (() -> Unit)? = null
         private const val OFFICIAL_LIVE = "https://app.yonsei.or.kr/pro/liveurl.php?userid="
-        private const val DEFAULT_CHURCH_LIVE = "https://nlive.ybstv.com/livecdn/srt_logoslive.stream/playlist.m3u8"
         @Volatile private var lastChurchLiveBr: String = ""
-        @Volatile private var lastGoodChurchLiveUrl: String = ""
         val shared = SharedSegments(12 * 1024 * 1024)
         private const val LIMIT = 512L * 1024 * 1024
         private const val CHANNEL = "logoson_live_capture"
@@ -635,6 +642,9 @@ open class LiveCaptureService : Service() {
             @Volatile var savePercent = 0
             @Volatile var savedUri = ""
             @Volatile var activeSource: CaptureSource? = null
+            @Volatile var relayUrl: String? = null
+            @Volatile var usingRelay = false
+            @Volatile var relayRevoked = false
         }
         private val audio = Track("audio", LiveCaptureService::class.java, ID)
         private val video = Track("video", LiveVideoCaptureService::class.java, 19812)
@@ -710,7 +720,15 @@ open class LiveCaptureService : Service() {
         ) }
         fun isBusy(): Boolean = audio.state in busy || video.state in busy || RecordingService.activeNow
         fun busyFor(kind: String?) = select(kind).state in busy || RecordingService.activeNow
-        fun command(context: Context, source: CaptureSource, command: String, kind: String?, minutes: Int = 0, alarmToken: String? = null): String {
+        fun clearRelayUrls() = synchronized(gate) {
+            for (t in listOf(audio, video)) {
+                if (t.relayUrl != null || t.usingRelay) {
+                    t.relayUrl = null
+                    t.relayRevoked = true
+                }
+            }
+        }
+        fun command(context: Context, source: CaptureSource, command: String, kind: String?, minutes: Int = 0, alarmToken: String? = null, relayUrl: String? = null): String {
             synchronized(gate) {
                 val track = select(kind)
                 with(track) {
@@ -754,6 +772,19 @@ open class LiveCaptureService : Service() {
                     savePercent = 0
                     savedUri = ""
                     activeSource = source
+                    val acceptedRelay = relayUrl?.takeIf {
+                        command == "start" && source == CaptureSource.CHURCH && alarmToken == null &&
+                            it.startsWith("https://") && it.endsWith(".m3u8") &&
+                            SttSecretStore.hasLiveRelayPassword(context)
+                    }
+                    track.relayUrl = acceptedRelay
+                    usingRelay = false
+                    relayRevoked = false
+                    acceptedRelay?.let { value ->
+                        runCatching { URI.create(value).host }.getOrNull()?.let {
+                            com.church.recordmod.AppLog.hideLiveHost(it)
+                        }
+                    }
                     state = if (command == "recover") "saving" else "starting"
                     val out = try {
                         context.startForegroundService(Intent(context, track.service)

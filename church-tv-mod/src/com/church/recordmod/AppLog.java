@@ -59,11 +59,23 @@ public final class AppLog {
         i(TAG,"APP_START pid="+android.os.Process.myPid());
     }
 
-    public static void e(String tag,String message){Log.e(tag,String.valueOf(message));enqueue('E',tag,message,null);}
-    public static void e(String tag,String message,Throwable error){Log.e(tag,String.valueOf(message),error);enqueue('E',tag,message,error);}
-    public static void w(String tag,String message){Log.w(tag,String.valueOf(message));enqueue('W',tag,message,null);}
-    public static void w(String tag,String message,Throwable error){Log.w(tag,String.valueOf(message),error);enqueue('W',tag,message,error);}
-    public static void w(String tag,Throwable error){Log.w(tag,error);enqueue('W',tag,"",error);}
+    public static void e(String tag,String message){Log.e(tag,safe(String.valueOf(message)));enqueue('E',tag,message,null);}
+    public static void e(String tag,String message,Throwable error){
+        if(error!=null&&containsLive(stackText(error)))Log.e(tag,safe(String.valueOf(message))+"\n"+redactLive(stackText(error)));
+        else Log.e(tag,safe(String.valueOf(message)),error);
+        enqueue('E',tag,message,error);
+    }
+    public static void w(String tag,String message){Log.w(tag,safe(String.valueOf(message)));enqueue('W',tag,message,null);}
+    public static void w(String tag,String message,Throwable error){
+        if(error!=null&&containsLive(stackText(error)))Log.w(tag,safe(String.valueOf(message))+"\n"+redactLive(stackText(error)));
+        else Log.w(tag,safe(String.valueOf(message)),error);
+        enqueue('W',tag,message,error);
+    }
+    public static void w(String tag,Throwable error){
+        if(error!=null&&containsLive(stackText(error)))Log.w(tag,redactLive(stackText(error)));
+        else Log.w(tag,error);
+        enqueue('W',tag,"",error);
+    }
     public static String focusName(int change){
         switch(change){
             case 1:return "GAIN";
@@ -78,7 +90,7 @@ public final class AppLog {
         }
     }
     public static void i(String tag,String message){
-        Log.i(tag,String.valueOf(message));
+        Log.i(tag,safe(String.valueOf(message)));
         if(app==null)return;
         String line=format(System.currentTimeMillis(),'I',tag,Thread.currentThread().getName(),message,null);
         synchronized(RECENT){
@@ -184,10 +196,45 @@ public final class AppLog {
         return out.toString();
     }
 
+    // Runtime-only redaction values; never written to storage.
+    private static final java.util.concurrent.CopyOnWriteArraySet<String> LIVE_HOSTS=new java.util.concurrent.CopyOnWriteArraySet<>();
+    private static final java.util.concurrent.CopyOnWriteArraySet<String> HIDDEN_SECRETS=new java.util.concurrent.CopyOnWriteArraySet<>();
+
+    public static void hideLiveHost(String host){
+        if(host!=null&&!host.isEmpty())LIVE_HOSTS.add(host.toLowerCase(Locale.ROOT));
+    }
+    public static void hideSecret(String secret){
+        if(secret!=null&&!secret.isEmpty())HIDDEN_SECRETS.add(secret);
+    }
+    private static String safe(String message){return redactLive(message);}
+    private static boolean containsLive(String text){
+        return text!=null&&!text.equals(redactLive(text));
+    }
+    private static String stackText(Throwable error){
+        StringWriter trace=new StringWriter();
+        try{error.printStackTrace(new PrintWriter(trace));}catch(Exception ignored){}
+        return trace.toString();
+    }
+    public static String redactLive(String input){
+        if(input==null)return "";
+        if(LIVE_HOSTS.isEmpty()&&HIDDEN_SECRETS.isEmpty())return input;
+        String out=input;
+        for(String secret:HIDDEN_SECRETS){
+            if(secret.length()>0)out=out.replace(secret,"[삭제]");
+        }
+        for(String host:LIVE_HOSTS){
+            if(!out.toLowerCase(Locale.ROOT).contains(host))continue;
+            String h=Pattern.quote(host);
+            Pattern p=Pattern.compile("(?:https?(?:://|%3A%2F%2F))[^\s\"><]*?"+h+"[^\s\"><]*|"+h+"(?:[:/?#][^\s\"><]*)?",Pattern.CASE_INSENSITIVE);
+            out=p.matcher(out).replaceAll("[삭제]");
+        }
+        return out;
+    }
+
     /** Removes URL query strings/fragments (they may carry tokens). */
     static String sanitize(String message){
         if(message==null)return "";
-        return URL_QUERY.matcher(message).replaceAll("$1?…");
+        return redactLive(URL_QUERY.matcher(redactLive(message)).replaceAll("$1?…"));
     }
 
     private static File dir(Context context){return new File(context.getFilesDir(),"logs");}
@@ -343,6 +390,16 @@ public final class AppLog {
 
     private static boolean copy(File file,OutputStream out)throws java.io.IOException{
         if(!file.isFile()||file.length()==0)return false;
+        if(!LIVE_HOSTS.isEmpty()||!HIDDEN_SECRETS.isEmpty()){
+            try(java.io.BufferedReader reader=new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new FileInputStream(file),UTF8))){
+                String line;
+                while((line=reader.readLine())!=null){
+                    out.write((redactLive(line)+"\n").getBytes(UTF8));
+                }
+            }
+            return true;
+        }
         InputStream in=new FileInputStream(file);
         try{
             byte[] buffer=new byte[16384];

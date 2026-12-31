@@ -105,6 +105,32 @@ internal object SttSecretStore {
         return maskSecret(plain)
     }
 
+    // Live relay password: same encrypted, backup-excluded store; preserve exact input.
+    private const val LIVE_RELAY_KEY = "live_relay_password"
+
+    fun saveLiveRelayPassword(context: Context, password: String): Boolean {
+        if (password.isEmpty() || password.length > 4096) return false
+        return runCatching {
+            val ok = prefs(context).edit().putString(LIVE_RELAY_KEY, encrypt(password)).commit()
+            if (ok) com.church.recordmod.AppLog.hideSecret(password)
+            ok
+        }.getOrDefault(false)
+    }
+
+    fun getLiveRelayPassword(context: Context): String? = runCatching {
+        val encoded = prefs(context).getString(LIVE_RELAY_KEY, null) ?: return@runCatching null
+        val plain = decrypt(encoded)
+        if (plain.isNullOrEmpty()) return@runCatching null
+        com.church.recordmod.AppLog.hideSecret(plain)
+        plain
+    }.getOrNull()
+
+    fun deleteLiveRelayPassword(context: Context): Boolean =
+        prefs(context).edit().remove(LIVE_RELAY_KEY).commit()
+
+    fun hasLiveRelayPassword(context: Context): Boolean =
+        runCatching { prefs(context).contains(LIVE_RELAY_KEY) }.getOrDefault(false)
+
     fun deleteKey(context: Context, providerId: String): Boolean {
         if (!isValidProvider(providerId)) return false
         return prefs(context).edit().remove("k_$providerId").commit()

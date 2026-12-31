@@ -15,6 +15,7 @@ import 'local_store.dart';
 import 'media_session_router.dart';
 import 'network_guard.dart';
 import 'live_engine.dart';
+import 'live_relay.dart';
 
 class PlaybackController extends ChangeNotifier {
   PlaybackController({
@@ -1476,7 +1477,7 @@ void logInfo(String message) {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
   unawaited(
     const MethodChannel('com.church.logosbox/native_engine')
-        .invokeMethod<bool>('logInfo', {'message': message})
+        .invokeMethod<bool>('logInfo', {'message': LiveRelay.redact(message)})
         .catchError((Object _) => null),
   );
 }

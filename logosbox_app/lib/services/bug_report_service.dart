@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'live_relay.dart';
 import 'worker_config_214.dart';
 
 /// 5.26.208: anonymous in-app bug report / shake-to-report.
@@ -19,7 +20,7 @@ const String kBugReportEndpointPrefKey = 'logosbox.bug_report_endpoint';
 
 /// Removes API keys and email addresses from free text before it leaves the device.
 String redactSensitive(String input) {
-  var out = input;
+  var out = LiveRelay.redact(input);
   // Email addresses first (so key patterns inside them are covered too).
   out = out.replaceAll(
     RegExp(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}'),
@@ -68,6 +69,7 @@ class CurrentScreenTracker {
 
   static void setTab(int index) {
     if (index < 0 || index >= tabNames.length) return;
+    if (activeTab != index) LiveRelay.tabChanges.value++;
     activeTab = index;
     current = tabNames[index];
   }
@@ -115,8 +117,18 @@ class BugReportService {
       'recentErrors': ErrorRingBuffer.instance.snapshot(),
       'createdAt': DateTime.now().toIso8601String(),
     };
+    // Redact nested strings before serializing so JSON escapes cannot hide them.
+    Object? clean(Object? value) {
+      if (value is String) return LiveRelay.redact(value);
+      if (value is List) return value.map(clean).toList();
+      if (value is Map) {
+        return value.map((key, item) => MapEntry(key, clean(item)));
+      }
+      return value;
+    }
+
     // Redact the serialized form so every nested string is covered.
-    return jsonDecode(redactSensitive(jsonEncode(report))) as Map<String, dynamic>;
+    return jsonDecode(redactSensitive(jsonEncode(clean(report)))) as Map<String, dynamic>;
   }
 
   String pretty(Map<String, dynamic> report) =>

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../data/models.dart';
+import 'live_relay.dart';
 import 'playback_controller.dart';
 
 /// 5.26.211: Android Auto -> Dart playback bridge.
@@ -141,7 +142,7 @@ class CastBridge211 {
   static Future<bool> shareVideo({required String title, required String link}) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
-      return await channel.invokeMethod<bool>('shareVideo', {'title': title, 'link': link}) ?? false;
+      return await channel.invokeMethod<bool>('shareVideo', {'title': LiveRelay.redact(title), 'link': LiveRelay.shareLink(link)}) ?? false;
     } on MissingPluginException {
       return false;
     } on PlatformException {
