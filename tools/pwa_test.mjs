@@ -128,7 +128,7 @@ test('CSS accessibility, 48px touch targets, single .tabbar declaration, and saf
 });
 
 test('Service Worker cache version and safe SKIP_WAITING update flow', () => {
-  assert.ok(swJs.includes("logoson-pwa-5.26.220-v8"));
+  assert.ok(swJs.includes("logoson-pwa-5.26.223-v9"));
   assert.ok(swJs.includes('SKIP_WAITING'));
   const installBlock = swJs.match(/addEventListener\('install'[\s\S]*?\}\);/);
   assert.ok(installBlock);

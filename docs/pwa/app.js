@@ -639,6 +639,7 @@
   function showTab(tab, opts) {
     if (!TITLES[tab]) tab = 'home';
     var changed = state.tab !== tab;
+    if (changed && state.tab === 'live' && relayResetGesture) relayResetGesture();
     state.tab = tab;
     document.querySelectorAll('.screen').forEach(function (s) {
       s.hidden = s.getAttribute('data-screen') !== tab;
@@ -976,7 +977,403 @@
     });
   }
 
+  var relayResetGesture = function () {};
+  // ---------- 비밀번호로 여는 라이브 (방송 주소는 메모리에만 보관) ----------
+  var RELAY_KEY = 'logoson.pwa.displayPref';
+  var relayGeneration = 0;
+  var liveLoadSequence = 0;
+  var officialLiveFlag = '';
+  var relayWrong = 0;
+  var relayBlockedUntil = 0;
+  var relayDialog = null;
+
+  function relayPassword() {
+    try { return localStorage.getItem(RELAY_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function relayFetch(url, options, read) {
+    return new Promise(function (resolve, reject) {
+      var controller = window.AbortController ? new AbortController() : null;
+      var opts = Object.assign({ cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }, options || {});
+      if (controller) opts.signal = controller.signal;
+      var timer = setTimeout(function () {
+        if (controller) controller.abort();
+        reject(new Error('timeout'));
+      }, 4000);
+      fetch(url, opts).then(read).then(function (value) {
+        clearTimeout(timer);
+        resolve(value);
+      }, function (err) {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
+  function relayDecode(data) {
+    try {
+      if (!data || data.v !== 1 || typeof data.s !== 'string') return '';
+      var binary = atob(data.s);
+      var escaped = '';
+      for (var i = 0; i < binary.length; i++) {
+        escaped += '%' + ('0' + binary.charCodeAt(i).toString(16)).slice(-2);
+      }
+      var url = decodeURIComponent(escaped);
+      if (url.indexOf('https://') !== 0 || url.slice(-5) !== '.m3u8' || /[\s\\]/.test(url)) return '';
+      var parsed = new URL(url);
+      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) return '';
+      return url;
+    } catch (e) { return ''; }
+  }
+
+  function relayRequest(password) {
+    return relayFetch('https://logoson-live.search-trends.workers.dev/v1/live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p: password })
+    }, function (res) {
+      if (res.status !== 200) return { status: res.status, url: '' };
+      return res.json().then(function (data) {
+        return { status: 200, url: relayDecode(data) };
+      });
+    });
+  }
+
+  function relayPlaylist(url) {
+    return relayFetch(url, null, function (res) {
+      if (res.status !== 200) throw new Error('playlist unavailable');
+      return res.text();
+    });
+  }
+
+  function relayIsActive(url) {
+    return relayPlaylist(url).then(function (master) {
+      var lines = master.split(/\r?\n/);
+      var expectUri = false;
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (!line) continue;
+        if (line.indexOf('#EXT-X-STREAM-INF') === 0) { expectUri = true; continue; }
+        if (expectUri && line.charAt(0) !== '#') {
+          var variant = new URL(line, url);
+          if (variant.protocol !== 'https:') return false;
+          return relayPlaylist(variant.href);
+        }
+      }
+      return master;
+    }).then(function (body) {
+      if (!body) return false;
+      var lines = body.split(/\r?\n/);
+      var hasSegment = false;
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (line.indexOf('#EXT-X-ENDLIST') === 0) return false;
+        if (line.indexOf('#EXTINF:') === 0) hasSegment = true;
+      }
+      return hasSegment;
+    }).catch(function () { return false; });
+  }
+
+  function renderLiveStatus() {
+    var live = state.live;
+    var open = !!(live && live.open);
+    var message = live ? live.message : '';
+    $('live-next-worship').hidden = open;
+    if (open) {
+      $('live-state').textContent = '지금 생방송 중이에요.' + (message ? ' (' + message + ')' : '');
+      $('live-play').hidden = false;
+    } else {
+      $('live-state').textContent = '지금은 라이브가 없어요.' + (message ? ' (' + message + ')' : '');
+      $('live-play').hidden = true;
+      renderNextWorship();
+    }
+    renderHero();
+  }
+
+  function relayLock() {
+    try { localStorage.removeItem(RELAY_KEY); } catch (e) { /* noop */ }
+    relayGeneration++;
+    if (state.current && state.current.relay) stopPlayer();
+    if (state.live && state.live.relay) {
+      state.live = { open: false, url: '', message: state.live.message };
+      state.liveStatus = 'closed';
+      renderLiveStatus();
+    }
+  }
+
+  function relayLoad(sequence) {
+    var password = relayPassword();
+    var generation = relayGeneration;
+    var initialLive = state.live;
+    if (!password || !initialLive) return;
+    function current() {
+      return sequence === liveLoadSequence && generation === relayGeneration &&
+        officialLiveFlag === 'N' && relayPassword() === password;
+    }
+    return relayRequest(password).then(function (result) {
+      if (generation !== relayGeneration || relayPassword() !== password) return null;
+      if (result.status === 403) {
+        relayLock();
+        return null;
+      }
+      if (!current() || !result.url) return null;
+      return relayIsActive(result.url).then(function (active) {
+        return active ? result.url : null;
+      });
+    }).then(function (url) {
+      if (!url || !current() || state.liveStatus === 'error') return;
+      state.live = { open: true, url: url, message: initialLive.message, relay: true };
+      state.liveStatus = 'open';
+      renderLiveStatus();
+    }).catch(function () { /* 기존 대기 화면과 저장된 설정을 유지 */ });
+  }
+
+  function relayBlocked() {
+    if (!relayBlockedUntil) return false;
+    if (Date.now() < relayBlockedUntil) return true;
+    relayBlockedUntil = 0;
+    relayWrong = 0;
+    return false;
+  }
+
+  function openRelayDialog() {
+    if (relayDialog) return;
+    var previousFocus = document.activeElement;
+    var overlay = el('div', 'confirm-overlay');
+    var dialog = el('div', 'confirm-dialog live-entry-dialog');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', '비밀번호');
+    dialog.tabIndex = -1;
+    overlay.appendChild(dialog);
+    var timer = null;
+    var closed = false;
+
+    function close() {
+      if (closed) return;
+      closed = true;
+      if (timer) clearTimeout(timer);
+      var input = dialog.querySelector('input');
+      if (input) input.value = '';
+      overlay.remove();
+      relayDialog = null;
+      if (previousFocus && previousFocus.focus) previousFocus.focus({ preventScroll: true });
+    }
+    relayDialog = overlay;
+
+    overlay.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key !== 'Tab') return;
+      var items = Array.prototype.filter.call(dialog.querySelectorAll('input, button'), function (n) { return !n.disabled; });
+      if (!items.length) { e.preventDefault(); dialog.focus(); return; }
+      var first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); first.focus();
+      }
+    });
+
+    if (relayPassword()) {
+      dialog.setAttribute('aria-label', '잠금 다시 걸기');
+      var lock = el('button', 'btn full-btn', '잠금 다시 걸기');
+      lock.type = 'button';
+      lock.addEventListener('click', function () {
+        relayLock();
+        close();
+      });
+      dialog.appendChild(lock);
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+      document.body.appendChild(overlay);
+      lock.focus();
+      return;
+    }
+
+    var form = el('form');
+    var input = el('input', 'live-entry-input');
+    input.type = 'password';
+    input.placeholder = '비밀번호';
+    input.setAttribute('aria-label', '비밀번호');
+    input.autocomplete = 'off';
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('spellcheck', 'false');
+    var error = el('p', 'confirm-desc live-entry-error');
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    var actions = el('div', 'confirm-actions');
+    var cancel = el('button', 'btn', '취소');
+    cancel.type = 'button';
+    var ok = el('button', 'btn primary', '확인');
+    ok.type = 'submit';
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    form.appendChild(input);
+    form.appendChild(error);
+    form.appendChild(actions);
+    dialog.appendChild(form);
+    var busy = false;
+
+    function sync() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (closed) return;
+      var blocked = relayBlocked();
+      input.disabled = busy || blocked;
+      ok.disabled = busy || blocked;
+      if (blocked) {
+        error.textContent = '비밀번호가 맞지 않아요';
+        error.hidden = false;
+        timer = setTimeout(sync, Math.max(1, relayBlockedUntil - Date.now()));
+      }
+    }
+
+    cancel.addEventListener('click', close);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (closed || busy || relayBlocked()) return;
+      var password = input.value;
+      busy = true;
+      error.hidden = true;
+      error.textContent = '';
+      sync();
+      relayRequest(password).catch(function () { return { status: 0, url: '' }; }).then(function (result) {
+        busy = false;
+        if (result.status === 403) {
+          relayWrong++;
+          if (relayWrong >= 5) relayBlockedUntil = Date.now() + 60000;
+        }
+        if (closed) return;
+        if (result.status === 200 && result.url) {
+          try {
+            localStorage.setItem(RELAY_KEY, password);
+          } catch (err) {
+            result = { status: 0, url: '' };
+          }
+          if (result.status === 200) {
+            relayGeneration++;
+            relayWrong = 0;
+            relayBlockedUntil = 0;
+            close();
+            loadLive();
+            return;
+          }
+        }
+        error.textContent = result.status === 403
+          ? '비밀번호가 맞지 않아요'
+          : '확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+        error.hidden = false;
+        sync();
+        if (!input.disabled) input.focus();
+      });
+    });
+
+    document.body.appendChild(overlay);
+    sync();
+    if (!input.disabled) input.focus(); else dialog.focus();
+  }
+
+  (function bindRelayGesture() {
+    var card = $('live-card');
+    if (!card) return;
+    var hold = null;
+    var pointer = null;
+    var startX = 0, startY = 0;
+    var count = 0;
+    var last = null;
+    var triggered = false;
+
+    function eligible() {
+      if (relayDialog || $('screen-live').hidden) return false;
+      if (relayPassword()) return state.liveStatus === 'closed' || state.liveStatus === 'open' || state.liveStatus === 'error';
+      return officialLiveFlag === 'N' && state.liveStatus === 'closed';
+    }
+    function reset() { count = 0; last = null; }
+    function cancelHold() {
+      if (hold) clearTimeout(hold);
+      hold = null;
+      pointer = null;
+    }
+
+    // 길게 누를 때 브라우저의 메뉴와 텍스트 선택(돋보기)을 이 카드에서만 막는다.
+    card.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    card.addEventListener('selectstart', function (e) { e.preventDefault(); });
+    card.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+    card.addEventListener('pointerdown', function (e) {
+      if (pointer !== null) { cancelHold(); triggered = false; return; }
+      triggered = false;
+      if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+      if (!eligible()) return;
+      pointer = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      hold = setTimeout(function () {
+        hold = null;
+        if (!eligible()) { reset(); return; }
+        triggered = true;
+        var now = Date.now();
+        count = last === null || now - last > 3000 || now < last ? 1 : count + 1;
+        last = now;
+        var selection = window.getSelection && window.getSelection();
+        if (selection && selection.rangeCount && card.contains(selection.anchorNode)) selection.removeAllRanges();
+      }, 500);
+    });
+
+    document.addEventListener('pointermove', function (e) {
+      if (e.pointerId !== pointer) return;
+      var dx = e.clientX - startX, dy = e.clientY - startY;
+      if (dx * dx + dy * dy > 144) cancelHold();
+    });
+
+    function finish(e) {
+      if (e.pointerId !== pointer) return;
+      cancelHold();
+      if (count >= 10) {
+        reset();
+        if (eligible()) {
+          // 손을 뗀 뒤 발생하는 click이 대화상자에 전달되지 않도록 다음 턴에 연다.
+          setTimeout(function () { if (eligible()) openRelayDialog(); }, 0);
+        }
+      }
+    }
+    document.addEventListener('pointerup', finish);
+    document.addEventListener('pointercancel', function (e) {
+      if (e.pointerId !== pointer) return;
+      cancelHold();
+      if (count >= 10) {
+        reset();
+        if (eligible()) openRelayDialog();
+      }
+    });
+    card.addEventListener('click', function (e) {
+      if (!triggered) return;
+      triggered = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    window.addEventListener('blur', function () { cancelHold(); reset(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { cancelHold(); reset(); }
+    });
+    relayResetGesture = function () { cancelHold(); reset(); };
+
+    window.addEventListener('storage', function (e) {
+      if (e.key !== RELAY_KEY && e.key !== null) return;
+      if (!relayPassword()) {
+        relayGeneration++;
+        if (state.current && state.current.relay) stopPlayer();
+        if (state.live && state.live.relay) {
+          state.live = { open: false, url: '', message: state.live.message };
+          state.liveStatus = 'closed';
+          renderLiveStatus();
+        }
+      }
+    });
+  })();
+
   function loadLive() {
+    var sequence = ++liveLoadSequence;
     state.liveStatus = 'loading';
     $('live-state').textContent = '생방송 상태를 확인하고 있어요…';
     $('live-play').hidden = true;
@@ -985,6 +1382,7 @@
       var url = httpsify(String((d && d.url) || '').trim());
       var message = String((d && d.livebr) || '').trim();
       var open = flag === 'Y' && isHttp(url);
+      officialLiveFlag = flag;
       state.live = { open: open, url: open ? url : '', message: message };
       state.liveStatus = open ? 'open' : 'closed';
       $('live-next-worship').hidden = open;
@@ -996,6 +1394,8 @@
         renderNextWorship();
       }
       renderHero();
+      if (flag === 'N' && relayPassword()) return relayLoad(sequence);
+      if (flag === 'N' && state.current && state.current.relay) stopPlayer();
     }).catch(function () {
       state.live = null;
       state.liveStatus = 'error';
@@ -1946,14 +2346,28 @@
       loadLive();
       return;
     }
-    playItem({
+    var item = {
       id: 'live',
       title: state.live.message ? ('예배 생방송 · ' + state.live.message) : '연세중앙교회 예배 생방송',
       date: '',
       url: state.live.url,
       category: '생방송',
       live: true
-    }, [], -1, 'live', 'live');
+    };
+    if (state.live.relay) {
+      item.relay = true;
+      checkRelayForPlayback();
+    }
+    playItem(item, [], -1, 'live', 'live');
+  }
+
+  function checkRelayForPlayback() {
+    var password = relayPassword();
+    if (!password) return;
+    var generation = relayGeneration;
+    relayRequest(password).then(function (result) {
+      if (result.status === 403 && generation === relayGeneration && relayPassword() === password) relayLock();
+    }).catch(function () { /* 네트워크 오류는 잠금 해제 상태를 유지 */ });
   }
 
   function step(delta) {

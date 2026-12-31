@@ -839,3 +839,22 @@ body.has-mini-player .tabbar.is-compact { transform: none; }
   }
   .tabbar, .tab-indicator { transition: none !important; }
 }
+
+#live-card,
+#live-card * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.live-entry-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.live-entry-error { margin-bottom: 12px; }
+.live-entry-dialog .full-btn { width: 100%; }

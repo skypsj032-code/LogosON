@@ -1,5 +1,5 @@
 /* LogosON 5.26.220 PWA 서비스 워커 — 앱 셸 캐시 + 안전한 업데이트 전환 */
-var CACHE = 'logoson-pwa-5.26.220-v8';
+var CACHE = 'logoson-pwa-5.26.223-v9';
 var SHELL = [
   './',
   './index.html',
