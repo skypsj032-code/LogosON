@@ -19,17 +19,17 @@ void main() {
 
   group('5.26.213 version and update.json', () {
     test('release is 5.26.213 (11070); wear unchanged', () {
-      expect(kCurrentReleaseVersion, '5.26.227');
+      expect(kCurrentReleaseVersion, '5.26.228');
       final notes = kWhatsNewNotes['5.26.213']!.join(' ');
       expect(notes, contains('빠른 이어듣기'));
       expect(notes, contains('오늘·다음 예배'));
       expect(notes, contains('예배 10분 전 알림'));
-      expect(_read('pubspec.yaml'), contains('version: 5.26.227+11084'));
+      expect(_read('pubspec.yaml'), contains('version: 5.26.228+11085'));
       final props = _read('../church-tv-mod/logosbox_version.properties');
-      expect(props, contains('versionCode=11084'));
-      expect(props, contains('versionName=5.26.227'));
+      expect(props, contains('versionCode=11085'));
+      expect(props, contains('versionName=5.26.228'));
       expect(props, contains('wearVersionName=5.26.27'));
-      expect(whatsNewVersionsSince('5.26.211'), ['5.26.227', '5.26.226', '5.26.225', '5.26.224', '5.26.223', '5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
+      expect(whatsNewVersionsSince('5.26.211'), ['5.26.228', '5.26.227', '5.26.226', '5.26.225', '5.26.224', '5.26.223', '5.26.222', '5.26.221', '5.26.220', '5.26.219', '5.26.218', '5.26.217', '5.26.216', '5.26.215', '5.26.214', '5.26.213']);
     });
 
     test('update.json preserves exact 7-key manifest schema', () {
