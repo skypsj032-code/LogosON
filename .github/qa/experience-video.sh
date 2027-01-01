@@ -71,10 +71,26 @@ else
 fi
 
 adb shell am force-stop "$PKG"
-# The emulator renders 320x180 H.264 in software; keep the VOD fixture long
-# enough that it cannot finish while the UI checks are still running.
-if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
-ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=10 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 900 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 -c:a aac -b:a 64k -hls_time 2 -hls_playlist_type vod -hls_segment_filename 'hls/vod%04d.ts' hls/vod.m3u8
+# The emulator takes a few seconds per UI step, so repeat the 4-minute VOD
+# segments into a 16-minute VOD playlist; playback must not end mid-check.
+python3 - <<'PY2'
+from pathlib import Path
+p=Path('hls/vod.m3u8')
+s=p.read_text()
+if 'EXT-X-DISCONTINUITY' not in s:
+ items=[];cur=None
+ for line in s.splitlines():
+  if line.startswith('#EXTINF:'): cur=line
+  elif line and not line.startswith('#') and cur: items.append((cur,line));cur=None
+ if items:
+  out=['#EXTM3U','#EXT-X-VERSION:3','#EXT-X-TARGETDURATION:2','#EXT-X-PLAYLIST-TYPE:VOD']
+  for rep in range(4):
+   if rep>0: out.append('#EXT-X-DISCONTINUITY')
+   for inf,seg in items: out.append(inf);out.append(seg)
+  out.append('#EXT-X-ENDLIST')
+  p.write_text('\n'.join(out)+'\n')
+  print('EXTENDED_VOD_PLAYLIST',len(items)*4)
+PY2
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa18/server.log 2>&1 &
 SERVER_PID=$!
 python3 -m http.server 8766 --directory hls > qa18/vod-server.log 2>&1 &

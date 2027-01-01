@@ -30,18 +30,31 @@ fi
 
 USED_HELPER=0
 if adb shell pm path "$PKG" 2>/dev/null | grep -q '^package:'; then
-  adb shell rm -f "$HELPER_XML" >/dev/null 2>&1 || true
-  timeout 25 adb shell am instrument -w "$PKG/.TreeDump" >/dev/null 2>&1 || true
-  timeout 15 adb exec-out cat "$HELPER_XML" > "$LOCAL" 2>/dev/null || true
-  if [ -s "$LOCAL" ] && grep -q '<hierarchy' "$LOCAL"; then
-    USED_HELPER=1
-  fi
+  for attempt in 1 2; do
+    adb shell rm -f "$HELPER_XML" >/dev/null 2>&1 || true
+    timeout 25 adb shell am instrument -w "$PKG/.TreeDump" > /tmp/uitree-am.out 2>&1 || true
+    timeout 15 adb exec-out cat "$HELPER_XML" > /tmp/uitree-helper.xml 2>/dev/null || true
+    if grep -q '<hierarchy' /tmp/uitree-helper.xml 2>/dev/null \
+       && grep -q '<node' /tmp/uitree-helper.xml 2>/dev/null \
+       && ! grep -q 'error="' /tmp/uitree-helper.xml 2>/dev/null; then
+      cp /tmp/uitree-helper.xml "$LOCAL"
+      USED_HELPER=1
+      break
+    fi
+    echo "UI_DUMP_HELPER_RETRY attempt=$attempt am=$(tr '\n' ' ' < /tmp/uitree-am.out 2>/dev/null | tail -c 220) xml=$(head -c 160 /tmp/uitree-helper.xml 2>/dev/null | tr '\n' ' ')" >&2
+    sleep 1
+  done
 fi
 
 if [ "$USED_HELPER" -ne 1 ]; then
   adb shell rm -f "$REMOTE" >/dev/null 2>&1 || true
   timeout 25 adb shell uiautomator dump "$REMOTE" >/dev/null 2>&1 || true
-  timeout 15 adb exec-out cat "$REMOTE" > "$LOCAL" 2>/dev/null || true
+  timeout 15 adb exec-out cat "$REMOTE" > /tmp/uitree-fallback.xml 2>/dev/null || true
+  if grep -q '<hierarchy' /tmp/uitree-fallback.xml 2>/dev/null; then
+    cp /tmp/uitree-fallback.xml "$LOCAL"
+  else
+    : > "$LOCAL"
+  fi
 fi
 
 [ -s "$LOCAL" ]

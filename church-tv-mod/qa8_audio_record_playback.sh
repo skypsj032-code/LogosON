@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Records an audio clip in the background and verifies the saved file and
+# in-app playback screen. UI dumps use .github/qa/ui-dump.sh.
 set -euo pipefail
 PKG=yonsei_church.yonsei.tv.mod
 URL=http://127.0.0.1:8765/live.m3u8

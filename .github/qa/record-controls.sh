@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Verifies visible recording controls on Home and the player, then records and
+# saves an audio clip. UI trees come from ui-dump.sh (no accessibility idle wait).
 set -euo pipefail
 
 PKG=yonsei_church.yonsei.tv.mod

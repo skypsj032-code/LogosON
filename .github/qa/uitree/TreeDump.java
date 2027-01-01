@@ -5,6 +5,7 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.io.File;
@@ -30,7 +31,10 @@ import java.nio.charset.StandardCharsets;
  */
 public final class TreeDump extends Instrumentation {
     private static final String FILE_NAME = "qadump.xml";
+    private static final int MAX_NODES = 4000;
+    private static final long MAX_MILLIS = 8000;
     private Bundle arguments;
+    private long startedAt;
 
     @Override public void onCreate(Bundle arguments) {
         this.arguments = arguments;
@@ -39,30 +43,42 @@ public final class TreeDump extends Instrumentation {
     }
 
     @Override public void onStart() {
+        startedAt = SystemClock.uptimeMillis();
         Bundle result = new Bundle();
+        String error = null;
+        StringBuilder xml = new StringBuilder(1 << 16);
+        int[] count = new int[]{0};
         try {
             AccessibilityNodeInfo root = null;
-            for (int i = 0; i < 30 && root == null; i++) {
+            for (int i = 0; i < 20 && root == null; i++) {
                 root = getUiAutomation().getRootInActiveWindow();
                 if (root == null) Thread.sleep(100);
             }
-            StringBuilder xml = new StringBuilder(1 << 16);
-            xml.append("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>");
-            xml.append("<hierarchy rotation=\"0\">");
-            if (root != null) appendNode(root, xml, 0, new int[]{0});
-            xml.append("</hierarchy>");
-            File out = outputFile();
-            FileOutputStream stream = new FileOutputStream(out);
+            if (root != null) appendNode(root, xml, 0, count);
+            else error = "no active window root";
+        } catch (Throwable failure) {
+            error = failure.getClass().getSimpleName() + ": " + failure.getMessage();
+        }
+        try {
+            StringBuilder out = new StringBuilder(xml.length() + 128);
+            out.append("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>");
+            out.append("<hierarchy rotation=\"0\" nodes=\"").append(count[0]).append('\"');
+            if (error != null) out.append(" error=\"").append(escape(error)).append('\"');
+            out.append('>');
+            out.append(xml);
+            out.append("</hierarchy>");
+            File target = outputFile();
+            FileOutputStream stream = new FileOutputStream(target);
             try {
-                stream.write(xml.toString().getBytes(StandardCharsets.UTF_8));
+                stream.write(out.toString().getBytes(StandardCharsets.UTF_8));
             } finally {
                 stream.close();
             }
-            result.putString("result", "ok");
-            result.putString("path", out.getAbsolutePath());
+            result.putString("result", error == null ? "ok" : error);
+            result.putString("nodes", String.valueOf(count[0]));
             finish(Activity.RESULT_OK, result);
-        } catch (Throwable error) {
-            result.putString("result", "error: " + error);
+        } catch (Throwable failure) {
+            result.putString("result", "write-error: " + failure);
             finish(Activity.RESULT_CANCELED, result);
         }
     }
@@ -79,44 +95,54 @@ public final class TreeDump extends Instrumentation {
         return new File(directory, FILE_NAME);
     }
 
-    private static void appendNode(AccessibilityNodeInfo node, StringBuilder xml,
-                                   int depth, int[] count) {
-        if (node == null || depth > 80 || count[0] > 8000) return;
+    private void appendNode(AccessibilityNodeInfo node, StringBuilder xml,
+                            int depth, int[] count) {
+        if (node == null || depth > 80 || count[0] >= MAX_NODES) return;
+        if ((count[0] & 63) == 0 && SystemClock.uptimeMillis() - startedAt > MAX_MILLIS) return;
         count[0]++;
         Rect bounds = new Rect();
-        node.getBoundsInScreen(bounds);
+        String text = "";
+        String resourceId = "";
+        String className = "";
+        String packageName = "";
+        String description = "";
+        try { node.getBoundsInScreen(bounds); } catch (Throwable ignored) {}
+        try { text = text(node.getText()); } catch (Throwable ignored) {}
+        try { resourceId = text(node.getViewIdResourceName()); } catch (Throwable ignored) {}
+        try { className = text(node.getClassName()); } catch (Throwable ignored) {}
+        try { packageName = text(node.getPackageName()); } catch (Throwable ignored) {}
+        try { description = text(node.getContentDescription()); } catch (Throwable ignored) {}
         xml.append("<node index=\"").append(count[0]).append('"');
-        attribute(xml, "text", text(node.getText()));
-        attribute(xml, "resource-id", text(node.getViewIdResourceName()));
-        attribute(xml, "class", text(node.getClassName()));
-        attribute(xml, "package", text(node.getPackageName()));
-        attribute(xml, "content-desc", text(node.getContentDescription()));
-        attribute(xml, "checkable", String.valueOf(node.isCheckable()));
-        attribute(xml, "checked", String.valueOf(node.isChecked()));
-        attribute(xml, "clickable", String.valueOf(node.isClickable()));
-        attribute(xml, "enabled", String.valueOf(node.isEnabled()));
-        attribute(xml, "focusable", String.valueOf(node.isFocusable()));
-        attribute(xml, "focused", String.valueOf(node.isFocused()));
-        attribute(xml, "scrollable", String.valueOf(node.isScrollable()));
-        attribute(xml, "long-clickable", String.valueOf(node.isLongClickable()));
-        attribute(xml, "password", String.valueOf(node.isPassword()));
-        attribute(xml, "selected", String.valueOf(node.isSelected()));
+        attribute(xml, "text", text);
+        attribute(xml, "resource-id", resourceId);
+        attribute(xml, "class", className);
+        attribute(xml, "package", packageName);
+        attribute(xml, "content-desc", description);
+        try { attribute(xml, "checkable", String.valueOf(node.isCheckable())); } catch (Throwable ignored) {}
+        try { attribute(xml, "checked", String.valueOf(node.isChecked())); } catch (Throwable ignored) {}
+        try { attribute(xml, "clickable", String.valueOf(node.isClickable())); } catch (Throwable ignored) {}
+        try { attribute(xml, "enabled", String.valueOf(node.isEnabled())); } catch (Throwable ignored) {}
+        try { attribute(xml, "focusable", String.valueOf(node.isFocusable())); } catch (Throwable ignored) {}
+        try { attribute(xml, "focused", String.valueOf(node.isFocused())); } catch (Throwable ignored) {}
+        try { attribute(xml, "scrollable", String.valueOf(node.isScrollable())); } catch (Throwable ignored) {}
+        try { attribute(xml, "long-clickable", String.valueOf(node.isLongClickable())); } catch (Throwable ignored) {}
+        try { attribute(xml, "password", String.valueOf(node.isPassword())); } catch (Throwable ignored) {}
+        try { attribute(xml, "selected", String.valueOf(node.isSelected())); } catch (Throwable ignored) {}
         attribute(xml, "bounds",
             "[" + bounds.left + "," + bounds.top + "][" + bounds.right + "," + bounds.bottom + "]");
-        int children = node.getChildCount();
-        if (children == 0) {
+        int children = 0;
+        try { children = node.getChildCount(); } catch (Throwable ignored) {}
+        if (children <= 0) {
             xml.append(" />");
             return;
         }
         xml.append('>');
         for (int i = 0; i < children; i++) {
-            AccessibilityNodeInfo child;
-            try {
-                child = node.getChild(i);
-            } catch (RuntimeException ignored) {
-                child = null;
+            AccessibilityNodeInfo child = null;
+            try { child = node.getChild(i); } catch (Throwable ignored) {}
+            if (child != null) {
+                try { appendNode(child, xml, depth + 1, count); } catch (Throwable ignored) {}
             }
-            appendNode(child, xml, depth + 1, count);
         }
         xml.append("</node>");
     }
