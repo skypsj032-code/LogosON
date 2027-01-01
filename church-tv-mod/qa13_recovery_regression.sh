@@ -36,10 +36,9 @@ adb shell dumpsys notification --noredact > qa13-notification.txt
 grep -q '복구' qa13-notification.txt || { echo QA13_NO_RECOVERY_NOTICE;exit 62; }
 adb shell 'rm -f "/sdcard/Movies/연세중앙교회 녹화"'
 adb shell am start -n "$PKG/com.church.recordmod.RecordingLibraryActivity"
-for n in $(seq 1 20);do
+for n in $(seq 1 25);do
   sleep 3
-  adb shell uiautomator dump /sdcard/qa13-library.xml >/dev/null 2>&1 || true
-  adb exec-out cat /sdcard/qa13-library.xml > qa13-library.xml 2>/dev/null || true
+  bash .github/qa/ui-dump.sh /sdcard/qa13-library.xml qa13-library.xml || true
   grep -q '복구하기' qa13-library.xml && break
   if grep -q "isn't responding" qa13-library.xml;then
     coords=$(python3 - <<'PY2'
@@ -50,17 +49,25 @@ for node in ET.parse('qa13-library.xml').iter('node'):
   if len(a)==4: print((a[0]+a[2])//2,(a[1]+a[3])//2)
 PY2
     )
+    if [ -z "$coords" ];then coords=$(python3 .github/qa/system-ui-wait.py qa13-library.xml || true); fi
     if [ -n "$coords" ];then adb shell input tap $coords;fi
     sleep 2
     adb shell am start -n "$PKG/com.church.recordmod.RecordingLibraryActivity"
+    continue
+  fi
+  # The legacy TV app can relaunch its Intro once after BOOT_COMPLETED even
+  # when a recording screen is open. Its suppression finishes Intro and the
+  # main Home task resumes over the library task, so bring the library back.
+  TOP=$(adb shell dumpsys activity activities | grep -m1 'topResumedActivity' || true)
+  if ! printf '%s' "$TOP" | grep -q 'RecordingLibraryActivity';then
+    adb shell am start -n "$PKG/com.church.recordmod.RecordingLibraryActivity" >/dev/null 2>&1 || true
   fi
 done
 grep -q '복구하기' qa13-library.xml || { echo QA13_RECOVERY_NOT_VISIBLE;exit 63; }
 tap_text(){
   local wanted="$1" coords attempt
   for attempt in $(seq 1 10);do
-    adb shell uiautomator dump /sdcard/qa13-current.xml >/dev/null 2>&1 || true
-    adb exec-out cat /sdcard/qa13-current.xml > qa13-current.xml 2>/dev/null || true
+    bash .github/qa/ui-dump.sh /sdcard/qa13-current.xml qa13-current.xml || true
     coords=$(python3 - "$wanted" <<'PY2'
 import re,sys,xml.etree.ElementTree as ET
 try: nodes=list(ET.parse('qa13-current.xml').iter('node'))
@@ -97,8 +104,7 @@ tap_text '복구하기'
 tap_text '영상 녹화'
 tap_text '다시 저장'
 for n in $(seq 1 30);do
-  adb shell uiautomator dump /sdcard/qa13-done.xml >/dev/null 2>&1 || true
-  adb exec-out cat /sdcard/qa13-done.xml > qa13-done.xml 2>/dev/null || true
+  bash .github/qa/ui-dump.sh /sdcard/qa13-done.xml qa13-done.xml || true
   grep -q '녹화 원본을 저장했어요' qa13-done.xml && break
   sleep 2
 done

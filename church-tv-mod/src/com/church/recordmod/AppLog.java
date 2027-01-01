@@ -225,7 +225,7 @@ public final class AppLog {
         for(String host:LIVE_HOSTS){
             if(!out.toLowerCase(Locale.ROOT).contains(host))continue;
             String h=Pattern.quote(host);
-            Pattern p=Pattern.compile("(?:https?(?:://|%3A%2F%2F))[^\s\"><]*?"+h+"[^\s\"><]*|"+h+"(?:[:/?#][^\s\"><]*)?",Pattern.CASE_INSENSITIVE);
+            Pattern p=Pattern.compile("(?:https?(?:://|%3A%2F%2F))[^\\s\"><]*?"+h+"[^\\s\"><]*|"+h+"(?:[:/?#][^\\s\"><]*)?",Pattern.CASE_INSENSITIVE);
             out=p.matcher(out).replaceAll("[삭제]");
         }
         return out;

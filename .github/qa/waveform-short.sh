@@ -41,15 +41,13 @@ adb shell am start -n "$PKG/com.church.recordmod.AudioEditorActivity" \
 capture(){
   adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
   adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/qa16.xml >/dev/null 2>&1
-  adb exec-out cat /sdcard/qa16.xml > qa16/ui.xml
+  bash .github/qa/ui-dump.sh /sdcard/qa16.xml qa16/ui.xml || true
   local wait_coords
   wait_coords=$(python3 .github/qa/system-ui-wait.py qa16/ui.xml)
   if [ -n "$wait_coords" ];then
     adb shell input tap $wait_coords
     sleep 3
-    adb shell uiautomator dump /sdcard/qa16.xml >/dev/null 2>&1
-    adb exec-out cat /sdcard/qa16.xml > qa16/ui.xml
+    bash .github/qa/ui-dump.sh /sdcard/qa16.xml qa16/ui.xml || true
   fi
 }
 tap_text(){

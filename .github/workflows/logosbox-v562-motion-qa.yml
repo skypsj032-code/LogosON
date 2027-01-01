@@ -14,6 +14,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build accessibility tree dump helper
+        continue-on-error: true
+        run: bash .github/qa/build-ui-helper.sh
       - name: Fetch APK built from this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,78 +45,6 @@ jobs:
           sudo chmod 666 /dev/kvm || true
           python3 -m venv /tmp/logosbox-qa-venv
           /tmp/logosbox-qa-venv/bin/pip install --quiet pillow
-          cat > /tmp/continuous-motion-test.sh <<'SCRIPT'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          PKG=yonsei_church.yonsei.tv.mod
-          adb root || true
-          adb wait-for-device
-          adb install -r qa-apk/church_tv_mod_pip_background_recording.apk
-          adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
-          adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 || true
-          adb shell settings put global window_animation_scale 1
-          adb shell settings put global transition_animation_scale 1
-          adb shell settings put global animator_duration_scale 1
-          # Keep this test deterministic even if a real live stream is on.
-          UID_NUM=$(adb shell dumpsys package "$PKG" | sed -n 's/.*userId=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')
-          test -n "$UID_NUM"
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>' '<map><boolean name="live_wait" value="false" /></map>' > /tmp/qa-options.xml
-          adb shell mkdir -p "/data/user/0/$PKG/shared_prefs"
-          adb push /tmp/qa-options.xml "/data/user/0/$PKG/shared_prefs/church_tv_user_options_v3.xml"
-          adb shell chown "$UID_NUM:$UID_NUM" "/data/user/0/$PKG/shared_prefs" "/data/user/0/$PKG/shared_prefs/church_tv_user_options_v3.xml"
-          adb shell chmod 771 "/data/user/0/$PKG/shared_prefs"
-          adb shell chmod 660 "/data/user/0/$PKG/shared_prefs/church_tv_user_options_v3.xml"
-          adb shell restorecon -R "/data/user/0/$PKG/shared_prefs" || true
-          adb shell am force-stop "$PKG" || true
-          adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home
-          sleep 8
-          mkdir -p visual-frames
-          rm -f /tmp/visual-done
-          (
-            i=0
-            while [ ! -e /tmp/visual-done ] && [ "$i" -lt 100 ];do
-              target=$(printf 'visual-frames/frame-%03d.png' "$i")
-              if ! adb exec-out screencap -p > "$target";then rm -f "$target";break;fi
-              date +'%s.%N' >> visual-frames/timestamps.txt
-              i=$((i+1))
-            done
-            echo "VISUAL_FRAME_COUNT=$i"
-          ) &
-          CAPTURE_PID=$!
-          sleep 2
-          date +'%s.%N home-to-more' >> visual-frames/events.txt
-          adb shell input tap 930 2250
-          sleep 3
-          date +'%s.%N more-to-home' >> visual-frames/events.txt
-          adb shell input keyevent 4
-          sleep 3
-          date +'%s.%N home-to-library' >> visual-frames/events.txt
-          adb shell input tap 670 2250
-          sleep 3
-          date +'%s.%N library-to-home' >> visual-frames/events.txt
-          adb shell input keyevent 4
-          sleep 3
-          date +'%s.%N home-to-live' >> visual-frames/events.txt
-          adb shell input tap 410 2250
-          sleep 4
-          date +'%s.%N live-to-home' >> visual-frames/events.txt
-          adb shell input keyevent 4
-          sleep 3
-          touch /tmp/visual-done
-          wait "$CAPTURE_PID"
-          adb shell dumpsys activity activities > visual-frames/final-focus.txt
-          grep -Eq '(topResumedActivity|mResumedActivity).*MobileHomeActivity' visual-frames/final-focus.txt
-          adb shell input keyevent 4
-          sleep 2
-          adb shell dumpsys activity activities > visual-frames/single-back-focus.txt
-          grep -Eq '(topResumedActivity|mResumedActivity).*MobileHomeActivity' visual-frames/single-back-focus.txt
-          adb logcat -d -v brief > visual-frames/logcat.txt
-          grep -q "TAB_CROSS_SLIDE" visual-frames/logcat.txt
-          if grep -A 25 'FATAL EXCEPTION' visual-frames/logcat.txt | grep -q "$PKG";then exit 46;fi
-          /tmp/logosbox-qa-venv/bin/python church-tv-mod/qa12_no_blank_content.py visual-frames
-          echo "LOGOSBOX_V562_CAPTURE_AND_BACK_PASS"
-          SCRIPT
-          chmod +x /tmp/continuous-motion-test.sh
       - name: Verify Android 13 transition frames and navigation
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -117,12 +52,12 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          cores: 2
-          ram-size: 2048M
+          cores: 4
+          ram-size: 3072M
           heap-size: 512M
           emulator-boot-timeout: 800
           disable-animations: false
-          script: bash /tmp/continuous-motion-test.sh
+          script: bash .github/qa/continuous-motion.sh
       - name: Save captured frames and diagnostics
         if: always()
         uses: actions/upload-artifact@v4

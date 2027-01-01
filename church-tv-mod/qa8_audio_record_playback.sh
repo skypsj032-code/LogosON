@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Records an audio clip in the background and verifies the saved file and
+# in-app playback screen. UI dumps use .github/qa/ui-dump.sh.
 set -euo pipefail
 PKG=yonsei_church.yonsei.tv.mod
 URL=http://127.0.0.1:8765/live.m3u8
@@ -66,12 +68,22 @@ PY
 python3 - <<'PY' > qa8-content-uri.txt
 import re
 from pathlib import Path
+target=Path('qa8-saved-files.txt').read_text(errors='replace').splitlines()[0].strip().replace('\r','')
+target_name=target.rsplit('/',1)[-1]
 src=Path('qa8-media-audio.txt').read_text(errors='replace')
+rows=[]
 for line in src.splitlines():
- if '연세중앙교회_음성_' in line:
-  ids=re.findall(r'\b_id=(\d+)',line)
-  if ids:
-   print('content://media/external/audio/media/'+ids[-1]);break
+ ids=re.findall(r'\b_id=(\d+)',line)
+ if not ids:
+  continue
+ m=re.search(r'_display_name=([^,]+)',line)
+ name=m.group(1).strip() if m else ''
+ rows.append((name,ids[-1]))
+chosen=next((i for n,i in rows if n==target_name),None)
+if chosen is None:
+ chosen=next((i for n,i in rows if '_음성_' in n),None)
+if chosen is not None:
+ print('content://media/external/audio/media/'+chosen)
 PY
 if [ ! -s qa8-content-uri.txt ];then echo QA8_AUDIO_MEDIASTORE_URI_MISSING; exit 74;fi
 URI=$(cat qa8-content-uri.txt)
@@ -84,22 +96,25 @@ adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" \
  --es recorded_media_uri "$URI" --es recorded_media_mime "$AUDIO_MIME" \
  --es recorded_media_name "QA8_Recorded_Audio.${FILE##*.}"
 sleep 7
-adb shell uiautomator dump /sdcard/qa8-player.xml >/dev/null || true
-adb exec-out cat /sdcard/qa8-player.xml > qa8-player.xml || true
+PLAYER_READY=0
+for n in $(seq 1 12);do
+ bash .github/qa/ui-dump.sh /sdcard/qa8-player.xml qa8-player.xml || true
+ if grep -Eq '녹음 재생 중|녹음 재생 완료' qa8-player.xml;then PLAYER_READY=1;break;fi
+ sleep 1
+done
 adb exec-out screencap -p > qa8-player.png
 adb logcat -d -v threadtime > qa8-final-logcat.txt
 # A short audio fixture may already have reached OnCompletion by the
-# time uiautomator finishes collecting the hierarchy. Both states prove
-# the saved audio passed MediaPlayer.prepare/start.
-if ! grep -Eq '녹음 재생 중|녹음 재생 완료' qa8-player.xml;then
+# time the hierarchy is collected. Both states prove the saved audio
+# passed MediaPlayer.prepare/start.
+if [ "$PLAYER_READY" -ne 1 ];then
  echo QA8_AUDIO_UI_NOT_PLAYING
  grep -E 'MediaPlayer|AudioTrack|녹음|AudioFlinger|FATAL EXCEPTION|file open' qa8-final-logcat.txt | tail -65 || true
  exit 75
 fi
 echo QA8_M4A_OR_AAC_PLAYBACK_SCREEN_STARTED
 sleep 3
-adb shell uiautomator dump /sdcard/qa8-player-after.xml >/dev/null || true
-adb exec-out cat /sdcard/qa8-player-after.xml > qa8-player-after.xml || true
+bash .github/qa/ui-dump.sh /sdcard/qa8-player-after.xml qa8-player-after.xml || true
 if grep -E '음성 파일을 열 수 없습니다|파일 열기 오류' qa8-player-after.xml;then
  echo QA8_PLAYER_REPORTED_AUDIO_ERROR;exit 76
 fi

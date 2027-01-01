@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Verifies visible recording controls on Home and the player, then records and
+# saves an audio clip. UI trees come from ui-dump.sh (no accessibility idle wait).
+# ui-dump.sh builds its tiny TreeDump helper APK on the runner when missing.
 set -euo pipefail
 
 PKG=yonsei_church.yonsei.tv.mod
@@ -14,8 +17,7 @@ finish() {
 trap finish EXIT
 
 dump_ui() {
-  adb shell uiautomator dump /sdcard/qa-audio.xml >/dev/null
-  adb exec-out cat /sdcard/qa-audio.xml > "qa-audio-evidence/$1.xml"
+  bash .github/qa/ui-dump.sh /sdcard/qa-audio.xml "qa-audio-evidence/$1.xml"
 }
 find_xy() {
   python3 - "$1" "$2" <<'PY'

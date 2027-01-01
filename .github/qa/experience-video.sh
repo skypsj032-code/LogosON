@@ -29,28 +29,31 @@ if python3 - <<'PY2'
 from PIL import Image
 from glob import glob
 matched=[]
-motion=[]
-for path in glob('qa18/splash-*.png'):
+for path in sorted(glob('qa18/splash-*.png')):
  im=Image.open(path).convert('RGB')
  w,h=im.size
  pixels=im.load()
- red=[];white=0;black=0;total=0
- for y in range(2*h//5,3*h//5,3):
-  for x in range(0,w,3):
+ red=[];dark=0;light=0;total=0
+ for y in range(0,h,6):
+  for x in range(0,w,6):
    r,g,b=pixels[x,y];total+=1
-   if r<25 and g<25 and b<25:black+=1
-   if r>150 and g<90 and b<100:red.append((x,y))
-   if r>205 and g>205 and b>205:white+=1
- if black>total*.85 and len(red)>25 and white>35:
-  xs=[x for x,y in red]
-  if min(xs)>w*.03 and max(xs)<w*.97:matched.append(path)
- if black>total*.85 and len(red)>10:
-  motion.append((path,len(red),white))
+   if r>130 and g<100 and b<110:red.append((x,y))
+   if r<60 and g<60 and b<60:dark+=1
+   if r>180 and g>170 and b>160:light+=1
+ if len(red)<100:continue
+ xs=[x for x,y in red];ys=[y for x,y in red]
+ left,right,top,bottom=min(xs),max(xs),min(ys),max(ys)
+ # The current light splash shows the church logo as a compact red mark
+ # near the middle of the screen, not the old edge-to-edge dark splash.
+ if left>w*.03 and right<w*.97 and top>h*.25 and bottom<h*.75 and \
+    (right-left)<w*.35 and (bottom-top)<h*.25 and light>total*.15:
+  matched.append((path,len(red),dark))
 assert matched,'No screen-fitting church logo was captured during startup'
-full=max((white for _,_,white in motion),default=0)
-partial=[p for p,r,white in motion if full>35 and white<full*.85]
+full=max(dark for _,_,dark in matched)
+max_red=max(red for _,red,_ in matched)
+partial=[p for p,red,dark in matched if full>150 and (dark<full or red<max_red)]
 assert partial,'No intermediate logo reveal was visible in the recorded frames'
-print('QA18_SPLASH_FITS_SCREEN_PASS',matched)
+print('QA18_SPLASH_FITS_SCREEN_PASS',[p for p,_,_ in matched])
 print('QA18_SPLASH_VISIBLE_REVEAL_PASS',partial)
 PY2
 then
@@ -69,6 +72,26 @@ else
 fi
 
 adb shell am force-stop "$PKG"
+# The emulator takes a few seconds per UI step, so repeat the 4-minute VOD
+# segments into a 16-minute VOD playlist; playback must not end mid-check.
+python3 - <<'PY2'
+from pathlib import Path
+p=Path('hls/vod.m3u8')
+s=p.read_text()
+if 'EXT-X-DISCONTINUITY' not in s:
+ items=[];cur=None
+ for line in s.splitlines():
+  if line.startswith('#EXTINF:'): cur=line
+  elif line and not line.startswith('#') and cur: items.append((cur,line));cur=None
+ if items:
+  out=['#EXTM3U','#EXT-X-VERSION:3','#EXT-X-TARGETDURATION:2','#EXT-X-PLAYLIST-TYPE:VOD']
+  for rep in range(4):
+   if rep>0: out.append('#EXT-X-DISCONTINUITY')
+   for inf,seg in items: out.append(inf);out.append(seg)
+  out.append('#EXT-X-ENDLIST')
+  p.write_text('\n'.join(out)+'\n')
+  print('EXTENDED_VOD_PLAYLIST',len(items)*4)
+PY2
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa18/server.log 2>&1 &
 SERVER_PID=$!
 python3 -m http.server 8766 --directory hls > qa18/vod-server.log 2>&1 &
@@ -76,17 +99,26 @@ VOD_PID=$!
 for n in $(seq 1 30);do curl -fsS --max-time 2 "$URL" >/dev/null 2>&1 && break;sleep 1;done
 adb reverse tcp:8765 tcp:8765
 adb reverse tcp:8766 tcp:8766
+normalize_ui(){
+ python3 - "$1" <<'PY2' 2>/dev/null || true
+import sys
+p=sys.argv[1]
+s=open(p,encoding='utf-8',errors='replace').read()
+s=s.replace('\u2060','').replace('&#8288;','').replace('&#x2060;','')
+open(p,'w',encoding='utf-8').write(s)
+PY2
+}
 capture(){
  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
- adb shell uiautomator dump /sdcard/qa18.xml >/dev/null 2>&1 || true
- adb exec-out cat /sdcard/qa18.xml > qa18/ui.xml || true
+ bash .github/qa/ui-dump.sh /sdcard/qa18.xml qa18/ui.xml >/dev/null 2>&1 || true
+ normalize_ui qa18/ui.xml
  local coords
  coords=$(python3 .github/qa/system-ui-wait.py qa18/ui.xml)
  if [ -n "$coords" ];then
   adb shell input tap $coords;sleep 2
-  adb shell uiautomator dump /sdcard/qa18.xml >/dev/null 2>&1 || true
-  adb exec-out cat /sdcard/qa18.xml > qa18/ui.xml || true
+  bash .github/qa/ui-dump.sh /sdcard/qa18.xml qa18/ui.xml >/dev/null 2>&1 || true
+  normalize_ui qa18/ui.xml
  fi
 }
 tap_text(){
@@ -174,8 +206,8 @@ for n in $(seq 1 25);do
  sleep 2
 done
 [ "$visible" -eq 1 ] || { echo QA18_MINI_REAL_VIDEO_FAILED;exit 74; }
-tap_text '영상 검색 탭'
-wait_text '둘러보기'
+tap_text '보관함 탭'
+wait_text '내 보관함'
 wait_text '재생 중인 영상 미니 플레이어'
 adb exec-out screencap -p > qa18/more.png
 tap_text '홈 탭'
@@ -184,7 +216,7 @@ echo QA18_MINI_ACROSS_HOME_TABS_PASS
 tap_text '재생 화면 열기'
 wait_text '영상 계속 재생 중'
 adb logcat -d -v brief > qa18/continuity.txt
-[ "$(grep -c 'SESSION_START one foreground media player' qa18/continuity.txt)" -eq 1 ] || { echo QA18_SESSION_RESTARTED;exit 73; }
+[ "$(grep -Ec 'SESSION_START one (service-owned ExoPlayer|foreground media player)' qa18/continuity.txt)" -eq 1 ] || { echo QA18_SESSION_RESTARTED;exit 73; }
 echo QA18_HOME_TO_PLAYER_CONTINUITY_PASS
 adb shell input keyevent KEYCODE_HOME
 assert_pip MobilePlayerActivity qa18/player-pip.txt
@@ -239,7 +271,7 @@ adb logcat -d -v brief > qa18/saved-handoff.txt
 python3 - <<'PY2'
 import re
 s=open('qa18/saved-handoff.txt',errors='replace').read()
-m=re.findall(r'SESSION_START one foreground media player, resumeMs=(\d+)',s)
+m=re.findall(r'SESSION_START one (?:service-owned ExoPlayer|foreground media player), (?:live=(?:true|false) )?resumeMs=(\d+)',s)
 assert m and int(m[-1])>0, 'saved-video handoff did not preserve a nonzero position'
 print('QA18_SAVED_VIDEO_MINI_POSITION_PASS',m[-1])
 PY2

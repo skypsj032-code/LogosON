@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.church.recordmod.uitree">
+
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="33" />
+
+    <application
+        android:label="LogosON QA tree dump"
+        android:debuggable="true" />
+
+    <instrumentation
+        android:name="com.church.recordmod.uitree.TreeDump"
+        android:targetPackage="com.church.recordmod.uitree"
+        android:functionalTest="true"
+        android:handleProfiling="false"
+        android:label="LogosON QA tree dump" />
+</manifest>

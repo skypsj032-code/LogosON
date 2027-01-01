@@ -8,6 +8,10 @@ adb root || true
 adb wait-for-device
 adb install -r "$APK" || exit 10
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+# Open Home once so the legacy TV splash watchdog finds an active Home and is
+# suppressed instead of pushing the first-run SetupGuide over later checks.
+adb shell am start -n "$PKG/com.church.recordmod.MobileHomeActivity" --es open_tab home >/dev/null 2>&1 || true
+sleep 4
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > review/video-server.log 2>&1 &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
@@ -36,12 +40,20 @@ if [ -s review/video-uri.txt ];then
  URI=$(cat review/video-uri.txt)
  echo "VIDEO_CAPTURE_URI=$URI"
  adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" --es recorded_media_uri "$URI" --es recorded_media_mime video/mp4 --es recorded_media_name "review_video.mp4" > review/video-open.txt 2>&1
- sleep 10
- adb shell uiautomator dump /sdcard/review-video.xml >/dev/null 2>&1 || true
- adb exec-out cat /sdcard/review-video.xml > review/video-ui.xml || true
+ VIDEO_OK=0
+ for n in $(seq 1 12);do
+  sleep 2
+  bash .github/qa/ui-dump.sh /sdcard/review-video.xml review/video-ui.xml || true
+  if grep -Eq '저장 영상 재생 중|영상 재생 중 · 원본은 그대로 있어요' review/video-ui.xml;then VIDEO_OK=1;break;fi
+  if grep -q '처음 한 번만 설정해 주세요' review/video-ui.xml;then
+   # A system setup overlay stole focus; dismiss it and reopen the video.
+   adb shell input keyevent 4; sleep 1
+   adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" --es recorded_media_uri "$URI" --es recorded_media_mime video/mp4 --es recorded_media_name "review_video.mp4" > review/video-open.txt 2>&1
+  fi
+ done
  adb exec-out screencap -p > review/video-player.png || true
  adb logcat -d -v threadtime > review/video-logcat.txt || true
- if grep -Eq '저장 영상 재생 중|영상 재생 중 · 원본은 그대로 있어요' review/video-ui.xml;then
+ if [ "$VIDEO_OK" -eq 1 ];then
    echo "REVIEW_VIDEO_IN_APP_PLAYBACK_PASS"
  else
    echo "REVIEW_VIDEO_IN_APP_PLAYBACK_NOT_CONFIRMED"
