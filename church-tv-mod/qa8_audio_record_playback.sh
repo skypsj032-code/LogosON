@@ -68,12 +68,22 @@ PY
 python3 - <<'PY' > qa8-content-uri.txt
 import re
 from pathlib import Path
+target=Path('qa8-saved-files.txt').read_text(errors='replace').splitlines()[0].strip().replace('\r','')
+target_name=target.rsplit('/',1)[-1]
 src=Path('qa8-media-audio.txt').read_text(errors='replace')
+rows=[]
 for line in src.splitlines():
- if '연세중앙교회_음성_' in line:
-  ids=re.findall(r'\b_id=(\d+)',line)
-  if ids:
-   print('content://media/external/audio/media/'+ids[-1]);break
+ ids=re.findall(r'\b_id=(\d+)',line)
+ if not ids:
+  continue
+ m=re.search(r'_display_name=([^,]+)',line)
+ name=m.group(1).strip() if m else ''
+ rows.append((name,ids[-1]))
+chosen=next((i for n,i in rows if n==target_name),None)
+if chosen is None:
+ chosen=next((i for n,i in rows if '_음성_' in n),None)
+if chosen is not None:
+ print('content://media/external/audio/media/'+chosen)
 PY
 if [ ! -s qa8-content-uri.txt ];then echo QA8_AUDIO_MEDIASTORE_URI_MISSING; exit 74;fi
 URI=$(cat qa8-content-uri.txt)
