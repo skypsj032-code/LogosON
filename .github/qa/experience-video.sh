@@ -29,28 +29,30 @@ if python3 - <<'PY2'
 from PIL import Image
 from glob import glob
 matched=[]
-motion=[]
-for path in glob('qa18/splash-*.png'):
+for path in sorted(glob('qa18/splash-*.png')):
  im=Image.open(path).convert('RGB')
  w,h=im.size
  pixels=im.load()
- red=[];white=0;black=0;total=0
- for y in range(2*h//5,3*h//5,3):
-  for x in range(0,w,3):
+ red=[];dark=0;light=0;total=0
+ for y in range(0,h,6):
+  for x in range(0,w,6):
    r,g,b=pixels[x,y];total+=1
-   if r<25 and g<25 and b<25:black+=1
-   if r>150 and g<90 and b<100:red.append((x,y))
-   if r>205 and g>205 and b>205:white+=1
- if black>total*.85 and len(red)>25 and white>35:
-  xs=[x for x,y in red]
-  if min(xs)>w*.03 and max(xs)<w*.97:matched.append(path)
- if black>total*.85 and len(red)>10:
-  motion.append((path,len(red),white))
+   if r>130 and g<100 and b<110:red.append((x,y))
+   if r<60 and g<60 and b<60:dark+=1
+   if r>180 and g>170 and b>160:light+=1
+ if len(red)<100:continue
+ xs=[x for x,y in red];ys=[y for x,y in red]
+ left,right,top,bottom=min(xs),max(xs),min(ys),max(ys)
+ # The current light splash shows the church logo as a compact red mark
+ # near the middle of the screen, not the old edge-to-edge dark splash.
+ if left>w*.03 and right<w*.97 and top>h*.25 and bottom<h*.75 and \
+    (right-left)<w*.35 and (bottom-top)<h*.25 and light>total*.15:
+  matched.append((path,len(red),dark))
 assert matched,'No screen-fitting church logo was captured during startup'
-full=max((white for _,_,white in motion),default=0)
-partial=[p for p,r,white in motion if full>35 and white<full*.85]
+full=max(dark for _,_,dark in matched)
+partial=[p for p,red,dark in matched if full>150 and 20<=dark<full*.85]
 assert partial,'No intermediate logo reveal was visible in the recorded frames'
-print('QA18_SPLASH_FITS_SCREEN_PASS',matched)
+print('QA18_SPLASH_FITS_SCREEN_PASS',[p for p,_,_ in matched])
 print('QA18_SPLASH_VISIBLE_REVEAL_PASS',partial)
 PY2
 then
@@ -69,6 +71,10 @@ else
 fi
 
 adb shell am force-stop "$PKG"
+# The emulator renders 320x180 H.264 in software; keep the VOD fixture long
+# enough that it cannot finish while the UI checks are still running.
+if ! command -v ffmpeg >/dev/null;then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;fi
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=10 -f lavfi -i sine=frequency=500:sample_rate=44100 -t 900 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 20 -c:a aac -b:a 64k -hls_time 2 -hls_playlist_type vod -hls_segment_filename 'hls/vod%04d.ts' hls/vod.m3u8
 python3 church-tv-mod/qa6_continuous_stream.py --sample hls/sample.ts --port 8765 > qa18/server.log 2>&1 &
 SERVER_PID=$!
 python3 -m http.server 8766 --directory hls > qa18/vod-server.log 2>&1 &
@@ -76,17 +82,26 @@ VOD_PID=$!
 for n in $(seq 1 30);do curl -fsS --max-time 2 "$URL" >/dev/null 2>&1 && break;sleep 1;done
 adb reverse tcp:8765 tcp:8765
 adb reverse tcp:8766 tcp:8766
+normalize_ui(){
+ python3 - "$1" <<'PY2' 2>/dev/null || true
+import sys
+p=sys.argv[1]
+s=open(p,encoding='utf-8',errors='replace').read()
+s=s.replace('\u2060','').replace('&#8288;','').replace('&#x2060;','')
+open(p,'w',encoding='utf-8').write(s)
+PY2
+}
 capture(){
  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
- adb shell uiautomator dump /sdcard/qa18.xml >/dev/null 2>&1 || true
- adb exec-out cat /sdcard/qa18.xml > qa18/ui.xml || true
+ bash .github/qa/ui-dump.sh /sdcard/qa18.xml qa18/ui.xml >/dev/null 2>&1 || true
+ normalize_ui qa18/ui.xml
  local coords
  coords=$(python3 .github/qa/system-ui-wait.py qa18/ui.xml)
  if [ -n "$coords" ];then
   adb shell input tap $coords;sleep 2
-  adb shell uiautomator dump /sdcard/qa18.xml >/dev/null 2>&1 || true
-  adb exec-out cat /sdcard/qa18.xml > qa18/ui.xml || true
+  bash .github/qa/ui-dump.sh /sdcard/qa18.xml qa18/ui.xml >/dev/null 2>&1 || true
+  normalize_ui qa18/ui.xml
  fi
 }
 tap_text(){
@@ -174,8 +189,8 @@ for n in $(seq 1 25);do
  sleep 2
 done
 [ "$visible" -eq 1 ] || { echo QA18_MINI_REAL_VIDEO_FAILED;exit 74; }
-tap_text '영상 검색 탭'
-wait_text '둘러보기'
+tap_text '보관함 탭'
+wait_text '내 보관함'
 wait_text '재생 중인 영상 미니 플레이어'
 adb exec-out screencap -p > qa18/more.png
 tap_text '홈 탭'

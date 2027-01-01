@@ -84,22 +84,25 @@ adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" \
  --es recorded_media_uri "$URI" --es recorded_media_mime "$AUDIO_MIME" \
  --es recorded_media_name "QA8_Recorded_Audio.${FILE##*.}"
 sleep 7
-adb shell uiautomator dump /sdcard/qa8-player.xml >/dev/null || true
-adb exec-out cat /sdcard/qa8-player.xml > qa8-player.xml || true
+PLAYER_READY=0
+for n in $(seq 1 12);do
+ bash .github/qa/ui-dump.sh /sdcard/qa8-player.xml qa8-player.xml || true
+ if grep -Eq '녹음 재생 중|녹음 재생 완료' qa8-player.xml;then PLAYER_READY=1;break;fi
+ sleep 1
+done
 adb exec-out screencap -p > qa8-player.png
 adb logcat -d -v threadtime > qa8-final-logcat.txt
 # A short audio fixture may already have reached OnCompletion by the
-# time uiautomator finishes collecting the hierarchy. Both states prove
-# the saved audio passed MediaPlayer.prepare/start.
-if ! grep -Eq '녹음 재생 중|녹음 재생 완료' qa8-player.xml;then
+# time the hierarchy is collected. Both states prove the saved audio
+# passed MediaPlayer.prepare/start.
+if [ "$PLAYER_READY" -ne 1 ];then
  echo QA8_AUDIO_UI_NOT_PLAYING
  grep -E 'MediaPlayer|AudioTrack|녹음|AudioFlinger|FATAL EXCEPTION|file open' qa8-final-logcat.txt | tail -65 || true
  exit 75
 fi
 echo QA8_M4A_OR_AAC_PLAYBACK_SCREEN_STARTED
 sleep 3
-adb shell uiautomator dump /sdcard/qa8-player-after.xml >/dev/null || true
-adb exec-out cat /sdcard/qa8-player-after.xml > qa8-player-after.xml || true
+bash .github/qa/ui-dump.sh /sdcard/qa8-player-after.xml qa8-player-after.xml || true
 if grep -E '음성 파일을 열 수 없습니다|파일 열기 오류' qa8-player-after.xml;then
  echo QA8_PLAYER_REPORTED_AUDIO_ERROR;exit 76
 fi

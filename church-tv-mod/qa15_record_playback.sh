@@ -37,8 +37,7 @@ if [ -s review/video-uri.txt ];then
  echo "VIDEO_CAPTURE_URI=$URI"
  adb shell am start -n "$PKG/com.church.recordmod.RecordedMediaActivity" --es recorded_media_uri "$URI" --es recorded_media_mime video/mp4 --es recorded_media_name "review_video.mp4" > review/video-open.txt 2>&1
  sleep 10
- adb shell uiautomator dump /sdcard/review-video.xml >/dev/null 2>&1 || true
- adb exec-out cat /sdcard/review-video.xml > review/video-ui.xml || true
+ bash .github/qa/ui-dump.sh /sdcard/review-video.xml review/video-ui.xml || true
  adb exec-out screencap -p > review/video-player.png || true
  adb logcat -d -v threadtime > review/video-logcat.txt || true
  if grep -Eq '저장 영상 재생 중|영상 재생 중 · 원본은 그대로 있어요' review/video-ui.xml;then

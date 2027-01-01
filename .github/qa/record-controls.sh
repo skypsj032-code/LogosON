@@ -14,8 +14,7 @@ finish() {
 trap finish EXIT
 
 dump_ui() {
-  adb shell uiautomator dump /sdcard/qa-audio.xml >/dev/null
-  adb exec-out cat /sdcard/qa-audio.xml > "qa-audio-evidence/$1.xml"
+  bash .github/qa/ui-dump.sh /sdcard/qa-audio.xml "qa-audio-evidence/$1.xml"
 }
 find_xy() {
   python3 - "$1" "$2" <<'PY'
