@@ -85,8 +85,8 @@ jobs:
             test -s qa-old/church_tv_mod_pip_background_recording.apk
             sha256sum qa-old/church_tv_mod_pip_background_recording.apk
             BT="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-            OLD_CERT=$("$BT/apksigner" verify --print-certs qa-old/church_tv_mod_pip_background_recording.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-            NEW_CERT=$("$BT/apksigner" verify --print-certs qa-apk/church_tv_mod_pip_background_recording.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            OLD_CERT=$("$BT/apksigner" verify --print-certs qa-old/church_tv_mod_pip_background_recording.apk | sed -n -e 's/^Signer #1 certificate SHA-256 digest: //p' -e 's/^V3\.0 Signer: certificate SHA-256 digest: //p' | head -n 1)
+            NEW_CERT=$("$BT/apksigner" verify --print-certs qa-apk/church_tv_mod_pip_background_recording.apk | sed -n -e 's/^Signer #1 certificate SHA-256 digest: //p' -e 's/^V3\.0 Signer: certificate SHA-256 digest: //p' | head -n 1)
             test -n "$OLD_CERT"
             test "$OLD_CERT" = "$NEW_CERT"
             echo "LEGACY_BASELINE_READY commit=$LEGACY_COMMIT cert=$OLD_CERT"
