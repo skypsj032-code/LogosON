@@ -47,7 +47,7 @@ test -s "$WORK/dex/classes.dex"
 
 "$BT/aapt2" compile --dir "$WORK/res" -o "$WORK/res.zip"
 "$BT/aapt2" link -o "$WORK/unsigned.apk" -I "$AJ" \
-  --manifest "$WORK/AndroidManifest.xml" -R "$WORK/res.zip"
+  --manifest "$WORK/AndroidManifest.xml" -R "$WORK/res.zip" --auto-add-overlay
 python3 - "$WORK/unsigned.apk" "$WORK/dex/classes.dex" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'a') as apk:

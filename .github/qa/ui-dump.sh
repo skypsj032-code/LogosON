@@ -20,6 +20,9 @@ if [ ! -f "$APK" ]; then
     export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
     timeout 180 bash "$ROOT/.github/qa/build-ui-helper.sh" "$APK"
   ) >> /tmp/ui-tree-dump-build.log 2>&1 || true
+  if [ ! -f "$APK" ]; then
+    echo "UI_DUMP_HELPER_BUILD_FAILED $(tail -c 400 /tmp/ui-tree-dump-build.log 2>/dev/null | tr '\n' ' ')" >&2
+  fi
 fi
 
 if ! adb shell pm path "$PKG" 2>/dev/null | grep -q '^package:'; then
