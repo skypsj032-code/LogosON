@@ -1,14 +1,21 @@
 {
-  "versionName": "5.26.227",
-  "versionCode": 11084,
+  "versionName": "5.26.228",
+  "versionCode": 11085,
   "driveFileId": "",
-  "downloadUrl": "https://github.com/skypsj032-code/LogosON/releases/download/v5.26.227/LogosON-5.26.227.apk",
-  "sha256": "a55a9c0128d3613b7c0253e876cc00ec7b8be3f53eb8152e32c63ad2e7498df2",
+  "downloadUrl": "https://github.com/skypsj032-code/LogosON/releases/download/v5.26.228/LogosON-5.26.228.apk",
+  "sha256": "910a3e44424790d687cdc7c5277cb7f7523216c9a6ed4cad3e2c6a027c1f7e77",
   "notes": [
-    "축소한 미니 재생바 옆의 화면을 보며 목록을 조작하고, 맨 아래 항목까지 편리하게 누를 수 있어요.",
-    "큰 글씨에서도 영상을 재생목록에 담는 메뉴의 모든 항목을 스크롤해 선택할 수 있어요."
+    "영상 검색 결과의 여백을 줄이고 듣기·재생목록·저장 버튼을 썸네일 오른쪽 위로 옮겼어요.",
+    "검정 OLED 모드에서 카드와 설정 항목의 구분선을 더 잘 보이도록 개선했어요."
   ],
   "changelog": [
+    {
+      "version": "5.26.228",
+      "changes": [
+        "영상 검색 결과의 여백을 줄이고 듣기·재생목록·저장 버튼을 썸네일 오른쪽 위로 옮겼어요.",
+        "검정 OLED 모드에서 카드와 설정 항목의 구분선을 더 잘 보이도록 개선했어요."
+      ]
+    },
     {
       "version": "5.26.227",
       "changes": [
