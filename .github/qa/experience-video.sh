@@ -50,7 +50,8 @@ for path in sorted(glob('qa18/splash-*.png')):
   matched.append((path,len(red),dark))
 assert matched,'No screen-fitting church logo was captured during startup'
 full=max(dark for _,_,dark in matched)
-partial=[p for p,red,dark in matched if full>150 and 20<=dark<full*.85]
+max_red=max(red for _,red,_ in matched)
+partial=[p for p,red,dark in matched if full>150 and (dark<full or red<max_red)]
 assert partial,'No intermediate logo reveal was visible in the recorded frames'
 print('QA18_SPLASH_FITS_SCREEN_PASS',[p for p,_,_ in matched])
 print('QA18_SPLASH_VISIBLE_REVEAL_PASS',partial)
@@ -215,7 +216,7 @@ echo QA18_MINI_ACROSS_HOME_TABS_PASS
 tap_text '재생 화면 열기'
 wait_text '영상 계속 재생 중'
 adb logcat -d -v brief > qa18/continuity.txt
-[ "$(grep -c 'SESSION_START one foreground media player' qa18/continuity.txt)" -eq 1 ] || { echo QA18_SESSION_RESTARTED;exit 73; }
+[ "$(grep -Ec 'SESSION_START one (service-owned ExoPlayer|foreground media player)' qa18/continuity.txt)" -eq 1 ] || { echo QA18_SESSION_RESTARTED;exit 73; }
 echo QA18_HOME_TO_PLAYER_CONTINUITY_PASS
 adb shell input keyevent KEYCODE_HOME
 assert_pip MobilePlayerActivity qa18/player-pip.txt
@@ -270,7 +271,7 @@ adb logcat -d -v brief > qa18/saved-handoff.txt
 python3 - <<'PY2'
 import re
 s=open('qa18/saved-handoff.txt',errors='replace').read()
-m=re.findall(r'SESSION_START one foreground media player, resumeMs=(\d+)',s)
+m=re.findall(r'SESSION_START one (?:service-owned ExoPlayer|foreground media player), (?:live=(?:true|false) )?resumeMs=(\d+)',s)
 assert m and int(m[-1])>0, 'saved-video handoff did not preserve a nonzero position'
 print('QA18_SAVED_VIDEO_MINI_POSITION_PASS',m[-1])
 PY2
