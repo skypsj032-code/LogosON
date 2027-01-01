@@ -30,7 +30,7 @@ jobs:
           git diff --quiet "$BUILD_SHA" HEAD -- church-tv-mod
           RUN_ID=''
           for n in $(seq 1 75);do
-            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-church-tv-mod.yml --branch "$GITHUB_REF_NAME" --limit 40 --json databaseId,headSha,conclusion --jq '.[] | select(.headSha=="'"$BUILD_SHA"'" and .conclusion=="success") | .databaseId' | head -1)
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-church-tv-mod.yml --limit 60 --json databaseId,headSha,conclusion --jq '.[] | select((.headSha=="'"$GITHUB_SHA"'" or .headSha=="'"$BUILD_SHA"'") and .conclusion=="success") | .databaseId' | head -1)
             [ -n "$RUN_ID" ] && break
             sleep 10
           done
