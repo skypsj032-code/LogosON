@@ -1,14 +1,21 @@
 {
-  "versionName": "5.26.228",
-  "versionCode": 11085,
+  "versionName": "5.26.229",
+  "versionCode": 11086,
   "driveFileId": "",
-  "downloadUrl": "https://github.com/skypsj032-code/LogosON/releases/download/v5.26.228/LogosON-5.26.228.apk",
-  "sha256": "2873a95ce3e06d3de4155e8859d865e8061120c1bedbaf01ba5d70ff165e553d",
+  "downloadUrl": "https://github.com/skypsj032-code/LogosON/releases/download/v5.26.229/LogosON-5.26.229.apk",
+  "sha256": "4548c7190f7f090e76d769bc864f026fc18938e0e6c10100207de0d6eb88575d",
   "notes": [
-    "영상 검색 결과의 여백을 줄이고 듣기·재생목록·저장 버튼을 썸네일 오른쪽 위로 옮겼어요.",
-    "검정 OLED 모드에서 카드와 설정 항목의 구분선을 더 잘 보이도록 개선했어요."
+    "하단 미니 플레이어를 위로 밀어 전체 재생 화면을 바로 열 수 있어요.",
+    "홈 화면 설교 카드의 듣기·재생목록·저장 버튼을 썸네일 오른쪽 아래로 옮겨 여백을 줄였어요."
   ],
   "changelog": [
+    {
+      "version": "5.26.229",
+      "changes": [
+        "하단 미니 플레이어를 위로 밀어 전체 재생 화면을 바로 열 수 있어요.",
+        "홈 화면 설교 카드의 듣기·재생목록·저장 버튼을 썸네일 오른쪽 아래로 옮겨 여백을 줄였어요."
+      ]
+    },
     {
       "version": "5.26.228",
       "changes": [
