@@ -709,6 +709,9 @@ class VideoPosterCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: prominentOverlay ? 0.88 : 0.75),
                 shape: BoxShape.circle,
+                border: prominentOverlay
+                    ? Border.all(color: Colors.white.withValues(alpha: 0.18))
+                    : null,
               ),
               child: Icon(icon, size: prominentOverlay ? 20 : 18),
             )

@@ -226,7 +226,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     setState(() {
       _dragging = true;
-      _dragOffset = (_dragOffset + details.delta.dy).clamp(-96.0, 96.0);
+      _dragOffset = (_dragOffset + details.delta.dy).clamp(-56.0, 96.0);
     });
   }
 
@@ -796,7 +796,7 @@ class _CompactPill extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(LogosButton.radius),
           side: BorderSide(
-            color: FloatingChrome218.borderColor(context),
+            color: c.cardBorder,
             width: highContrast ? 1.25 : LogosGeometry.cardStroke,
           ),
         ),

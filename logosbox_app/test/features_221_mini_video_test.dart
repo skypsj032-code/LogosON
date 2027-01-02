@@ -193,8 +193,20 @@ void main() {
       primaryVelocity: -350,
     ));
     expect(opens, 2);
-    actions.entries.singleWhere((entry) => entry.key.label == '재생 화면 열기').value();
+
+    gestures.onVerticalDragUpdate!(DragUpdateDetails(
+      delta: const Offset(0, 40), primaryDelta: 40, globalPosition: Offset.zero,
+    ));
+    gestures.onVerticalDragEnd!(DragEndDetails(
+      velocity: const Velocity(pixelsPerSecond: Offset(0, -350)),
+      primaryVelocity: -350,
+    ));
+    await tester.pump();
     expect(opens, 3);
+    expect(state.playback.hasSession, isTrue);
+
+    actions.entries.singleWhere((entry) => entry.key.label == '재생 화면 열기').value();
+    expect(opens, 4);
     actions.entries.singleWhere((entry) => entry.key.label == '미니 플레이어 닫기').value();
     await tester.pumpAndSettle();
     expect(state.playback.currentVideo, isNull);

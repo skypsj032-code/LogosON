@@ -13,11 +13,13 @@ import 'package:logosbox_app/screens/home_screen.dart';
 import 'package:logosbox_app/screens/library_screen.dart';
 import 'package:logosbox_app/screens/player_screen.dart';
 import 'package:logosbox_app/services/app_state.dart';
+import 'package:logosbox_app/services/audio_preferences_209.dart';
 import 'package:logosbox_app/services/local_store.dart';
 import 'package:logosbox_app/services/playback_controller.dart';
 import 'package:logosbox_app/theme/logos_theme.dart';
 import 'package:logosbox_app/theme/logos_tokens.dart';
 import 'package:logosbox_app/widgets/logos_brand.dart';
+import 'package:logosbox_app/widgets/mini_player_dock.dart';
 import 'package:logosbox_app/widgets/sanctuary_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -315,6 +317,53 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets('compact mini player keeps a flat border in OLED and high contrast',
+      (tester) async {
+    final state = await _makeState();
+    addTearDown(state.dispose);
+    final prefs = AudioPreferences209.instance;
+    final previousOled = prefs.oledWorship;
+    addTearDown(() => prefs.setOledWorship(previousOled));
+    await state.playback.open(const VideoItem(
+      title: '설교',
+      date: '',
+      url: 'https://cdn.example.test/sermon.mp4',
+    ));
+
+    for (final (oled, highContrast) in [(true, false), (false, true)]) {
+      await prefs.setOledWorship(oled);
+      await tester.pumpWidget(AppStateScope(
+        state: state,
+        child: MaterialApp(
+          theme: LogosTheme.build(Brightness.dark, oled: oled),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(highContrast: highContrast),
+            child: child!,
+          ),
+          home: Scaffold(body: MiniPlayerDock(onOpenPlayer: () {})),
+        ),
+      ));
+      await _settle(tester);
+      final compact = find.byKey(const ValueKey('mini-player-compact'));
+      if (compact.evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+        await _settle(tester);
+      }
+      final pill = tester.firstWidget<Material>(
+        find.descendant(of: compact, matching: find.byType(Material)),
+      );
+      final border = (pill.shape! as RoundedRectangleBorder).side;
+      expect(pill.elevation, 0);
+      expect(border.width, highContrast ? 1.25 : LogosGeometry.cardStroke);
+      expect(border.color, tester.element(compact).logos.cardBorder);
+      if (oled) {
+        expect(pill.color, Colors.black);
+        expect(border.color, const Color(0xFF666666));
+      }
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('VideoPosterCard keeps title below the 16:9 thumbnail with zero overlap',

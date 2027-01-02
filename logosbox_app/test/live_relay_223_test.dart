@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logosbox_app/data/church_api.dart';
 import 'package:logosbox_app/data/church_guide_api.dart';
+import 'package:logosbox_app/data/models.dart';
 import 'package:logosbox_app/screens/home_screen.dart';
 import 'package:logosbox_app/screens/live_screen.dart';
 import 'package:logosbox_app/services/app_state.dart';
@@ -55,6 +56,7 @@ class _Env {
       requests.add(req);
       final u = req.url.toString();
       if (u.contains('liveurl.php')) {
+        final flag = this.flag;
         if (beforeOfficialCheck != null) await beforeOfficialCheck();
         return http.Response(
           jsonEncode({
@@ -880,6 +882,7 @@ void main() {
     Future<_Env> mountHome(
       WidgetTester tester, {
       required bool unlocked,
+      String flag = 'N',
       Future<void>? variantProbeGate,
       Future<void> Function()? beforeOfficialCheck,
       ValueNotifier<bool>? tabActive,
@@ -892,7 +895,7 @@ void main() {
         unlocked: unlocked,
         variantProbeGate: variantProbeGate,
         beforeOfficialCheck: beforeOfficialCheck,
-      );
+      )..flag = flag;
       e.install();
       final store = LocalStore(await SharedPreferences.getInstance());
       e.state = AppState(
@@ -991,6 +994,80 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     }, variant: _android);
 
+    testWidgets('a late waiting response cannot replace the newer official preview',
+        (tester) async {
+      final firstCheck = Completer<void>();
+      var checks = 0;
+      final e = await mountHome(
+        tester,
+        unlocked: false,
+        beforeOfficialCheck: () => checks++ == 0 ? firstCheck.future : Future.value(),
+      );
+
+      e.flag = 'Y';
+      final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+      await refresh.onRefresh();
+      await _settle(tester);
+
+      firstCheck.complete();
+      await _settle(tester);
+      expect(find.text('생방송 보기'), findsOneWidget);
+      expect(e.state.playback.currentVideo?.url, _official);
+      expect(e.state.playback.isMuted, isTrue);
+      expect(e.workerCalls, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: _android);
+
+    testWidgets('an official check error keeps the previous relay state until relock',
+        (tester) async {
+      var failCheck = false;
+      final e = await mountHome(
+        tester,
+        unlocked: true,
+        beforeOfficialCheck: () async {
+          if (failCheck) throw http.ClientException('offline');
+        },
+      );
+      expect(find.text('생방송 보기'), findsOneWidget);
+      failCheck = true;
+      final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+      await refresh.onRefresh();
+      await _settle(tester);
+      expect(find.text('직전 확인 상태: 방송 중'), findsOneWidget);
+      expect(e.state.playback.hasSession, isFalse);
+
+      expect(await LiveRelay.lock(), isTrue);
+      await _settle(tester);
+      expect(find.text('직전 확인 상태: 방송 중'), findsNothing);
+      expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: _android);
+
+    for (final entry in ['듣기 모드', '미리보기', '미리보기 카드']) {
+      testWidgets('HomeScreen marks relay playback from $entry', (tester) async {
+        final e = await mountHome(tester, unlocked: true);
+        final fromCard = entry == '미리보기 카드';
+        if (fromCard) {
+          await e.state.playback.open(
+            const VideoItem(title: '공식 방송', date: '', url: _official),
+            isLive: true,
+          );
+          await _settle(tester);
+          expect(find.text('탭하여 실시간 예배 시청'), findsOneWidget);
+          expect(find.text('방송 시작 대기'), findsNothing);
+        }
+        await tester.tap(fromCard
+            ? find.byKey(const ValueKey('home-live-badge-text'))
+            : find.text(entry));
+        await _settle(tester);
+        expect(e.state.playback.currentVideo?.url, _stream);
+        expect(LiveRelay.isHiddenVideo(e.state.playback.currentVideo), isTrue);
+        expect(e.state.playback.audioOnly, entry == '듣기 모드');
+        expect(e.state.playback.isMuted, entry == '미리보기');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }, variant: _android);
+    }
+
     testWidgets('a delayed HLS probe cannot reopen the HomeScreen card after relock',
         (tester) async {
       final probe = Completer<void>();
@@ -1041,12 +1118,20 @@ void main() {
       await tester.pump();
     }, variant: _android);
 
-    testWidgets('HomeScreen does not contact Worker for unlocked live in data saver',
+    testWidgets('data saver blocks relay lookup and official automatic preview on HomeScreen',
         (tester) async {
       UniversalPreferences.dataSaver.value = true;
       final e = await mountHome(tester, unlocked: true);
       expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsOneWidget);
       expect(find.text('생방송 보기'), findsNothing);
+      expect(e.workerCalls, 0);
+      expect(e.state.playback.hasSession, isFalse);
+
+      e.flag = 'Y';
+      final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+      await refresh.onRefresh();
+      await _settle(tester);
+      expect(find.text('생방송 보기'), findsOneWidget);
       expect(e.workerCalls, 0);
       expect(e.state.playback.hasSession, isFalse);
       await tester.pumpWidget(const SizedBox.shrink());

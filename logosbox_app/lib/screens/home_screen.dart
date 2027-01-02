@@ -536,7 +536,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (!mounted || seq != _liveCheckSeq) return;
       setState(() {
-        _relayOpen = false;
         _liveError = true;
         _liveLoading = false;
       });
@@ -1206,7 +1205,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             right: 12,
                             bottom: 10,
                             child: Text(
-                              _liveStatus!.message.isNotEmpty
+                              !_relayOpen && _liveStatus!.message.isNotEmpty
                                   ? formatLiveWaitingSummary(_liveStatus!.message)
                                   : '탭하여 실시간 예배 시청',
                               maxLines: 2,
@@ -2288,7 +2287,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           final textScale =
                               (MediaQuery.textScalerOf(ctx).scale(14) / 14).clamp(1.0, 2.0);
                           final cardWidth = (constraints.maxWidth - 12 * (cols - 1)) / cols;
-                          final infoHeight = (28 + 52 * textScale).ceilToDouble();
+                          final infoHeight = (30 + 54 * textScale).ceilToDouble();
                           return cardWidth * 9 / 16 + infoHeight;
                         }(),
                       ),
