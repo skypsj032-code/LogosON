@@ -383,7 +383,7 @@ void main() {
   });
 
   group('5.26.182 home slimming', () {
-    testWidgets('waiting live (open == false) is a compact 1-line bar; cards show 듣기 모드 + 저장',
+    testWidgets('waiting live is a compact bar and home cards keep actions on the thumbnail',
         (tester) async {
       _size(tester, const Size(390, 1200));
       final h = await _harness(liveOpen: false, prefs: {
@@ -410,9 +410,14 @@ void main() {
 
       final cards = find.byType(VideoPosterCard);
       expect(cards, findsWidgets);
-      expect(find.descendant(of: cards, matching: find.byTooltip('듣기 모드')), findsWidgets);
-      expect(find.descendant(of: cards, matching: find.byKey(const ValueKey('card-slim-actions'))), findsWidgets);
-      expect(find.descendant(of: cards, matching: find.byTooltip('저장')), findsWidgets);
+      final thumbnails = find.descendant(
+        of: cards,
+        matching: find.byKey(const ValueKey('card-overlay-stack')),
+      );
+      for (final label in ['듣기 모드', '재생목록에 추가', '저장']) {
+        expect(find.descendant(of: thumbnails, matching: find.byTooltip(label)), findsWidgets);
+      }
+      expect(find.descendant(of: cards, matching: find.byKey(const ValueKey('card-slim-actions'))), findsNothing);
       expect(find.text('영상 보기'), findsNothing);
       expect(find.text('영상 받기'), findsNothing);
       expect(find.text('음성 받기'), findsNothing);

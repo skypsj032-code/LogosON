@@ -119,7 +119,7 @@ class ChurchApi {
 
   Future<bool> refreshLiveRelayRole() => LiveRelay.refreshRole(_client);
 
-  /// Used only by the live tab. Does not change the status seen elsewhere.
+  /// Used for unlocked devices on the Live and Home screens without auto-playback.
   Future<LiveStatus?> fetchUnlockedLive(LiveStatus status) async {
     if (status.open ||
         _waitingStatuses[status] != true ||

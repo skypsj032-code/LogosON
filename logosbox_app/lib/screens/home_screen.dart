@@ -23,6 +23,7 @@ import '../services/church_update_alerts.dart';
 import '../widgets/church_update_badge.dart';
 import '../services/tab_scroll_to_top.dart';
 import '../services/live_engine.dart';
+import '../services/live_relay.dart';
 import '../services/playback_controller.dart' show liveCaptureActiveForPlayback;
 import '../theme/logos_tokens.dart';
 import '../widgets/logos_brand.dart';
@@ -282,6 +283,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _feedError;
   HomeFeedData _feed = const HomeFeedData(sections: []);
   LiveStatus? _liveStatus;
+  bool _relayOpen = false;
+  int _liveCheckSeq = 0;
+  int _seenRelayGen = LiveRelay.generation;
+  bool _relayReloadScheduled = false;
+  AppState? _appState;
   bool _liveLoading = true;
   bool _liveError = false;
   Timer? _livePoll;
@@ -311,6 +317,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    LiveRelay.lockChanges.addListener(_onRelayLocked);
     unawaited(_loadNotice());
     WidgetsBinding.instance.addObserver(this);
     final life = WidgetsBinding.instance.lifecycleState;
@@ -362,11 +369,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     final live = _liveStatus;
     if (_liveError || live == null || !live.open || live.url.isEmpty) return;
+    if (_relayOpen) return;
     if (_autoPreviewDismissed || _autoPreviewOwned) return;
     // Another playback (sermon, listening mode, full live) is active.
     if (playback.hasSession) return;
     if (await liveCaptureActiveForPlayback()) return;
-    if (!mounted || !_homePreviewVisible() || playback.hasSession) return;
+    if (!mounted || !_homePreviewVisible() || playback.hasSession ||
+        _relayOpen || _liveError || !identical(_liveStatus, live)) {
+      return;
+    }
     _autoPreviewOwned = true;
     await playback.open(
       VideoItem(
@@ -391,16 +402,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _visible = state == AppLifecycleState.resumed;
     _scheduleAutoPreview();
     _livePoll?.cancel();
-    if (_visible) _scheduleLivePoll();
+    if (!_visible) return;
+    _scheduleLivePoll();
+    final appState = _appState;
+    if (appState != null) _scheduleRelayReload(appState);
   }
 
-  @override
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _appState = AppStateScope.of(context);
     _syncTabScrollBus();
   }
 
+  void _onRelayLocked() {
+    if (!mounted) return;
+    final playback = _appState?.playback;
+    if (playback != null && LiveRelay.isHiddenVideo(playback.currentVideo)) {
+      unawaited(playback.stop());
+    }
+    _seenRelayGen = LiveRelay.generation;
+    if (!_relayOpen) return;
+    ++_liveCheckSeq;
+    setState(() {
+      _relayOpen = false;
+      _liveLoading = false;
+      _liveError = false;
+      _liveStatus = LiveStatus(
+        open: false,
+        url: '',
+        message: _liveStatus?.message ?? '',
+      );
+    });
+    _scheduleLivePoll();
+  }
+
+  void _scheduleRelayReload(AppState state) {
+    if (!_visible || !_tabVisible || _homeCoveredByRoute() ||
+        _seenRelayGen == LiveRelay.generation || _relayReloadScheduled) {
+      return;
+    }
+    _relayReloadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _relayReloadScheduled = false;
+      if (!mounted || !_visible || !_tabVisible || _homeCoveredByRoute() ||
+          _seenRelayGen == LiveRelay.generation) {
+        return;
+      }
+      unawaited(_loadLive(state));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   final ScrollController _tabScrollController = ScrollController();
   TabScrollToTop? _tabScrollBus;
@@ -422,6 +474,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    LiveRelay.lockChanges.removeListener(_onRelayLocked);
     _tabScrollBus?.removeListener(_onTabRetap);
     _tabScrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -455,21 +508,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadLive(AppState state) async {
+    final seq = ++_liveCheckSeq;
+    _seenRelayGen = LiveRelay.generation;
     if (mounted) {
       setState(() => _liveLoading = true);
     }
     try {
-      final status = await state.api.fetchLiveStatus();
-      if (!mounted) return;
+      final official = await state.api.fetchLiveStatus();
+      if (!mounted || seq != _liveCheckSeq) return;
+      LiveStatus? relay;
+      if (!official.open) {
+        try {
+          relay = await state.api.fetchUnlockedLive(official);
+        } catch (_) {
+          relay = null;
+        }
+        if (!mounted || seq != _liveCheckSeq) return;
+      }
+      final result = relay ?? official;
       setState(() {
-        _liveStatus = status;
+        _liveStatus = result;
+        _relayOpen = relay != null;
         _liveError = false;
         _liveLoading = false;
       });
-      if (!status.open) _scheduleLivePoll();
+      if (!official.open) _scheduleLivePoll();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _liveCheckSeq) return;
       setState(() {
+        _relayOpen = false;
         _liveError = true;
         _liveLoading = false;
       });
@@ -587,7 +654,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
     final c = context.logos;
-    _tabVisible = Visibility.of(context);
+    _tabVisible = Visibility.of(context) && TickerMode.valuesOf(context).enabled;
+    if (ModalRoute.isCurrentOf(context) ?? true) {
+      _scheduleRelayReload(state);
+    }
     _scheduleAutoPreview();
     final visibleCards = state.homeLayout.where((e) => e.visible).toList();
     final liveOpen = !_liveError && (_liveStatus?.open ?? false);
@@ -867,6 +937,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  VideoItem _homeLiveVideo() {
+    final video = VideoItem(
+      title: '연세중앙교회 실시간 방송',
+      date: '',
+      url: _liveStatus!.url,
+      category: '생방송',
+    );
+    if (_relayOpen) LiveRelay.markVideo(video);
+    return video;
+  }
+
   Widget _buildLiveCard(BuildContext context, AppState state, LogosColors c) {
     final isChecking = _liveLoading && _liveStatus == null && !_liveError;
     final open = !_liveError && (_liveStatus?.open ?? false);
@@ -1032,12 +1113,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               InkWell(
                 onTap: () => openPlaybackScreen(
                   context,
-                  VideoItem(
-                    title: '연세중앙교회 실시간 방송',
-                    date: '',
-                    url: _liveStatus!.url,
-                    category: '생방송',
-                  ),
+                  _homeLiveVideo(),
                   isLive: true,
                   liveAudioSource: LiveAudioSource.church,
                 ),
@@ -1188,12 +1264,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           _autoPreviewDismissed = false;
                           unawaited(
                             state.playback.open(
-                              VideoItem(
-                                title: '연세중앙교회 실시간 방송',
-                                date: '',
-                                url: _liveStatus!.url,
-                                category: '생방송',
-                              ),
+                              _homeLiveVideo(),
                               isLive: true,
                               liveAudioSource: LiveAudioSource.church,
                               // Preview always starts muted; sound only
@@ -1243,12 +1314,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: FilledButton.icon(
                     onPressed: () => openPlaybackScreen(
                       context,
-                      VideoItem(
-                        title: '연세중앙교회 실시간 방송',
-                        date: '',
-                        url: _liveStatus!.url,
-                        category: '생방송',
-                      ),
+                      _homeLiveVideo(),
                       isLive: true,
                       liveAudioSource: LiveAudioSource.church,
                     ),
@@ -1261,12 +1327,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: OutlinedButton.icon(
                     onPressed: () => openPlaybackScreen(
                       context,
-                      VideoItem(
-                        title: '연세중앙교회 실시간 방송',
-                        date: '',
-                        url: _liveStatus!.url,
-                        category: '생방송',
-                      ),
+                      _homeLiveVideo(),
                       isLive: true,
                       audioOnly: true,
                       liveAudioSource: LiveAudioSource.church,
@@ -2225,10 +2286,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         mainAxisSpacing: 12,
                         mainAxisExtent: () {
                           final textScale =
-                              (MediaQuery.textScalerOf(ctx).scale(14) / 14).clamp(1.0, 1.6);
+                              (MediaQuery.textScalerOf(ctx).scale(14) / 14).clamp(1.0, 2.0);
                           final cardWidth = (constraints.maxWidth - 12 * (cols - 1)) / cols;
-                          final infoHeight = (80 + 48 * textScale).ceilToDouble();
-                          return (cardWidth * 9 / 16 + infoHeight).clamp(276.0, 540.0);
+                          final infoHeight = (28 + 52 * textScale).ceilToDouble();
+                          return cardWidth * 9 / 16 + infoHeight;
                         }(),
                       ),
                       itemBuilder: (_, i) {
@@ -2236,6 +2297,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         return StaggerIn(group: 'home-feed', index: i, child: VideoPosterCard(
                           video: video,
                           compact: true,
+                          actionsOnThumbnail: true,
+                          thumbnailActionsAtBottom: true,
                           resume: state.resumeFor(video),
                           onPlay: () => openPlaybackScreen(context, video, playlist: section.videos),
                           // 5.26.184 (L8): wide grid cards get the same 듣기 모드 + 저장 as list cards.
@@ -2259,6 +2322,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: VideoPosterCard(
                           video: video,
+                          actionsOnThumbnail: true,
+                          thumbnailActionsAtBottom: true,
                           resume: state.resumeFor(video),
                           onPlay: () => openPlaybackScreen(context, video, playlist: section.videos),
                           onListen: () => openPlaybackScreen(

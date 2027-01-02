@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
+import '../services/audio_preferences_209.dart';
 import '../services/live_engine.dart';
 import '../services/playback_controller.dart';
 import '../theme/logos_tokens.dart';
@@ -223,18 +226,21 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     setState(() {
       _dragging = true;
-      _dragOffset = (_dragOffset + details.delta.dy).clamp(0.0, 96.0);
+      _dragOffset = (_dragOffset + details.delta.dy).clamp(-96.0, 96.0);
     });
   }
 
   void _onVerticalDragEnd(DragEndDetails details, VoidCallback onClose) {
     final velocity = details.primaryVelocity ?? 0;
-    final shouldClose = _dragOffset >= 36 || velocity > 350;
+    final shouldOpen = _dragOffset <= -36 || velocity <= -350;
+    final shouldClose = !shouldOpen && (_dragOffset >= 36 || velocity >= 350);
     setState(() {
       _dragging = false;
       _dragOffset = 0;
     });
-    if (shouldClose) {
+    if (shouldOpen) {
+      widget.onOpenPlayer();
+    } else if (shouldClose) {
       onClose();
     }
   }
@@ -314,9 +320,16 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
           return Padding(
             padding: EdgeInsets.fromLTRB(
                 compactCover ? 8 : 12, 0, compactCover ? 8 : 12, 8),
-            // 5.26.184 (L13): hint that swiping down closes the mini player.
             child: Semantics(
-              hint: '아래로 밀면 닫혀요',
+              container: true,
+              explicitChildNodes: true,
+              hint: '위로 밀면 재생 화면이 열리고 아래로 밀면 닫혀요',
+              customSemanticsActions: {
+                const CustomSemanticsAction(label: '재생 화면 열기'):
+                    widget.onOpenPlayer,
+                const CustomSemanticsAction(label: '미니 플레이어 닫기'):
+                    () => unawaited(playback.stop()),
+              },
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onVerticalDragUpdate: _onVerticalDragUpdate,
@@ -332,7 +345,7 @@ class _MiniPlayerDockState extends State<MiniPlayerDock> {
                     duration: _dragging || reduceMotion
                         ? Duration.zero
                         : const Duration(milliseconds: 180),
-                    opacity: (1 - (_dragOffset / 120)).clamp(0.45, 1.0),
+                    opacity: (1 - (_dragOffset.clamp(0.0, 96.0) / 120)).clamp(0.45, 1.0),
                     child: AnimatedSize(
                       duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
@@ -771,14 +784,22 @@ class _CompactPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.logos;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final flat = AudioPreferences209.instance.oledWorship || highContrast;
     return Semantics(
       button: true,
       label: '작게 보기 해제',
       child: Material(
         color: c.surface,
-        elevation: 3,
+        elevation: flat ? 0 : 3,
         shadowColor: Colors.black.withValues(alpha: 0.25),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(LogosButton.radius)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LogosButton.radius),
+          side: BorderSide(
+            color: FloatingChrome218.borderColor(context),
+            width: highContrast ? 1.25 : LogosGeometry.cardStroke,
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onExpand,

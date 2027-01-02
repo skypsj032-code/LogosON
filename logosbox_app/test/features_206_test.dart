@@ -23,7 +23,7 @@ void main() {
 
   group('5.26.206 release version & WhatsNew notes', () {
     test('kCurrentReleaseVersion is 5.26.206 with release notes', () {
-      expect(kCurrentReleaseVersion, '5.26.228');
+      expect(kCurrentReleaseVersion, '5.26.229');
       final notes = kWhatsNewNotes['5.26.206'];
       expect(notes, isNotNull);
       expect(notes, isNotEmpty);

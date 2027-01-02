@@ -6,10 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/logos_tokens.dart';
 
 /// 5.26.199: "업데이트 안내" shown once on the first launch after an update.
-const String kCurrentReleaseVersion = '5.26.228';
+const String kCurrentReleaseVersion = '5.26.229';
 const String kWhatsNewSeenKey = 'last_seen_whats_new_version';
 
 const Map<String, List<String>> kWhatsNewNotes = {
+  '5.26.229': [
+    '하단 미니 플레이어를 위로 밀어 전체 재생 화면을 바로 열 수 있어요.',
+    '홈 화면 설교 카드의 듣기·재생목록·저장 버튼을 썸네일 오른쪽 아래로 옮겨 여백을 줄였어요.',
+  ],
   '5.26.228': [
     '영상 검색 결과의 여백을 줄이고 듣기·재생목록·저장 버튼을 썸네일 오른쪽 위로 옮겼어요.',
     '검정 OLED 모드에서 카드와 설정 항목의 구분선을 더 잘 보이도록 개선했어요.',

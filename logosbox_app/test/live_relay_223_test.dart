@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logosbox_app/data/church_api.dart';
 import 'package:logosbox_app/data/church_guide_api.dart';
+import 'package:logosbox_app/screens/home_screen.dart';
 import 'package:logosbox_app/screens/live_screen.dart';
 import 'package:logosbox_app/services/app_state.dart';
 import 'package:logosbox_app/services/bug_report_service.dart';
@@ -43,12 +45,17 @@ class _Env {
   late MockClient client;
   late AppState state;
 
-  _Env({bool unlocked = false}) {
+  _Env({
+    bool unlocked = false,
+    Future<void>? variantProbeGate,
+    Future<void> Function()? beforeOfficialCheck,
+  }) {
     if (unlocked) stored = _password;
     client = MockClient((req) async {
       requests.add(req);
       final u = req.url.toString();
       if (u.contains('liveurl.php')) {
+        if (beforeOfficialCheck != null) await beforeOfficialCheck();
         return http.Response(
           jsonEncode({
             'liveflag': flag,
@@ -88,6 +95,7 @@ class _Env {
         );
       }
       if (u == _variant) {
+        if (variantProbeGate != null) await variantProbeGate;
         return http.Response(
           '#EXTM3U\n#EXTINF:6.0,\nseg.ts\n${streamEnded ? '#EXT-X-ENDLIST\n' : ''}',
           200,
@@ -866,5 +874,182 @@ void main() {
       final control = File('lib/widgets/live_capture_control.dart').readAsStringSync();
       expect(control, contains("'relayUrl': ?relayUrl"));
     });
+  });
+
+  group('home screen', () {
+    Future<_Env> mountHome(
+      WidgetTester tester, {
+      required bool unlocked,
+      Future<void>? variantProbeGate,
+      Future<void> Function()? beforeOfficialCheck,
+      ValueNotifier<bool>? tabActive,
+    }) async {
+      tester.view.physicalSize = const Size(1000, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final e = _Env(
+        unlocked: unlocked,
+        variantProbeGate: variantProbeGate,
+        beforeOfficialCheck: beforeOfficialCheck,
+      );
+      e.install();
+      final store = LocalStore(await SharedPreferences.getInstance());
+      e.state = AppState(
+        store: store,
+        api: e.api,
+        guideApi: ChurchGuideApi(client: e.client),
+        playback: PlaybackController(store: store, enableVideoPlugin: false),
+      );
+      addTearDown(e.state.dispose);
+      await tester.pumpWidget(
+        AppStateScope(
+          state: e.state,
+          child: MaterialApp(
+            theme: LogosTheme.build(Brightness.light),
+            home: Scaffold(
+              body: tabActive == null
+                  ? const HomeScreen()
+                  : ValueListenableBuilder<bool>(
+                      valueListenable: tabActive,
+                      builder: (_, active, child) => Offstage(
+                        offstage: !active,
+                        child: TickerMode(enabled: active, child: child!),
+                      ),
+                      child: const HomeScreen(),
+                    ),
+            ),
+          ),
+        ),
+      );
+      await _settle(tester);
+      return e;
+    }
+
+    testWidgets('locked device with N stays waiting on HomeScreen and does not contact Worker',
+        (tester) async {
+      final e = await mountHome(tester, unlocked: false);
+      expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsOneWidget);
+      expect(find.text('생방송 보기'), findsNothing);
+      expect(e.workerCalls, 0);
+      expect(e.state.playback.hasSession, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }, variant: _android);
+
+    testWidgets('HomeScreen checks newly unlocked live when its tab or route returns',
+        (tester) async {
+      final tabActive = ValueNotifier(true);
+      addTearDown(tabActive.dispose);
+      final e = await mountHome(tester, unlocked: false, tabActive: tabActive);
+      for (final coverWithRoute in [false, true]) {
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+        if (coverWithRoute) {
+          unawaited(navigator.push<void>(
+            MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+          ));
+        } else {
+          tabActive.value = false;
+        }
+        await _settle(tester);
+        expect(await LiveRelay.unlock(e.client, _password), LiveRelayUnlockResult.unlocked);
+        final callsAfterUnlock = e.workerCalls;
+        if (coverWithRoute) {
+          navigator.pop();
+        } else {
+          tabActive.value = true;
+        }
+        await _settle(tester);
+        expect(e.workerCalls, greaterThan(callsAfterUnlock));
+        expect(find.text('생방송 보기'), findsOneWidget);
+        expect(e.state.playback.hasSession, isFalse);
+        expect(await LiveRelay.lock(), isTrue);
+        await _settle(tester);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: _android);
+
+    testWidgets('a stale official check failure does not replace newer HomeScreen live',
+        (tester) async {
+      final firstCheck = Completer<void>();
+      var checks = 0;
+      final e = await mountHome(
+        tester,
+        unlocked: true,
+        beforeOfficialCheck: () => checks++ == 0 ? firstCheck.future : Future.value(),
+      );
+      expect(find.text('생방송 보기'), findsNothing);
+      final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+      await refresh.onRefresh();
+      await _settle(tester);
+      expect(find.text('생방송 보기'), findsOneWidget);
+
+      firstCheck.completeError(http.ClientException('stale request'));
+      await _settle(tester);
+      expect(find.text('생방송 보기'), findsOneWidget);
+      expect(e.state.playback.hasSession, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: _android);
+
+    testWidgets('a delayed HLS probe cannot reopen the HomeScreen card after relock',
+        (tester) async {
+      final probe = Completer<void>();
+      final e = await mountHome(
+        tester,
+        unlocked: true,
+        variantProbeGate: probe.future,
+      );
+      expect(e.requests.any((request) => request.url.toString() == _variant), isTrue);
+      expect(find.text('생방송 보기'), findsNothing);
+
+      expect(await LiveRelay.lock(), isTrue);
+      probe.complete();
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsOneWidget);
+      expect(find.text('생방송 보기'), findsNothing);
+      expect(e.state.playback.hasSession, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }, variant: _android);
+
+    testWidgets('unlocked device with N promotes live card on HomeScreen without auto playback and relock restores waiting',
+        (tester) async {
+      final e = await mountHome(tester, unlocked: true);
+      expect(e.workerCalls, greaterThanOrEqualTo(1));
+      expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsNothing);
+      expect(find.text('생방송 보기'), findsOneWidget);
+      expect(e.state.playback.hasSession, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await _settle(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(tester);
+      expect(e.state.playback.hasSession, isFalse);
+
+      await tester.tap(find.text('생방송 보기'));
+      await _settle(tester);
+      expect(e.state.playback.currentVideo?.url, _stream);
+      expect(LiveRelay.isHiddenVideo(e.state.playback.currentVideo), isTrue);
+
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await _settle(tester);
+      expect(await LiveRelay.lock(), isTrue);
+      await _settle(tester);
+      expect(e.state.playback.hasSession, isFalse);
+      expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsOneWidget);
+      expect(find.text('생방송 보기'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }, variant: _android);
+
+    testWidgets('HomeScreen does not contact Worker for unlocked live in data saver',
+        (tester) async {
+      UniversalPreferences.dataSaver.value = true;
+      final e = await mountHome(tester, unlocked: true);
+      expect(find.byKey(const ValueKey('home-live-waiting-bar')), findsOneWidget);
+      expect(find.text('생방송 보기'), findsNothing);
+      expect(e.workerCalls, 0);
+      expect(e.state.playback.hasSession, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: _android);
   });
 }

@@ -88,11 +88,20 @@ Future<(AppState, List<_FakeController>)> _state() async {
   return (state, created);
 }
 
-Widget _dock(AppState state, {bool oled = false, VoidCallback? onOpen}) {
+Widget _dock(
+  AppState state, {
+  bool oled = false,
+  bool reduceMotion = false,
+  VoidCallback? onOpen,
+}) {
   return AppStateScope(
     state: state,
     child: MaterialApp(
       theme: LogosTheme.build(Brightness.dark, oled: oled),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        child: child!,
+      ),
       home: Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,
@@ -110,6 +119,88 @@ Finder _videoInMini() => find.descendant(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('swiping up opens the player without restarting playback', (tester) async {
+    final (state, created) = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_sermon);
+    var opens = 0;
+    await tester.pumpWidget(_dock(state, onOpen: () => opens++));
+    await tester.pump();
+
+    await tester.drag(find.byKey(const ValueKey('mini-player-expanded')), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(opens, 1);
+    expect(state.playback.currentVideo, isNotNull);
+    expect(created, hasLength(1));
+
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const ValueKey('mini-player-compact')), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(opens, 2);
+    expect(state.playback.currentVideo, isNotNull);
+    expect(created, hasLength(1));
+    await tester.drag(find.byKey(const ValueKey('mini-player-compact')), const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(opens, 2);
+    expect(state.playback.currentVideo, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('mini player exposes accessible swipe actions and respects reduced motion',
+      (tester) async {
+    final (state, _) = await _state();
+    addTearDown(state.dispose);
+    await state.playback.open(_sermon);
+    var opens = 0;
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_dock(state, reduceMotion: true, onOpen: () => opens++));
+    final controls = find.byWidgetPredicate(
+      (widget) => widget is Semantics &&
+          widget.properties.hint == '위로 밀면 재생 화면이 열리고 아래로 밀면 닫혀요',
+    );
+    final actions = tester.widget<Semantics>(controls).properties.customSemanticsActions!;
+    expect(tester.getSemantics(controls).getSemanticsData().customSemanticsActionIds,
+        hasLength(2));
+    final gestures = tester.firstWidget<GestureDetector>(
+      find.descendant(of: controls, matching: find.byType(GestureDetector)),
+    );
+    AnimatedOpacity opacity() => tester.firstWidget<AnimatedOpacity>(
+      find.descendant(of: controls, matching: find.byType(AnimatedOpacity)),
+    );
+    gestures.onVerticalDragUpdate!(DragUpdateDetails(
+      delta: const Offset(0, -35), primaryDelta: -35, globalPosition: Offset.zero,
+    ));
+    await tester.pump();
+    expect(opacity().duration, Duration.zero);
+    expect(opacity().opacity, 1);
+    gestures.onVerticalDragEnd!(DragEndDetails());
+    expect(opens, 0);
+
+    gestures.onVerticalDragUpdate!(DragUpdateDetails(
+      delta: const Offset(0, -36), primaryDelta: -36, globalPosition: Offset.zero,
+    ));
+    gestures.onVerticalDragCancel!();
+    gestures.onVerticalDragEnd!(DragEndDetails());
+    expect(opens, 0);
+    gestures.onVerticalDragUpdate!(DragUpdateDetails(
+      delta: const Offset(0, -36), primaryDelta: -36, globalPosition: Offset.zero,
+    ));
+    gestures.onVerticalDragEnd!(DragEndDetails());
+    gestures.onVerticalDragEnd!(DragEndDetails(
+      velocity: const Velocity(pixelsPerSecond: Offset(0, -350)),
+      primaryVelocity: -350,
+    ));
+    expect(opens, 2);
+    actions.entries.singleWhere((entry) => entry.key.label == '재생 화면 열기').value();
+    expect(opens, 3);
+    actions.entries.singleWhere((entry) => entry.key.label == '미니 플레이어 닫기').value();
+    await tester.pumpAndSettle();
+    expect(state.playback.currentVideo, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    semantics.dispose();
+  });
 
   testWidgets('5.26.222 mini player shows the playing VOD video surface', (tester) async {
     final (state, created) = await _state();
@@ -172,6 +263,15 @@ void main() {
     expect(state.playback.isLive, isTrue);
     expect(_videoInMini(), findsOneWidget);
     expect(created, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('mini-player-shrink')));
+    await tester.pumpAndSettle();
+    final compact = find.byKey(const ValueKey('mini-player-compact'));
+    final material = tester.firstWidget<Material>(
+      find.descendant(of: compact, matching: find.byType(Material)),
+    );
+    final shape = material.shape! as RoundedRectangleBorder;
+    expect(shape.side.color, const Color(0xff666666));
+    expect(shape.side.width, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

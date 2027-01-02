@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -69,6 +71,8 @@ Future<AppState> _makeState({
   bool liveOpen = false,
   String liveMessage = '월,화,수,목,금,토 (09:00 ~ 13:30) 매일 오전기도모임 (오전 10시~낮 12시)',
   List<Map<String, Object?>> recordings = const [],
+  String firstTitle = '주일 2부 예배 - 믿음의 역사',
+  ResumeRecord? resume,
 }) async {
   SharedPreferences.setMockInitialValues({
     'logoson.phone_options_imported_v1': true,
@@ -95,6 +99,7 @@ Future<AppState> _makeState({
     });
   }
   final store = await LocalStore.open();
+  if (resume != null) await store.saveResumeRecord(resume);
   final client = MockClient((req) async {
     final uri = req.url.toString();
     if (uri.contains('liveurl.php')) {
@@ -114,7 +119,7 @@ Future<AppState> _makeState({
               'videos': [
                 {
                   'seq': 1,
-                  'title': '주일 2부 예배 - 믿음의 역사',
+                  'title': firstTitle,
                   'date': '2026-12-27',
                   'url': 'https://cdn.yonsei.or.kr/1.mp4',
                 },
@@ -226,6 +231,92 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('home feed renders thumbnail actions above the metadata', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final state = await _makeState(resume: const ResumeRecord(
+      key: 'id:logos:1',
+      title: '주일 2부 예배 - 믿음의 역사',
+      url: 'https://cdn.yonsei.or.kr/1.mp4',
+      date: '2026-12-27',
+      thumbnail: '',
+      positionMs: 78000,
+      durationMs: 300000,
+      updatedAtMs: 1,
+    ));
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_wrap(state, const Scaffold(body: HomeScreen())));
+    await _settle(tester);
+    final card = find.byType(VideoPosterCard).first;
+    await tester.ensureVisible(card);
+    await _settle(tester);
+    Rect cardElementRect(Finder matching) =>
+        tester.getRect(find.descendant(of: card, matching: matching));
+    final thumb = cardElementRect(find.byKey(const ValueKey('card-overlay-stack')));
+    final progress = cardElementRect(find.byKey(const ValueKey('card-resume-progress')));
+    for (final key in ['card-listen-button', 'card-playlist-button', 'card-save-button']) {
+      final action = cardElementRect(find.byKey(ValueKey(key)));
+      expect(thumb.contains(action.topLeft) && thumb.contains(action.bottomRight), isTrue);
+      expect(thumb.bottom - action.bottom, closeTo(11, 0.1), reason: key);
+      expect(progress.top - action.bottom, closeTo(8, 0.1), reason: key);
+    }
+    final video = tester.widget<VideoPosterCard>(card).video;
+    final title = cardElementRect(find.text(video.title));
+    final date = cardElementRect(find.textContaining(RegExp('^${video.date}')));
+    expect(date.top - title.bottom, closeTo(4, 0.1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('wide home feed fits title and date at normal and double text size', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(720, 1000);
+    addTearDown(tester.view.reset);
+    const longTitle = '하나님의 말씀을 따라 믿음으로 살아가는 우리 모두를 위한 주일 예배';
+    for (final scale in [1.0, 2.0]) {
+      final state = await _makeState(firstTitle: longTitle);
+      addTearDown(state.dispose);
+      await tester.pumpWidget(_wrap(state, MediaQuery(
+        data: MediaQueryData(size: const Size(720, 1000), textScaler: TextScaler.linear(scale)),
+        child: const Scaffold(body: HomeScreen()),
+      )));
+      await _settle(tester);
+      final title = find.text(longTitle);
+      final card = find.ancestor(of: title, matching: find.byType(VideoPosterCard));
+      await tester.ensureVisible(card);
+      await _settle(tester);
+      final cardRect = tester.getRect(card);
+      final video = tester.widget<VideoPosterCard>(card).video;
+      final paragraph = tester.renderObject<RenderParagraph>(title);
+      expect(paragraph.textScaler.scale(14), 14 * scale);
+      final titleLines = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: longTitle.length),
+      ).map((box) => box.top).toSet();
+      expect(titleLines, hasLength(2), reason: 'text scale $scale');
+      final date = tester.getRect(find.descendant(
+        of: card,
+        matching: find.textContaining(RegExp('^${video.date}')),
+      ));
+      expect(date.top - tester.getRect(title).bottom, closeTo(4, 0.1));
+      expect(cardRect.bottom - date.bottom, inInclusiveRange(0, 20),
+          reason: 'text scale $scale');
+      final thumbnail = tester.getRect(find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('card-overlay-stack')),
+      ));
+      for (final key in ['card-listen-button', 'card-playlist-button', 'card-save-button']) {
+        final action = tester.getRect(find.descendant(
+          of: card, matching: find.byKey(ValueKey(key)),
+        ));
+        expect(action.size, const Size(48, 48), reason: key);
+        expect(thumbnail.bottom - action.bottom, closeTo(11, 0.1), reason: key);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('VideoPosterCard keeps title below the 16:9 thumbnail with zero overlap',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
@@ -301,6 +392,128 @@ void main() {
     expect(plays, 0);
     expect(find.text('영상 받기'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('HomeScreen thumbnail buttons expose semantics and run separate real actions', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+
+    Future<Finder> pumpHome() async {
+      final state = await _makeState();
+      addTearDown(state.dispose);
+      await tester.pumpWidget(_wrap(state, const Scaffold(body: HomeScreen())));
+      await _settle(tester);
+      final card = find.byType(VideoPosterCard).first;
+      await tester.ensureVisible(card);
+      await _settle(tester);
+      return card;
+    }
+
+    var card = await pumpHome();
+    for (final entry in {
+      'card-listen-button': '듣기 모드',
+      'card-playlist-button': '재생목록에 추가',
+      'card-save-button': '저장',
+    }.entries) {
+      final button = find.descendant(of: card, matching: find.byKey(ValueKey(entry.key)));
+      final data = tester.getSemantics(button).getSemanticsData();
+      expect('${data.label}|${data.tooltip}', contains(entry.value), reason: entry.key);
+      expect(data.hasAction(SemanticsAction.tap), isTrue, reason: entry.key);
+      final size = tester.getSize(button);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
+
+    // Save opens the save sheet only: no playback screen, no bottom-nav change.
+    await tester.tap(find.descendant(of: card, matching: find.byKey(const ValueKey('card-save-button'))));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('card-save-sheet')), findsOneWidget);
+    expect(find.byType(PlayerScreen), findsNothing);
+
+    // Playlist opens the add-to-playlist sheet only.
+    await tester.pumpWidget(const SizedBox.shrink());
+    card = await pumpHome();
+    await tester.tap(find.descendant(of: card, matching: find.byKey(const ValueKey('card-playlist-button'))));
+    await _settle(tester);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const ValueKey('card-save-sheet')), findsNothing);
+    expect(find.byType(PlayerScreen), findsNothing);
+
+    // Listen opens the player; so does tapping the thumbnail image area.
+    await tester.pumpWidget(const SizedBox.shrink());
+    card = await pumpHome();
+    await tester.tap(find.descendant(of: card, matching: find.byKey(const ValueKey('card-listen-button'))));
+    await _settle(tester);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    card = await pumpHome();
+    final thumb = tester.getRect(find.descendant(of: card, matching: find.byKey(const ValueKey('card-overlay-stack'))));
+    await tester.tapAt(thumb.topLeft + const Offset(16, 70));
+    await _settle(tester);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('card-save-sheet')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    semantics.dispose();
+  });
+
+  testWidgets('home thumbnail controls keep separate actions and resume indicators at large text', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.reset);
+    var plays = 0;
+    var listens = 0;
+    var additions = 0;
+    var downloads = 0;
+    const video = VideoItem(title: '한글 제목이 길어 두 줄로 표시되는 설교 영상입니다', date: '2026-12-31', url: 'https://example.org/video');
+    const resume = ResumeRecord(key: 'test', title: 'test', url: 'https://example.org/video', date: '', thumbnail: '', positionMs: 78000, durationMs: 300000, updatedAtMs: 1);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(MaterialApp(
+        theme: LogosTheme.build(brightness),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)), child: child!),
+        home: Scaffold(body: SingleChildScrollView(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: VideoPosterCard(video: video, resume: resume, actionsOnThumbnail: true, thumbnailActionsAtBottom: true,
+            onPlay: () => plays++, onListen: () => listens++, onAddToPlaylist: () => additions++, onDownloadVideo: () => downloads++),
+        ))),
+      ));
+      await tester.pumpAndSettle();
+      final thumb = tester.getRect(find.byKey(const ValueKey('card-overlay-stack')));
+      final progress = tester.getRect(find.byKey(const ValueKey('card-resume-progress')));
+      final badge = tester.getRect(find.text('이어보기 01:18'));
+      for (final key in ['card-listen-button', 'card-playlist-button', 'card-save-button']) {
+        final rect = tester.getRect(find.byKey(ValueKey(key)));
+        expect(thumb.contains(rect.topLeft) && thumb.contains(rect.bottomRight), isTrue);
+        expect(rect.width, greaterThanOrEqualTo(48));
+        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(rect.bottom, lessThanOrEqualTo(progress.top - 8));
+        expect(rect.overlaps(badge), isFalse);
+      }
+      expect(find.byTooltip('듣기 모드'), findsOneWidget);
+      expect(find.byTooltip('재생목록에 추가'), findsOneWidget);
+      expect(find.byTooltip('저장'), findsOneWidget);
+      final title = tester.getRect(find.text(video.title));
+      final date = tester.getRect(find.text(video.date));
+      expect(date.top - title.bottom, closeTo(4, 0.1));
+      final playsBeforeActions = plays;
+      await tester.tap(find.byKey(const ValueKey('card-listen-button')));
+      await tester.tap(find.byKey(const ValueKey('card-playlist-button')));
+      await tester.tap(find.byKey(const ValueKey('card-save-button')));
+      await tester.pumpAndSettle();
+      expect(plays, playsBeforeActions);
+      await tester.tap(find.byKey(const ValueKey('card-save-video')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(thumb.topLeft + const Offset(16, 70));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    expect(listens, 2);
+    expect(additions, 2);
+    expect(downloads, 2);
+    expect(plays, 2);
   });
 
   testWidgets('Library has 4 segments, removes Wi-Fi toggle, unifies terms, and formats saved row',

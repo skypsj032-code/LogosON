@@ -187,7 +187,7 @@ void main() {
   });
 
   test('5.26.204 release version', () {
-    expect(kCurrentReleaseVersion, '5.26.228');
+    expect(kCurrentReleaseVersion, '5.26.229');
     expect(kWhatsNewNotes['5.26.204']!.join(' '), contains('편수 많은 순'));
   });
 }
