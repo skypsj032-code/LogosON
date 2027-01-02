@@ -27,7 +27,6 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
   bool _relayOpen = false;
-  bool _officialWaiting = false;
   int _checkSequence = 0;
   static const _tapGap = Duration(milliseconds: 1000);
   int _tapCount = 0;
@@ -181,8 +180,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
           !state.playback.hasSession &&
           _autoEnteredUrl != result.url;
       setState(() {
-        _officialWaiting = state.api.isWaitingLive(official);
-        if (!_officialWaiting || (result.open && relay == null)) _resetTaps();
         _status = result;
         _relayOpen = relay != null;
         _loading = false;
@@ -235,19 +232,8 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     ));
   }
 
-  bool get _canUseEntry =>
-      _officialWaiting &&
-      !_loading &&
-      _error == null &&
-      _status != null &&
-      (!_status!.open || _relayOpen);
-
-  void _onCardTap() {
+  void _onTitleTap() {
     if (_entryOpen) return;
-    if (!_canUseEntry) {
-      _resetTaps();
-      return;
-    }
     final now = LiveRelay.clock();
     final last = _lastTap;
     if (last == null ||
@@ -270,7 +256,6 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
       final password = await LiveRelay.loadPassword();
       await LiveRelay.loadLockout();
       if (!mounted) return;
-      if (!_canUseEntry) return;
       if (password != null && password.isNotEmpty) {
         final lock = await showModalBottomSheet<bool>(
           context: context,
@@ -325,10 +310,12 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
     return HeaderCollapse(
       child: Column(
       children: [
-        const SanctuaryHeader(
+        SanctuaryHeader(
           title: '라이브',
           collapsible: true,
-          trailing: AddToCalendarButton(
+          titleKey: const ValueKey('live-title-unlock'),
+          onTitleTap: _onTitleTap,
+          trailing: const AddToCalendarButton(
             key: ValueKey('live-add-calendar'),
             title: '연세중앙교회 예배',
             description: '로고스온 라이브',
@@ -350,12 +337,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _onCardTap,
-                          // 길게 누르기는 누른 횟수로 세지 않는다.
-                          onLongPress: () {},
-                          child: SanctuaryCard(
+                        SanctuaryCard(
                           key: const ValueKey('live-status-card'),
                           tone: SanctuaryCardTone.featured,
                           borderColor: (open || hasError) ? c.softAccentBorder : null,
@@ -500,7 +482,7 @@ class _LiveScreenState extends State<LiveScreen> with WidgetsBindingObserver {
                               ],
                             ],
                           ),
-                        )),
+                        ),
                         const ServerCaptureCard(
                           key: ValueKey('live-server-capture-card'),
                         ),

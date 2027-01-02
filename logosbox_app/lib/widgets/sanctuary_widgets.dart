@@ -131,11 +131,17 @@ class SanctuaryHeader extends StatelessWidget {
     this.onBack,
     this.trailing,
     this.collapsible = false,
+    this.onTitleTap,
+    this.titleKey,
   });
 
   final String title;
   final VoidCallback? onBack;
   final Widget? trailing;
+
+  /// Hidden title tap (no ripple, no focus, no semantics action).
+  final VoidCallback? onTitleTap;
+  final Key? titleKey;
 
   /// 5.26.218: shrinks the title slightly as the list below scrolls.
   /// The header height never grows.
@@ -178,22 +184,41 @@ class SanctuaryHeader extends StatelessWidget {
                   child: Builder(
                     builder: (context) {
                       final t = collapsible ? HeaderCollapse.of(context) : 0.0;
+                      final titleText = Text(
+                        title,
+                        key: titleKey,
+                        maxLines: collapsible ? 2 : 1,
+                        overflow: collapsible
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                          letterSpacing: -0.25,
+                        ),
+                      );
                       return Transform.scale(
                         scale: 1 - 0.12 * t,
                         alignment: Alignment.centerLeft,
-                        child: Text(
-                          title,
-                          maxLines: collapsible ? 2 : 1,
-                          overflow: collapsible
-                              ? TextOverflow.visible
-                              : TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                            letterSpacing: -0.25,
-                          ),
-                        ),
+                        child: onTitleTap == null
+                            ? titleText
+                            : Align(
+                                alignment: Alignment.centerLeft,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  excludeFromSemantics: true,
+                                  onTap: onTitleTap,
+                                  onLongPress: () {},
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                      horizontal: 2,
+                                    ),
+                                    child: titleText,
+                                  ),
+                                ),
+                              ),
                       );
                     },
                   ),

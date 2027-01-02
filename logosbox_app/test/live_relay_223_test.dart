@@ -27,6 +27,7 @@ const _official = 'https://official.example.test/live/playlist.m3u8';
 const _password = ' secret-pass ';
 const _channel = MethodChannel('com.church.logosbox/native_engine');
 const _card = ValueKey('live-status-card');
+const _title = ValueKey('live-title-unlock');
 
 class _Env {
   String flag = 'N';
@@ -183,7 +184,7 @@ Future<_Env> _mount(
 
 Future<void> _press(WidgetTester tester, _Env e, int count) async {
   for (var i = 0; i < count; i++) {
-    await tester.tap(find.text(_cardText(tester)));
+    await tester.tap(find.byKey(_title));
     await tester.pump(const Duration(milliseconds: 100));
     e.time = e.time.add(const Duration(milliseconds: 300));
   }
@@ -239,7 +240,7 @@ void main() {
   });
 
   group('password entry', () {
-    testWidgets('9 taps show no feedback or dialog; 10 open password dialog',
+    testWidgets('9 taps on the header title show no feedback or dialog; 10 open password dialog',
         (tester) async {
       final e = await _mount(tester);
       final haptics = <String>[];
@@ -259,10 +260,15 @@ void main() {
           .toList();
       final card = tester.widget<SanctuaryCard>(find.byKey(_card));
       expect(card.onTap, isNull);
-      final text = find.text(_cardText(tester));
+      final title = find.byKey(_title);
+      expect(title, findsOneWidget);
       expect(
-        find.ancestor(of: text, matching: find.byType(InkWell)),
+        find.ancestor(of: title, matching: find.byType(InkWell)),
         findsNothing,
+      );
+      expect(
+        find.ancestor(of: title, matching: find.byType(GestureDetector)),
+        findsOneWidget,
       );
 
       await _press(tester, e, 9);
@@ -314,7 +320,7 @@ void main() {
         (tester) async {
       final e = await _mount(tester);
       for (var i = 0; i < 10; i++) {
-        await tester.tap(find.text(_cardText(tester)));
+        await tester.tap(find.byKey(_title));
         await tester.pump();
         if (i < 9) expect(find.byType(AlertDialog), findsNothing);
         e.time = e.time.add(const Duration(milliseconds: 1000));
@@ -329,7 +335,7 @@ void main() {
       for (final unlocked in [false, true]) {
         await _mount(tester, unlocked: unlocked);
         for (var i = 0; i < 10; i++) {
-          await tester.longPress(find.text(_cardText(tester)));
+          await tester.longPress(find.byKey(_title));
           await tester.pump(const Duration(milliseconds: 100));
         }
         await _settle(tester);
@@ -670,30 +676,47 @@ void main() {
       }
     }, variant: _android);
 
-    testWidgets('10 taps on the Y card do nothing, locked or unlocked',
+    testWidgets('5.26.229: during official live, 10 title taps open dialog when locked and relock sheet when unlocked',
         (tester) async {
       for (final unlocked in [false, true]) {
         final e = await _mount(tester, flag: 'Y', unlocked: unlocked);
-        final card = find.byKey(_card);
-        for (var i = 0; i < 10; i++) {
-          await tester.tap(
-            find.descendant(
-              of: card,
-              matching: find.text('연세중앙교회 생방송 송출 중'),
-            ),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        await _settle(tester);
-        expect(find.byType(AlertDialog), findsNothing);
-        expect(find.text('잠금 다시 걸기'), findsNothing);
+        expect(find.text('방송 중'), findsOneWidget);
+        expect(find.text('연세중앙교회 생방송 송출 중'), findsOneWidget);
+        await _press(tester, e, 10);
         expect(e.stored, unlocked ? _password : isNull);
+        if (unlocked) {
+          expect(find.text('잠금 다시 걸기'), findsOneWidget);
+          expect(find.byType(AlertDialog), findsNothing);
+        } else {
+          expect(
+            find.byKey(const ValueKey('live-unlock-password')),
+            findsOneWidget,
+          );
+        }
         await tester.pumpWidget(const SizedBox());
         LiveRelay.resetForTest();
       }
     }, variant: _android);
 
-    testWidgets('10 taps on the N waiting card open dialog with or without a live stream',
+    testWidgets('5.26.229: 10 taps on the status card no longer open anything',
+        (tester) async {
+      for (final flag in ['N', 'Y']) {
+        for (final unlocked in [false, true]) {
+          await _mount(tester, flag: flag, unlocked: unlocked);
+          for (var i = 0; i < 10; i++) {
+            await tester.tap(find.text(_cardText(tester)));
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          await _settle(tester);
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(find.text('잠금 다시 걸기'), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          LiveRelay.resetForTest();
+        }
+      }
+    }, variant: _android);
+
+    testWidgets('10 taps on the N waiting header title open dialog with or without a live stream',
         (tester) async {
       for (final ended in [false, true]) {
         final e = await _mount(tester, flag: 'N');
